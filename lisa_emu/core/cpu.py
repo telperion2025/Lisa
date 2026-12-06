@@ -2376,7 +2376,7 @@ class Emu68k:
                 self._set(dst, size, r, d, a)
                 self._flags(f, r, size, carry, over)
                 continue
-            if (op & 0xFF00) in (0x4200, 0x5200, 0x5300, 0x4A00):
+            if (op & 0xFF00) in (0x4200, 0x4A00):
                 baseop = op & 0xFF00
                 size = (op >> 6) & 3
                 if size == 3:
@@ -2392,12 +2392,6 @@ class Emu68k:
                     f[0] = (v >> (bits - 1)) & 1
                     f[1] = int((v & mask) == 0)
                     f[2] = f[3] = 0
-                else:
-                    v = self._get(c, size, d, a)
-                    r = (v + (1 if baseop == 0x5200 else -1)) & mask
-                    self._set(c, size, r, d, a)
-                    self._flags(f, r, size,
-                                int(baseop == 0x5300 and v == 0), 0)
                 continue
             if (op & 0xF1C0) == 0x41C0:
                 an = (op >> 9) & 7
