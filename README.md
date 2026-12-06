@@ -17,7 +17,10 @@ lisa_emu/                 Python package (reorganized from the SOPHIE BASIC 68k 
   tools/asm_common.py     two-pass assembler driver (Assembler)
   tools/asm_m68k.py       Asm68k assembler backend (tables, encoders, model gating)
   tools/disasm.py         68000-family disassembler (disassemble_68k)
+  machine.py              per-model configuration: Lisa 1, Lisa 2, Lisa 2/10,
+                          Macintosh XL (Machine, get_model, LISA_MODELS)
 tests/test_smoke.py       assemble -> execute -> disassemble round-trip tests
+tests/test_machine.py    per-model configuration tests (Lisa 1 vs Lisa 2)
 docs/design-spec.md       design spec (M0)
 ```
 
