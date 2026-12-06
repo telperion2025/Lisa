@@ -21,6 +21,8 @@ def main() -> int:
     ap.add_argument('--model', default='lisa2')
     ap.add_argument('--bootstrap-seg126', action='store_true',
                     help='Preload seg126 sorg=0 slim=0x0901 (observed ROM H expectation)')
+    ap.add_argument('--cops-bytes', default='',
+                    help='Hex bytes to pre-queue as COPS->VIA2 input (e.g. "00,00,00,80,24")')
     args = ap.parse_args()
 
     base = int(args.base, 0)
@@ -33,6 +35,11 @@ def main() -> int:
     # [TBD] refine with proper ROM/RAM overlay model.
     m.mirror_rom(img, addr=0)
     ssp, pc = m.reset_vectors()
+
+    if args.cops_bytes.strip():
+        raw = args.cops_bytes.replace(',', ' ').replace('0x', ' ').split()
+        m.io.push_cops_bytes(int(x, 16) for x in raw)
+        print(f"COPS queued bytes: {[hex(b) for b in m.io.via2.input_queue]}")
     print(f"ROM={Path(args.lo).name}+{Path(args.hi).name} base={base:#x} SSP={ssp:#x} PC={pc:#x}")
 
     records = m.run_trace(pc, max_steps=args.steps, ssp=ssp)
