@@ -611,7 +611,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
                 count = word(p)
                 p += 2
                 text = "CALLM #%d,%s" % (count & 0xFF, src)
-        elif (op & 0xF130) in (0xD100, 0x9100):
+        elif (op & 0xF130) in (0xD100, 0x9100) and ((op >> 6) & 3) != 3:
             size = (op >> 6) & 3
             addx = (op & 0xF000) == 0xD000
             rx = (op >> 9) & 7
