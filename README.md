@@ -6,6 +6,17 @@ A from-scratch emulator of the Apple Lisa line (Lisa 1, 1983, and Lisa 2 / Macin
 
 Spec phase; M1 (CPU core) underway. Design spec: [`docs/design-spec.md`](docs/design-spec.md)
 
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [docs/design-spec.md](docs/design-spec.md) | emulator design spec, milestones M0-M6 |
+| [docs/research/hardware-notes.md](docs/research/hardware-notes.md) | M0 hardware research: models, MMU (SORG/SLIM), video, I/O board, storage, boot ROM, open questions |
+| [docs/research/software-notes.md](docs/research/software-notes.md) | M0 software research: Lisa OS/Workshop/MacWorks, CHM source status, TOSEC image set |
+| [docs/research/resource-catalog.md](docs/research/resource-catalog.md) | every located ROM/OS/manual resource with URLs |
+| [docs/manuals/](docs/manuals/PROVENANCE.md) | captured text of primary documents (boot ROM listing intro, hardware manual, CS460 notes, LisaFAQ) with provenance |
+| scripts/fetch-resources.sh | downloads ROMs, OS disks and manual PDFs for development |
+
 ## Repository layout
 
 ```

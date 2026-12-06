@@ -1,0 +1,97 @@
+# Lisa Resource Catalog (M0)
+
+Everything found during the 2026-12-06 research pass, with access notes.
+Binaries (ROMs, disk images, PDFs) are fetched with
+`scripts/fetch-resources.sh`; they are stored in-repo only for development
+use under the campaign abandonware policy (see README). Text extracts we
+could capture directly are in `docs/manuals/`.
+
+## 1. Boot ROM — source and dumps [C]
+
+Internet Archive item **applelisadocsandmedia_dtc** ("Apple Lisa Document
+and Media Collection"), folder
+`APPLE SYSTEM INFO - LISA/LCP Lisa Boot ROM/`:
+
+- `Lisa Boot ROM Asm Listing` (778.5 KB) — full assembly listing
+- `Lisa Boot ROM RM248.B.TEXT`, `.E.TEXT`, `.G.TEXT`, `.K.TEXT`,
+  `.M.TEXT`, `.S.TEXT` (68–91 KB each) — the actual ROM source files
+- `LisaBootROMInfo.pdf` (341.6 KB) — ROM information document
+- `LisaBootROMAsmListIntro.pdf` (40.1 KB) — listing intro (text extract
+  captured in `docs/manuals/lisa-boot-rom-asm-listing-intro.txt`)
+- `Lisa Boot ROM XCover` / `XEnd` (12.4 KB each)
+
+Base URL:
+`https://archive.org/download/applelisadocsandmedia_dtc/APPLE SYSTEM INFO - LISA/LCP Lisa Boot ROM/`
+
+ROM **binary dumps**: the "LisaEm Original ROM Package" at Macintosh
+Repository (https://www.macintoshrepository.org/74470-lisaem-original-rom-package)
+collects the standard emulator ROM set (boot ROM + I/O ROM variants).
+LisaEm's own distribution (github.com/rayarachelian/lisaem) documents
+which ROMs it needs.
+
+## 2. Lisa OS and application disks [C]
+
+- **TOSEC: Apple Lisa (2012-04-23)** — 32 disk images, complete Office
+  System 7/7, Workshop, LisaTest, LisaGuide:
+  `https://archive.org/download/Apple_Lisa_TOSEC_2012_04_23/Apple_Lisa_TOSEC_2012_04_23.zip`
+  (inventory list captured in `docs/manuals/tosec-disk-inventory.txt`)
+- **Apple Lisa Software** — alternative disk set:
+  `https://archive.org/download/lisa-software/Lisa Software.zip`
+- **Mac GUI download**: Apple Lisa Software Disk Images
+  (macgui.com/downloads/?file_id=34886)
+- **Lisa OS 3.1 source** (Apple Academic License; read-only, do NOT
+  commit): released by the Computer History Museum, January 2023 —
+  see https://computerhistory.org (search "Lisa source code"); Ars
+  Technica coverage:
+  https://arstechnica.com/information-technology/2023/01/pioneering-apple-lisa-goes-open-source-thanks-to-computer-history-museum/
+
+## 3. Hardware documentation (bitsavers tree + mirrors) [C]
+
+Canonical tree: `bitsavers.org/pdf/apple/lisa/` (blocks automated
+access). Working mirrors used for this research:
+
+- **decromancer mirror**: `https://archive.decromancer.ca/bitsavers.org/pdf/apple/lisa/`
+- **CHM mirror**: `bitsavers.computerhistory.org/pdf/apple/lisa/`
+- **archive.org bitstreams**: e.g.
+  `https://archive.org/details/bitsavers_applelisahReferenceManualJul81_5868842`
+
+Key documents (with archive.org full-text mirrors):
+
+| Document | Where |
+|---|---|
+| Lisa Hardware Reference Manual (Jul 1981) | bitsavers `hardware/Lisa_Hardware_Reference_Manual_Jul81.pdf`; extract in `docs/manuals/` |
+| Lisa Hardware Manual (Sep 1982) | bitsavers `hardware/Lisa_Hardware_Manual_Sep82.pdf` |
+| Lisa Owners Guide (1983) | archive.org `bitsavers_applelisaorsGuide1983_10448859` |
+| Lisa Operating System Reference Manual (Mar 1982) | archive.org `bitsavers_applelisaomReferenceManualMar82_3644041` |
+| Lisa Device Driver Manual | in DTC item `LCP Lisa Operating System/Lisa Device Driver Manual/` |
+| Lisa service/schematics | DTC item `LCP Lisa Hardware/Lisa Schematics/`, bitsavers `hardware/` board photos |
+| Lisa 1→2 upgrade manual (9.4 MB) | DTC item `LCP Lisa Hardware/Lisa1to2Upgrade.pdf` |
+| CS460 Lisa hardware course notes | DTC item `LCP Lisa Hardware/LisaHardwareInfoCS460.pdf`; extract in `docs/manuals/` |
+| Lisa patents | DTC item `LCP Lisa Hardware/Lisa Patents/`; bitsavers `_patent.pdf` |
+
+## 4. Reference emulators (differential runners, not dependencies) [C]
+
+- **LisaEm** — https://github.com/rayarachelian/lisaem (GPL; wxWidgets;
+  the canonical Lisa emulator; use for trace comparison only)
+- **granny-smith** — https://github.com/pappadf/granny-smith (browser
+  Lisa 2 → PowerMac emulator; boots Lisa OS)
+
+## 5. General references [C]
+
+- LisaFAQ: https://lisafaq.sunder.net/single.html (extract captured;
+  the single-page FAQ truncated at ~32 KB, browse the multi-page version
+  for section 3.16+ details)
+- Wikipedia: https://en.wikipedia.org/wiki/Apple_Lisa (full article
+  captured during research)
+- ArchiveOS: https://archiveos.org/lisaos/ (blocked automated access
+  during this pass)
+
+## 6. License and storage policy summary
+
+- Apple CHM source (Lisa OS 3.1 + apps): **read as documentation only**;
+  never redistribute; hardware notes written in our own words.
+- ROM dumps and disk images: presumed abandonware; may be stored in-repo
+  for development and regression testing; removed promptly on
+  rights-holder request (README NOTICE).
+- bitsavers/archive.org documents: public preservation archives; text
+  extracts kept with provenance headers in `docs/manuals/PROVENANCE.md`.
