@@ -255,3 +255,7 @@ This gives the concrete 6504/VIA-parallel protocol surface needed for M4 (comman
 - `INT1TAB/INT2TAB` both: `0,5,10,15,4,9,14,3,8,13,2,7,12,1,6,11` (9:1 interleave on top of 5:1).
 - Read command (`COMMAND_BUFFER[0]==0`): next state read, `EXPECT_HS=2`. Write goes to WRT path.
 - Bad-response handling: negative reply `$00` for Profile/Seagate, `$69` for Widget (`DRIVETYPE>=2`).
+
+### Clarification (7/8 low-level boundary)
+- Sony OS-side (`SONYASM`) handles block<->(track,side,sector) mapping, 24-byte header packing/unpacking, and command interface to I/O ROM/6504; it does **not** contain GCR nibble/sync tables. GCR encoding/decoding and disk-bitstream timing live on I/O ROM / controller side (see `images/roms/lisa_rom_collection/Lisa_IO_ROM_88_Sources.zip`, IO_ROM_88 listing).
+- Twiggy low-level command execution similarly crosses ROM/firmware boundary (`twig_entry=$FE0094`, RWTS/interrupt structures in OS side). Full low-level opcodes/timing require ROM/firmware-side analysis.
