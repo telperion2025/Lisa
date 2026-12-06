@@ -47,20 +47,30 @@ class LisaIO:
         # [TBD] Provisional input defaults so ROM POST can progress past
         # hardware-wait loops. Bit meanings need confirmation from schematics.
         # ROM H polls VIA1 IRB bit 6 (phys 0xD901, logical 0xFCD901).
-        self.via1.irb_in = 0x40
+        # ROM H polls VIA1 IRB bit 1 (phys 0xD901, FE2138 COPS/comm wait).
+        # ROM H polls VIA2 IRB bit 4 (phys 0xDD81, logical 0xFCDD81).
+        # ROM H polls VIA2 IFR bit 1 / CA2 (FE2DC6) - provisional.
+        self.via1.irb_in = 0x42
+        self.via2.irb_in = 0x10
+        self.via2.ifr = 0x02
         self.log = []
         self.log_limit = 500
 
     def _decode_via(self, phys: int):
-        # ROM-observed VIA access: logical 0xFCD901 -> phys 0xD901 with SORG=0, stride 8
-        # OS source: VIA1=IOSpace+(D101|D801)=0xFCDD01, VIA2=0xFCDD81 (logical).
-        # With SORG=0 these become phys 0xDD01/0xDD81. Support both windows.
-        for base, via in ((0x000D901, self.via1), (0x00FCD901, self.via1),
-                          (0x000DD01, self.via1), (0x00FCDD01, self.via1),
-                          (0x000DD81, self.via2), (0x00FCDD81, self.via2)):
+        # ROM-observed VIA1 access: logical 0xFCD901 -> phys 0xD901 with SORG=0, stride 8.
+        # ROM-observed VIA2 access: logical 0xFCDD81 -> phys 0xDD81 with SORG=0, stride 2
+        # (FE2DC6: MOVE.B 26(A0),D0 reads IFR reg13 as base+26 = base+13*2).
+        # OS source names: VIA1=IOSpace+0x0DC01, VIA2=0xFCD801 (logical); physical mapping
+        # depends on SORG/window. Support observed windows; [TBD] confirm full decode.
+        for base, via, stride in (
+            (0x000D901, self.via1, 8), (0x00FCD901, self.via1, 8),
+            (0x000DD01, self.via1, 8), (0x00FCDD01, self.via1, 8),
+            (0x000DD81, self.via2, 2), (0x00FCDD81, self.via2, 2),
+            (0x000D981, self.via2, 2), (0x00FCD981, self.via2, 2),  # [TBD] alt base
+        ):
             delta = phys - base
-            if 0 <= delta <= 15*8 and delta % 8 == 0:
-                return via, delta // 8
+            if 0 <= delta <= 15 * stride and delta % stride == 0:
+                return via, delta // stride
         return None, None
 
     def _is_io_space(self, phys: int) -> bool:
@@ -78,9 +88,11 @@ class LisaIO:
                 self.log.append(("R", hex(phys), via.name, reg, hex(v)))
             return v
         if self._is_io_space(phys):
+            # [TBD] Unknown IO reads default to 0x00; specific device models
+            # must replace this (0xFF caused false-positive ROM poll loops).
             if len(self.log) < self.log_limit:
                 self.log.append(("R", hex(phys), "IO", None, "0x0"))
-            return 0
+            return 0x00
         return None
 
     def write(self, phys: int, n: int, value: int) -> bool:

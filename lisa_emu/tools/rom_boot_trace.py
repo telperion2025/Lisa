@@ -29,8 +29,9 @@ def main() -> int:
     if args.bootstrap_seg126:
         m.mmu.set_regs(0, 126, sorg=0x0000, slim=0x0901)
     img = m.load_boot_rom_pair(args.lo, args.hi, base=base)
-    # mirror vectors at 0 for reset read
-    m.bus[0:len(img)] = img
+    # mirror ROM at 0 for reset vectors and ROM-data aliasing (MMU-off).
+    # [TBD] refine with proper ROM/RAM overlay model.
+    m.mirror_rom(img, addr=0)
     ssp, pc = m.reset_vectors()
     print(f"ROM={Path(args.lo).name}+{Path(args.hi).name} base={base:#x} SSP={ssp:#x} PC={pc:#x}")
 

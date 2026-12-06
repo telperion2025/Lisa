@@ -15,7 +15,7 @@ class TestROMBootTrace(unittest.TestCase):
         m = Machine('lisa2', use_mmu=True)
         m.mmu.setup = True
         img = m.load_boot_rom_pair(lo, hi, base=0x00FE0000)
-        m.bus[0:len(img)] = img
+        m.mirror_rom(img, addr=0)  # ROM alias at 0 for vectors/MMU-off reads
         ssp, pc = m.reset_vectors()
         self.assertEqual(pc, 0xFE00F6)
         seen = []

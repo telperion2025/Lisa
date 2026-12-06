@@ -15,7 +15,7 @@ class TestROMMMUProgramming(unittest.TestCase):
         # Preload seg126 as ROM expects (observed entry check).
         m.mmu.set_regs(0, 126, sorg=0x0000, slim=0x0901)
         img = m.load_boot_rom_pair(lo, hi, base=0x00FE0000)
-        m.bus[0:len(img)] = img
+        m.mirror_rom(img, addr=0)  # ROM alias at 0 for vectors/MMU-off reads
         ssp, pc = m.reset_vectors()
         # Execute through MMU programming + setup-off.
         m.run_trace(pc, max_steps=12, ssp=ssp)

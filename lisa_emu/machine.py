@@ -198,6 +198,7 @@ class Machine:
         self.bus[base:end] = data
         self.rom_base = base
         self.rom_size = len(data)
+        self.cpu.rom_write_protect.append((base & 0xFFFFFF, (end - 1) & 0xFFFFFF))
 
     def load_boot_rom_pair(self, lo_path: str | Path, hi_path: str | Path,
                            base: int = DEFAULT_BOOT_ROM_BASE) -> bytes:
@@ -207,6 +208,20 @@ class Machine:
         image = interleave_rom_pairs(lo, hi)
         self.load_rom(image, base=base)
         return image
+
+    def mirror_rom(self, image: bytes, addr: int = 0) -> None:
+        """Add a ROM read overlay at addr (reads return ROM, writes go to RAM).
+
+        Used for MMU-off boot-ROM aliasing at physical 0 while keeping low RAM
+        writable. [TBD] refine with proper hardware ROM/RAM overlay model.
+        """
+        end = addr + len(image)
+        if addr < 0 or end > len(self.bus):
+            raise ValueError("ROM mirror does not fit")
+        self.cpu.rom_overlays.append((addr & 0xFFFFFF, (end - 1) & 0xFFFFFF, bytes(image)))
+        # Seed RAM with ROM image so data reads (vectors, constants) see ROM
+        # defaults, but RAM remains writable for workspace/stack/MMU tests.
+        self.bus[addr:end] = image
 
     def read_long_phys(self, addr: int) -> int:
         a = addr & 0xFFFFFF

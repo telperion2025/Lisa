@@ -31,6 +31,8 @@ class Emu68k:
         self.copro = copro
         self.lisa_mmu = lisa_mmu
         self.io = None  # optional IO handler: read(phys,n)->int|None, write(phys,n,val)->bool
+        self.rom_write_protect: list[tuple[int, int]] = []  # (start, end) inclusive
+        self.rom_overlays: list[tuple[int, int, bytes]] = []  # (start, end, data) read-overlay
         self._mmu: dict[str, int] = {name: 0 for name in _M68K_MMU_REGS}
         self._ctrl: dict[int, int] = {}
         self._atc: dict[tuple[object, ...], tuple[int, bool, bool, bool]] = {}
@@ -97,6 +99,15 @@ class Emu68k:
             v = io.read(phys, n)
             if v is not None:
                 return v & ((1 << (8 * n)) - 1)
+        # ROM read overlay (e.g. boot ROM mirrored at 0 for MMU-off alias).
+        # Reads prefer ROM overlay; writes still go to underlying RAM.
+        # [TBD] refine with real hardware overlay control (dirty-RAM window,
+        # overlay disable). This keeps ROM code/data intact but means low-RAM
+        # tests in overlaid range will see ROM.
+        for start, end, data in getattr(self, "rom_overlays", ()):
+            if start <= phys and (phys + n - 1) <= end:
+                off = phys - start
+                return int.from_bytes(data[off:off + n], "big")
         return _read_mem(self.mem, phys, n, "big")
 
     def _write(self, a: int, n: int, v: int) -> None:
@@ -108,6 +119,10 @@ class Emu68k:
         io = self.io
         if io is not None and io.write(phys, n, masked):
             return
+        # ROM ranges are read-only (writes ignored).
+        for start, end in getattr(self, 'rom_write_protect', ()):
+            if start <= phys and (phys + n - 1) <= end:
+                return
         _write_mem(self.mem, phys, masked.to_bytes(n, "big"))
 
     def _mmu_enabled(self) -> bool:
