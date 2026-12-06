@@ -242,3 +242,9 @@ Note: this is a protocol/structure map; exact 6-byte command field meanings shou
 - Non-I/O requests routed to `FMTCMD` path.
 
 This gives the concrete 6504/VIA-parallel protocol surface needed for M4 (command framing, handshake values, block transfer/checksum, spare-table format path).
+
+### Sony (step 7) — block/track zone table (SONYASM)
+- `SNYENDT/SNYENDB` table encodes variable sectors-per-track zones (GCR groupings) for 800/1600 block Sony disks. Entries (word,word) include:
+  - top-side progression: `(15*256+12,0), (31*256+11,192), (47*256+10,368), (63*256+9,528), (79*256+8,672)`
+  - bottom-side progression: `(64*256+8,800), (48*256+9,928), (32*256+10,1072), (16*256+11,1232), (0*256+12,1408)`
+- Confirms 800 blocks/side and zone-varying sectors/track (12 down to 8 sectors/track ranges), matching Sony GCR variable-speed zones. Full decode routine is `LOOP2/FNDBLK` above table.
