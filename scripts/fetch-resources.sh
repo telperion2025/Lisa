@@ -75,11 +75,34 @@ fetch_manuals() {
     #   https://archive.decromancer.ca/bitsavers.org/pdf/apple/lisa/  (mirror)
 }
 
+
+fetch_io() {
+    # COPS / I/O-board material (fleet-coder request, docs/research/cops-input.md)
+    # bitsavers canonical tree (blocked for bots; fine from a dev machine):
+    local BS="http://bitsavers.org/pdf/apple/lisa/hardware"
+    mkdir -p "$ROOT/docs/manuals/pdf/io_board" "$ROOT/docs/research/cops"
+    # COP421 program disassembly with comments — the COPS ground truth
+    fetch "$BS/COP421/lisacop.txt" "$ROOT/docs/research/cops/lisacop.txt"
+    # I/O board schematics (Lisa 1 + Lisa 2/10) and sibling motherboard dirs
+    fetch "$BS/Lisa_1_IO_Board/050-4008-K_Lisa_IO.pdf" "$ROOT/docs/manuals/pdf/io_board/050-4008-K_Lisa_IO.pdf"
+    fetch "$BS/Lisa_1_IO_Board/620-0117-P-1of1.pdf"    "$ROOT/docs/manuals/pdf/io_board/620-0117-P-1of1.pdf"
+    fetch "$BS/Lisa_2_10_IO_Board/050-4019-A_Lisa_IO_2-10.pdf" "$ROOT/docs/manuals/pdf/io_board/050-4019-A_Lisa_IO_2-10.pdf" || echo "warn: 2/10 IO schematic name may differ; list $BS/Lisa_2_10_IO_Board/" 
+    # Updated hardware manual + first-party Kato memo + parallel (Profile) card
+    fetch "$BS/../Lisa_Hardware_Manual_Sep82.pdf" "$ROOT/docs/manuals/pdf/Lisa_Hardware_Manual_Sep82.pdf"
+    fetch "$BS/../../../development_history/memos/Kato_-_Lisa_Hardware_19851012.pdf" "$ROOT/docs/manuals/pdf/Kato_-_Lisa_Hardware_19851012.pdf" || true
+    fetch "http://bitsavers.trailing-edge.com/pdf/apple/lisa/service/029-0176-A_Lisa_Parallel_Interface_Card.pdf" "$ROOT/docs/manuals/pdf/io_board/029-0176-A_Lisa_Parallel_Interface_Card.pdf"
+    # Full OCR text of the Jul81 reference manual (COPS protocol pp.26-36)
+    fetch "$IA/bitsavers_applelisahReferenceManualJul81_5868842/Lisa_Hardware_Reference_Manual_Jul81_djvu.txt" \
+          "$ROOT/docs/manuals/pdf/Lisa_Hardware_Reference_Manual_Jul81_djvu.txt"
+    echo "IO_ROM_88: also grab IO_ROM_88_Listing_Dec83.pdf from $BS/../firmware/"
+}
+
 case "$MODE" in
-    --all)     fetch_roms; fetch_os; fetch_manuals ;;
+    --all)     fetch_roms; fetch_os; fetch_manuals; fetch_io ;;
     --roms)    fetch_roms ;;
     --os)      fetch_os ;;
     --manuals) fetch_manuals ;;
-    *) echo "usage: $0 [--all|--roms|--os|--manuals]"; exit 2 ;;
+    --io)      fetch_io ;;
+    *) echo "usage: $0 [--all|--roms|--os|--manuals|--io]"; exit 2 ;;
 esac
 echo "done."
