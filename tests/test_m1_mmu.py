@@ -68,5 +68,104 @@ class TestLisaMMU(unittest.TestCase):
         self.assertEqual(sorg, 0x0000)
 
 
+
+from lisa_emu import Asm68k, Emu68k
+
+
+class TestLisaMMUCPUIntegration(unittest.TestCase):
+    def test_cpu_executes_with_identity_mapped_mmu(self):
+        mmu = LisaMMU(setup=False)
+        # Identity map segment 0 (0x000000-0x01FFFF): SORG=0, SLIM RW full
+        mmu.set_regs(context=0, segment=0, sorg=0x000, slim=0x0700)
+        mem = bytearray(0x20000)
+        code, _, _ = Asm68k().assemble([
+            "MOVE.L #$12345678, D0",
+            "STOP #$2700",
+        ], 0x1000)
+        mem[0x1000:0x1000+len(code)] = code
+        emu = Emu68k(mem, lisa_mmu=mmu)
+        self.assertEqual(emu.run(0x1000), 0x12345678)
+
+    def test_cpu_translated_data_access(self):
+        # Map logical segment 0 to physical base 0x00400 (SORG=2 => 2*512=0x400)
+        # So logical 0x0000 maps to physical 0x0400.
+        mmu = LisaMMU(setup=False)
+        mmu.set_regs(context=0, segment=0, sorg=0x002, slim=0x0700)
+        mem = bytearray(0x10000)
+        # Put data at physical 0x0400+0x200 = 0x0600
+        mem[0x0600] = 0xDE
+        mem[0x0601] = 0xAD
+        mem[0x0602] = 0xBE
+        mem[0x0603] = 0xEF
+        # Code at logical 0x1000 => physical 0x1400
+        code, _, _ = Asm68k().assemble([
+            "MOVE.L $0200, D0",   # logical 0x0200 -> physical 0x0600
+            "STOP #$2700",
+        ], 0x1000)
+        phys_code = 0x0400 + 0x1000
+        mem[phys_code:phys_code+len(code)] = code
+        emu = Emu68k(mem, lisa_mmu=mmu)
+        self.assertEqual(emu.run(0x1000), 0xDEADBEEF)
+
+    def test_cpu_turns_setup_off_via_control_port(self):
+        # Start in setup mode (passthrough). Code disables setup, then reads
+        # from a mapped location.
+        mmu = LisaMMU(setup=True, context=0)
+        # Identity map segment 0 for when setup turns off.
+        mmu.set_regs(context=0, segment=0, sorg=0x000, slim=0x0700)
+        mem = bytearray(0x10000)
+        mem[0x0200] = 0xCA
+        mem[0x0201] = 0xFE
+        mem[0x0202] = 0xBA
+        mem[0x0203] = 0xBE
+        # Code: read setup-reset port (disables MMU setup), then load value
+        # Use TST.B $00FCE012 to turn setup off.
+        code, _, _ = Asm68k().assemble([
+            "TST.B $00FCE012",   # setup off
+            "MOVE.L $0200, D0",
+            "STOP #$2700",
+        ], 0x1000)
+        mem[0x1000:0x1000+len(code)] = code
+        emu = Emu68k(mem, lisa_mmu=mmu)
+        result = emu.run(0x1000)
+        self.assertFalse(mmu.setup)
+        self.assertEqual(result, 0xCAFEBABE)
+
+    def test_cpu_writes_mmu_registers_in_setup_mode(self):
+        # Use CPU to program SORG/SLIM like ROM/OS does.
+        mmu = LisaMMU(setup=True, context=0)
+        mem = bytearray(0x20000)
+        # Program segment 0: SLIM=0x0700, SORG=0x0002 (map to phys 0x400)
+        # Then turn setup off and read through translation.
+        mem[0x0400] = 0x11
+        mem[0x0401] = 0x22
+        mem[0x0402] = 0x33
+        mem[0x0403] = 0x44
+        code, _, _ = Asm68k().assemble([
+            # set setup on (already on, but be explicit)
+            "TST.B $00FCE010",
+            # write SLIM for segment 0 at 0x00008000 (seg0*0x20000 + 0x8000)
+            "MOVE.W #$0700, D0",
+            "MOVE.W D0, $00008000",
+            # write SORG for segment 0 at 0x00008008
+            "MOVE.W #$0002, D0",
+            "MOVE.W D0, $00008008",
+            # setup off
+            "TST.B $00FCE012",
+            # now logical 0x0000 should map to physical 0x0400
+            "MOVE.L $0000, D0",
+            "STOP #$2700",
+        ], 0x1000)
+        # Code runs at physical 0x1000 while setup is on. After setup off,
+        # same logical PC is translated via SORG=2 => physical 0x1400.
+        mem[0x1000:0x1000+len(code)] = code
+        mem[0x1400:0x1400+len(code)] = code
+        emu = Emu68k(mem, lisa_mmu=mmu)
+        result = emu.run(0x1000)
+        sorg, slim = mmu.get_regs(0, 0)
+        self.assertEqual(slim, 0x0700)
+        self.assertEqual(sorg, 0x0002)
+        self.assertEqual(result, 0x11223344)
+
 if __name__ == "__main__":
     unittest.main()

@@ -24,10 +24,11 @@ from ..defs import (AsmError, _68_MAX, _BF68, _M68K_FP_FMT, _M68K_FP_IMM,
 
 class Emu68k:
     def __init__(self, mem: bytearray, model: str = "68000",
-                 copro: str = "fpu") -> None:
+                 copro: str = "fpu", lisa_mmu=None) -> None:
         self.mem = mem
         self.model = model
         self.copro = copro
+        self.lisa_mmu = lisa_mmu
         self._mmu: dict[str, int] = {name: 0 for name in _M68K_MMU_REGS}
         self._ctrl: dict[int, int] = {}
         self._atc: dict[tuple[object, ...], tuple[int, bool, bool, bool]] = {}
@@ -41,13 +42,59 @@ class Emu68k:
         _write_mem(self.mem, a,
                    (v & ((1 << (8 * n)) - 1)).to_bytes(n, "big"))
 
+    def _lisa_ctrl(self, phys: int, is_write: bool, n: int, value: int = 0) -> int | None:
+        """Handle Lisa MMU control ports and setup-mode MMU register window.
+        Returns a value for reads, or 0 for handled writes, or None if not handled."""
+        mmu = self.lisa_mmu
+        if mmu is None:
+            return None
+        addr = phys & 0xFFFFFF
+        # Control ports (any access triggers; reads also trigger per TST.B usage)
+        if addr == 0x00FCE010:  # SETUP set
+            mmu.setup = True
+            return 0
+        if addr == 0x00FCE012:  # SETUP reset
+            mmu.setup = False
+            return 0
+        if addr == 0x00FCE008:  # SEG1 off
+            mmu.context &= ~1
+            return 0
+        if addr == 0x00FCE00A:  # SEG1 on
+            mmu.context |= 1
+            return 0
+        if addr == 0x00FCE00C:  # SEG2 off
+            mmu.context &= ~2
+            return 0
+        if addr == 0x00FCE00E:  # SEG2 on
+            mmu.context |= 2
+            return 0
+        # MMU SORG/SLIM register window: active when setup is on.
+        # Offset within 128K segment: 0x8000 = SLIM, 0x8008 = SORG.
+        if mmu.setup:
+            off = addr & 0x1FFFF
+            if off == 0x8000 or off == 0x8008:
+                if is_write:
+                    # Writes may be byte/word; store low bits.
+                    mmu.write_reg(addr, value)
+                    return 0
+                return mmu.read_reg(addr)
+        return None
+
     def _read(self, a: int, n: int, fetch: bool = False) -> int:
-        return _read_mem(self.mem, self._translate(a, False, fetch), n, "big")
+        phys = self._translate(a, False, fetch)
+        ctrl = self._lisa_ctrl(phys, False, n)
+        if ctrl is not None:
+            # Return ctrl value sized to request (big-endian)
+            return ctrl & ((1 << (8 * n)) - 1)
+        return _read_mem(self.mem, phys, n, "big")
 
     def _write(self, a: int, n: int, v: int) -> None:
-        p = self._translate(a, True)
-        _write_mem(self.mem, p,
-                   (v & ((1 << (8 * n)) - 1)).to_bytes(n, "big"))
+        phys = self._translate(a, True)
+        masked = v & ((1 << (8 * n)) - 1)
+        ctrl = self._lisa_ctrl(phys, True, n, masked)
+        if ctrl is not None:
+            return
+        _write_mem(self.mem, phys, masked.to_bytes(n, "big"))
 
     def _mmu_enabled(self) -> bool:
         if self.model in ("68040", "68060"):
@@ -331,6 +378,11 @@ class Emu68k:
     def _translate(self, addr: int, write: bool, fetch: bool = False
                    ) -> int:
         addr &= _68_MAX
+        if self.lisa_mmu is not None:
+            # Lisa MMU: 24-bit logical -> physical (or setup passthrough).
+            return self.lisa_mmu.translate(
+                addr & 0xFFFFFF, write=write,
+                supervisor=bool(self._sr & 0x2000))
         if self.model in ("68040", "68060"):
             phys, status, _last = self._translate040(addr, write, fetch)
         else:

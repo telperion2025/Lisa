@@ -124,11 +124,12 @@ class LisaMMU:
         type_field = (slim & SLIM_TYPE_MASK) >> SLIM_TYPE_SHIFT
 
         # Limit check. Length $00 means full segment allowed.
-        # Otherwise two's-complement length in 512-byte pages.
+        # Otherwise limit is the two's complement of allowed length in 512-byte
+        # pages (HW manual): $FF => 1 page, $FE => 2, etc.
+        # TODO(M1-MMU): model stack-direction bit (SLIM type bit 8 / LIM6 per
+        # manual) which reverses the valid range for stack segments. Current
+        # model handles the common non-stack case.
         if limit != 0x00:
-            # allowed when page is within limit window; exact Lisa semantics
-            # include stack-direction bit (bit 8/type LSB in some docs) and
-            # need full confirmation. Initial model: valid if page < (256-limit).
             max_pages = (-limit) & 0xFF  # two's complement magnitude
             if page >= max_pages:
                 raise LisaBusError(

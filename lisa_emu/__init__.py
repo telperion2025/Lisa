@@ -16,7 +16,9 @@ from .core import Emu68k
 from .tools.asm_common import Assembler
 from .tools.asm_m68k import Asm68k
 from .machine import LISA_MODELS, Machine, get_model
+from .lisa_mmu import LisaMMU, LisaBusError
 from .tools.disasm import disassemble_68k
 
 __all__ = ["AsmError", "Assembler", "Asm68k", "Emu68k",
-           "LISA_MODELS", "Machine", "get_model", "disassemble_68k"]
+           "LISA_MODELS", "Machine", "get_model", "disassemble_68k",
+           "LisaMMU", "LisaBusError"]
