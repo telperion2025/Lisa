@@ -176,6 +176,8 @@ class Machine:
         self.rom_base: int | None = None
         self.rom_size: int = 0
         self.floppy = None  # SonyDisk / controller (M3 scaffold)
+        self.profile = None  # ProFile/Widget drive (M4 scaffold)
+        self.twiggy = None   # TwiggyController (M5 scaffold)
 
     # -- peripheral attachment points (M2+) --------------------------
     # video: VideoDevice(self, VIDEO_WIDTH, VIDEO_HEIGHT, VIDEO_BUFFER_BYTES)
