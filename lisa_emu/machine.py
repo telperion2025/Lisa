@@ -279,3 +279,8 @@ class Machine:
             sorg, slim = self.mmu.get_regs(context, seg)
             out.append({"seg": seg, "sorg": sorg, "slim": slim})
         return out
+
+    def dump_mem(self, addr: int, length: int = 64) -> bytes:
+        a = addr & 0xFFFFFF
+        end = min(len(self.bus), a + max(0, length))
+        return bytes(self.bus[a:end])
