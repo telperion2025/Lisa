@@ -39,11 +39,12 @@ which ROMs it needs.
   `https://archive.org/download/lisa-software/Lisa Software.zip`
 - **Mac GUI download**: Apple Lisa Software Disk Images
   (macgui.com/downloads/?file_id=34886)
-- **Lisa OS 3.1 source** (Apple Academic License; read-only, do NOT
-  commit): released by the Computer History Museum, January 2023 —
-  see https://computerhistory.org (search "Lisa source code"); Ars
-  Technica coverage:
-  https://arstechnica.com/information-technology/2023/01/pioneering-apple-lisa-goes-open-source-thanks-to-computer-history-museum/
+- **Lisa OS 3.1 source** (CHM release, January 2023): project owner directed this is
+  public domain and may be committed to the repo. Direct archive URL seen in public
+  metadata: `https://d1yx3ys82bpsa0.cloudfront.net/source/lisa-source.zip` (also
+  distributed via CHM form: https://info.computerhistory.org/apple-lisa-code).
+  Original CHM distribution was under Apple Academic License Agreement; owner
+  direction overrides the earlier "do not commit" note.
 
 ## 3. Hardware documentation (bitsavers tree + mirrors) [C]
 
@@ -88,8 +89,9 @@ Key documents (with archive.org full-text mirrors):
 
 ## 6. License and storage policy summary
 
-- Apple CHM source (Lisa OS 3.1 + apps): **read as documentation only**;
-  never redistribute; hardware notes written in our own words.
+- Apple CHM source (Lisa OS 3.1 + apps): stored in repo per project owner direction
+  (owner states public domain; original CHM distribution was under Apple Academic
+  License Agreement). Hardware notes should still be written in our own words where possible.
 - ROM dumps and disk images: presumed abandonware; may be stored in-repo
   for development and regression testing; removed promptly on
   rights-holder request (README NOTICE).

@@ -49,5 +49,5 @@ Follows the Pre-1990 Emulation Campaign doctrine: spec before code, Python first
 
 ## Software assets and licensing
 
-- Lisa OS 3.1 source is public via the Computer History Museum (Apple Academic License Agreement, released January 2023). It is used as *documentation only* and is not redistributed in this repo.
+- Lisa OS 3.1 source (CHM release, January 2023) is stored in this repo per project owner direction (`images/source/lisa-source/` when fetched). Original CHM distribution was under the Apple Academic License Agreement; project owner has directed that it be treated as public domain and committed.
 - ROM and disk images committed here are for development and regression testing only, and are presumed abandonware; rights-holders who object can open an issue and the image will be removed promptly.

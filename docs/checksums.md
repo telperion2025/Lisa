@@ -23,3 +23,8 @@ MD5 (Lisa1to2Upgrade.pdf) = d769d74ebe959aacce8bd82f47c395b1
 MD5 (LisaHardwareInfoCS460.pdf) = 192a020d8b86fcbe95b9996a8877acbb
 MD5 (Lisa_Hardware_Reference_Manual_Jul81.pdf) = f2cb68e13cac228429b7943e6513bbb6
 ```
+
+## images/source
+```
+MD5 (lisa-source.zip) = 8a21ac7d3ee5dd01c044f0c4f24b582a
+```

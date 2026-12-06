@@ -62,13 +62,14 @@ spec/roadmap phase. Read this file, then `docs/design-spec.md`, then
 
 ## Environment and assets
 
-- ROM/disk binaries are NOT in the repo and cannot be fetched from a
-  sandboxed environment (binary downloads are proxy-blocked). Andrew runs
-  `scripts/fetch-resources.sh` locally. **Never commit ROM or disk
+- ROM/disk binaries and reference documents may be fetched via
+  `scripts/fetch-resources.sh` where network access allows. **Never commit ROM or disk
   binaries as text, and never fabricate "expected" behavior you could not
   verify against a real image or a primary document.**
-- Licensing: the CHM Lisa OS 3.1 source is used as documentation only and
-  is never redistributed. Keep it that way.
+- Lisa OS 3.1 source (CHM release, Jan 2023): project owner has directed that this
+  source is public domain and may be committed to the repo. Store under
+  `images/source/lisa-source/` and use it as implementation/reference documentation.
+  (Original CHM distribution noted Apple Academic License; follow owner direction.)
 
 ## Roadmap maintenance
 
