@@ -103,3 +103,14 @@ Key documents (with archive.org full-text mirrors):
   rights-holder request (README NOTICE).
 - bitsavers/archive.org documents: public preservation archives; text
   extracts kept with provenance headers in `docs/manuals/PROVENANCE.md`.
+
+
+## vintagecomputer.ca (2026-12-06 check)
+
+Source: https://vintagecomputer.ca/files/Apple/Lisa/
+
+Directories present: `firmware/`, `schematics/`, `SunRemarketing/`, `Testing/`, `Twiggy/`.
+- `schematics/` and `Testing/` were empty at time of check.
+- `firmware/Lisa1/` contained `CPU-U13D-341-0175-REVB-AM2764DC.bin`, `CPU-U14D-341-0176-REVB-AM2764DC.bin`, `IO-341-0138-REVF-D2732A.bin` (SHA1: `a6fa3047...`, `f46d3a53...`, `872211d2...`) — all identical to ROMs already in `images/roms/lisa_rom_collection/`.
+- `Twiggy/Twiggy-5.25-final.zip` contained 3D-print STL/3MF case files (not emulator-useful).
+- `SunRemarketing/` contained MacWorks Plus hard disk install instructions and Sun Remarketing catalogs (historical/marketing; not stored).
