@@ -144,9 +144,12 @@ class LisaIO:
         if self._is_io_space(phys):
             # [TBD] Unknown IO reads default to 0x00; specific device models
             # must replace this (0xFF caused false-positive ROM poll loops).
+            # Exception: slot/card signature scan space (0xC100-0xC1FF) returns 0xFF
+            # as open-bus/no-card so all-zero checksum false-positives are avoided.
+            v = 0xFF if 0x000C100 <= phys <= 0x000C1FF else 0x00
             if len(self.log) < self.log_limit:
-                self.log.append(("R", hex(phys), "IO", None, "0x0"))
-            return 0x00
+                self.log.append(("R", hex(phys), "IO", None, hex(v)))
+            return v
         return None
 
     def write(self, phys: int, n: int, value: int) -> bool:
