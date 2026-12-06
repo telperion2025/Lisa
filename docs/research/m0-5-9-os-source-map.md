@@ -227,3 +227,18 @@ Notes: confirms Sony 80 tracks (0-79), 2 heads, sectors 0-12, 2:1 interleave, 80
 - Multi-block state machine includes read-next/write-next and spare-table update handshake.
 
 Note: this is a protocol/structure map; exact 6-byte command field meanings should be fully enumerated from PROFILEASM command construction (next detailed pass if needed for M4).
+
+### Profile/Widget (step 9) — command-byte encoding (PROFILEASM extract)
+- `SEND_CMD`: command in `CMD_BUF` (type/len in byte0 low nibble; bytes follow; 1-byte checksum = ~sum sent to ORA). Parity checked via IFR bit 3.
+- Multi-block I/O (`S50`): cmd `$26` (multi-block transfer request). `CMD_BUF[0]=$26`, `CMD_BUF[1]=command`, `CMD_BUF[2..]=command+sector`, block count overlaid at `CMD_BUF[2]`. Max 127 blocks per command.
+  - Read command: `EXPECT_HS=$22`, next state `RD_NEXT`.
+  - Write command: `EXPECT_HS=$23`, next state `WRT_NEXT`.
+- Read-next state (`S51`): reads data then widget header (`RD_WHDR`), verifies checksum/header (`OKXFERNEXT`), increments `PSECTOR`, decrements `CXFERCNT`; on complete expects HS=1 and advances; on firmware non-fatal error reissues MULTI_CMD.
+- Write-check state (`S53`): reads response; `$23` => continue WRT_NEXT (or complete with HS=$27), `$A3` => WRT_STATUS, other => bad response.
+- Widget format/spare-table diag commands:
+  - `S60`: `$120D` = diag command read spare table; expect HS `$0F`.
+  - `S62`: `$160E` = diag command write spare table; `CMD_BUF+2=$F0783C1E` (fence); expect HS `$10`.
+  - `S63`: writes 512-byte spare table, expects HS 6.
+- Non-I/O requests routed to `FMTCMD` path.
+
+This gives the concrete 6504/VIA-parallel protocol surface needed for M4 (command framing, handshake values, block transfer/checksum, spare-table format path).
