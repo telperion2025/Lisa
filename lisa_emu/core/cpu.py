@@ -2330,6 +2330,58 @@ class Emu68k:
                     self._set(dst, size, v, d, a)
                     self._flags(f, v, size, 0, 0)
                     continue
+                # ABCD
+                if (op & 0xF1F0) == 0xC100:
+                    ry = (op >> 9) & 7
+                    rx = op & 7
+                    if op & 8:
+                        a[rx] = (a[rx] - 1) & _68_MAX
+                        a[ry] = (a[ry] - 1) & _68_MAX
+                        sv = self._read(a[rx], 1); dv = self._read(a[ry], 1)
+                    else:
+                        sv = d[rx] & 0xFF; dv = d[ry] & 0xFF
+                    lo = (dv & 0xF) + (sv & 0xF) + xf
+                    hi = (dv >> 4) + (sv >> 4)
+                    if lo > 9:
+                        lo += 6; hi += 1
+                    carry = 0
+                    if hi > 9:
+                        hi += 6; carry = 1
+                    result = ((hi & 0xF) << 4) | (lo & 0xF)
+                    if op & 8:
+                        self._write(a[ry], 1, result)
+                    else:
+                        d[ry] = (d[ry] & 0xFFFFFF00) | result
+                    f[1] = int(result == 0) and f[1]
+                    f[3] = carry; xf = carry
+                    f[0] = (result >> 7) & 1
+                    continue
+                # SBCD
+                if (op & 0xF1F0) == 0x8100:
+                    ry = (op >> 9) & 7
+                    rx = op & 7
+                    if op & 8:
+                        a[rx] = (a[rx] - 1) & _68_MAX
+                        a[ry] = (a[ry] - 1) & _68_MAX
+                        sv = self._read(a[rx], 1); dv = self._read(a[ry], 1)
+                    else:
+                        sv = d[rx] & 0xFF; dv = d[ry] & 0xFF
+                    lo = (dv & 0xF) - (sv & 0xF) - xf
+                    hi = (dv >> 4) - (sv >> 4)
+                    if lo < 0:
+                        lo += 10; hi -= 1
+                    carry = 0
+                    if hi < 0:
+                        hi += 10; carry = 1
+                    result = ((hi & 0xF) << 4) | (lo & 0xF)
+                    if op & 8:
+                        self._write(a[ry], 1, result)
+                    else:
+                        d[ry] = (d[ry] & 0xFFFFFF00) | result
+                    f[1] = int(result == 0) and f[1]
+                    f[3] = carry; xf = carry
+                    f[0] = (result >> 7) & 1
+                    continue
                 if (op & 0xF000) in (0x8000, 0x9000, 0xB000, 0xC000, 0xD000):
                     size = (op >> 6) & 3
                     if size == 3:
