@@ -175,6 +175,7 @@ class Machine:
         self.scheduler = Scheduler(CPU_HZ)
         self.rom_base: int | None = None
         self.rom_size: int = 0
+        self.floppy = None  # SonyDisk / controller (M3 scaffold)
 
     # -- peripheral attachment points (M2+) --------------------------
     # video: VideoDevice(self, VIDEO_WIDTH, VIDEO_HEIGHT, VIDEO_BUFFER_BYTES)
@@ -208,6 +209,13 @@ class Machine:
         image = interleave_rom_pairs(lo, hi)
         self.load_rom(image, base=base)
         return image
+
+    def insert_floppy(self, path: str | Path):
+        """Load a Sony DC42/raw disk image (M3 scaffold)."""
+        from .io.sony_disk import SonyDisk, load_sony_image
+        disk = SonyDisk(load_sony_image(path))
+        self.floppy = disk
+        return disk
 
     def mirror_rom(self, image: bytes, addr: int = 0) -> None:
         """Add a ROM read overlay at addr (reads return ROM, writes go to RAM).

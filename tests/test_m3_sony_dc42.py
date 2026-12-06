@@ -1,0 +1,53 @@
+import io
+import zipfile
+import unittest
+
+from lisa_emu.io.sony_disk import (
+    BLOCKS_PER_SIDE,
+    BYTES_PER_SECTOR,
+    DC42Image,
+    SonyDisk,
+    address_to_block,
+    block_to_address,
+    parse_dc42,
+    sectors_per_track,
+)
+
+
+class SonyDC42Tests(unittest.TestCase):
+    def test_geometry_from_sonyasm_table(self):
+        self.assertEqual(BLOCKS_PER_SIDE, 800)
+        self.assertEqual([sectors_per_track(t) for t in (0, 15, 16, 31, 32, 47, 48, 63, 64, 79)],
+                         [12, 12, 11, 11, 10, 10, 9, 9, 8, 8])
+
+    def test_block_address_round_trip(self):
+        for b in [0, 1, 11, 12, 191, 192, 368, 528, 672, 799, 800, 991, 1599]:
+            sides = 2
+            if b >= 800:
+                # top side
+                pass
+            a = block_to_address(b, sides=2)
+            b2 = address_to_block(a.side, a.track, a.sector, sides=2)
+            self.assertEqual(b2, b)
+            self.assertTrue(0 <= a.sector < sectors_per_track(a.track))
+
+    def test_dc42_parse_tosec_office_system_disk1(self):
+        z = zipfile.ZipFile('images/disks/Apple_Lisa_TOSEC_2012_04_23.zip')
+        name = [n for n in z.namelist() if 'Lisa Office System (1984)(Apple)(Disk 1 of 5).zip' in n][0]
+        z2 = zipfile.ZipFile(io.BytesIO(z.read(name)))
+        img_name = [n for n in z2.namelist() if n.endswith('.image')][0]
+        img = parse_dc42(z2.read(img_name))
+        self.assertEqual(img.data_size, 409600)
+        self.assertEqual(img.tag_size, 9600)
+        self.assertEqual(img.block_count, 800)
+        self.assertEqual(img.sides, 1)
+        b0 = img.read_block(0)
+        self.assertEqual(len(b0), BYTES_PER_SECTOR)
+        # Lisa boot block contains boot signature $AAAA (observed in image).
+        self.assertIn(b'\xAA\xAA', b0[:64])
+        disk = SonyDisk(img)
+        self.assertEqual(disk.read_sector(0, 0, 0), b0)
+
+
+if __name__ == '__main__':
+    unittest.main()
