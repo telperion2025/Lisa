@@ -1514,7 +1514,14 @@ class Emu68k:
                         f[3] = 0
                     continue
                 if md_src == 0:
-                    raise AsmError("68000 divide by zero")
+                    # Divide by zero exception (vector 5)
+                    set_sr(get_sr() | 0x2000)
+                    a[7] = (a[7] - 4) & _68_MAX
+                    self._write(a[7], 4, pc)
+                    a[7] = (a[7] - 2) & _68_MAX
+                    self._write(a[7], 2, get_sr())
+                    pc = self._read(5 * 4, 4) & _68_MAX
+                    continue
                 if md_wide:
                     dividend = (d[dh] << 32) | d[dl]
                     if md_signed:
@@ -1686,7 +1693,13 @@ class Emu68k:
                 f[1] = int(value == 0)
                 f[2] = f[3] = 0
                 if value < 0 or value > bound:
-                    return d[0]
+                    # CHK exception (vector 6)
+                    set_sr(get_sr() | 0x2000)
+                    a[7] = (a[7] - 4) & _68_MAX
+                    self._write(a[7], 4, pc)
+                    a[7] = (a[7] - 2) & _68_MAX
+                    self._write(a[7], 2, get_sr())
+                    pc = self._read(6 * 4, 4) & _68_MAX
                 continue
             if (op & 0xFFF8) == 0x4848:               # BKPT
                 return d[0]
@@ -1885,13 +1898,25 @@ class Emu68k:
                     if opn == 0x81C0:
                         divisor = self._signed16(v)
                         if divisor == 0:
-                            raise AsmError("68000 divide by zero")
+                            set_sr(get_sr() | 0x2000)
+                            a[7] = (a[7] - 4) & _68_MAX
+                            self._write(a[7], 4, pc)
+                            a[7] = (a[7] - 2) & _68_MAX
+                            self._write(a[7], 2, get_sr())
+                            pc = self._read(5 * 4, 4) & _68_MAX
+                            continue
                         quot = int(dividend / divisor)
                         rem = dividend - quot * divisor
                     else:
                         divisor = v
                         if divisor == 0:
-                            raise AsmError("68000 divide by zero")
+                            set_sr(get_sr() | 0x2000)
+                            a[7] = (a[7] - 4) & _68_MAX
+                            self._write(a[7], 4, pc)
+                            a[7] = (a[7] - 2) & _68_MAX
+                            self._write(a[7], 2, get_sr())
+                            pc = self._read(5 * 4, 4) & _68_MAX
+                            continue
                         quot = dividend // divisor
                         rem = dividend % divisor
                     if not -32768 <= quot <= 32767:
