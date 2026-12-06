@@ -601,7 +601,7 @@ class Asm68k(Assembler):
         dn = _D68.get(ops[0].strip().upper())
         if dn is None:
             raise AsmError("68000 FDBcc needs a data register")
-        off = _int_value(ops[1], labels) - (pc + 4)
+        off = _int_value(ops[1], labels) - (pc + 2)
         if not -32768 <= off <= 32767:
             raise AsmError("68000 FDBcc branch out of range")
         return (0xF048 | dn).to_bytes(2, "big") + \
@@ -1796,7 +1796,7 @@ class Asm68k(Assembler):
             dn = _D68.get(ops[0].strip().upper())
             if dn is None:
                 raise AsmError("68000 DBcc needs a data register")
-            off = _int_value(ops[1], labels) - (pc + 4)
+            off = _int_value(ops[1], labels) - (pc + 2)
             if not -32768 <= off <= 32767:
                 raise AsmError("68000 DBcc out of range")
             word = 0x50C8 | (_DB68[base] << 8) | dn

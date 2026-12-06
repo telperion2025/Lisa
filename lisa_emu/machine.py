@@ -22,6 +22,7 @@ from pathlib import Path
 from .core.cpu import Emu68k
 from .core.scheduler import Scheduler
 from .core.video import Video
+from .core.via import LisaIO
 from .lisa_mmu import LisaMMU
 
 VIDEO_WIDTH = 720          # [C]
@@ -168,8 +169,10 @@ class Machine:
         self.bus = bytearray(self.phys_size)
         self.mmu = LisaMMU() if use_mmu else None
         self.cpu = Emu68k(self.bus, model="68000", lisa_mmu=self.mmu)
-        self.scheduler = Scheduler(CPU_HZ)
         self.video = Video()
+        self.io = LisaIO()
+        self.cpu.io = self.io
+        self.scheduler = Scheduler(CPU_HZ)
         self.rom_base: int | None = None
         self.rom_size: int = 0
 

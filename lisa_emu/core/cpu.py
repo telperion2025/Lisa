@@ -30,6 +30,7 @@ class Emu68k:
         self.model = model
         self.copro = copro
         self.lisa_mmu = lisa_mmu
+        self.io = None  # optional IO handler: read(phys,n)->int|None, write(phys,n,val)->bool
         self._mmu: dict[str, int] = {name: 0 for name in _M68K_MMU_REGS}
         self._ctrl: dict[int, int] = {}
         self._atc: dict[tuple[object, ...], tuple[int, bool, bool, bool]] = {}
@@ -51,22 +52,26 @@ class Emu68k:
             return None
         addr = phys & 0xFFFFFF
         # Control ports (any access triggers; reads also trigger per TST.B usage)
-        if addr == 0x00FCE010:  # SETUP set
+        # Accept both identity-mapped (0xFCE0xx) and SORG=0 seg126-mapped (0x0E0xx).
+        ctrl_addr = addr
+        if 0x000E000 <= addr <= 0x000E0FF:
+            ctrl_addr = 0x00FCE000 | (addr & 0xFF)
+        if ctrl_addr == 0x00FCE010:  # SETUP set
             mmu.setup = True
             return 0
-        if addr == 0x00FCE012:  # SETUP reset
+        if ctrl_addr == 0x00FCE012:  # SETUP reset
             mmu.setup = False
             return 0
-        if addr == 0x00FCE008:  # SEG1 off
+        if ctrl_addr == 0x00FCE008:  # SEG1 off
             mmu.context &= ~1
             return 0
-        if addr == 0x00FCE00A:  # SEG1 on
+        if ctrl_addr == 0x00FCE00A:  # SEG1 on
             mmu.context |= 1
             return 0
-        if addr == 0x00FCE00C:  # SEG2 off
+        if ctrl_addr == 0x00FCE00C:  # SEG2 off
             mmu.context &= ~2
             return 0
-        if addr == 0x00FCE00E:  # SEG2 on
+        if ctrl_addr == 0x00FCE00E:  # SEG2 on
             mmu.context |= 2
             return 0
         # MMU SORG/SLIM register window: active when setup is on.
@@ -87,6 +92,11 @@ class Emu68k:
         if ctrl is not None:
             # Return ctrl value sized to request (big-endian)
             return ctrl & ((1 << (8 * n)) - 1)
+        io = self.io
+        if io is not None and not fetch:
+            v = io.read(phys, n)
+            if v is not None:
+                return v & ((1 << (8 * n)) - 1)
         return _read_mem(self.mem, phys, n, "big")
 
     def _write(self, a: int, n: int, v: int) -> None:
@@ -2034,8 +2044,8 @@ class Emu68k:
                         else:
                             self._set(shift_ea, width, value, d, a)
                     continue
-                if (op & 0xFFC0) in (0x0100, 0x0140, 0x0180, 0x01C0):
-                    opn = op & 0xFFC0
+                if (op & 0xF1C0) in (0x0100, 0x0140, 0x0180, 0x01C0):
+                    opn = op & 0xF1C0
                     dn = (op >> 9) & 7
                     c, pc = self._ea(d, a, (op >> 3) & 7, op & 7, 0, pc)
                     bit = d[dn] & (31 if c[0] in ("d", "a") else 7)
@@ -2473,30 +2483,34 @@ class Emu68k:
                 if (op & 0xF000) == 0x6000:
                     cc = (op >> 8) & 0xF
                     disp = op & 0xFF
+                    base = pc  # pc is already opcode+2 (extension word / next insn for .B)
                     if disp == 0:
-                        disp = self._signed16(imm(2))
+                        disp = self._signed16(imm(2))  # pc advanced to opcode+4
+                        base = (pc - 2) & _68_MAX      # displacement relative to extension word
                     elif disp == 0xFF:
                         disp = imm(4)
                         if disp & 0x80000000:
                             disp -= 0x100000000
+                        base = (pc - 4) & _68_MAX      # displacement relative to extension word
                     elif disp & 0x80:
                         disp -= 256
                     if cc == 1:
                         a[7] = (a[7] - 4) & _68_MAX
                         self._write(a[7], 4, pc)
-                        pc = (pc + disp) & _68_MAX
+                        pc = (base + disp) & _68_MAX
                         continue
                     if self._cond(cc, f[0], f[1], f[2], f[3]):
-                        pc = (pc + disp) & _68_MAX
+                        pc = (base + disp) & _68_MAX
                     continue
                 if (op & 0xF0F8) == 0x50C8:
                     cc = (op >> 8) & 0xF
                     dn = op & 7
                     disp = self._signed16(imm(2))
+                    base = (pc - 2) & _68_MAX  # displacement relative to extension word
                     if not self._cond(cc, f[0], f[1], f[2], f[3]):
                         d[dn] = (d[dn] - 1) & 0xFFFF
                         if d[dn] != 0xFFFF:
-                            pc = (pc + disp) & _68_MAX
+                            pc = (base + disp) & _68_MAX
                     continue
                 if (op & 0xF000) == 0x5000:
                     size = (op >> 6) & 3

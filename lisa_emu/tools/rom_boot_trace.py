@@ -43,6 +43,10 @@ def main() -> int:
         ctx = r.get('mmu_ctx')
         mmu = f" mmu={int(setup)}/{ctx}" if setup is not None else ""
         print(f"{i:4d} {r['pc']:06x} {r['op']:04x}  {r['text']:<40} A7={r['a7']:06x} D0={r['d0']:08x} SR={r['sr']:04x}{mmu}")
+    if m.io.log:
+        print('--- IO LOG ---')
+        for e in m.io.log[-200:]:
+            print(e)
     return 0
 
 
