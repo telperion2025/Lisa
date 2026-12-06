@@ -21,6 +21,7 @@ from ..defs import (AsmError, _68_MAX, _BF68, _M68K_FP_FMT, _M68K_FP_IMM,
                    _MMU040_U1, _MMU040_WP, _read_mem, _write_mem,
                    ext_to_float, float_to_ext, float_to_packed, fp_cond,
                    packed_to_float)
+from ..lisa_mmu import LisaBusError
 
 class Emu68k:
     def __init__(self, mem: bytearray, model: str = "68000",
@@ -380,9 +381,13 @@ class Emu68k:
         addr &= _68_MAX
         if self.lisa_mmu is not None:
             # Lisa MMU: 24-bit logical -> physical (or setup passthrough).
-            return self.lisa_mmu.translate(
-                addr & 0xFFFFFF, write=write,
-                supervisor=bool(self._sr & 0x2000))
+            try:
+                return self.lisa_mmu.translate(
+                    addr & 0xFFFFFF, write=write,
+                    supervisor=bool(self._sr & 0x2000))
+            except LisaBusError as e:
+                # TODO(M1): convert to real 68000 bus-error exception frame.
+                raise AsmError(f"Lisa MMU bus error at ${addr & 0xFFFFFF:06X}: {e}") from e
         if self.model in ("68040", "68060"):
             phys, status, _last = self._translate040(addr, write, fetch)
         else:

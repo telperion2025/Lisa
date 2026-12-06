@@ -5,6 +5,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from lisa_emu.lisa_mmu import LisaMMU, LisaBusError, SETUP_SET, SETUP_RESET
+from lisa_emu import AsmError
 
 
 class TestLisaMMU(unittest.TestCase):
@@ -166,6 +167,26 @@ class TestLisaMMUCPUIntegration(unittest.TestCase):
         self.assertEqual(slim, 0x0700)
         self.assertEqual(sorg, 0x0002)
         self.assertEqual(result, 0x11223344)
+
+
+class TestLisaMMUFaultsCPU(unittest.TestCase):
+    def test_cpu_bus_error_on_unmapped_segment(self):
+        mmu = LisaMMU(setup=False)
+        # only segment 0 mapped
+        mmu.set_regs(context=0, segment=0, sorg=0x000, slim=0x0700)
+        # segment 1 left invalid (default 0x0000 slim => limit 0 means full but type 0)
+        # Make segment 1 explicitly invalid
+        mmu.set_regs(context=0, segment=1, sorg=0x000, slim=0x0C00)
+        mem = bytearray(0x40000)
+        code, _, _ = Asm68k().assemble([
+            "MOVE.L $020000, D0",  # segment 1 logical
+            "STOP #$2700",
+        ], 0x1000)
+        mem[0x1000:0x1000+len(code)] = code
+        emu = Emu68k(mem, lisa_mmu=mmu)
+        with self.assertRaises(AsmError):
+            emu.run(0x1000)
+
 
 if __name__ == "__main__":
     unittest.main()
