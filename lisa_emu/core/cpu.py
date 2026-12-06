@@ -1809,23 +1809,16 @@ class Emu68k:
                     if size == 1:
                         v = self._signed16(v)
                     if opn in (0xB0C0, 0xB1C0):
+                        # CMPA: affects CCR, does not store
                         r = (a[an] - v) & _68_MAX
                         carry = int(a[an] < (v & _68_MAX))
                         over = int(((a[an] ^ v) & (a[an] ^ r) & 0x80000000) != 0)
                         self._flags(f, r, 2, carry, over)
                     else:
+                        # ADDA/SUBA: store result, do NOT affect CCR (68000 rule)
                         r = (a[an] + v) & _68_MAX if opn in (0xD0C0, 0xD1C0) \
                             else (a[an] - v) & _68_MAX
-                        if opn in (0xD0C0, 0xD1C0):
-                            carry = int(a[an] + v > _68_MAX)
-                            over = int((~(a[an] ^ v) & (a[an] ^ r) &
-                                        0x80000000) != 0)
-                        else:
-                            carry = int(a[an] < (v & _68_MAX))
-                            over = int(((a[an] ^ v) & (a[an] ^ r) &
-                                        0x80000000) != 0)
                         a[an] = r
-                        self._flags(f, r, 2, carry, over)
                     continue
                 if (op & 0xFF00) in (0x4000, 0x4400, 0x4600):
                     opn = op & 0xFF00
@@ -2488,7 +2481,19 @@ class Emu68k:
                     if data == 0:
                         data = 8
                     direction = (op >> 8) & 1
-                    c, pc = self._ea(d, a, (op >> 3) & 7, op & 7, size, pc)
+                    mode = (op >> 3) & 7
+                    reg = op & 7
+                    # 68000: ADDQ/SUBQ to address register uses full 32-bit result
+                    # and does NOT affect condition codes.
+                    if mode == 1:
+                        v = a[reg]
+                        if direction:
+                            r = (v - data) & _68_MAX
+                        else:
+                            r = (v + data) & _68_MAX
+                        a[reg] = r
+                        continue
+                    c, pc = self._ea(d, a, mode, reg, size, pc)
                     v = self._get(c, size, d, a)
                     bits = self._bits(size)
                     mask = (1 << bits) - 1
