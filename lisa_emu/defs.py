@@ -10,7 +10,8 @@ import math
 import struct
 from typing import Literal
 
-MEM_SIZE = 0x10000
+MEM_SIZE = 0x10000  # legacy 64 KB default (SOPHIE); Lisa uses 24-bit addressing
+ADDR_MASK_24 = 0xFFFFFF
 
 class AsmError(ValueError):
     def __init__(self, message: str, index: int | None = None,
@@ -21,16 +22,15 @@ class AsmError(ValueError):
 
 def _read_mem(mem: bytearray, addr: int, n: int,
               order: Literal["little", "big"]) -> int:
-    """Read ``n`` bytes with 64 KB address wrapping."""
-    addr &= 0xFFFF
-    return int.from_bytes(
-        bytes(mem[(addr + i) & 0xFFFF] for i in range(n)), order)
+    """Read ``n`` bytes using 24-bit addressing (no 64 KB wrap)."""
+    addr &= ADDR_MASK_24
+    return int.from_bytes(bytes(mem[addr + i] for i in range(n)), order)
 
 def _write_mem(mem: bytearray, addr: int, data: bytes) -> None:
-    """Write bytes with 64 KB address wrapping."""
-    addr &= 0xFFFF
+    """Write bytes using 24-bit addressing (no 64 KB wrap)."""
+    addr &= ADDR_MASK_24
     for i, byte in enumerate(data):
-        mem[(addr + i) & 0xFFFF] = byte
+        mem[addr + i] = byte
 
 
 _68_MAX = 0xFFFFFFFF
