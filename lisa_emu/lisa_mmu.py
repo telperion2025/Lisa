@@ -152,8 +152,14 @@ class LisaMMU:
 
         # SORG provides the base page number (units of 512 bytes). The
         # physical address is (SORG*512 + offset). Lisa physical bus is 24-bit.
-        # We keep the full 16-bit SORG value (hardware notes summarize as
-        # 12-bit significant in some contexts, but ROM/OS writes 16-bit words
-        # and I/O mappings need the upper bits).
-        phys = (((sorg & 0xFFFF) << PAGE_SHIFT) + offset) & 0xFFFFFF
+        # We keep the full 16-bit SORG value.
+        #
+        # [TBD] ROM H sets seg127 (type 0xF, SPLMT) SORG=0 and expects code at
+        # logical 0xFE00F6 to execute from ROM. Lisa ROM is physically at 0xFE0000.
+        # Mapping type 0xF with SORG=0 to 0xFE0000+offset fits observed behavior.
+        # This also avoids aliasing ROM onto physical 0 RAM (which broke stack/mem).
+        base = ((sorg & 0xFFFF) << PAGE_SHIFT)
+        if type_field == SLIM_TYPE_SPECIAL_IO:
+            base = (base + 0xFE0000) & 0xFFFFFF
+        phys = (base + offset) & 0xFFFFFF
         return phys

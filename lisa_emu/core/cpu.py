@@ -33,6 +33,7 @@ class Emu68k:
         self.io = None  # optional IO handler: read(phys,n)->int|None, write(phys,n,val)->bool
         self.rom_write_protect: list[tuple[int, int]] = []  # (start, end) inclusive
         self.rom_overlays: list[tuple[int, int, bytes]] = []  # (start, end, data) read-overlay
+        self.rom_overlay_dirty: dict[int, bytearray] = {}  # start -> dirty bitmap
         self._mmu: dict[str, int] = {name: 0 for name in _M68K_MMU_REGS}
         self._ctrl: dict[int, int] = {}
         self._atc: dict[tuple[object, ...], tuple[int, bool, bool, bool]] = {}
@@ -100,13 +101,20 @@ class Emu68k:
             if v is not None:
                 return v & ((1 << (8 * n)) - 1)
         # ROM read overlay (e.g. boot ROM mirrored at 0 for MMU-off alias).
-        # Reads prefer ROM overlay; writes still go to underlying RAM.
-        # [TBD] refine with real hardware overlay control (dirty-RAM window,
-        # overlay disable). This keeps ROM code/data intact but means low-RAM
-        # tests in overlaid range will see ROM.
+        # Fetches always return ROM. Data reads return RAM when the byte was
+        # written (stack/variables), else ROM (constants/vectors/ROM data).
+        # [TBD] refine with real hardware overlay disable/window.
         for start, end, data in getattr(self, "rom_overlays", ()):
             if start <= phys and (phys + n - 1) <= end:
                 off = phys - start
+                if fetch:
+                    return int.from_bytes(data[off:off + n], "big")
+                dirty = getattr(self, "rom_overlay_dirty", {}).get(start)
+                if dirty is None:
+                    return int.from_bytes(data[off:off + n], "big")
+                # if any byte in range is dirty, serve RAM for that range
+                if any(dirty[off + i] for i in range(n)):
+                    return _read_mem(self.mem, phys, n, "big")
                 return int.from_bytes(data[off:off + n], "big")
         return _read_mem(self.mem, phys, n, "big")
 
@@ -123,6 +131,16 @@ class Emu68k:
         for start, end in getattr(self, 'rom_write_protect', ()):
             if start <= phys and (phys + n - 1) <= end:
                 return
+        # Track dirty bytes in ROM-overlay ranges so data reads can return RAM.
+        for start, end, data in getattr(self, "rom_overlays", ()):
+            if start <= phys and (phys + n - 1) <= end:
+                dirty = getattr(self, "rom_overlay_dirty", None)
+                if dirty is not None:
+                    bm = dirty.setdefault(start, bytearray(len(data)))
+                    off = phys - start
+                    for i in range(n):
+                        bm[off + i] = 1
+                break
         _write_mem(self.mem, phys, masked.to_bytes(n, "big"))
 
     def _mmu_enabled(self) -> bool:

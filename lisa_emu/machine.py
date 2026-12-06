@@ -228,7 +228,10 @@ class Machine:
         end = addr + len(image)
         if addr < 0 or end > len(self.bus):
             raise ValueError("ROM mirror does not fit")
-        self.cpu.rom_overlays.append((addr & 0xFFFFFF, (end - 1) & 0xFFFFFF, bytes(image)))
+        start = addr & 0xFFFFFF
+        end_addr = (end - 1) & 0xFFFFFF
+        self.cpu.rom_overlays.append((start, end_addr, bytes(image)))
+        self.cpu.rom_overlay_dirty.setdefault(start, bytearray(len(image)))
         # Seed RAM with ROM image so data reads (vectors, constants) see ROM
         # defaults, but RAM remains writable for workspace/stack/MMU tests.
         self.bus[addr:end] = image
