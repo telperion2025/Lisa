@@ -2515,7 +2515,22 @@ class Emu68k:
                     self._set(c, size, r, d, a)
                     self._flags(f, r, size, carry, over)
                     continue
-                raise AsmError("unsupported 68000 opcode %04X" % op)
+                # 68000 A-line / F-line traps (vectors 10 / 11) for unimplemented
+                # opcodes. Real 68000 takes exception; Lisa/Mac ROMs use A-line.
+                if (op & 0xF000) == 0xA000:
+                    vector = 10
+                elif (op & 0xF000) == 0xF000:
+                    vector = 11
+                else:
+                    raise AsmError("unsupported 68000 opcode %04X" % op)
+                saved_sr = get_sr()
+                set_sr(saved_sr | 0x2000)
+                a[7] = (a[7] - 4) & _68_MAX
+                self._write(a[7], 4, pc)
+                a[7] = (a[7] - 2) & _68_MAX
+                self._write(a[7], 2, saved_sr)
+                pc = self._read(vector * 4, 4) & _68_MAX
+                continue
             except LisaBusError:
                 # Simplified 68000 bus-error exception (vector 2).
                 # TODO(M1): full bus-error stack frame (access addr/FC/IR).
