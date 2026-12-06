@@ -19,11 +19,15 @@ def main() -> int:
     ap.add_argument('--base', default='0xFE0000')
     ap.add_argument('--steps', type=int, default=50)
     ap.add_argument('--model', default='lisa2')
+    ap.add_argument('--bootstrap-seg126', action='store_true',
+                    help='Preload seg126 sorg=0 slim=0x0901 (observed ROM H expectation)')
     args = ap.parse_args()
 
     base = int(args.base, 0)
     m = Machine(args.model, use_mmu=True)
     m.mmu.setup = True
+    if args.bootstrap_seg126:
+        m.mmu.set_regs(0, 126, sorg=0x0000, slim=0x0901)
     img = m.load_boot_rom_pair(args.lo, args.hi, base=base)
     # mirror vectors at 0 for reset read
     m.bus[0:len(img)] = img
