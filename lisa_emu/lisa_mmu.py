@@ -114,7 +114,9 @@ class LisaMMU:
             # Setup mode: special decode handled by bus; pass-through for now.
             return logical_addr
 
-        ctx = 0 if supervisor else self.current_context()
+        # Manual: supervisor defaults to context 0 on reset, but context bits
+        # can select requested context. We honor explicit context selection.
+        ctx = self.current_context()
         segno = (logical_addr >> SEG_SHIFT) & SEG_MASK
         offset = logical_addr & OFFSET_MASK
         page = (offset >> PAGE_SHIFT) & 0xFF
