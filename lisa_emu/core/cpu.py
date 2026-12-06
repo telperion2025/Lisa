@@ -928,12 +928,27 @@ class Emu68k:
                              0x02: "TT0", 0x03: "TT1", 0x18: "MMUSR"}
                     name = names.get(preg)
                     if name is None or (cmd & 0xFF) or (rw and fd):
-                        raise AsmError("bad 68000 PMOVE")
+                        # Unknown PMMU sub-op: take F-line trap
+                        saved_sr = get_sr()
+                        set_sr(saved_sr | 0x2000)
+                        a[7] = (a[7] - 4) & _68_MAX
+                        self._write(a[7], 4, pc)
+                        a[7] = (a[7] - 2) & _68_MAX
+                        self._write(a[7], 2, saved_sr)
+                        pc = self._read(11 * 4, 4) & _68_MAX
+                        continue
                     size = _M68K_MMU_REGS[name][1]
                     loc, pc = self._ea(d, a, (op >> 3) & 7, op & 7,
                                        1 if size == 2 else 2, pc)
                     if loc[0] != "m":
-                        raise AsmError("bad 68000 PMOVE address")
+                        saved_sr = get_sr()
+                        set_sr(saved_sr | 0x2000)
+                        a[7] = (a[7] - 4) & _68_MAX
+                        self._write(a[7], 4, pc)
+                        a[7] = (a[7] - 2) & _68_MAX
+                        self._write(a[7], 2, saved_sr)
+                        pc = self._read(11 * 4, 4) & _68_MAX
+                        continue
                     addr = loc[1] & _68_MAX
                     if rw:
                         value = mmu[name] & ((1 << (size * 8)) - 1)

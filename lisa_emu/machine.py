@@ -239,15 +239,20 @@ class Machine:
             out.append({"pc": addr, "bytes": raw.hex(), "text": text})
         return out
 
-    def run_trace(self, pc: int, max_steps: int = 100, ssp: int | None = None) -> list[dict]:
+    def run_trace(self, pc: int, max_steps: int = 100, ssp: int | None = None,
+                  breakpoints: set[int] | None = None) -> list[dict]:
         """Execute with trace_cb and return structured per-instruction records."""
         from .tools.disasm import disassemble_68k
         records: list[dict] = []
+        bps = {b & 0xFFFFFF for b in (breakpoints or set())}
         def cb(pc, op, cpu):
-            row = disassemble_68k(self.bus, pc & 0xFFFFFF, 1)
+            pc24 = pc & 0xFFFFFF
+            if pc24 in bps and records:
+                raise StopIteration(f"breakpoint {pc24:#x}")
+            row = disassemble_68k(self.bus, pc24, 1)
             text = row[0][2] if row else f".word ${op:04X}"
             rec = {
-                "pc": pc & 0xFFFFFF,
+                "pc": pc24,
                 "op": op,
                 "text": text,
                 "d0": cpu.d[0],
@@ -260,6 +265,17 @@ class Machine:
             records.append(rec)
         try:
             self.cpu.run(pc & 0xFFFFFF, max_steps=max_steps, trace_cb=cb, ssp=ssp)
+        except StopIteration as e:
+            records.append({"event": "breakpoint", "detail": str(e)})
         except Exception as e:
             records.append({"event": "stop", "reason": type(e).__name__, "detail": str(e)})
         return records
+
+    def mmu_dump(self, context: int = 0, limit: int = 16) -> list[dict]:
+        if self.mmu is None:
+            return []
+        out = []
+        for seg in range(min(128, limit)):
+            sorg, slim = self.mmu.get_regs(context, seg)
+            out.append({"seg": seg, "sorg": sorg, "slim": slim})
+        return out
