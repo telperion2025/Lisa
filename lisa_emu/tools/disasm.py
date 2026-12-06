@@ -28,7 +28,7 @@ from .asm_m68k import m68k_variant
 def _dis68k(mem: bytearray, start: int, count: int,
             copro: str = "fpu") -> list[tuple[int, bytes, str]]:
     out = []
-    pc = start & 0xFFFF
+    pc = start & 0xFFFFFF
     bnames = {v: k for k, v in _B68.items()}
     ccnames = ["T", "F", "HI", "LS", "CC", "CS", "NE", "EQ",
                "VC", "VS", "PL", "MI", "GE", "LT", "GT", "LE"]
@@ -36,7 +36,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
     pmmu_cc = {v: k for k, v in _M68K_PMMU_CC.items()}
 
     def get(addr: int) -> int:
-        return mem[addr & 0xFFFF]
+        return mem[addr & 0xFFFFFF]
 
     def word(addr: int) -> int:
         return (get(addr) << 8) | get(addr + 1)
@@ -164,7 +164,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
 
     for _ in range(count):
         op = word(pc)
-        p = (pc + 2) & 0xFFFF
+        p = (pc + 2) & 0xFFFFFF
         text = None
         if op in (0x4AC8, 0x4ACC):
             text = "HALT" if op == 0x4AC8 else "PULSE"
@@ -334,7 +334,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
             suffix = ".L" if op & 0x40 else ""
             text = "PB%s%s $%04X" % (
                 pmmu_cc.get(cond, "??"), suffix,
-                (pc + 2 + d) & 0xFFFF)
+                (pc + 2 + d) & 0xFFFFFF)
         elif copro == "68851" and (op & 0xFFF8) == 0xF048:
             dn = op & 7
             cond = word(p) & 0xF
@@ -342,7 +342,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
             d = word(p)
             p += 2
             text = "PDB%s D%d,$%04X" % (
-                pmmu_cc.get(cond, "??"), dn, (pc + 2 + d) & 0xFFFF)
+                pmmu_cc.get(cond, "??"), dn, (pc + 2 + d) & 0xFFFFFF)
         elif copro == "68851" and op in (0xF07A, 0xF07B, 0xF07C):
             cond = word(p) & 0xF
             p += 2
@@ -368,7 +368,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
             d = d - 0x10000 if d & 0x8000 else d
             p += 2
             mn = {v: k for k, v in _M68K_FDBCC.items()}.get(cc, "FDB??")
-            text = "%s D%d,$%04X" % (mn, op & 7, (pc + 4 + d) & 0xFFFF)
+            text = "%s D%d,$%04X" % (mn, op & 7, (pc + 4 + d) & 0xFFFFFF)
         elif (op & 0xFFC0) == 0xF040:
             cc = word(p) & 0x1F
             p += 2
@@ -382,15 +382,15 @@ def _dis68k(mem: bytearray, start: int, count: int,
                 d = long(p)
                 d = d - 0x100000000 if d & 0x80000000 else d
                 p += 4
-                text = "%s.L $%08X" % (mn, (pc + 2 + d) & 0xFFFFFFFF)
+                text = "%s.L $%08X" % (mn, (pc + 2 + d) & 0xFFFFFFFFFF)
             else:
                 d = word(p)
                 d = d - 0x10000 if d & 0x8000 else d
                 p += 2
-                text = "%s $%04X" % (mn, (pc + 2 + d) & 0xFFFF)
+                text = "%s $%04X" % (mn, (pc + 2 + d) & 0xFFFFFF)
         elif (op & 0xFFC0) == 0xF200:
             cmd = word(p)
-            p = (p + 2) & 0xFFFF
+            p = (p + 2) & 0xFFFFFF
             opclass = (cmd >> 13) & 7
             rx = (cmd >> 10) & 7
             ry = (cmd >> 7) & 7
@@ -445,7 +445,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
                         raw = 0
                         for i in range(isize):
                             raw = (raw << 8) | get(p + i)
-                        p = (p + isize) & 0xFFFF
+                        p = (p + isize) & 0xFFFFFF
                         src = "#$%0*X" % (isize * 2, raw)
                     else:
                         size = 0 if fmt_name == "B" else (
@@ -470,7 +470,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
                         raw = 0
                         for i in range(isize):
                             raw = (raw << 8) | get(p + i)
-                        p = (p + isize) & 0xFFFF
+                        p = (p + isize) & 0xFFFFFF
                         if fmt_name == "B":
                             immtext = "#$%04X" % (raw & 0xFFFF)
                         elif fmt_name == "W":
@@ -946,17 +946,17 @@ def _dis68k(mem: bytearray, start: int, count: int,
             if disp == 0:
                 d = word(p)
                 d = d - 0x10000 if d & 0x8000 else d
-                text = "%s.W $%04X" % (mn, (pc + 2 + d) & 0xFFFF)
+                text = "%s.W $%04X" % (mn, (pc + 2 + d) & 0xFFFFFF)
                 p += 2
             elif disp == 0xFF:
                 d = long(p)
                 if d & 0x80000000:
                     d -= 0x100000000
-                text = "%s.L $%08X" % (mn, (pc + 2 + d) & 0xFFFFFFFF)
+                text = "%s.L $%08X" % (mn, (pc + 2 + d) & 0xFFFFFFFFFF)
                 p += 4
             else:
                 d = disp - 0x100 if disp & 0x80 else disp
-                text = "%s $%04X" % (mn, (pc + 2 + d) & 0xFFFF)
+                text = "%s $%04X" % (mn, (pc + 2 + d) & 0xFFFFFF)
         elif (op & 0xF0F8) == 0x50C8:
             cc = (op >> 8) & 0xF
             mn = {v: k for k, v in _DB68.items()}.get(cc, "DB??")
@@ -964,7 +964,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
             d = word(p)
             d = d - 0x10000 if d & 0x8000 else d
             p += 2
-            text = "%s D%d,$%04X" % (mn, dn, (pc + 2 + d) & 0xFFFF)
+            text = "%s D%d,$%04X" % (mn, dn, (pc + 2 + d) & 0xFFFFFF)
         elif (op & 0xF000) == 0x5000:
             size = (op >> 6) & 3
             if size == 3:
@@ -981,9 +981,9 @@ def _dis68k(mem: bytearray, start: int, count: int,
                     text = "ADDQ.%s #%d,%s" % (sizename[size], data, dst)
         if text is None:
             text = ".word $%04X" % op
-        out.append((pc, bytes(mem[(pc + k) & 0xFFFF] for k in range(p - pc)),
+        out.append((pc, bytes(mem[(pc + k) & 0xFFFFFF] for k in range(p - pc)),
                     text))
-        pc = p & 0xFFFF
+        pc = p & 0xFFFFFF
     return out
 
 
