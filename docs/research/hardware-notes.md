@@ -42,55 +42,92 @@ upgraded (post-1984) boot ROM/I/O ROM combination [S].
 this exactly; model="68000", copro disabled. E-clock ratio matters only
 when the 6504 I/O CPU timing is implemented (M4+).
 
-## 3. Memory and the Lisa MMU [S — key facts]
+## 3. Memory and the Lisa MMU [C/S — partially verified]
 
-From the CS460 hardware notes (which align with the hardware manual):
+From the CS460 hardware notes (which align with the hardware manual) and
+verified against the RM248 boot ROM listing (LisaBootROMListing_djvu.txt,
+DTC/IA; RM248.M.TEXT equates match):
 
 - RAM: 512 KB minimum, 2 MB maximum, in 512 KB increments.
-- Addressing is **segmentation**: address lines A17–A23 select one of
-  **128 segments**; the remaining lines are the offset within a segment,
-  so a segment can be up to 128 KB.
-- Each segment has two registers: **SORG** (segment origin — where the
-  segment lives in physical memory) and **SLIM** (segment limit — size,
-  validity, and which address space is accessed).
-- The OS must initialize SORG/SLIM for all segments; on a segment fault
-  the MMU interrupts the 68000 and puts the segment and page number in a
-  status register, so software can log soft errors and map out bad pages.
-- This is Apple's own MMU design, *not* a Motorola 68851-style paged
-  MMU. Wikipedia describes it as an "ad hoc protected memory
-  implementation."
+- Addressing is **segmentation**: address lines A23–A17 (7 bits) select one of
+  **128 segments**; A16–A0 (17 bits) are the offset (top 8 = logical page,
+  low 9 = 512-byte displacement). Physical = `SORG[11:0] << 9 | displacement`
+  (21-bit physical, 2 MB). [C, manual + RM248]
+- Each segment has two 16-bit registers: **SORG** (origin/base, MMU reg at
+  base+8) and **SLIM** (limit+access, base+0). Only low 12 bits are
+  significant (`ANDI #$0FFF` in RM248 MMU test). [C, RM248]
+  - SORG bits 0–11: physical base page number (units of 512 bytes). [C]
+  - SLIM bits 0–7: segment length in two's complement (512-byte pages);
+    `$00` = full/any access allowed, `$FF` = 512 bytes. Bits 8–11: access
+    control. Upper 4 bits don't-care. [C, manual; control-bit meanings
+    partially confirmed by RM248 values below]
+- MMU register address map (special I/O space, map disabled / SETUP): segment
+  number in A23–A17, bit 15 set (MMU register select), bit 14 clear (map off),
+  bit 3 selects SORG(1) / SLIM(0). Examples from RM248 equates: [C]
+  - `MMU0L=$00008000`, `MMU0B=$00008008`; `MMU126L=$00FC8000`, `MMU126B=$00FC8008`;
+    `MMU127L=$00FE8000`, `MMU127B=$00FE8008`; step per segment = `$00020000` (ADR128K).
+- RM248 limit/access values (confirming control-field encoding): [C, RM248]
+  - `MEMLMT=$0700` (memory segments, R/W), `IOLMT=$0900` / `$0901` (I/O space;
+    $0901 “no reset feature”), `SPLMT=$0F00` (special I/O/ROM space),
+    `INVPAG=$0C00` (invalid page). Inverses/masks also present (`NMEMLMT=$08FF`, etc.).
+  - Exact 4-bit access-control bit pattern semantics (read-only/stack variants)
+    remain to be fully decoded from a clean manual table / RM248 usage; ROM
+    confirms at least R/W-memory, I/O, special-I/O, invalid-page encodings.
+- SETUP/context: `SETUPON=$00FCE010` / `SETUP off=$00FCE012`; contexts 4 sets,
+  selected by `SEG1ON/OFF $00FCE00A/$00FCE008`, `SEG2ON/OFF $00FCE00E/$00FCE00C`;
+  supervisor defaults to context 0. [C, manual + RM248]
+- Faults/errors: limit failure generates a **bus error** (68000 vector 2,
+  `BUSVCTR=$0008` in RM248). Hard/soft memory errors assert NMI (`NMIVCT=$007C`)
+  and latch the physical error address; memory error address latch
+  `MEALTCH=$00FCF000` holds high 16 bits (segment+page) of the physical address.
+  System status register `STATREG=$00FCF801` reports cause bits. [C, manual + RM248]
+  - Status bits (RM248 equates): `SFER` bit 0 (soft error), `PBIT` bit 1 (hard/parity),
+    `VRBIT` bit 2 (vertical retrace), `VIDBIT` bit 4, `CSBIT` bit 5 (HSync),
+    `INVIDBIT` bit 6. (Manual Jul81 text names bits 6/7 as serial-number data/sync;
+    ROM names bit 6 INVIDBIT — revision/name discrepancy to resolve.) [S/TBD]
+- This is Apple's own MMU design, *not* a Motorola 68851-style paged MMU.
 
-[TBD] Exact SORG/SLIM register encoding, the map-RAM layout, the fault
-vector and the status-register format: to be verified against the boot
-ROM RM248 listing (`docs/manuals/lisa-boot-rom-asm-listing-intro.txt` is
-the fetched intro; full listings in the catalog) and the Lisa OS source's
-MMU setup routines.
+[TBD] Exact SLIM access-control bit semantics for read-only/stack cases (clean
+manual table or more RM248 evidence); “page invalid / not allowed” exception
+vector confirmation beyond bus error; confirm status-bit polarity (manual text
+is ambiguous on some bits) and bit 6/7 naming across ROM revisions.
 
 **Emulation impact:** the Lisa MMU slots behind `Emu68k._translate`.
-Implementation shape: 128 (SORG, SLIM) pairs, logical address = segment
-(A17–A23) + offset (A1–A16), physical = SORG base + offset, with
-segment-limit and validity checks raising the Lisa's fault path. Nothing
-from the Emu68k paged-MMU code paths is reusable.
+Implementation shape: 128 (SORG, SLIM) pairs per context (4 contexts), logical
+address = segment (A23–A17) + offset (A16–A0), physical = (SORG&0xFFF)<<9 |
+(offset&0x1FF), with SLIM limit+access checks raising bus error. Nothing from
+the Emu68k paged-MMU code paths is reusable.
 
-## 4. Video [S]
+## 4. Video [C/S — partially verified]
 
-- 720×364 pixels, 1 bpp monochrome, ~60 Hz; the pixel aspect is taller
-  than square (the Mac XL mod kit existed specifically to make pixels
-  square) [C].
-- Frame buffer lives in main RAM (not a separate video card memory); the
-  boot ROM sets a "video latch" and a **video page** register — the RM248
-  revision log repeatedly mentions "default video page to last / $2F",
-  "reset to first video page for boot", and adding a video pattern test
-  on power-on [C from ROM listing intro].
-- CS460 notes describe latched memory-mapped video output circuitry [S].
+- 720×360 active pixels, 1 bpp monochrome, ~59.68 Hz frame (22,321.429 Hz line).
+  374 total lines (360 active); 886 dot clocks/line (720 active). Dot clock 20 MHz.
+  Screen aspect 4:3, dot aspect 2:3 (taller-than-square pixels; Mac XL mod kit
+  made them square). [C, manual]
+- Frame buffer lives in main RAM. Video fetches a 16-bit word once every 4 CPU
+  clock cycles; 1=dark (off), 0=bright (on). [C, manual]
+- Stride/packing: 720/8 = **90 bytes per active line** (45 words). RM248 code
+  uses row offsets in 90-byte increments (`R1=R0+90`, etc.) and defines
+  `RBYTES .EQU 90 ; BYTES FOR EACH DISPLAY ROW` (USERINT branch) and
+  `SCRNBASE .EQU $110 ; ptr to base address for video page`. [C, RM248]
+  360*90 = 32,400 bytes active bitmap. Any extra padding/total stride beyond 90
+  bytes/line remains **[TBD]** (confirm against OS video driver / full layout).
+- Video address latch/page: low 15 bits of video refresh address controlled by
+  video circuit; high 6 bits from **video address latch `VIDLTCH=$00FCE800`**
+  (I/O space), field VA20..VA15 in D5–D0. Power-on indeterminate. [C, manual + RM248]
+  RM248 defaults: `DEFVID=$2F` (“default setting for video latch, end of 512K
+  board in slot 1”), `DEFVID2=$AF` (“default video latch setting and LED on”).
+  ROM sets/resets page during boot (e.g. `MOVE.B #DEFVID2,VIDLTCH`, computes page
+  from memory size via `LSR.L #6` then stores to VIDLTCH). [C, RM248]
+- Vertical retrace interrupt at start of retrace; enable `$00FCE01A` / disable
+  `$00FCE018` (masked at power-on/reset). Status register bit 2 = VR. [C, manual + RM248]
 
-[TBD] Exact scanline stride/padding (90 visible bytes per line of a
-wider fetch), the video latch register address and the page-register
-encoding — verify from the full RM248 listing and the OS video driver.
+[TBD] Confirm total stride/padding (90-only vs wider), bit/byte ordering within
+words against OS video driver, and exact meaning of high VIDLTCH bits beyond VA20..VA15/LED.
 
-**Emulation impact:** `video.py` should model a 720×364 bitmap with the
-real stride/padding (needed because Lisa OS writes raw scanlines), a
-writable video page/latch register, and refresh timing tied to the master
+**Emulation impact:** `video.py` should model a 720×360 bitmap with 90-byte rows
+(pending stride confirmation), a writable video page/latch register at $00FCE800
+(VA20..VA15, LED bit as in DEFVID2), and refresh timing tied to the master
 scheduler. No host shortcuts inside memory access (spec §5).
 
 ## 5. I/O board [S]
@@ -177,10 +214,10 @@ abandonware, development use, removed on rights-holder request.
 
 ## 10. Open questions register (to clear before/while implementing)
 
-| # | Question | Where the answer will come from |
+| # | Question | Status / where the answer will come from |
 |---|---|---|
-| Q1 | SORG/SLIM encoding, fault vector, status register | boot ROM RM248 listing; Lisa OS source MMU setup |
-| Q2 | Video stride, video latch + page register addresses | RM248 listing; OS video driver |
+| Q1 | SORG/SLIM encoding, fault vector, status register | **Partially closed (2026-12-06, RM248 listing + HW manual):** SORG/SLIM 16-bit, low 12 bits significant; SORG=base page (<<9), SLIM=len[7:0]+access[11:8] ($0700 mem R/W, $0900/$0901 I/O, $0F00 special I/O, $0C00 invalid); reg addrs $00008000/$00008008+seg<<17; SETUP $00FCE010/$00FCE012; SEG1/2 $00FCE008/0A/0C/0E. Bus error on limit fault ($0008); NMI on hard/soft mem err ($007C); MEALTCH $00FCF000 (seg+page high 16), STATREG $00FCF801 (SFER0/PBIT1/VR2/VID4/CS5/INVID6). **Remaining:** full access-control bit semantics (RO/stack), invalid-page exception nuance, status-bit polarity/bit6-7 naming, confirm vs clean manual+OS source. |
+| Q2 | Video stride, video latch + page register addresses | **Partially closed (2026-12-06, RM248 + HW manual):** 720x360 active, 90 bytes/row (R offsets +90), VIDLTCH $00FCE800 (VA20..VA15 in D5-D0), DEFVID $2F, DEFVID2 $AF (LED+page2F), VR enable/disable $00FCE01A/$00FCE018. **Remaining:** total stride/padding, word bit/byte order, high VIDLTCH bit meanings, confirm vs OS video driver. |
 | Q3 | Sony 400 KB sector layout and GCR specifics | OS floppy driver source |
 | Q4 | Twiggy command set and bit timing | OS Twiggy driver; LisaEm as differential runner |
 | Q5 | ProFile/Widget command protocol | OS Profile/Widget driver; LisaEm |

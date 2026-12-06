@@ -31,15 +31,21 @@ fetch() { # fetch <url> <dest>
 }
 
 fetch_roms() {
-    # Boot ROM assembly source + info (text and PDF, DTC collection)
-    fetch "$DTC/LCP%20Lisa%20Boot%20ROM/Lisa%20Boot%20ROM%20RM248.B.TEXT" "$ROOT/images/roms/RM248.B.TEXT"
-    fetch "$DTC/LCP%20Lisa%20Boot%20ROM/Lisa%20Boot%20ROM%20RM248.E.TEXT" "$ROOT/images/roms/RM248.E.TEXT"
-    fetch "$DTC/LCP%20Lisa%20Boot%20ROM/Lisa%20Boot%20ROM%20RM248.G.TEXT" "$ROOT/images/roms/RM248.G.TEXT"
-    fetch "$DTC/LCP%20Lisa%20Boot%20ROM/Lisa%20Boot%20ROM%20RM248.K.TEXT" "$ROOT/images/roms/RM248.K.TEXT"
-    fetch "$DTC/LCP%20Lisa%20Boot%20ROM/Lisa%20Boot%20ROM%20RM248.M.TEXT" "$ROOT/images/roms/RM248.M.TEXT"
-    fetch "$DTC/LCP%20Lisa%20Boot%20ROM/Lisa%20Boot%20ROM%20RM248.S.TEXT" "$ROOT/images/roms/RM248.S.TEXT"
-    fetch "$DTC/LCP%20Lisa%20Boot%20ROM/LisaBootROMInfo.pdf"            "$ROOT/images/roms/LisaBootROMInfo.pdf"
-    fetch "$DTC/LCP%20Lisa%20Boot%20ROM/LisaBootROMAsmListIntro.pdf"   "$ROOT/images/roms/LisaBootROMAsmListIntro.pdf"
+    # Boot ROM assembly source + info (text and PDF, DTC collection).
+    # Verified 2026-12-06: actual IA path includes "Lisa Boot ROM Source/".
+    local ROMSRC="$DTC/LCP%20Lisa%20Boot%20ROM/Lisa%20Boot%20ROM%20Source"
+    fetch "$ROMSRC/Lisa%20Boot%20ROM%20RM248.B.TEXT" "$ROOT/images/roms/RM248.B.TEXT"
+    fetch "$ROMSRC/Lisa%20Boot%20ROM%20RM248.E.TEXT" "$ROOT/images/roms/RM248.E.TEXT"
+    fetch "$ROMSRC/Lisa%20Boot%20ROM%20RM248.G.TEXT" "$ROOT/images/roms/RM248.G.TEXT"
+    fetch "$ROMSRC/Lisa%20Boot%20ROM%20RM248.K.TEXT" "$ROOT/images/roms/RM248.K.TEXT"
+    fetch "$ROMSRC/Lisa%20Boot%20ROM%20RM248.M.TEXT" "$ROOT/images/roms/RM248.M.TEXT"
+    fetch "$ROMSRC/Lisa%20Boot%20ROM%20RM248.S.TEXT" "$ROOT/images/roms/RM248.S.TEXT"
+    fetch "$ROMSRC/LisaBootROMInfo.pdf"            "$ROOT/images/roms/LisaBootROMInfo.pdf"
+    fetch "$ROMSRC/LisaBootROMInfo_djvu.txt"       "$ROOT/images/roms/LisaBootROMInfo_djvu.txt"
+    # AsmListIntro.pdf name/path varies on IA; intro text already in docs/manuals/.
+    fetch "$ROMSRC/LisaBootROMAsmListIntro.pdf"    "$ROOT/images/roms/LisaBootROMAsmListIntro.pdf" || echo "warn: LisaBootROMAsmListIntro.pdf not found (non-fatal)"
+    fetch "$ROMSRC/LisaBootROMListing.pdf"         "$ROOT/images/roms/LisaBootROMListing.pdf"
+    fetch "$ROMSRC/LisaBootROMListing_djvu.txt"    "$ROOT/images/roms/LisaBootROMListing_djvu.txt"
     echo "NOTE: binary boot ROM / I/O ROM dumps for emulation are distributed"
     echo "      via the LisaEm Original ROM Package (Macintosh Repository)"
     echo "      https://www.macintoshrepository.org/74470-lisaem-original-rom-package"
