@@ -16,6 +16,7 @@ Spec phase; M1 (CPU core) underway. Design spec: [`docs/design-spec.md`](docs/de
 | [docs/research/software-notes.md](docs/research/software-notes.md) | M0 software research: Lisa OS/Workshop/MacWorks, CHM source status, TOSEC image set |
 | [docs/research/resource-catalog.md](docs/research/resource-catalog.md) | every located ROM/OS/manual resource with URLs |
 | [docs/manuals/](docs/manuals/PROVENANCE.md) | captured text of primary documents (boot ROM listing intro, hardware manual, CS460 notes, LisaFAQ) with provenance |
+| [docs/handoff-opencode.md](docs/handoff-opencode.md) | notes for the successor LLM continuing the coding: doctrine, architecture rules, gotchas |
 | scripts/fetch-resources.sh | downloads ROMs, OS disks and manual PDFs for development |
 
 ## Repository layout
