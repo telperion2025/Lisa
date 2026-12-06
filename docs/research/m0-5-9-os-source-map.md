@@ -185,3 +185,28 @@ Notes: confirms Sony 80 tracks (0-79), 2 heads, sectors 0-12, 2:1 interleave, 80
 - `prof_entry equ $fe0090` (LDEQU).
 - Startup selects `cd_paraport` for profile path; profile driver files present (`SOURCE-PROFILEASM.TEXT.unix.txt`, `source-PROFILE.TEXT.unix.txt`, `SOURCE-HDISK.TEXT.unix.txt`).
 - Needs PROFILEASM protocol extraction (command bytes, status, VIA parallel handshake).
+
+### Twiggy (step 8) — additional command/status evidence (source-twiggy.text.unix.txt)
+- RWTS/command codes: `goaway=$89` (disable twiggy command), `enabstat=$86`, `clristat=$85`, `seek=$83`, `excmd=$81` (execute twiggy RWTS command read/write), `nulcmd=$80`.
+- RWTS operation codes: `readcmd=0`, `writecmd=1`, `clampcmd=9`, `unclampcmd=2`, `formatcmd=3`.
+- Error codes/constants: `read_err=$17`, `write_err=$18`, `timtrkerr=$1A` (timing track not present), `premenderr=658`, `vfyerr=659`.
+- Bad-block/remap: bad-block directory sectors 0 and 13; spare track index 68; remap table entries (sectors 1-12 / 14-17).
+- Interface: uses `interrupt_data_type` / `rwts_data` with fields incl. cmd/err/sector; calls `START_RWTS`, `START_WRITE`, `FINISH_READ`, `STATUS_REQ`.
+
+### Profile/Widget (step 9) — additional protocol evidence (SOURCE-PROFILEASM.TEXT.unix.txt)
+- VIA/port: `PORTA .EQU $78`; reads/writes via `PORTA(A4)`, sets DDR (`DDRA`), reads IRA (`IRA(A4)`).
+- Timing/constants: `RDTIME=$000C0000` (~8s), `RSPTIME=$0050` (~0.5ms), `COUNTLIMIT=100`.
+- Errors: `BADRSP=ROMERRBASE+82` (bad response), `HD_ERR=ERRBASE+4` (hard error from profile status), `FMTERR=618` (Widget wrong format).
+- State machine labels (command/handshake flow): `NEW_CMD`, `MULTI_CMD`, `RD_NEXT`, `WRT_NEXT`, `WRT_STATUS`, `FMTCMD`, `RD_STATUS`, `READLP` (reads header/status bytes), extra handshake `HS` for spare-table update.
+- Control block offsets include `HWSTATUS`, `REMAP_INTERLEAVE`, `COMMAND_BUFFER`, `CHECKSUM`, `ASM_STATE`, sector/block fields.
+- Confirms Profile/Widget parallel-port command+handshake protocol implemented in PROFILEASM; full byte-level command set still to enumerate from command buffer encoding.
+
+### Step 5 addendum (boot/prom)
+- Boot block id/version: `boot_id=$AAAA`, `ldr_version=$850`; prom entries `prof_entry=$FE0090`, `twig_entry=$FE0094`; prom version at `$FE3FFC`.
+
+## Closure status (M0 5-9)
+- Step 5: **mapped** (boot-device/MMU/prom/register touchpoints evidenced). Remaining: full ROM->loader handoff trace.
+- Step 6: **mapped/grounded** (register encoding + setup/context + programming algorithm evidenced; matches RM248/manual).
+- Step 7: **mapped with key constants** (Sony cmds/params/geometry/offsets). Remaining: full GCR/header/format tables.
+- Step 8: **mapped with key constants** (Twiggy RWTS cmds/status/errors/remap). Remaining: full low-level opcode/state-machine details.
+- Step 9: **mapped with key constants** (Profile/Widget VIA/handshake/state machine/errors). Remaining: full command-buffer byte protocol and Widget-specific command values.
