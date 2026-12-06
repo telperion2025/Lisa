@@ -34,6 +34,10 @@ class VIA6522:
             self.ifr &= ~0x18
             return v
         if reg == 1:  # ORA/IRA
+            # Direct data queue mode (used for Profile/parallel byte reads via VIA1 reg1).
+            # [TBD] Real hardware uses handshakes; this is a minimal bring-up shim.
+            if getattr(self, "direct_input", False) and self.input_queue:
+                return self.input_queue.pop(0) & 0xFF
             self._refresh_input_queue()
             # [TBD] Lisa COPS data is read by ROM H at VIA2 reg1. DDRA is observed
             # as 0xFF (output) in ROM init, but COPS is an external source; real
