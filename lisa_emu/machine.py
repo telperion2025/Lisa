@@ -17,8 +17,11 @@ misbehaviour slips in.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from .core.cpu import Emu68k
+from .core.scheduler import Scheduler
+from .lisa_mmu import LisaMMU
 
 VIDEO_WIDTH = 720          # [C]
 VIDEO_HEIGHT = 364         # [C]
@@ -34,6 +37,11 @@ RAM_MAX_BYTES = 2 * 1024 * 1024   # [C] 2 MB maximum
 VIDEO_BUFFER_BYTES = 32 * 1024    # [S] ~32 KB frame buffer; exact
                                   # packing (90 visible bytes of 104?)
                                   # TBD
+
+# Lisa physical I/O/ROM window (high physical space). [S/TBD]
+# Boot ROM is commonly mapped in the top of physical space; exact base
+# depends on model/ROM set and MMU setup. We load at an explicit base.
+DEFAULT_BOOT_ROM_BASE = 0x00FC0000
 
 
 @dataclass(frozen=True)
@@ -118,6 +126,17 @@ def get_model(name: str) -> MachineModel:
                    % (name, ", ".join(sorted(LISA_MODELS))))
 
 
+def interleave_rom_pairs(lo: bytes, hi: bytes) -> bytes:
+    """Interleave lo/hi ROM byte pairs into 16-bit big-endian words."""
+    if len(lo) != len(hi):
+        raise ValueError("ROM pair size mismatch: %d vs %d" % (len(lo), len(hi)))
+    out = bytearray(len(lo) * 2)
+    for i, (l, h) in enumerate(zip(lo, hi)):
+        out[i * 2] = h
+        out[i * 2 + 1] = l
+    return bytes(out)
+
+
 class Machine:
     """A configured Lisa: CPU core + physical memory + peripheral hooks.
 
@@ -130,7 +149,8 @@ class Machine:
     """
 
     def __init__(self, model: str | MachineModel = "lisa2",
-                 ram_bytes: int | None = None) -> None:
+                 ram_bytes: int | None = None,
+                 use_mmu: bool = False) -> None:
         self.model = model if isinstance(model, MachineModel) else get_model(model)
         if ram_bytes is None:
             ram_bytes = self.model.default_ram_bytes
@@ -140,11 +160,16 @@ class Machine:
                              % (RAM_MIN_BYTES // 1024, RAM_MIN_BYTES // 1024,
                                 self.model.max_ram_bytes // 1024))
         self.ram_bytes = ram_bytes
-        # Flat physical space: RAM at 0, rest reserved.  [TBD] the real
-        # Lisa physical map (I/O board, video, MMU map RAM, ROM slots)
-        # once verified from the OS source.
-        self.bus = bytearray(RAM_MAX_BYTES)
-        self.cpu = Emu68k(self.bus, model="68000")
+        # Flat 24-bit physical address space (16MB). RAM at 0 for ram_bytes.
+        # ROM/IO are loaded/mapped at explicit physical addresses. [TBD] refine
+        # per Lisa physical map as M2/M3 evidence lands.
+        self.phys_size = 0x1000000
+        self.bus = bytearray(self.phys_size)
+        self.mmu = LisaMMU() if use_mmu else None
+        self.cpu = Emu68k(self.bus, model="68000", lisa_mmu=self.mmu)
+        self.scheduler = Scheduler(CPU_HZ)
+        self.rom_base: int | None = None
+        self.rom_size: int = 0
 
     # -- peripheral attachment points (M2+) --------------------------
     # video: VideoDevice(self, VIDEO_WIDTH, VIDEO_HEIGHT, VIDEO_BUFFER_BYTES)
@@ -159,3 +184,55 @@ class Machine:
 
     def attach(self, device) -> None:  # pragma: no cover - placeholder API
         raise NotImplementedError("peripheral attachment lands with M2+")
+
+    def load_rom(self, data: bytes, base: int = DEFAULT_BOOT_ROM_BASE) -> None:
+        """Load ROM bytes into physical bus at base."""
+        end = base + len(data)
+        if base < 0 or end > len(self.bus):
+            raise ValueError("ROM does not fit in bus: base=%#x size=%#x bus=%#x" % (base, len(data), len(self.bus)))
+        self.bus[base:end] = data
+        self.rom_base = base
+        self.rom_size = len(data)
+
+    def load_boot_rom_pair(self, lo_path: str | Path, hi_path: str | Path,
+                           base: int = DEFAULT_BOOT_ROM_BASE) -> bytes:
+        """Load interleaved lo/hi boot ROM pair (68000 16-bit bus). Returns image."""
+        lo = Path(lo_path).read_bytes()
+        hi = Path(hi_path).read_bytes()
+        image = interleave_rom_pairs(lo, hi)
+        self.load_rom(image, base=base)
+        return image
+
+    def read_long_phys(self, addr: int) -> int:
+        a = addr & 0xFFFFFF
+        return int.from_bytes(self.bus[a:a+4], "big")
+
+    def reset_vectors(self) -> tuple[int, int]:
+        """Return (SSP, PC) from 68000 vector table at physical 0."""
+        return self.read_long_phys(0), self.read_long_phys(4)
+
+    def step(self, pc: int | None = None) -> int:
+        """Execute one instruction starting at pc (or current cpu.pc if we had it).
+
+        M2 scaffold: uses Emu68k.run() is not step-wise, so this is a minimal
+        single-instruction helper by running a copy? No - that would be wrong.
+        Instead we execute via a tiny harness: place STOP after next instruction
+        is not practical. For now, expose disassembly+run helpers; true
+        single-step lands with CPU execution refactor.
+        """
+        raise NotImplementedError("single-step CPU execution not yet implemented; use trace_run()")
+
+    def trace_run(self, pc: int, max_instructions: int = 100) -> list[dict]:
+        """Trace execution by disassembling current PC and running in small windows.
+
+        This is a debug scaffold (M2). It is not cycle-accurate single-stepping;
+        it uses disassemble+observe pattern. For now it returns the disassembly
+        of the next instructions from pc without executing them when execution
+        control is unavailable.
+        """
+        from .tools.disasm import disassemble_68k
+        rows = disassemble_68k(self.bus, pc & 0xFFFFFF, max_instructions)
+        out = []
+        for addr, raw, text in rows:
+            out.append({"pc": addr, "bytes": raw.hex(), "text": text})
+        return out
