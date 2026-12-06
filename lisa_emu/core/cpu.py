@@ -765,12 +765,12 @@ class Emu68k:
             return
         raise AsmError("unsupported 68000 FPU destination")
 
-    def run(self, start: int, max_steps: int = 200000, trace_cb=None) -> int:
+    def run(self, start: int, max_steps: int = 200000, trace_cb=None, ssp: int | None = None) -> int:
         """Run from start. If trace_cb is provided, called as trace_cb(pc, op, self)
         before each instruction executes (pc/op are the fetched instruction)."""
         d = [0] * 8
         a = [0] * 8
-        a[7] = 0x10000
+        a[7] = 0x10000 if ssp is None else (ssp & _68_MAX)
         pc = start & _68_MAX
         f = [0, 0, 0, 0]       # N Z V C
         xf = 0
@@ -822,6 +822,7 @@ class Emu68k:
                     return d[0]
                 op = self._read(pc, 2, fetch=True)
                 self.pc, self.d, self.a, self.f, self.xf = pc, d, a, f, xf
+                self.sr = get_sr()
                 if trace_cb is not None:
                     trace_cb(pc, op, self)
                 pc = (pc + 2) & _68_MAX

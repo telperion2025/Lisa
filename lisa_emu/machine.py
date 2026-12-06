@@ -236,3 +236,28 @@ class Machine:
         for addr, raw, text in rows:
             out.append({"pc": addr, "bytes": raw.hex(), "text": text})
         return out
+
+    def run_trace(self, pc: int, max_steps: int = 100, ssp: int | None = None) -> list[dict]:
+        """Execute with trace_cb and return structured per-instruction records."""
+        from .tools.disasm import disassemble_68k
+        records: list[dict] = []
+        def cb(pc, op, cpu):
+            row = disassemble_68k(self.bus, pc & 0xFFFFFF, 1)
+            text = row[0][2] if row else f".word ${op:04X}"
+            rec = {
+                "pc": pc & 0xFFFFFF,
+                "op": op,
+                "text": text,
+                "d0": cpu.d[0],
+                "a7": cpu.a[7],
+                "sr": getattr(cpu, "sr", 0),
+            }
+            if cpu.lisa_mmu is not None:
+                rec["mmu_setup"] = cpu.lisa_mmu.setup
+                rec["mmu_ctx"] = cpu.lisa_mmu.context
+            records.append(rec)
+        try:
+            self.cpu.run(pc & 0xFFFFFF, max_steps=max_steps, trace_cb=cb, ssp=ssp)
+        except Exception as e:
+            records.append({"event": "stop", "reason": type(e).__name__, "detail": str(e)})
+        return records

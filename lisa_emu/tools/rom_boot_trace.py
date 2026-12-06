@@ -1,0 +1,46 @@
+"""Trace Lisa boot ROM execution (M2 debug scaffold).
+
+Usage:
+  python3 -m lisa_emu.tools.rom_boot_trace --lo images/roms/lisa/lisa2_boot_lo_H.bin --hi images/roms/lisa/lisa2_boot_hi_H.bin --base 0xFE0000 --steps 50
+"""
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+from lisa_emu.machine import Machine
+from lisa_emu.tools.disasm import disassemble_68k
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--lo', required=True)
+    ap.add_argument('--hi', required=True)
+    ap.add_argument('--base', default='0xFE0000')
+    ap.add_argument('--steps', type=int, default=50)
+    ap.add_argument('--model', default='lisa2')
+    args = ap.parse_args()
+
+    base = int(args.base, 0)
+    m = Machine(args.model, use_mmu=True)
+    m.mmu.setup = True
+    img = m.load_boot_rom_pair(args.lo, args.hi, base=base)
+    # mirror vectors at 0 for reset read
+    m.bus[0:len(img)] = img
+    ssp, pc = m.reset_vectors()
+    print(f"ROM={Path(args.lo).name}+{Path(args.hi).name} base={base:#x} SSP={ssp:#x} PC={pc:#x}")
+
+    records = m.run_trace(pc, max_steps=args.steps, ssp=ssp)
+    for i, r in enumerate(records):
+        if 'event' in r:
+            print(f"--- {r['event']}: {r['reason']}: {r['detail']}")
+            continue
+        setup = r.get('mmu_setup')
+        ctx = r.get('mmu_ctx')
+        mmu = f" mmu={int(setup)}/{ctx}" if setup is not None else ""
+        print(f"{i:4d} {r['pc']:06x} {r['op']:04x}  {r['text']:<40} A7={r['a7']:06x} D0={r['d0']:08x} SR={r['sr']:04x}{mmu}")
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
