@@ -10,8 +10,10 @@ Model (verified [C/S], see docs/research/hardware-notes.md):
 - 24-bit logical address: segment = A23..A17 (7 bits, 128 segments),
   offset = A16..A0 (17 bits). Offset = page(8 bits) + displacement(9 bits).
 - 4 contexts. Each segment register set has SORG (origin) and SLIM (limit/access).
-- SORG: 12-bit physical base page number (units of 512 bytes).
-  physical = ((SORG & 0xFFF) << 9) | (logical_offset & 0x1FF).
+- SORG: physical base page number (units of 512 bytes). Stored as 16-bit word.
+  physical = ((SORG & 0xFFFF) << 9) | (logical_offset & 0x1FF).
+  (HW manual summarizes 12 significant bits; 16-bit storage is needed for
+  24-bit physical I/O mappings and matches word-sized MMU register writes.)
 - SLIM: bits 0-7 length in two's complement pages; bits 8-11 access/control;
   bits 12-15 don't care.
   Length $00 => full segment (any access allowed). $FF => 1 page (512 bytes).
@@ -31,13 +33,14 @@ SEG_MASK = 0x7F
 OFFSET_MASK = 0x1FFFF
 PAGE_SHIFT = 9
 DISP_MASK = 0x1FF
-SORG_MASK = 0x0FFF
+SORG_MASK = 0xFFFF  # 16-bit register; effective bits depend on physical bus width
 SLIM_LEN_MASK = 0x00FF
 SLIM_TYPE_MASK = 0x0F00
 SLIM_TYPE_SHIFT = 8
 
 # Access/type field values observed in RM248 (partial map).
 SLIM_TYPE_RW = 0x7        # MEMLMT $0700: read/write memory
+SLIM_TYPE_STACK = 0x6     # STKLMT $0600: stack segment (OS LDASM mmustack)
 SLIM_TYPE_IO = 0x9        # IOLMT  $0900: I/O space
 SLIM_TYPE_SPECIAL_IO = 0xF  # SPLMT $0F00: special I/O / ROM space
 SLIM_TYPE_INVALID = 0xC   # INVPAG $0C00: invalid page / not present
@@ -125,23 +128,32 @@ class LisaMMU:
         limit = slim & SLIM_LEN_MASK
         type_field = (slim & SLIM_TYPE_MASK) >> SLIM_TYPE_SHIFT
 
-        # Limit check. Length $00 means full segment allowed.
-        # Otherwise limit is the two's complement of allowed length in 512-byte
-        # pages (HW manual): $FF => 1 page, $FE => 2, etc.
-        # TODO(M1-MMU): model stack-direction bit (SLIM type bit 8 / LIM6 per
-        # manual) which reverses the valid range for stack segments. Current
-        # model handles the common non-stack case.
-        if limit != 0x00:
-            max_pages = (-limit) & 0xFF  # two's complement magnitude
-            if page >= max_pages:
+        # Limit check.
+        # OS LDASM (source-LDASM.TEXT.unix.txt): for non-stack segments the
+        # limit byte is 2's complement of page count ($00 = full segment,
+        # $FF = 1 page). For stack segments (type $600) the limit is stored
+        # as linear (page_count-1) and the origin is pre-adjusted by the OS.
+        if type_field == SLIM_TYPE_STACK:
+            # Stack: linear limit (pages-1). Valid when page <= limit.
+            if page > limit:
                 raise LisaBusError(
-                    f"MMU limit fault: ctx={ctx} seg={segno:#x} page={page:#x} limit={limit:#x} addr={logical_addr:#x}")
+                    f"MMU stack limit fault: ctx={ctx} seg={segno:#x} page={page:#x} limit={limit:#x} addr={logical_addr:#x}")
+        else:
+            # Non-stack: 2's complement. $00 means full segment.
+            if limit != 0x00:
+                max_pages = (-limit) & 0xFF  # two's complement magnitude
+                if page >= max_pages:
+                    raise LisaBusError(
+                        f"MMU limit fault: ctx={ctx} seg={segno:#x} page={page:#x} limit={limit:#x} addr={logical_addr:#x}")
 
         if type_field == SLIM_TYPE_INVALID:
             raise LisaBusError(
                 f"MMU invalid segment: ctx={ctx} seg={segno:#x} addr={logical_addr:#x}")
 
-        # Manual: SORG is high 12 bits added to segment offset; physical =
-        # (SORG*512 + offset) within 21-bit physical space.
-        phys = (((sorg & SORG_MASK) << PAGE_SHIFT) + offset) & 0x1FFFFF
+        # SORG provides the base page number (units of 512 bytes). The
+        # physical address is (SORG*512 + offset). Lisa physical bus is 24-bit.
+        # We keep the full 16-bit SORG value (hardware notes summarize as
+        # 12-bit significant in some contexts, but ROM/OS writes 16-bit words
+        # and I/O mappings need the upper bits).
+        phys = (((sorg & 0xFFFF) << PAGE_SHIFT) + offset) & 0xFFFFFF
         return phys
