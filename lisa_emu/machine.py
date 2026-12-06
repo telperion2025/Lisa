@@ -311,6 +311,37 @@ class Machine:
             out.append({"seg": seg, "sorg": sorg, "slim": slim})
         return out
 
+    def install_profile_boot_stub(self) -> None:
+        """Bring-up hook [TBD]: satisfy ROM H Profile boot read (FE1F70) using
+        an inserted Profile/Widget block image. Returns success for reads and
+        copies 512-byte blocks into A1; real VIA/parallel protocol not modeled."""
+        def hook_fe1f70(cpu, pc, op, d, a, f):
+            drv = getattr(self, "profile", None)
+            img = getattr(drv, "image", None)
+            if img is None:
+                return None
+            buf = a[1] & 0xFFFFFF
+            block = d[1] & 0xFFFFFFFF
+            data = img.read_block(block)
+            if len(data) < 512:
+                data = data + bytes(512 - len(data))
+            for i, b in enumerate(data[:512]):
+                phys = cpu._translate((buf + i) & 0xFFFFFF, True, False)
+                cpu.mem[phys & 0xFFFFFF] = b
+                for start, bm in cpu.rom_overlay_dirty.items():
+                    p = phys & 0xFFFFFF
+                    if start <= p < start + len(bm):
+                        bm[p - start] = 1
+            d[0] = 0
+            f[0] = 0; f[1] = 1; f[2] = 0; f[3] = 0  # Z, no C
+            sp = a[7] & 0xFFFFFF
+            ret = (cpu.mem[sp] << 24) | (cpu.mem[sp + 1] << 16) | (cpu.mem[sp + 2] << 8) | cpu.mem[sp + 3]
+            a[7] = (a[7] + 4) & 0xFFFFFFFF
+            return ret
+        if not hasattr(self.cpu, "pc_hooks") or self.cpu.pc_hooks is None:
+            self.cpu.pc_hooks = {}
+        self.cpu.pc_hooks[0xFE1F70] = hook_fe1f70
+
     def dump_mem(self, addr: int, length: int = 64) -> bytes:
         a = addr & 0xFFFFFF
         end = min(len(self.bus), a + max(0, length))
