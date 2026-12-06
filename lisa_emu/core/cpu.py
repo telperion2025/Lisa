@@ -2165,19 +2165,21 @@ class Emu68k:
                 if (op & 0xFFC0) == 0x4800:               # NBCD
                     c, pc = self._ea(d, a, (op >> 3) & 7, op & 7, 0, pc)
                     v = self._get(c, 0, d, a)
-                    lo = (v & 0xF) - xf
-                    hi = (v >> 4)
+                    lo = 0 - (v & 0xF) - xf
+                    hi = 0 - ((v >> 4) & 0xF)
                     if lo < 0:
-                        lo -= 6
+                        lo += 10
                         hi -= 1
+                    carry = 0
                     if hi < 0:
-                        hi -= 6
+                        hi += 10
+                        carry = 1
                     result = ((hi & 0xF) << 4) | (lo & 0xF)
                     self._set(c, 0, result, d, a)
-                    f[1] = int(result == 0)
+                    f[1] = int(result == 0) and f[1]
                     f[0] = (result >> 7) & 1
-                    f[3] = int(lo < 0 or hi < 0)
-                    xf = f[3]
+                    f[3] = carry
+                    xf = carry
                     continue
                 if (op & 0xF138) == 0xB108:               # CMPM
                     size = (op >> 6) & 3
