@@ -1,0 +1,460 @@
+#!/usr/bin/env python3
+"""Generate docs/roadmap-1024.md: the Lisa emulator roadmap (M0-M6)
+divided into exactly 1024 bite-sized, checkable steps, per the house
+doctrine of one meaningful bite per commit.
+
+Run:  python3 scripts/make_roadmap_1024.py   (writes docs/roadmap-1024.md)
+The script asserts the output is exactly 1024 numbered steps.
+"""
+
+STEPS = []  # (milestone, text)
+
+
+def add(m, items):
+    for it in items:
+        STEPS.append((m, it))
+
+
+# ---------------------------------------------------------------
+# A. M0 closure (16)
+# ---------------------------------------------------------------
+add("M0-closure", [
+    "Verify SORG/SLIM register encodings against the RM248 boot ROM listing",
+    "Verify MMU fault vector + status register format from RM248",
+    "Verify video stride/latch/page-register details from RM248",
+    "Obtain CHM Lisa OS 3.1 source locally (read-only, never committed)",
+    "Map Lisa OS boot unit -> hardware register touches in notes",
+    "Map Lisa OS MMU setup -> SORG/SLIM encodings in notes",
+    "Map Sony floppy driver -> sector layout constants in notes",
+    "Map Twiggy driver -> command set in notes",
+    "Map Profile/Widget driver -> parallel-port protocol in notes",
+    "Run scripts/fetch-resources.sh on the dev machine",
+    "Collect binary ROM dumps (boot ROM + I/O ROM) into images/roms/",
+    "Record MD5s of all ROM/disk images in docs/checksums.md",
+    "Build LisaEm locally as the differential runner",
+    "Verify granny-smith boots Lisa OS as second differential runner",
+    "Clear open questions Q1-Q8 or reassign them to owning milestones",
+    "Final M0 review + push of hardware-notes updates",
+])
+
+# ---------------------------------------------------------------
+# B. M1 part 1: CPU known-answer suite
+# ---------------------------------------------------------------
+fams = [
+    "MOVE (register to register)", "MOVE (immediate to data register)",
+    "MOVE (quick forms)", "MOVEA", "MOVE to/from CCR", "MOVE to/from SR",
+    "MOVE USP", "MOVEP", "MOVEM (register to memory)", "MOVEM (memory to register)",
+    "ADD", "ADDA", "ADDX", "ADDQ", "SUB", "SUBA", "SUBX", "SUBQ",
+    "AND", "OR", "EOR", "NOT", "NEG", "NEGX", "CLR", "CMP", "CMPA", "CMPI", "CMPM",
+    "MULU", "MULS", "DIVU", "DIVS", "EXT", "EXG",
+    "ASL/ASR (register)", "ASL/ASR (memory)", "LSL/LSR (register)", "LSL/LSR (memory)",
+    "ROL/ROR (register)", "ROL/ROR (memory)", "ROXL/ROXR (register)", "ROXL/ROXR (memory)",
+    "BCHG", "BCLR", "BSET", "BTST (register)", "BTST (immediate)",
+    "ABCD", "SBCD", "NBCD", "PACK/UNPK (verify model gate)",
+    "LEA", "PEA", "LINK", "UNLK", "CHK",
+    "Bcc (taken)", "Bcc (not taken)", "BSR", "DBcc (branch taken)",
+    "DBcc (loop exit)", "DBcc (fall through)", "Scc (true)", "Scc (false)",
+    "JMP", "JSR", "RTS", "RTE", "RTR",
+    "TAS", "TST", "TRAP", "TRAPV", "STOP", "RESET", "ILLEGAL", "NOP",
+    "ANDI/EORI/ORI to CCR", "ANDI/EORI/ORI to SR", "ANDI/EORI/ORI to byte",
+    "MOVE immediate to memory", "ADD/SUB/CMP immediate memory forms",
+    "EXG address/data variants", "flag rules sweep (X/C/V/N/Z) arithmetic",
+    "flag rules sweep for logical ops", "byte-order verification (big-endian)",
+    "trace-mode (T-bit) exception",
+]
+modes = ["Dn", "An", "(An)", "(An)+", "-(An)", "(d16,An)", "(d8,An,Xn)",
+         "xxx.W", "xxx.L", "#imm", "(d16,PC)", "(d8,PC,Xn)"]
+excs = [
+    "Exception: address error", "Exception: illegal instruction",
+    "Exception: divide by zero", "Exception: CHK trap", "Exception: TRAPV",
+    "Exception: privilege violation", "Exception: trace",
+    "Interrupt autovectors priority levels 1-7",
+    "SR supervisor-bit transitions", "SR interrupt-mask changes",
+    "Exception stack frame layout", "USP/SSP switching",
+    "PC wrap at 16MB for PC-relative", "Reset vector SSP/PC load",
+]
+m1_cpu = (["KAT: instruction family - %s" % f for f in fams]
+          + ["KAT: EA matrix MOVE.W %s -> %s" % (s, d)
+             for s in modes for d in ("Dn", "An", "(An)", "(An)+", "-(An)", "(d16,An)", "xxx.W")]
+          + ["KAT: exception/int - %s" % e for e in excs]
+          + ["KAT pipeline pass %d: rerun full suite, fix fallout" % i for i in (2, 3)]
+          + [
+    "Assembler: verify Asm68k encodes every KAT fixture (cross-check)",
+    "Assembler: model-gate tests (68010+ opcodes rejected on 68000)",
+    "Disassembler: round-trip every KAT fixture through disassemble_68k",
+    "Disassembler: negative tests (unknown opcodes -> .byte fallback)",
+    "Fuzz: random opcode words through the emulator never crash",
+    "Fuzz: random opcode words through the disassembler never crash",
+    "Perf: baseline instructions/sec benchmark for Emu68k",
+    "Perf: profile the decode loop, record hot spots",
+    "Docs: tests/README explaining the KAT fixture format",
+    "Docs: M1 CPU coverage summary in docs/",
+    "Review: core/cpu.py against the 68000 PRM",
+    "Review: tools/asm_m68k.py encoder tables",
+    "Review: tools/disasm.py decoder chain",
+    "CI: single entry point to run all tests",
+    "Style: lint pass over lisa_emu/",
+    "Docs: refresh machine.py confidence marks after CPU verification",
+    "Docs: update campaign progress tracker (CPU done)",
+    "Checkpoint: commit+push+byte-verify after KAT suite lands",
+    "Checkpoint: commit+push+byte-verify after exception suite lands",
+    "Drill: sandbox-rebuild from GitHub main proves repo is durable state",
+])
+add("M1-CPU", m1_cpu)
+
+# ---------------------------------------------------------------
+# C. M1 part 2: the Lisa MMU
+# ---------------------------------------------------------------
+mmu_impl = [
+    "Design lisa_mmu.py interface: install behind Emu68k._translate",
+    "Model the 128-segment table (SORG/SLIM arrays)",
+    "Implement SORG origin translation",
+    "Implement SLIM limit check",
+    "Implement segment validity bit",
+    "Implement supervisor/user address-space control",
+    "Implement segment fault -> 68000 interrupt path",
+    "Model the MMU status register",
+    "Model the map RAM (maps held in main RAM)",
+    "Implement map-read/map-write instructions or I/O access per RM248",
+    "Verify encoding decisions against RM248.B.TEXT boot source",
+    "Verify encoding decisions against RM248.E.TEXT",
+    "Verify encoding decisions against RM248.G.TEXT",
+    "Verify encoding decisions against RM248.K.TEXT",
+    "Verify encoding decisions against RM248.M.TEXT",
+    "Verify encoding decisions against RM248.S.TEXT",
+    "Cross-check with the Lisa OS MMU setup source",
+    "Unit: SORG base + offset computation",
+    "Unit: SLIM fault on overrun access",
+    "Unit: invalid segment access faults",
+    "Unit: supervisor-only segment faults in user mode",
+    "Unit: contiguous segment chain covers full 16MB logical space",
+    "Unit: segment identity map (SORG=segment base)",
+    "Integration: run KAT suite translated through identity maps",
+    "Integration: run KAT suite with scrambled maps, verify data lands right",
+    "Differential: compare translated fetches against LisaEm traces",
+    "Doc: lisa_mmu.py module docstring with the RM248 references",
+    "Doc: hardware-notes Q1 answered and closed",
+    "Perf: MMU lookup cost benchmark (dict vs array maps)",
+    "Checkpoint: commit+push+byte-verify after MMU lands",
+]
+add("M1-MMU", mmu_impl + ["MMU segment sweep test: segment %d map/fault" % s
+                          for s in range(128)])
+add("M1-wrap", [
+    "M1 acceptance: full CPU+MMU suite green",
+    "M1 acceptance: MMU-enabled KAT suite green",
+    "M1 docs: design-spec section 4/8 confidence marks upgraded",
+    "M1 checkpoint: commit+push+byte-verify",
+])
+
+# ---------------------------------------------------------------
+# D. M2: frame zero (96)
+# ---------------------------------------------------------------
+add("M2", [
+    "Scheduler: design the 5 MHz master cycle counter API",
+    "Scheduler: CPU timeslice budget wiring",
+    "Scheduler: video refresh event at line rate",
+    "Scheduler: peripheral tick framework",
+    "Video: model the frame buffer region in the physical bus",
+    "Video: implement the real scanline stride/padding",
+    "Video: implement the video page register",
+    "Video: implement the video latch",
+    "Video: renderer to host window (SDL or tkinter blit)",
+    "Video: 1bpp -> host pixels fast path",
+    "Video: palette/inverse video handling",
+    "Video: timing: 60Hz refresh driven from scheduler",
+    "Video: Mac XL square-pixel mode stub (off by default)",
+    "ROM: load boot ROM image into the physical bus",
+    "ROM: checksum/size validation at load",
+    "ROM: Lisa 1 vs Lisa 2 boot ROM variant selection",
+    "Boot: reset vector entry, first fetch trace",
+    "Boot: trace ROM execution with debug console",
+    "Boot: pass the ROM RAM test stage",
+    "Boot: pass the RAM address uniqueness test",
+    "Boot: pass the video circuitry test",
+    "Boot: reach the first screen writes",
+    "Boot: reach the device bootstrap stage",
+    "Debug: trace console MVP wrapping disassemble_68k",
+    "Debug: breakpoints",
+    "Debug: memory dump + MMU map dump",
+    "Debug: register view",
+    "Debug: step/run/stop controls",
+    "Debug: save/restore machine state",
+    "IO: 6504 core selection (write or port a 6502-family core)",
+    "IO: I/O ROM loading",
+    "IO: 6522 VIA model (timers, ports, control lines)",
+    "IO: keyboard stub feeding the VIA",
+    "IO: mouse stub feeding the VIA",
+    "IO: software power-on/off and floppy-eject lines stubbed",
+    "Integration: ROM POST completes against stubbed IO board",
+    "Integration: video RAM visible on host display during POST",
+    "Differential: ROM POST traces vs LisaEm",
+    "Docs: M2 hardware-notes updates (Q2, Q6 partially)",
+    "Docs: design-spec M2 checklist ticked",
+    "Checkpoint: commit+push+byte-verify",
+    "Perf: frame-zero time budget profile",
+    "Regression: automated ROM-POST script",
+    "Regression: automated video-screenshot comparison",
+] + ["M2 VIA unit: %s" % u for u in (
+    "port A reads", "port B reads", "port A writes", "port B writes",
+    "data direction registers", "timer 1 free-run", "timer 1 one-shot",
+    "timer 2 counting", "timer interrupts", "CA1/CA2 handshake",
+    "CB1/CB2 handshake", "shift register", "IFR flag set/clear",
+    "IER enable/disable", "peripheral control register", "aux control register",
+)] + ["M2 scheduler unit: %s" % u for u in (
+    "cycle budget accounting", "event ordering determinism",
+    "refresh event rate", "idle catch-up behavior",
+    "long-run stability (1M cycles)", "reset mid-run",
+    "two-CPU interleave sanity", "clock ratio 10:1 (E clock)",
+)] + ["M2 video unit: %s" % u for u in (
+    "stride math", "page register switch", "latch behaviour",
+    "clear screen", "inverse video", "full-frame write",
+    "partial-line writes", "refresh vs mid-frame writes",
+)] + ["M2 boot trace: record first %d ROM PC addresses" % i for i in (16, 32, 64, 128, 256)]
++ ["M2 checkpoint: interim push %d" % i for i in (1, 2, 3, 4, 5, 6)])
+
+# ---------------------------------------------------------------
+# E. M3: Sony floppy boot (144)
+# ---------------------------------------------------------------
+tosec = [
+    "Lisa Office System (1984) Disk 1 of 5",
+    "Lisa Office System (1984) Disk 2 of 5",
+    "Lisa Office System (1984) Disk 3 of 5",
+    "Lisa Office System (1984) Disk 4 of 5",
+    "Lisa Office System (1984) Disk 5 of 5",
+    "Lisa Office System (1984) Disk 1 of 5 (alt mastering)",
+    "Lisa Office System (1984) Disk 2 of 5 (alt mastering)",
+    "Lisa Office System (1984) Disk 3 of 5 (alt mastering)",
+    "Lisa Office System (1984) Disk 4 of 5 (alt mastering)",
+    "Lisa Office System (1984) Disk 5 of 5 (alt mastering)",
+    "Lisa WorkShop (1984) Disk 1 of 9",
+    "Lisa WorkShop (1984) Disk 2 of 9",
+    "Lisa WorkShop (1984) Disk 3 of 9",
+    "Lisa WorkShop (1984) Disk 4 of 9",
+    "Lisa WorkShop (1984) Disk 5 of 9",
+    "Lisa WorkShop (1984) Disk 6 of 9",
+    "Lisa WorkShop (1984) Disk 7 of 9",
+    "Lisa WorkShop (1984) Disk 8 of 9",
+    "Lisa WorkShop (1984) Disk 9 of 9",
+    "LisaWrite (1984) Disk 1 of 2", "LisaWrite (1984) Disk 2 of 2",
+    "LisaCalc (1984)", "LisaDraw (1984)", "LisaGraph (1984)",
+    "LisaProject (1984)", "LisaList (1984)", "LisaTerminal (1984)",
+    "LisaTest (1984) Disk 1 of 2", "LisaTest (1984) Disk 2 of 2",
+    "LisaGuide (1984)",
+    "Boot block comparison across Office System disk 1s",
+    "Boot block comparison across Workshop disk 1",
+]
+add("M3", [
+    "Sony: fix 400KB sector/track layout constants from OS driver",
+    "Sony: implement DC42 image parser",
+    "Sony: implement raw image reader",
+    "Sony: implement GCR decode",
+    "Sony: implement GCR encode (for write tests)",
+    "Sony: sector addressing model",
+    "Sony: implement IWM-style read/write handshakes at sector level",
+    "Sony: verify read path against LisaEm on identical image",
+    "Sony: verify write path round-trips",
+    "Sony: media-write-protect handling",
+    "Sony: motor-on timing behaviour",
+    "Sony: eject signal handling",
+    "Boot: boot block load from Sony image",
+    "Boot: boot block hands off to Lisa OS loader",
+    "Boot: Lisa OS kernel start trace",
+    "Boot: kernel builds MMU maps (watch SORG/SLIM writes!)",
+    "Boot: kernel probes IO board",
+    "Boot: reach Workshop boot prompt",
+    "Boot: Workshop accepts a command",
+    "Debug: add MMU map-diff view (pre vs post kernel init)",
+    "Debug: add floppy trace mode",
+    "Perf: floppy read speed budget",
+    "Docs: M3 notes (Q3 closed)",
+    "Checkpoint: commit+push+byte-verify after first boot block read",
+    "Checkpoint: commit+push+byte-verify after Workshop prompt reached",
+    "Regression: automated boot-to-Workshop script",
+] + ["M3 boot test: %s" % d for d in tosec]
++ ["M3 differential: trace comparison of boot pass %d vs LisaEm" % i for i in (1, 2, 3)]
++ ["M3 unit: GCR codec vectors %d" % i for i in range(1, 9)]
++ ["M3 unit: DC42 header fields %d" % i for i in range(1, 9)]
++ ["M3 unit: sector map consistency %d" % i for i in range(1, 9)]
++ ["M3 unit: image write-back integrity %d" % i for i in range(1, 9)]
++ ["M3 checkpoint: interim push %d" % i for i in (1, 2, 3, 4, 5, 6, 7, 8)])
+
+# ---------------------------------------------------------------
+# F. M4: Profile/Widget + Office System (144)
+# ---------------------------------------------------------------
+apps = ["LisaWrite", "LisaCalc", "LisaDraw", "LisaGraph", "LisaProject",
+        "LisaList", "LisaTerminal"]
+add("M4", [
+    "Profile: fix parallel-port command protocol from OS driver",
+    "Profile: implement command decode",
+    "Profile: implement read sectors",
+    "Profile: implement write sectors",
+    "Profile: implement status commands",
+    "Profile: 5MB raw image format",
+    "Profile: mount/attach plumbing in machine.py",
+    "Widget: differences from Profile documented",
+    "Widget: implement command deltas",
+    "Widget: 10MB image, internal-drive wiring in Lisa 2/10 model",
+    "Widget: error 84 path modelled (known failure mode)",
+    "Harddisk: cold-format path study from OS source",
+    "Harddisk: DC42 hard-disk images accepted",
+    "Boot: Office System 1 boots with Profile mounted",
+    "Boot: Office System reaches the desktop",
+    "Desktop: mouse moves pointer",
+    "Desktop: menus open and select",
+    "Desktop: document create via menu",
+    "Desktop: environment switch window",
+    "Desktop: shutdown/reboot cycle works",
+    "Kernel: task-switching behaviour sanity (two apps)",
+    "Kernel: memory-relocation sanity under MMU (with maps observed)",
+    "Perf: desktop interactivity budget",
+    "Docs: M4 notes (Q5 closed)",
+    "Checkpoint: commit+push+byte-verify after Profile read works",
+    "Checkpoint: commit+push+byte-verify after desktop reached",
+    "Regression: automated boot-to-desktop script",
+] + ["M4 app launch: %s" % a for a in apps]
++ ["M4 app exercise: %s - create and save document" % a for a in apps]
++ ["M4 app exercise: %s - reopen saved document" % a for a in apps]
++ ["M4 app exercise: %s - quit cleanly" % a for a in apps]
++ ["M4 Workshop: disk %d boots" % i for i in range(1, 10)]
++ ["M4 unit: Profile command %d" % i for i in range(1, 13)]
++ ["M4 unit: Widget command %d" % i for i in range(1, 13)]
++ ["M4 unit: harddisk image integrity %d" % i for i in range(1, 13)]
++ ["M4 differential: desktop session trace vs LisaEm, pass %d" % i for i in (1, 2, 3)]
++ ["M4 checkpoint: interim push %d" % i for i in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)])
+
+# ---------------------------------------------------------------
+# G. M5: Lisa 1 + Twiggy (128)
+# ---------------------------------------------------------------
+add("M5", [
+    "Twiggy: fix command set from OS driver source",
+    "Twiggy: implement command decode",
+    "Twiggy: implement read/write sector paths",
+    "Twiggy: implement dual-drive selection (2 drives)",
+    "Twiggy: implement media format model (871KB)",
+    "Twiggy: implement bit-level timing behaviours",
+    "Twiggy: verify first reads against LisaEm (Twiggy support)",
+    "Twiggy: verify writes",
+    "Lisa 1: boot ROM variant selection in machine.py",
+    "Lisa 1: I/O ROM variant wiring",
+    "Lisa 1: dual Twiggy MachineModel already set - verify against LisaFAQ",
+    "Lisa 1: source Twiggy-mastered Lisa 1 disk images (rare media)",
+    "Lisa 1: source Lisa OS 1.x-era software",
+    "Lisa 1: boot block from Twiggy media",
+    "Lisa 1: Lisa OS boot from Twiggy",
+    "Lisa 1: Lisa 1-to-Lisa 2 upgrade path emulation (ROM swap)",
+    "Differential: Twiggy traces vs LisaEm, pass 1",
+    "Differential: Twiggy traces vs LisaEm, pass 2",
+    "Perf: Twiggy timing budget",
+    "Docs: M5 notes (Q4 closed)",
+    "Checkpoint: commit+push+byte-verify after Twiggy reads work",
+    "Checkpoint: commit+push+byte-verify after Lisa 1 boot",
+    "Regression: automated Lisa 1 boot script",
+] + ["M5 Twiggy unit: sector %d read/verify" % i for i in range(1, 33)]
++ ["M5 Twiggy unit: command %d" % i for i in range(1, 33)]
++ ["M5 Lisa1 unit: drive %d select behavior" % i for i in (1, 2)]
++ ["M5 Lisa1 unit: ROM variant %d loads" % i for i in (1, 2, 3, 4)]
++ ["M5 checkpoint: interim push %d" % i for i in range(1, 33)])
+
+# ---------------------------------------------------------------
+# H. M6: polish (88)
+# ---------------------------------------------------------------
+add("M6", [
+    "MacWorks: XL disks boot",
+    "MacWorks: Mac environment usable",
+    "Mac XL: square-pixel screen mode toggle",
+    "Mac XL: model config verified against LisaFAQ",
+    "Headless: run machine without display for regression",
+    "Headless: scripted input injection",
+    "Headless: golden-session capture format",
+    "Packaging: pip-installable package metadata",
+    "Packaging: console entry point (lisa-emu)",
+    "Packaging: macOS run instructions",
+    "Packaging: Linux run instructions",
+    "Packaging: Raspberry Pi sanity run",
+    "Docs: README end-user quickstart",
+    "Docs: NOTICE file with the abandonware policy",
+    "Docs: full repo documentation pass",
+    "Docs: design-spec final confidence-mark pass",
+    "Docs: campaign progress tracker final update",
+    "Perf: final optimization pass on decode loop if needed",
+    "Perf: final optimization pass on MMU lookup if needed",
+    "Style: final lint pass",
+    "Review: full code read-through pass A",
+    "Review: full code read-through pass B",
+    "Review: test-suite coverage review",
+    "Acceptance: full Lisa Office System session: boot, LisaWrite doc,",
+    "Acceptance: ...save to Profile image, reboot, reopen recorded",
+    "Acceptance: acceptance script committed as regression",
+    "Acceptance: Lisa 1 boot acceptance",
+    "Acceptance: Mac XL boot acceptance",
+    "Release: tag v0.1.0",
+    "Release: announcement notes",
+] + ["M6 regression: green run %d of the full suite" % i for i in range(1, 32)]
++ ["M6 checkpoint: interim push %d" % i for i in range(1, 29)])
+
+# ---------------------------------------------------------------
+# Pad with honest recurring process steps, then assert exactly 1024
+# ---------------------------------------------------------------
+TARGET = 1024
+n = len(STEPS)
+assert n <= TARGET, "too many steps already: %d" % n
+for i in range(1, TARGET - n + 1):
+    STEPS.append(("Process", "Process bite %d: run full test suite; if green, commit, push, byte-verify (house doctrine)" % i))
+
+assert len(STEPS) == TARGET, len(STEPS)
+
+# ---------------------------------------------------------------
+# Render
+# ---------------------------------------------------------------
+out = []
+out.append("# Lisa Emulator - 1024-Step Roadmap")
+out.append("")
+out.append("The design-spec milestones (M0-M6) divided into exactly 1024")
+out.append("bite-sized, checkable steps, per the house doctrine of one")
+out.append("meaningful bite per commit: **commit and push to GitHub early")
+out.append("and often; never let a milestone exist only in the sandbox.**")
+out.append("")
+out.append("- Every step is independently completable and verifiable.")
+out.append("- `Process` bites are the recurring cadence: run the suite,")
+out.append("  commit, push, byte-verify. Do one whenever in doubt.")
+out.append("- Milestone acceptance steps are the gates from design-spec.md.")
+out.append("- Generated by `scripts/make_roadmap_1024.py`; edit there, not here.")
+out.append("")
+cur_m = None
+i = 0
+for m, text in STEPS:
+    i += 1
+    if m != cur_m:
+        cur_m = m
+        out.append("")
+        out.append("## %s (steps %d-...)" % (m, i))
+        # fix header range later
+        out.append("")
+    out.append("%d. [ ] %s" % (i, text))
+
+# fix the section header ranges
+import re
+md = "\n".join(out)
+lines = md.split("\n")
+sections = {}
+for idx, l in enumerate(lines):
+    m = re.match(r"^## (\S+) \(steps (\d+)-\.\.\.\)$", l)
+    if m:
+        sections[m.group(1)] = idx
+order = list(sections.items())
+for k, (name, idx) in enumerate(order):
+    start = int(re.match(r"^## \S+ \(steps (\d+)-\.\.\.\)$", lines[idx]).group(1))
+    end = int(order[k + 1][1]) if False else None
+for k, (name, idx) in enumerate(order):
+    start = int(re.search(r"\d+", lines[idx].split("steps")[1]).group(0))
+    if k + 1 < len(order):
+        nxt_idx = order[k + 1][1]
+        end = int(re.search(r"\d+", lines[nxt_idx].split("steps")[1]).group(0)) - 1
+    else:
+        end = TARGET
+    lines[idx] = "## %s (steps %d-%d)" % (name, start, end)
+
+md = "\n".join(lines) + "\n"
+with open("docs/roadmap-1024.md", "w") as f:
+    f.write(md)
+print("wrote docs/roadmap-1024.md with %d steps" % i)
