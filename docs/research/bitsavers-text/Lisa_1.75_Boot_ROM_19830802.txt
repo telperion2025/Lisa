@@ -1,0 +1,1592 @@
+Edit Date: 08/02/83
+
+File: BootROM.TEXT
+Purpose: rti is is the ·ma in flow for th• L ht• 1.15 Boot. ROM
+
+.PROC
+
+BootROM,0
+MakeOesk
+
+. raf'
+ROMO
+ROMl
+ROMSize
+VideoMemory
+VidSize
+LED on
+LEDof f'
+
+EQU
+EOU
+EQU
+
+e:au
+EQU
+e:au
+EOU
+
+move.L
+movem. 1
+
+$00000000
+$00020000
+$00007F"FF"
+$00000000
+$00020000
+$00003000
+S0000300C
+
+.
+
+;Location of ROM
+;Location of second RO~
+;Size of each ROM
+.
+;Locatton of Vtdeo Mem~ry
+1Siz• of Video Memo~y •
+; Turin on LEO on CPU BQAFm, disab(e Serial Port A
+; Turin oft LEO on CPU BOARD, enable Serial Port A
+
+(SP)+ 1 AO"
+;s•v• return •ddrasa:
+d0-d7/a0-a6,·(sp) ;Save everyone
+
+Set exception vector pointer to def~ults lft ROM
+LEA
+RESETO,AO
+;tnit new E•c•ption Bas; ******************
+; ****
+MOVE.L (aO),VBR
+; ******************************************
+Set stack to video memory
+LED on
+tst.b
+Set Lisa Video mode.
+
+; T1Jrn on CPU board LltD
+
+move. 1
+move. 1
+lea
+bra
+
+ttROMO,al
+#ROMSize,dl
+ROMOOone,aO
+Check Sum
+
+;Address of ROM for dh~cksum test
+;L1tngth of' ROM
+;Return address, can riot use the stack
+_;Gu verify the check~um of First ROM
+
+move. l
+move. I
+lea
+bra
+
+#ROMl,al
+#RQMSize,dl
+ROMlOone,aO
+Check Sum
+
+;Address or ROM-for Checksum test
+; Lttngth of ROM
+; Re1turn address, can ,not use the stack
+;Ga verify the check~um of second ROM
+
+move. l
+move. I
+lea
+bra
+
+#VideoMemory,al ;Address.of Video m~mory
+#V idS iZ•, dl
+; L11ngth of Video'·mem~ry
+VidMOone,aO
+;Return address, can ~ot use ihe stack
+VidMem
+;G~ do video memory ~est
+
+move. l
+move. 1
+lea
+bra
+
+#V ideoMemarf:h al. ; .A,ddl"'ess of V idea me',mory
+#V idS ize, dl
+; Le1ngth of V idea memoiry
+VidPMOone,aO
+;Return address, can not usa the stack
+V idPMem
+; Go1 do v id'o memory par" tty test
+
+ROMODone
+I
+
+ROMlOone
+
+VidMOone
+
+VidPMOontS
+Write ~creen area ~o ell ones
+Rest of screen memory to all zero•
+jsr
+
+MakeOesk
+
+; Make a duktop
+
+move.b
+bsr
+
+#l,dO
+Timers
+
+•;timer #l Ust",{ leva·1. 6 -).·
+
+bsr
+
+RS232
+
+; RS232 tests (Level 6 ).
+
+bsr
+
+IE>epansion
+
+;Ck for e>Cpansion end slot 4 inter (5 to 2).
+
+'* move.b
+
+#l,dO
+Timers
+
+;Ttmer •0 test.
+
+bsr
+
+move.b
+bsr
+
+ttl,dO
+Timers
+
+; T·imer •2 test.
+
+bsr
+
+COPSTest
+
+; Vel" trµ basic COPS op.rat ion.
+
+•J e t Cont r l s t
+~etVolume
+
+Si Lenee
+Beep
+
+Po 11
+
+K'eybo;:ird
+Ke':jbdEvent
+KeybdPeek
+
+· ..
+
+Set ne~ co~trast value.
+- Set speaker volume.
+- furn of F speaker.
+- rones for speaker~
+- ?cll1ng mode on COPS.
+- Get keyboard t.O.
+- Get a keyboard event, must also handle COPS error codes.
+- Examine keyboard que\le.
+
+.
+
+r Ind all memory
+
+bsr
+
+SizeMemory
+
+. ; $ i:1e memory,
+
+bsr
+
+MMUBas 1cs
+
+; MMIJ rl!lad/\ir 1te & address test.
+
+bsr
+
+~EMPatterns
+
+;Main memor~ pattern tests.
+
+bsr
+
+~~M~artty
+
+;M•in memory ~artiy clrcu1t test'
+
+bsr
+
+MMUFunct1.onal
+
+;.MMU ~unctional test.
+
+Floppy dr-tverF'lappy dr-tver
+Floppy driver
+Flopp!:I dr-iver
+bsr
+
+-·Read • sect.or.
+- Eject a disk.
+- Sae if disk t• tn.
+- Debug commends r-equired by ~ield.Service.
+IWMChip
+;;IWM, floppy drive~ chip, t.est.
+I
+
+Built-in hard disW dr-tver - Re~d stet~s or selft•st.
+Built-in hard disk driver • See if disk is ready yet.
+Built-in har-d disk driver - Read a sector.
+bsrBuilt.In
+;Built.in har-d disk port test
+;~xec:ut•
+
+eicpanston C:erd status pro gr-am
+
+bsr
+
+TestlExpenston
+
+bsr
+
+Test2Expansion ;Execute eicpension card status: program
+
+bsr
+
+Tast3E1<pansion ; E:1Cecute ••pension ·card status pr-ogram
+
+bsr
+
+Test4E1<pansion ;Execute eicpenstdn card status· program
+
+movem. 1
+jmp
+
+f.a
+sp ~+, d0-.d1/a0•116
+-.
+
+;Aestore the world
+
+·=====~===2••====•=•••••••=2••a•
+
+; DEFAULT EXCEPTION HANDLERS
+;:=:==~:====:=~==2:2•s•=»••=•••=
+
+RE SETO
+RESETl
+BUSERR
+ADORE RR
+ILL INSTR
+ZERODIV
+CHKINSTR
+TRAPVINSTR
+PRIVILEGE
+TRACE
+LINE1010
+LINEllll
+RESVl
+RESV2
+FORMATERR
+UNI NI TINTER
+RESV3
+RESV4
+RES VS
+RESV6
+RESV7
+RESV8
+RESV9
+RESVlO
+SPURIOUS
+LEVl
+LEV2
+LEV3
+LEV4
+LEVS
+LE\(6
+LEV7
+
+.LONG
+.LONG
+.LONG
+.LONG
+
+OPROGRAM
+DPROGRAM
+DBUSERR
+
+.LONG
+
+OILLINSTA
+OPROGRAM
+OPROGRAM
+OPROGRAM
+OPROGRAM
+OPROGRAM
+ORESERVEO
+
+.LONG
+.LONG
+
+.LONG
+.LONG
+.LONG
+.LONG
+.LONG
+.LONG
+.LONG
+.LONG
+
+.LONG
+.LONG
+.LONG
+
+.LONG
+. LONG
+.LONG
+
+.LONG
+.LONG
+.LONG
+
+.LONG
+.LONG
+.LONG
+.LONG
+.LONG
+
+.LONG
+.LONG
+.LONG
+
+DAOORERR
+
+DRE SERVED
+ORESERVED
+OPROGRAM
+OPROGRAM
+DRE SERVED
+DRE SERVED
+ORESERVEO
+
+DRESERVEO
+ORE SERVED
+DRESERVEO
+
+5
+6
+7
+
+Never- here.
+Never here.
+Never he.f'e.
+; 12) Never here.
+j I 13) Never here.
+; I 14
+
+; 15
+; >. 16
+; ~ 17
+; 19
+19
+; 20
+
+;!
+
+;(21
+
+DRE SERVED
+
+22
+
+DRESERVE:O
+
+23
+
+Never- h•re.
+Never- here.
+Never hare.
+Never here .
+Nevel" here.
+Never t'ler-e.
+Never here.
+Never her-e.
+
+24
+
+OSPURIOUS
+
+LEVlINT
+
+l
+
+·25
+
+26
+27
+
+LEV2INT
+
+LEV3INT
+LEV4INT
+LEV5INT
+
+28
+29
+
+LEV6INT
+LEV7INT
+
+30
+31·
+
+/
+
+.
+
+;
+
+move. w
+btst
+bne
+
+MOVEQ
+BRA
+
+;
+
+Never 1-iere.
+Never- here.
+
+8
+9
+10
+DRESERVEO' ; 11
+
+OBUSERR
+
+DMMUERR
+
+0
+1
+2
+3
+4
+
+..
+
+MOVEQ
+BRA
+
+Sl87002i dO
+
+#9,dO
+DMMUERR
+#100,07
+
+; bu• error •~caption
+;g•t Stet~• regis,er #1
+; MMU et'r-or?
+; bu~ error- eicception (bus timeout)
+
+FATAL
+#101,07
+
+bus error except ion ;( inve lid MMU access ) ·
+
+FATAL
+
+l;
+i
+
+DPROGRAM
+MOVEQ
+
+#102, 07
+
+BRA
+
+FATAL
+
+MOVEO
+
+#103,07
+FATAL
+
+address error
+
+1tl04,07
+
+illegal Instruction error
+
+Pr-og,.tamm ing erl"ttr
+
+i
+
+OADORERR
+BRA
+;
+
+DILLINSTR
+MOVE:Q
+BRA
+
+ORE SERVED
+MOVEQ
+BRA
+
+DSPUAIOUS
+MOVEO
+
+FATAL
+
+1tl05,07
+
+FATAL
+
+#106,07
+
+~•~erv~d e1<ception
+
+I!
+
+BRA
+
+LEVlINT move.II.I
+btst
+bne
+btst
+bne
+btst
+bn11
+btst
+bne
+
+MOVEQ
+BRA
+LEVlCOPS MOVEQ
+move.b
+move.b
+BRA
+
+.
+
+1
+
+..
+
+F'ATAL
+
+i
+;
+
+$187000,dO
+114, dO
+
+;get Status resister •O
+; C:OPS?
+
+LEVlCO~S
+
+110,dO
+LEVlTO
+112, dO
+LEVlVI
+11J,dO
+LEVlHO
+#107,07
+FATAL
+
+; 1· itn•r O?
+
+;Vertical Int•rrupt?
+;Hlerd Otsk?
+un•~p•cted
+
+level l
+
+~nknown
+
+interrupt
+
+#108,07
+SOOSOOO,d4
+d4,$005000
+FATAL
+
+; unexpected level 1 COPS interrupt
+;Get COPS dete ror error log table
+;Cle•r interrupt
+
+LEVlTO
+
+MOVEQ
+mov•.b
+BRA
+
+#109,07
+#$00, $004007
+F'ATAL
+
+1 1o11nexpeeted level 1 t irner 0 int•rrupt
+;Writ• Ttrner mod• register ta dtaeble Ti~•r 0
+
+LEv1v1
+
+MOVEQ
+tst. b.
+BRA
+
+#ll0,07
+S0030CO
+FATAL
+
+; unexpected level 1 Vertical .interrupt
+;Clqar Interrupt by this address
+
+HOVEQ
+tst. b
+tst.b
+tst.b
+BRA
+
+#lll,07
+$003006
+$003007
+$003006
+FATAL
+
+; unexpected level l ~erd disk tnter~upt
+;Clear interrupt by a) Disable interrupt
+f.
+b) Enable interrupt
+;Disable interrupt For exiting
+
+LEV2INT MOVEQ
+LEA
+and. w
+or. w
+BRA
+
+11112, 07
+OLDSR,a6
+#$f8f'r, ~·6 ~
+#$0100, •6
+F'ATAL
+
+; unexpected level 2 lnterrupt (expansion clot 4)
+
+LEV3INT MOVEQ
+LEA
+and. w
+or.w
+BRA
+
+•113, 07
+OLDSR,a6
+#$f8H, ~aS ~
+#$0200, a6
+FATAL
+
+une•pected level 3 interrupt (••pension slot 3)
+
+;
+
+LEVlHO
+
+.
+
+;Z•ro int•rrupt level
+; Cheng• elt 1 t interrupt leve 1 to 2
+
+;Zero interrupt leyel
+;Cheng• exit interrupt level ta 3
+
+;
+
+LEV4INT MOVEO
+LEA
+and. w
+or.w
+BRA
+
+#114, 07
+OLOSR,a6
+#$f8H, f a6 ~
+#$0300, 116
+F'ATAL
+
+;
+LE~SINT
+
+; unmxpacted level 4
+
+t~terrupt
+
+(••~•nsion
+
+slot 2)
+
+;Zera interrupt level
+;Chang• exit interrupt level to 4
+
+I
+
+I
+
+#115, 07
+MOVEQ
+LEA
+OLDSR,a6
+and. w
+#$f8ff',~•6J
+or.w
+#$0400, 116
+BRA
+o FATAL
+
+unoxpacted level 5 i~terrupt (expansion •lot 1)
+;%er~
+
+interrupt level
+
+;Change exit interrupt level to S
+
+;
+
+LEV6INT move. w
+btst
+bne
+#love. b
+move.b
+
+$l87000;d0
+110, dO
+
+;get Status ragt•ter •0
+; Titn•i" 1?
+
+LEV6Tl
+
+;tselect register to read·'
+; ••• read sec status
+; iii it B?
+
+MOVEQ
+BRA
+
+•3,S006003
+$006007,dO
+#$07,dO
+LEV6B
+11116, 07
+FATAL
+
+LEV68
+
+MOVEQ
+BRA
+
+#117, 07
+FATAL
+
+LEV6Tl
+
+MOVEQ
+move.b
+BRA
+
+#118, 07
+11S40,S004007
+FATAL
+
+; unel(paeted deve l 6 Timer #l iMterrupt
+;Wrlt~ Ttmer mode register- to disable Timer
+
+11187000,dO
+
+; get St,.tus reg ts:ter; Peri t:y E:r'ror?
+
+and.b
+bne
+
+,
+
+LEV7INT move.w
+
+.
+
+LEV7PE
+
+une:fltp¥:ted level 6 R$~232 par-t 8 interrupt
+
+iro
+
+bt::t
+
+#5,dO
+
+bne
+
+LEV7PE
+
+MOVEQ
+
+11119,07
+FATAL
+
+unu1pected
+
+lave 1 7 ( NritI ) interl"'upt
+
+MOVEQ
+
+#120,07
+
+une~pected
+
+level 7 (parity error) interrupt
+
+BP.A
+
+FATAL
+
+SRA
+
+FATAL
+LE.A
+
+E:XP,A6
+
+~
+l
+
+move.w
+move. I
+move. w
+
+1SP
+
+)>rr
+
+SP~+,
+SP +,
+
+A6 +
+AS +
+
+F'ORMAT,A6
+
+LEA
+
+btst
+beq
+move.w
+move. l
+mave.w
+move. w
+move.w
+mova.w
+mova. w
+mova.w
+move.w
+move. w
+move.w
+move.w
+move.w
+move.w
+movc.w
+move.w
+mova.w
+move.w
+move.w
+move.w
+move.w
+move.w
+mova.w
+move.w
+
+#lS, ( a6) ·
+Short
+
+BRA
+
+EXIT
+
+SP
+
+•, A6
+
+SP +, A6
+
+A6
+A6
+
+SP
+
+AS +
+
+..•, A6r
+
+A6 +
+
+SP~+, A6r
+
+A6 +
+
+SP~+, A6 +
+
+SP +,
+
+ST
+
+SP +,
+SP •,
+SP +,
+
+A6 +
+A6 +
+A6 +
+A6 ...
+A6 +
+
+AT
+SP rSP)•,
+
+SP)•,
+
+A6 +
+
+AG
+
+SP +,
+SP •,
+SP •,
+
+SPr,
+SP •,
+SP +,
+
+••v•
+l
+1
+'·~;4
+
+Status r-eg4•tersave Pr-ogr-am Co4ntersave F'or-mat and v•ctor- of'het
+
+Lcrng or shol"'t formed
++
++
++
++
+
+SP +,
+SP +,
+SP +,
+SP
+
+SP +,
+
+,
+
++
+
+A6 +
+A6 +
+
+AS +
+A6 +
+A6 +
+
+AS ...
+
+c:·
+,.t
+61
+
+a:
+
+9t
+10
+11
+
+1
+
+12
+13
+14
+15
+16
+17
+
+19
+
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29
+
+save Special Status word
+save F'au l t addl"'e.ss
+save Reserved
+save Oeta Output buff'el"'
+save Reser-ved
+sava Oeta inpu.t ,buffersave Reserved
+save In:1truet ion; input buff el"'
+save tntel"'na l ward 1
+save inter-l"la 1 ward 2
+save inUl"'1"18 l WOl"d 3
+4
+sieve tnterna l word
+save lntel"ne l wot-d 5
+save internal word 6
+save inter-na 1 ward
+7
+save lnterna l wotd
+8
+save internet I ward .9
+save tnterna l wo,..d io
+save inter-na l wai:-d 11
+save intarna 1 wo,..d 12
+s:av• interna 1 wot:-d 13
+save 1.ntel"'na l llJO~d 14
+seve 1.nterna l war.d 15
+seve inter"na 1 word 16
+
+Short
+
+Function - Compute a checksum on tho memory pointed to.
+On entry Enipects
+aO
+retur~ addr"ess after t••t is dol"le
+al = stal"'t address to check
+dl = number of bytes to test
+On e>Cit
+dO = 0 far checksum OK, and non-z~ro for bad
+dl is destroyed
+d2
+Expected checksum
+d3
+Actual checksum
+
+checks~m
+
+CheckSum
+jmp
+
+( aO)
+
+';Function - Perform memol"'y tests dn the video memory
+
+I
+
+On entry expects
+aO
+return address after test
+done
+al = start address to check
+~l = number of bytes to test
+On exit
+dO = 0 for memory OK, and non~zara For bad memory
+Memory is l•ft at all zel"'OS
+VidMam
+
+l•
+
+jmp
+
+( aO ).
+
+Function - Perfol"'m parity tests on video memory
+On entr"t a>Cpects
+aO
+return addrass after test is done
+al = start addl"'ess to check
+dl ~ number of bytes to test
+On exit
+dO = 0 for memory OK, and non-zero f'ar" bad memory parity
+Msmory is left at all zeros
+VidPMem
+;mp
+
+( aO)
+
+Function - Perform timal"' chip tests
+On entry expects
+dO = t 1mer number to test, byte ( 0
+
+~ti 2)
+
+On exit
+
+dO
+
+l)
+
+f'or timer OK,
+
+and non-zero for bad
+
+aO =Detailed error table
+~ 1mer~
+1
+
+rts
+Function - Perform R~~32 port.tests
+On entry e>Cpects
+nothing expectild
+
+t imel"'
+
+"·
+
+-~G'
+
+On e•it
+
+dO = 0 for timer OK, and non~~•ro tor bed timer
+
+aO =Detailed •rror table
+RS232
+rts
+Function - Check for expansion slat and slot 4
+
+inte~rupts
+I
+
+On entry expects
+nothing expected
+On e><it
+dO = 0 for interrupts OK, and non-zero for stray interrupts coming in
+aO =Detailed error table
+IExpan:s: ion
+I
+
+rts
+I·
+
+Function - COPS test, turn• on the port, brings tn •~y codes, reads the clock,
+uses special register r11ted camift111nds to lier Hy COPS (Checksum?), sends
+keyboard reset command and gets keyboard l.O. to Check agetn•t previou•
+I.0. Handles COPS error codas ~omlng in.
+On entry e>cpects
+nothing expected
+On eKit
+dO = 0 for COPS OK, and non·iaro for bad values from COPS
+aO =Detailed error table
+COPSTest
+rts
+
+Function - Find memory on other bo•rds.
+On entry expects
+nothing expected
+On exit
+dO ~ 0 for found memory OK, and non·tero for non m•mory Found
+aO ~Detailed error table
+; Plac~s memory data in tabl• in video memory
+SizeMemory
+rts
+
+Function - MMU read/write & address test.
+On entry e>Cpects
+Expects that a memory board •Mists
+/
+On eKit
+dO "' 0 for MMU OK, and non•zet"O f11:1r bed MMU Aam
+aO =Detailed error tebl•
+Leaves MMU in a state thet ••••••
+MMU8as1cs
+r-ts
+Function -
+
+Main memo~y pattern
+
+te~ls.
+
+On entry expects
+Expects that a memory board ••iSt$
+On exit
+dO ""*O For MMU OK, and non-zero f'c1r bad Ram
+aO =Detailed error table
+Leaves Memory written to all zero•.
+MEMPatterns
+rts
+·,,
+
+Function - Main memory parity circuit
+
+t•*t~
+
+On entry expects
+Expe~ts that a memory board exists
+On exit
+dO = O for MMU OK, artd non-zero for bad MMU ~am
+30 =Detailed error table
+Leaves MMU in a state that .... ~.
+MEMPar 1 ty
+rts
+Function - MMU funct1onal
+
+test~
+
+On entry expects
+Expects that a me~6ry ~oard exists
+On exit
+dO
+0 for MMU OK, and nan-zero· 'for bad MMU Ihm
+3Q =Detailed error table.
+
+-------------
+
+~•ves MMU in a state th•t ••••••
+'HMUF'unct iona l
+
+r-ts
+Function - IWM, floppy driver chip, t••t.
+On entry expects
+Expects nothing
+On exit
+dO ~ 0 For IWM OK, and non-zero (or bad IWM
+aO =Detailed er-ror table
+Leaves IWM in a state that .• ~ ••.
+IWMChip
+rts
+Function - Built-in hard disk port test
+On entry expects
+Expects nothing
+On exit
+dO = 0 for port OK, and non-zer~ f~r bad port
+aO =Detailed error tabl~
+Leaves por~ in a state that ••••..
+Bui ltln
+rts
+Function - Execute expansion card 1 status program
+On entry expects
+Expects nothing
+On exit
+dO = 0 ro~ card OK, and non-zero for bad card
+aO =Detailed error tabla
+TestlExpansion
+rts
+
+Function - Execute expansion card 2 stetus progr'M
+On entry 1ucpects
+Expects nothing
+On exit
+dO = O for card OK, and non·z•ro for bad card
+;
+aO =Detailed error table
+Test2Expansion
+
+I
+
+rts
+
+Function - Ex•cute expansion card 3 status program
+On entr-y expe~t:s
+Expects nothing
+On exit
+dO :. O for card OK, .and non•zer•o For:. bad card
+aO ~Detailed error table
+Test3Expansion
+rts
+
+Func~ion
+
+- Execute expansion card 'status program
+
+On entr-y expects
+Expects nothing
+On ex 1t
+dO = 0 Far card OK, end non~zero for bed.card
+aO =Detailed er-ror table
+.
+Test4Expans1on
+rts
+
+.ref
+
+MakeDesk,0
+AI con_Draw, AD i • log, OaskTop, Pa int_S tr- ing, Pa int_Cn
+
+move.L
+movam.
+
+(SP)+, AO
+; sav• return ··address
+d0-d7/a0-a6,-(sp) 1Sava aver-yon•.
+
+jsr
+
+Desk Top
+
+move.W
+move.W
+move.iii
+move.I-I
+
+1160, -(SP)
+1130, -(SP)
+
+. PROC
+
+#640, -(SP)
+1190, -(SP)
+
+; Ma·ka a blank desktop
+xl
+·!:11
+.lC2
+y2
+
+jsr
+
+AOialog
+
+aOraw dialog box
+
+mave.W
+move.W
+move.W
+jsr
+
+•90, -~SP~
+1150,- SP
+#8, -(SP) Aicon_Qraw
+
+pd
+
+move.W
+move.W
+move.W
+jsr
+move.W
+move.W
+lea
+move.L
+jsr
+
+#170, -{SP)
+•50, -(SP)
+#l, -(SP}
+Aicon Draw
+#172, :"(SP)
+#60, -{SP)
+al, • (SP)
+Paint_Str"ing
+
+; string address
+
+move.W
+move.W
+move.W
+jsr
+
+#250, .:.(SP)
+#50,-(SP)
+#2, -(SP)
+Aicon_Oraw
+
+;d
+
+move.W
+move.W
+move.W
+jsr
+move.W
+move.W
+move.w
+jsr
+
+#330, -(SP)
+#SO, -(SP)
+•3, -(SP)
+Alcon Draw
+#340, ::-(SP}_
+#60, -(SP)
+•"l',-(sp}
+Pa int_Ch
+
+move.W
+move.W
+move.W
+jsr
+move.W
+move.W
+mova.w
+jsr
+
+•410, -(SP)
+•SO, -(SP)
+•3, -(SP)
+Alcon Draw
+#420, :-(SP)
+•60, -(SP)
+#' 2', - ( sp)
+Pa int_Ch
+
+move.W
+move.W
+move.W
+jsr
+mave.W
+move.W
+mave.w
+js.r
+
+#490, -(SP)
+#50, -(SP)
+#3, -(SP)
+Aicon Draw
+•500, :-(SP)
+_#60, -(SP)
+#'3',-(sp)
+Pa int_Ch
+
+move.W
+mave.W
+mave.W
+jsr
+move.W
+move.W
+mave.w
+jsr
+
+#570, -(SP)
+#50, -(SP)
+#l, -(SP)
+Alcon Drew
+#580, :"(SP)
+•60, -(SP)
+#'4',-(sp)
+Pa int_Ch
+
+movem.
+jmp
+
+~
+
+. Byte
+
+4
+
+. ASCII
+
+'CPU
+0
+
+• B!:jt•
+
+main scr•en
+
+i yl
+
+;Icon code. LISA p•ctura
+;Draw LISA picture .in box
+; :d
+i yl
+
+;Icon code, 819 board picture
+;Draw Big board pi~ture in box
+;il
+; yl
+
+CPU, al
+
+:b r·
+
+d0-d7 /li0-a6
+
+;y1
+
+)Ic~n
+~Oraw
+
+coda, ~e~ory ba1~d ptctu~e
+memarw board picture in ·h~•
+
+; :d
+
+; yl
+
+;Icon e~de, txpansipn card
+ptciur•
+;Or•w Expansion car~ picture ln box
+; x1
+
+; \:fl
+; Charact111r
+;Plac• character on. th• screen
+;d
+
+iYl
+
+;Icon cod•~ Expenston card 2 picture
+;Draw Expansion card picture in box
+; )1(1
+j
+
+\dl
+
+;Character
+,
+;Place character on the screen
+;icl
+
+; ul
+
+; Icon code, Expansi~n card 3 picture
+;Ora~ Expan~ion car~ picture ·1~ box
+; ~rl
+; ~,1
+;C:h•ractar;Plac• character on the screen
+p111
+
+; yl
+;Icdn code, ~xpansi~n card 4
+; 01raw Ewpir'I• tan card'. picture in. box
+
+;>cl
+;yl
+;Chat-act111r
+;Place character on the sc,..ean
+;Re~tare
+
+I
+
+CPU
+
+r~r
+
+•t. END
+
+'
+,.!
+
+the world
+
+

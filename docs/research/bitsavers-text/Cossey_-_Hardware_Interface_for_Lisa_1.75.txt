@@ -1,0 +1,1274 @@
+To: Rick Meyers
+From: George Cossey
+
+Date: June 22,1983
+
+Subject: Evaluation of .diagnostic's hardware driver requirements.
+
+Hardware Interface for Lisa 1.75
+
+me f ollow1ng interfaces are needed, for the diagnostics, from the hardware
+interface in tne Lisa 1. 75 ROM.
+overall, all routines that interface to the hardware 1111st have. safety t 1meout s in
+them to prevent endless hangs. The timeout error 11l1St also be reported to the caner.
+All oata area usea·oy the Haraware interface, for a scratch pad or to contain oata,
+rust reside in the Video memory. Tn1~ makes it able to handle a system without any
+meroory boards ana i~roves a1agnost1c capability, rne ·arivers rust be able to run
+entirely in viaeo rneroory, without ever using the ma1nmet00ry.
+
+There should be a way to reset the hardware 1nterface software/hardware. Unknown
+cnanges may occur auring a aiagnostic, and· to return to a known state a reset may be
+· necessary.
+··
+The timer chip.
+
+Timer 1to and 1t1 canoe assumea to be working,. this is one of the first tests done by
+the Boot ROM.
+.
+
+·•
+
+r1ner ttO - Need a handler for thls t1mer,: allows· rTlll t1ple timeouts to oe set.
+Allows a previously set' timeout to be q~ryecJ for remaining time ana possibly deletion
+from tne timer queue. Neea a way to notify user program.that timeout nas expired, flag
+· resides in user program and rte passes yo~ 1t • s aaaress?
+·
+Timer.ill - For Floppy ariver.
+Timer ll2 - For Speaker ariver.
+
+Standard way to tall<: to--tt)e COPS. "This means a way to send data anq receive data
+
+.
+
+'
+'
+
+with a timeout option, to get around a hang conct1tion. Should be a way to talk to the
+COPS in a non-structured way, 1.e. not expect or send data in only speci fie formats.
+A structured way to talk to the COPS shOuld al so be available. A change to the
+current method would b~~ to have a timeout on rrultiple byte data streams. This will
+allow getting out 1f only part of a roou~e stream comes in, a tirreout error should occur.
+This would also handle if rultiple data is oeing sent, as in a date, and the COPS stops
+accepting data.
+
+Should be able to use the COPS in a'polled ioode or an interrupt roooe.
+11
+
+Need a handler for Speaker values, volUrre and frequency. This latch requires a
+shadow" to be kept in mennory.
+
+Need a handler for Contrast values. This latch requires a "shadow" to oe kept in
+reroory.
+·
+Astandard floppy driver, capable pf handling either the 871 or the Sony, using tne
+IWM chip. Primitive corrrnands ffLISt be allowed, with error trapping. High level
+cofTlllands should be available with error trapping.
+A built-in hard disk driver . ' The special diagnostic co1110ands in the disk drive
+
+oust be accessiable. Th1LS driver rust allow low level and hign level corrmands.
+
+AProfile hard disk driver, driving out of a parallel interface car.a. This driver
+rrust allow low level and lnigh level con11lands .
+
+standard MMU registier routines, for reading and for writing.
+Checksums in all ROt1s rrust be in a standard place in the ROM for use during bootup.
+The saroo calculation me~thod that is in the Boot ROH rrust be used to generat~ this
+check sum nunt>er .
+··
+Driver for each of tl1e RS232 perts.
+
+If errors from the.clrivers are to be logged by a sPecial error handler, then that
+handler rrust have numerous features for resetting.. reaaing infotmation, etc.
+All error returns fr0m the drivers rrust be addressed as to what the caller should
+do· next. This especially applies to the Monitor and o.s., the diagnostics will be
+written to handle all errors.
+·
+
+suggested Video menK>ry layout:
+1st screen - Main user screen~
+2nd screen - Alternate screen, used by diagnostics for "service roode.
+3eei screen - Graphic:s•scratch pad.
+· .
+4th screen - Data ar1ea ~scratch.pad for Boot ROM programs, also contain .enough
+area for exception vector·s and a small stacK.
+.
+. .·
+..
+
+'.,
+
+Graphics require(l.
+•
+
+'
+
+'
+
+'
+
+'·
+
+1
+
+'
+
+'
+
+:
+
+Standard drawing features rust t)e available. rnese include:
+Line drawing, including different size lines.
+Fi 11 ing an area 1ui th a pattern.
+Inverting an are'.a.
+And others as nended.
+Full Keyboard and House control, cursors and input handlers.
+
+Sifll>le pulldown tabs, nust worK with either KeybOaro or roouse inputs.
+Buttons, rust wqr~~ with either Keyooara or fOOuse inputs.
+Making a desktop.
+
+All graphics should work on both the standard and the alternate screen. This also
+rreans that it should be easy to switch between the two without having to redraw and
+re setup the screen.
+Alerts rrust be avaHat>le, nust tltork w1 th eittler keyboard or roouse inputs.
+Icons, the special ones for diagnostics, rust be allowed. Only sirrple arawing,
+hiliting, and iooving b necessary.. It nust be easy to add icons, an ideal wa) is to
+al low the user program to add icons to the standard ones used.
+
+·,..,
+
+.,
+
+:J.
+
+1.75 Meetings
+Jtxle 3oth neeting.
+
+Two video rooctes:
+1. Lisa mode has 720 x 364 .
+. 2. Hae roocte nas
+
+720 x 546.
+
+New code name is '1 ttJhopper".
+
+Floppy drive. Sony Will Oe the only floppy, there will not be a 871 in the
+system. NOTE: Ann is de!;igning an exparsion card that will connect to a Sony, an
+871, or an Apple II disk. unaec1ded 1f single or dOut:>le sided Sony.
+Widget is the t>u11t··1n. nara d1sl<. '.A profile thru a two-port caret is a safety
+option 1f the Widget dOesn •t work.
+'
+1sons RANS will beu,sed· in the video, possibly in the rest of the system.
+The 68010 processor will be usea, 99% for. sure. Tne 68000 is a backup.
+
+There are currently 8 chips assigned for the Boot ROMS. This may go down to ·
+4 chips and then down to 2 chips.
+There wi 11 have to t>e a MAC;sound equivalent ..
+
+Anew two-port card; to be designed, will work in 1. 75and1.0
+Next rreeting is.· ThUrSday, July 14th at 1:30 PM.
+
+'1.lly 14th neeting.
+
+Only one (1) v1de6 screen, 1nstead·of the previous four.
+
+A sound generator, o·F sorts, has b~ add0d.
+,.
+
+unused video meroory :should be written to black.
+
+Video ~roory conta1r1s an area for sound and floppy speed ...
+WORD
+
+SOUNC)
+BYTE
+
+.. SPEED
+BVTE
+
+' t
+
+ANNI button will be on the CPU board, rrust get at it by using sorTe Kind of a
+stick thru a vent hole.
+
+Aspecial slot, four (4), for RW9roory ooards ana co-processors.
+There wi 11 be a light on the IJJiClget .
+No light or button on tne Sony ...
+
+July 28th meeting.
+
+I .
+
+'
+
+Apple Computer Inc.
+
+Inter-Off ice Meooraridum
+
+07/18/83
+
+To: Distribution
+
+From: George Cossey
+Subject: Lisa 1.75 (Whopper) Boot,ROM Requirenents, revision 1.
+
+This reflects all the changes brought up at tne meeting on Monday, July 18
+ln the Sitting Bull conference room. If there are any questions or changes then _
+please contact re ancJ I will generate a new and irrproved c:Jocurrent.
+
+LISA 1.75 Bpot ROM Requirements
+.
+
+'
+
+T111s oocunw3nt shOul.d be considered as a basic set of requirements for tne
+
+new boot ROM in the~Lisa 1.75 ~yste{Jt:· Detailed information will be made
+
+available in a Program REtference Spec! tication dOcument to be distributed later
+
+(there will be a neet1ng "allea for that. dOCument; also) .
+
+~
+
+.•
+The Lisa 1. 75 Boot FtOM· snould t>e considered as a totally new ROH and not as
+an adaptea version of the Lisa 1.0 system •. This neans that any requirerrents for
+
+special operation, suqti as manufacturing bUrn-in, rust De brougnt to tne
+diagnostic groups attention as soon as possible.
+
+l'.
+
+Display format.
+
+There rust oe a cus.iofh3r rooae with minimal screen aisplay and interaction,
+
+similar but not identical to that on the Lisa 1. oBoot ROH.
+
+There rust be a SE~rvice rode ·wh~cn produces extensive test results for
+failure evaluation and the debug tool~ necessaryto look at tne problem. This
+will allow better deDugging capaoL1.1tys on exact test state and failure
+
+information.
+
+Test controls.
+
+The basic flow nust be aiagnostiqs., followed by hardware initialization,
+followed by the bootup of the selected device.
+There rust be a service roode which allows for overriding any safety checks
+placed in there for custc>tmr rooae. ,
+service ITKlde RlJSt also nave access to a sirrple debugger and have rrnre
+extensive error logging on failures. This debugger rust contain at least tne
+features of the det>Ugger in the curr~nt ROM, if possible then this qebugger
+should be a subset of L1s;aBug and linked to it in sorre manner.
+If the system is d()ing a cold stcµ"t and booting is taking place from the .
+t)uil t-in hard disk then the diagnostics should take aavantage of this extra time
+to run extended neroory tests.
+·
+
+-.
+
+.
+
+I. . .
+
+. :.
+
+. ... ·.
+
+If the system is d()ing a warm start then there should be only very fast
+diagnostics done and the user Should have a mir-imal wait time.
+
+Aspecial •fast• bOc>tup corrmand snould be added for bOoting from the floppy
+clisk. This is for debUgc19r•s use..only: ana is restricted to the floppy. This
+restriction 1~ to prevent this from t>eeQming the new ·standard• way of booting.
+
+very long met00ry te~~ts along with Qther interactive or long tests should be
+ayailable if space permits, these will be called from ser~ice rrooe only.
+Bootattle devices rrust inclUde:
+a) Built-in hard clis'k.
+.
+b) Built-in floppy aisk., Sony.
+c) Expansion slots.
+'·
+d) serial port Bu:sing AppleBus., .1 f AppleBus software 1 s ready.
+e) serial port B using TALK.
+·
+
+f) Automatic burn-in of CPU board., using a sigrial bit from an edge
+
+connector pin.
+
+•
+
+· .
+
+·
+
+g) Automatic bootup, ,,described ~:n Manufacturing requirerrents.
+
+~
+
+~tion select loo.,
+
+Selection of any user options ~st allow :for botn House and Keyboard entry
+in the customer roode, tr.is means that all of customer roode rust work using only
+the IT1Juse or only the keyboard or a contJination of both. Keyboara entry is
+required in the service roode debugger:.
+
+Diagiostic test rE~1rements.
+Diagnostics rust 1.nclude the following: .
+a) Checksum tests for all ROHs and boot blocKs.
+b) videa and main merory tests .
+c) Basic video circuit tests.
+
+d) Extensive timer tests.
+e) Basic COPS functional tests, Keyboard and JOOuse reset test along with
+a basic clock test.
+f) IWM controller chip tests.
+g) RS232 port tests.
+h) HHU ireroory and functional tests.
+1) Parity circuit tests .
+j) Hard disk port tests.
+
+Optional diagnostics available ftom service mx1e ..
+a) Extensive meoory test.
+b) Keyboara test,. (only is space perm1 ts) .·
+c) Mouse test.. (only 1f space permits) .
+
+Details on diagnostics wiJl t>e tne subject of a later meeting.
+Extra oug patch spa<)e should be designed into the plan for the ROM.
+
+McnJfacturing nkJ.tirments. ·,
+The automatic bOOt ~~pecialcases ~st tJe in the new ROM . These are:
+·•
+a) If tnere is c:~ test card (whose I .. o. is within a special range) and an
+Applenet card installed., then the default ooot device will be changed to the
+Applenet cara.
+o) If there is a bOOtable test card (whose r.o. is within a spe~ial
+range), and no Applenet card.. then the t>ootat>le test card will t:>e tne default
+coot device.
+· ·
+/
+
+Hust support the cr1osshatch Video pat.tern for both video rooaes, also grey
+patterns as rust be availiable.
+.
+.
+CPU board burn-in _.j.1·1 be automat~cally done if the special line provided
+
+in hardware is set. ·, Addi"t1onal te~t requirements are to be provided by.
+
+manufacturing.
+
+·
+
+Field service recJJireneits •
+
+.
+
+All requirements are covered in other areas in this docurrent. Additional
+test requirements to be provided by Field service.
+A Power-cycling rr.:>:de rrust be providect, details \!Jill be provided by Field
+service and Manufacturing.
+Error codes will remain the sane . as Lfsa· 1.0 for the sarre failures.
+Additional error codes \~ill be added for new tests and new features. some error
+codes used in Lisa 1. oare not used in Lisa 1. 75 ..
+Special debug colllnands rust be available for floppy aeougging.
+
+Office systems ~irements.
+
+The boot process ru:st be very fast and not taKe ruch longer than the current
+tJoot ROH, if possible then be faster than the current process. The LISA 1. o boot
+
+process, for the bOot ROM, takes about 30 seconds. The new boot ROM will be
+targeted for 15 seconds. Addi tior:lal test requirements to be provide<l by the
+Cl. s. group .
+
+~tability recJJiieREni:s.
+
+Hust supply the .same interface to expansion cards, so that current
+expansion card ROHs will worK w1 thout roodi f 1cat1on.
+·..ii•
+
+...
+
+'
+
+!
+
+....
+
+- Boot ROM Flow
+
+Reset exception vector base to point to ROM routines
+
+l cnec1<rum te2t or a11 '.rour ROHs
+Flag ROM if possible.
+
+urong
+
+OK
+
+Fatal Error
+
+I.Memory test of Video me11Dry
+Pass
+
+Fail
+
+Fatal Error
+
+Parity Circuit test of video menDry.
+Pass
+
+Locate a good screen in video
+
+Video circuitry test, VTIR.
+Pass
+
+Fail
+
+Gsplay CleSktop
+n
+
+memory ana place message tnere.
+Fatal Error
+
+Fatal Error
+
+I Read systejll :serial ~er. :and di.splay it
+. Valid
+
+I Display tt1a~ timer ls being tested.
+·•
+
+I Timer cn1p test, timer
+·
+
+Pass
+
+110.
+Fail
+
+I Timer.rllip test, ·timer n1.
+Pass;
+
+Fatal Error
+
+Fatal Error
+
+Fail
+
+Fatal Error
+T1nEr Chip test, tiner tt2.
+•Pass
+Fail
+
+Non 7' Fatal error, set flag of failure .
+
+. I
+
+( _Display Clock/Calendar being. tested.
+
+~PS, c1ocK1ca1enoar test.
+Pass
+
+Fail
+
+Non-Fatal error, set flag of failure.
+
+I Di~p:lay that RS232 being tested..
+RS232 Port A test..
+
+·
+
+Fail
+
+Pass
+
+Non-Fatal error, set flaQ of failure.
+Make this devlce an Illegal boot device.
+
+RS232 Port B test.
+Pass
+
+Fail
+
+Non-Fatal error, set flaQ of failure.
+
+Make this device an illegal coot device.
+Size Main Memory, display how much is there.
+
+If any Main memory ts there,
+then do MMU and memory tests.
+Me~ory
+
+installed
+
+No rteftory
+
+I
+
+Display that MMU being tested
+
+.MMU register reaa1wr1 te tests..
+Pass
+Fail
+Fatal Error
+
+I
+
+MMU register address test.
+Feil
+
+, Pus
+
+---------------Display that memqry is being tested.
+
+Fatal trror
+
+fl.
+
+Main mesoory ;tests.
+Non-Fatal Error
+Re-size memor .....__..__, Feil ·
+Pass ·
+
+I
+
+Parity Circuit test of main metlklty~
+Pass
+
+Fail
+
+HMU functj.on~l test.
+
+Fatal Error
+Fail
+
+Fatal Error
+
+I,
+
+Pass ··
+
+. Map MMU fc,r o.s~ startup
+
+I
+
+t
+
+Dlspli:~y that IWM being tested.
+
+IWM (Fl9ppy disk) chip diagnostic.
+Pass
+
+Fail
+
+·
+
+Non-Fatal error, set flag of failure.
+
+. Make this device an illegal boot aevice. _
+
+j
+
+~-t-na_t_b_u_11-t--1n---"i'po-rt-.-b-el. . .n-g:-te-s-te-d-.-
+
+Bu1ld··1n hard a1Sk port diagnostic.
+-Fail
+PH$
+
+Non-Fatal error, set flag of failure.
+
+Make tn1s aevtce an lllegaI ooot aevtce.
+
+1
+
+- - - - - - - - - - - - - - - ·-...J
+
+Display expansion card as being tested.
+
+Expansion Slot carCJ status diagnosUcs, all 3 slots.
+Fail
+
+·pass
+
+Non-Fatal error.. set flag of faUure.
+
+Make this device an 1Uegal boot device.
+
+fCc;';1t1on hardWare
+~J~emory.,etc
+Pass
+
+Fatal Error
+
+IMy nol'Hatal errors?
+No
+
+Stop to display 'any non-Fatal errors
+At this point user can see & use keyboard.
+Continue
+
+Get any keyboard activfty
+Let Caps Lock cmd any Mouse ir"lputs go past
+None
+
+Evaluate keys for an alternate boot device.
+
+Get boot device fmm COPS
+
+Other keys
+
+Service l'IOde
+
+Check to see if boot device ls legal.
+Illegal
+
+Legal
+
+Menu, asks for boot device
+Cot device
+
+Got turnoff
+
+I Start tloot process
+()(
+
+Power off.
+
+Fails
+
+/
+
+[!•ataI Error .
+
+.•
+
+[§sp1ay error
+.
+
+.
+
+·,
+
+Allow Retry~ Power Off ·
+
+Retry
+
+Power Off
+.i<
+
+. t
+
+Cot service code
+
+Go to service mode
+
+Boot from Profile
+[
+
+Display Wait Alert
+
+rn1 t Parallel Port
+
+Read Sector
+OK
+
+[Verify Flle I.D. coae . Error
+
+~
+
+-------t
+
+j Inlt exception vectors, Just In case.
+
+Go do Boot
+
+Go to monitor for
+new boot device
+
+I
+
+f
+
+:f.
+
+Floppy disk .Boot
+Display Walt alert
+Enat:>le drive
+~
+
+...
+
+FDIR present?
+Yes
+
+Clear interrupts
+Read sector 0, track o
+OK
+
+Other
+
+Ooes Flle .I.D. say boota01e?
+No
+
+Ves
+
+Read. sector o, tracK 1
+Error
+
+OK
+
+__
+
+Reaa sector· o, track o
+
+_
+
+/ Error
+
+CIC
+
+_......_.
+
+Does File 1.0. say beatable?
+Ves
+
+No
+
+j Setup exception vector, just in case.
+I
+
+Clear reset
+
+Ic1eantrst
+f
+
+byte of keytJoard queue
+
+Lisa :1..75 Boot ROM Layout
+Juftp tables.
+
+Main entry point. •
+Diagnostics.
+Graphics routines.
+Default exception handlers.
+Special hardware handlers. .
+
+Boot process startup code,. di.agnostics control.
+
+l Modularized diagnostic routines. I
+
+I Actual boot-up launchers .. boot specific de~ices. I
+j Service !'lode debuo package
+
+J
+
+I Fatnl error handler.
+I Hardware setup routine~ .. ''·0· rmu. l ,
+I Default exception vector handler~. I
+J
+
+j Drivers, those Hardware Interface does··not handle well enough.
+1
+
+,
+
+ISpecialized Boot Rat graphics. I
+j Standard graphics package
+
+J
+
+I Keyboard &Mouse handlers~
+
+I
+
+...
+
+I
+
+I
+
+- [1nit some hardware.
+
+Iner screen counter
+
+· Dlagnostlc te~ts.
+If a port tests out ~s bad then
+make it an llle at boot device.
+
+I
+
+Loop on failure
+
+F4tal. - - - - - - -
+
+Get any alternate boot devlqes from the· KeyboarcJ.
+None
+
+Valid
+
+failure.
+
+Invalid
+
+Is CPU burn-In bit set? ]
+No
+
+V'es
+
+Get ooot oevlce from tne cc1Ps
+No Device
+
+A Device
+
+Use default of hard disk.
+
+Is It a legal port?
+Ves
+Menu to ask for boot device
+
+I
+'*
+
+T!
+
+in
+
+~t b!ocrc 8lld check treCksumsaa
+
+Branck to bOOt cioae
+
+or go into TALK
+depending on the
+
+'
+
+. Place message on screen
+
+l
+Expan-
+
+sion
+
+CPU
+
+LI__________.
+~
+
+' '~
+
+~
+
+RB
+
+~~
+
+Cards
+
+...
+
+I
+
+MMU
+
++·
+I_;--;:::Me=m=or=y==
+
+Hard Disk·. I
+
+Interface
+
+~~I
+~~~1
+,.------
+
+Parity
+Circuit
+
+Parity
+Circuit
+
+E~J
+Video
+
+Timer
+
+Interface
+
+I COPS I
+
+Chip
+
+VTIR
+
+I Ke~d I
+
+Built-in
+Hard
+Disk
+
+Sony
+
+I· Mouse I
+
+I
+
+I
+
+floppy
+drive
+
+..
+
+CAAO CAGE
+
+POWER
+
+&
+
+SUPPLY
+
+Mother Boara
+
+!
+
+if.
+
+Location
+
+Segment
+
+f'unction
+
+1,33,65,97
+
+R\l1 0, B~ot Rett
+R()1 1
+
+----·0_32 .. 64,,96
+
+$000000-$007FFF
+$020000-$027FFF
+$040000-$047FFF
+$060000-$067FFF
+
+3,.35,67, 99
+
+soooooo-$oo7FFF
+$008000-$00FFFF
+
+30 .. 62,94.. 126
+30,62,94.12'6
+
+$000000-$007FFF
+$008000-$00FFFF
+
+31,,6,,95 .. 127
+31,63, 95,127
+
+Screen 1,,: Data
+Screen 2,, Octa.
+Screen 3,, Data
+
+$002001
+$002003
+
+12, 44., 1is _1oi'
+12,44,76,108 .
+12.44.. 76 .. lOa
+
+I~.. Phase o low
+1"1 .. PhaSEt 0 high
+Ill!, Ph8Sf'4 1 low
+
+2,34,66,98
+
+R01 2
+RCtt 3
+
+'
+
+·
+I
+
+.. ' ..••.•.•. ' ..•.••• ' ·• •.••••••••• ' .••••••• ' ........................................................................... 11.tl••i .. 1,;, •• , •••••••••• ,~ ......
+
+•••l •••··········•i"••••'•• ............
+
+, j. .
+
+i, ..................... .
+
+screen o.., Data
+.
+
+.
+
+.
+.
+·
+
+..................................................................................................... ;...................................... L............................... ;.............................. ..
+
+$002005
+$002007
+$002009
+$002000
+$00200F
+
+12,44.,76.lOa
+12,44.76,108
+12,44,76,100
+12 .. 44 .. 76 .. 108
+12 .. 44,.76,.lOE~
+
+$002011
+
+12 .. +4,.76,lOil
+
+$002015
+
+12 .. 44,76,lOtr
+12 .. 44.,76,lOe:
+12 .. 44.,76.,lOEI
+
+soo2ooa
+
+I&lf .. Phase 1 hioh
+Illt .. Phase 2 low
+
+r"' . Phase 2 hi2h
+
+I"1 .. Phase 3 low
+IY't,. Phas~ 3 high
+
+•••••••••••••••••••••••••••• ' . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . I . . . . . . . . . . . . . . . . . . . . . . . . . . . •••••••• t1til• ••• •••••••• ······~····~··· ••••
+
+$002019
+$002010
+
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .l
+
+$003001
+$003003
+
+.
+
+·
+
+···I·············· .............•............................, ,......
+
+I •••
+
+IWt,. L-ftot~r-On
+
+I~ .. Drive select
+I~. L6
+I"1 L7
+
+•••··················,····~···············~~·················································:
+
+12 .. .iM,, 76,, lOEI
+12,,"4.it,,76,,lOEI
+
+Status reolsur
+Status register
+
+.
+
+·
+
+•••••••••••••••••
+
+.
+
+• o ooo < o It• . . 0 < oo 0 o ••IO o • o o IO o•t 0<000 0 o 0 Ot 0 O 0 ltOO o o oo OttOO to 0 ftj OtBll 04•ttl01 I ttlO f l l l tllflltO • 0 t • t t • t t f f l t l t l l t t ····•••to<I I J l f f " ' ' t l f l f t I f~t i t l t l t l • t ttlfflil f t II ttto•fll t l l t t . f l f t f l ···••tll6'•ttl<i l t l l l f t f t ft t l l t
+
+$OOJ004
+$003005
+
+zy,,, oisk litotor otr
+
+12,-44.'76,.10"
+12,44,,76,,lOH
+
+I&in .. Disk ~tor on
+
+....................•..............". .....................................................,..............,••,.....................................r. ···············································-···················
+$003006
+12,,44.76.,lOEI
+Hard disk interrupt ftatk.; d:i$4ble·
+.
+$003007
+12.4tt,76;,;10a
+Hard disk interrupt
+P1esk. enable
+............................................................................................................................................
+...................................................................
+.
+
+,
+
+$00300C
+12 .. 44 .. 76 .. 100
+. /J>tD AILED (enable/Off)
+.
+$003000
+12 .. 44,76.;lOE• .
+TXO A/LED {Dislble/()1)
+.......................
+~· ...................................................................................... ti•••••········· ... ,. ....•........• ~ •.....•.......•....••............••.•. ,•..•.•. it••·········· ....... .
+
+$00300£
+· $00'.500F
+Oo o •of o 11 o 1 oo o o •- o, • • o o • o ot o I> o " o ot 1110 otot1••I ••••
+
+12.. 44,76,lOE•
+12 .. 44,.76,.lOt~
+
+Herd disk ;parity· nesk,. diseble
+
+Hud disk ;pority nesk, enable
+
+•••t• •I•• I • • • tt• • t • l • • • l l .. 'ff&l•*••t&•••~'ll<il•lt .. , , , , , , , , , , , i1tt1•1t1t•llloll l<ll.tpt111Iloll:lltll11•tttl l l l l f t l i t t l l l t l • • • l f l • • ' t l t l l t Ito •••••llflt l 1 t l 1 1 1 t t l t l l l l
+
+HefllOry patity enable.
+. . . . "•Mry paUty dis•l•
+.........................................,.,................ ··············· ,.............,.........................................................
+..,.... ········"'····································
+$003040
+12.44,76.1061
+Iwt;~Hetd '1stleot. - Side 0
+$003020
+
+12.,"44.,76.lOU
+
+$003030
+
+12.,44.. 76,108
+
+$003050
+
+. 12,44.76,1081
+
+r··~·,~··!'·····
+
+I"1, Head ;select ... Side l
+
+,,
+
+·
+
+..........................................................................,...... t.111••••'······"······~,~.~ ....... 1 ..•......•.••.•..••... "' ' ·"'"••'··············•••••ot•·····················••'-··············· .,.
+$003060
+12.~ .. 76,108
+Herd disk .intetfoce CtlO line low
+$003070
+
+12 .. ~ .. 76~108' ' ''
+
+mo
+
+Hvd disk ·••••II.••··
+inttrfoce
+line high
+.......................................................... .
+
+••••••••••••••••••••••••••• •t . . . . . . . . . . ., . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . ,.ir:•1•111••• · · · · · - · · - - · · · · · · · · · · · · · · · · · · · · · · · · ••••••••••
+
+$on,oco
+
+Disable V•rticel Retrace Interrupt
+
+12.44.. 76,108
+
+$00,000
+
+12,44,76.,.108.
+
+$0030AA
+
+12,44.?CS,,108 ·
+
+$0030AB
+
+12.. 44..,76,108
+
+· $00300A
+
+12,,44.. 76.,108
+
+$003088
+
+12.,44.76.108
+
+$004003
+$004005·
+$004007
+
+12 .. 44.76.,lOe:
+12 .. 4A1 .. 76 .. 108:
+12 .. 44 .. 76,108:
+
+Enable Yer,tical Retrace Interrupt
+
+o Io'• o • oo 4 , oo of o o to oo, o ~• o ooo o• •Ot•o•• 1 to• tto•ttt.-.ttttlfllllltttlt•t'll•l•••1tllllt.i.1111•l•ttlllll•tfiollllll•fll.tll t l l t l t l . l t . t l lt11•1111t ttl.Oit,Ol.tlf•tollf l • t l t t t l . l t t l Ot t t t t • • Oii I tot t•t•l•lllltfl.tllt1li'ttt•l t • l t t l • , f t t l t t t
+
+Set screen to o, read
+
+Set screen to l. read
+Set screen to 2. read
+
+/
+
+.Set screen·1to 3. reed
+.··················$~~~~·~····· .....................;....i2~·;:·;6~1~t. . . . . . . . Re;s/L~;d··fi~·;;;···c;;;t;;· . o·'·" .........................
+
+Read/lood rtrier ..counter 1
+
+Ii"'r
+
+Read/load
+Counter 2
+Urit• to. t ner floda register
+1
+
+I I•• o Oo o I• 0 ••I• 0 o 0 • 0 0 IO 0 • • • •••o ot 0 It I • t • t o&O l t l • t9• <too• t I I tO . . . . . <••oOO f et tOOiftf~tO.ifO ot•••t • • • • • • • t t t t • t • l l • f l l t l O I II O•tOtfl.lt•• ltftlOt•• lllltl I l l •••••• ••tttlOtllOttOl<llltl•t Ollllfltlff••1IOtt1tttllOOfftttOI
+
+$006001
+
+sec, Chennffl B Control
+sec .. ehannttl A Control
+
+12.,+4,76.,lOSt '
+
+$006003
+
+12,44,.76 .. 108
+
+$006005
+
+12 .. 44,76,.lOfl
+
+$007000
+
+12 .. ~,,76,,108
+
+$007001
+
+12 .. 44,,76,lOfl ..
+
+•·
+
+SCC,. Chenn•l B Data
+
+.................... ~.~~.~~~.~ .......................;...... ~.~:..~~.?..~.~.~~~. .:"".;......~~~~~~.,.~~~!~...~. .~~~~............~..................·............
+Error addr•ss latch·.
+Audio and Contrest latch
+
+
