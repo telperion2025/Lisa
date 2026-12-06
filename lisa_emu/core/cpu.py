@@ -871,6 +871,14 @@ class Emu68k:
                 self.sr = get_sr()
                 if trace_cb is not None:
                     trace_cb(pc, op, self)
+                hooks = getattr(self, 'pc_hooks', None)
+                if hooks:
+                    fn = hooks.get(pc)
+                    if fn is not None:
+                        npc = fn(self, pc, op, d, a, f)
+                        if npc is not None:
+                            pc = npc & _68_MAX
+                            continue
                 pc = (pc + 2) & _68_MAX
                 if op in (0x4AC8, 0x4ACC):
                     continue
