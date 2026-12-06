@@ -33,7 +33,7 @@ To form a 16KB linear boot ROM image for emulation, interleave Hi/Lo by byte (Hi
 | `lisa1_io_rom_twiggy_0138E.bin` | `341-0138-E.bin` | 4096 | `7670c2c78004770e2192d4a6dd2daaea` | Lisa 1 Twiggy I/O ROM (341-0138-E; identical hash to D) |
 | `lisa1_io_rom_twiggy_0138F.bin` | `341-0138-F.BIN` | 4096 | `e2575260568a7fd992310e5807217bd2` | Lisa 1 Twiggy I/O ROM (341-0138-F) |
 | `lisa2_5_disk_rom_290B.bin` | `3410290B.BIN` | 4096 | `3d9b27a255dc78feb4ec06670b11b3fa` | Lisa 2/5 I/O ROM A8 (part 341-0290B per LisaFAQ; 2732 4KB EPROM) |
-| `lisa2_10_disk_rom_281D.bin` | `3410281D.BIN` | 4096 | `a254970b49a534280258a2ed42269aa4` | Lisa 2/10 disk/controller ROM (collection label 341-0281D; LisaFAQ lists 2/10 I/O ROM 88 as 341-0261D — verify identity) |
+| `lisa2_10_disk_rom_281D.bin` | `3410281D.BIN` | 4096 | `a254970b49a534280258a2ed42269aa4` | Lisa 2/10 I/O ROM 88 candidate (service part 341-0281D; LisaFAQ lists 341-0261D). Binary has "C83APPLE"+JMP signature and reset vector $1432 matching IO_ROM_88 listing (Dec 83); checksum bytes differ (80 FF vs 00 00 in listing). **Likely ROM 88** [S] — confirm by full byte diff against assembled listing. |
 | `lisa_io_board_28L22_U48.bin` | `342-0172A_IO_28L22_U48.BIN` | 256 | `e1c0cc2e06d8086733605fab34ec34f0` | Lisa I/O board 28L22 PROM (U48) |
 | `lisa_parallel_interface_193A.bin` | `3410193A.BIN` | 2048 | `d3030dc75cc91891259373257e39d288` | Lisa Parallel Interface Card |
 | `widget10_controller_288A.bin` | `3410288A.BIN` | 2048 | `9a10331308781c6e56b40fb51f071f15` | Widget-10 Controller Z8 piggyback |
@@ -51,9 +51,9 @@ To form a 16KB linear boot ROM image for emulation, interleave Hi/Lo by byte (Hi
 - `Lisa_IO_ROM_88_Sources.zip` — I/O ROM 88 source (bitsavers).
 - `REV_H_BOOT_SOURCE_1.IMAGE`, `REV_H_BOOT_SOURCE_2.IMAGE` — Rev H boot source disk images (bitsavers).
 
-## Still missing (needed for emulator milestones)
+## Still missing / acquisition notes
 
-- **Lisa 2/10 I/O ROM 88 (part 341-0261D, A8/88 confusion to resolve)** — lisafaq lists 341-0261D for I/O ROM 88; we have 341-0281D labeled 2/10 disk ROM (different part number). Verify.
-- **Lisa 1 I/O ROM version "40"** — lisafaq lists version 40 (part unknown). 341-0138 D/E/F may be related but need confirmation against lisafaq/MAME.
-- **Video-state/serial-number PROM (256x8, MMI 6309-J)** — normal and screen-mod variants; not found as binary dump. [TBD]
-- **Lisa 1 boot ROM A/E/G** — very rare/dev-only.
+- **Lisa 2/10 I/O ROM 88 (part 341-0261D)** — not on critical path (M3 uses I/O ROM A8 = 341-0290B, already present). 341-0281D is likely ROM 88 (service replacement part number per Apple service lit; reset vector $1432 matches ROM 88 listing). Do a full byte diff against `docs/manuals/pdf/IO_ROM_88_Listing_Dec83.pdf` / I/O ROM 88 sources to confirm. If a true 341-0261D dump is wanted, ask LisaList/68kMLA/AppleFritter (owners can read 2732 EPROMs). Also check MAME Lisa driver ROM set.
+- **Lisa 1 I/O ROM version "40"** — 341-0138 D/E/F are Lisa 1 Twiggy I/O ROMs (6504 FDC program) and likely satisfy this; confirm by M5 Twiggy bring-up / MAME naming.
+- **Video-state PROM (256x8, MMI 6309-J)** — contents needed, but physical dump not required: video-timing state machine is reconstructable via LisaEm differential + HW manual (M2). Serial number is per-machine and should be synthetic in emulation. Screen-mod variant can defer to M6. Community dump welcome (normal variant). See lisaprom / RolandJuno/Lisa-PROM projects.
+- **Lisa 1 boot ROM A/E/G** — very rare/dev-only; fine to leave (B/C/D/F/H/3A coverage is sufficient).

@@ -87,7 +87,13 @@ Key documents (with archive.org full-text mirrors):
 - ArchiveOS: https://archiveos.org/lisaos/ (blocked automated access
   during this pass)
 
-## 6. License and storage policy summary
+## 6. Wanted / community acquisition notes (not blocking)
+
+- **341-0261D (I/O ROM 88, Lisa 2/10)**: not on critical path (M3 uses A8 / 341-0290B). Repo has 341-0281D which is likely ROM 88 (service part number; reset vector $1432 matches IO_ROM_88 listing). Confirm via byte diff against `docs/manuals/pdf/IO_ROM_88_Listing_Dec83.pdf` and `images/roms/lisa_rom_collection/Lisa_IO_ROM_88_Sources.zip`. For a true 0261D dump: ask LisaList/68kMLA/AppleFritter (owners can read 2732 EPROMs); check MAME Lisa driver ROM set.
+- **Video-state PROM (MMI 6309-J, 256x8)**: contents needed, but no specific physical dump required. Video-timing state machine reconstructable via LisaEm differential + HW manual (M2). Serial number should be synthetic in emulation. Screen-mod variant defer to M6. Community dump welcome (normal variant). Refs: LisaFAQ 3.14.5, Michael Engel lisaprom, RolandJuno/Lisa-PROM.
+- **Lisa 1 I/O ROM "40"**: 341-0138 D/E/F likely cover this (Twiggy 6504 FDC ROMs); confirm during M5.
+
+## 7. License and storage policy summary
 
 - Apple CHM source (Lisa OS 3.1 + apps): stored in repo per project owner direction
   (owner states public domain; original CHM distribution was under Apple Academic

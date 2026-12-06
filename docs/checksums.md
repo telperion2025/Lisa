@@ -19,9 +19,10 @@ MD5 (RM248.S.TEXT) = 604655bf9739094a7f93356e352101da
 
 ## docs/manuals/pdf
 ```
-MD5 (Lisa1to2Upgrade.pdf) = d769d74ebe959aacce8bd82f47c395b1
-MD5 (LisaHardwareInfoCS460.pdf) = 192a020d8b86fcbe95b9996a8877acbb
-MD5 (Lisa_Hardware_Reference_Manual_Jul81.pdf) = f2cb68e13cac228429b7943e6513bbb6
+MD5 (docs/manuals/pdf/IO_ROM_88_Listing_Dec83.pdf) = 122947ed496c80f339f7fe7c5e329970
+MD5 (docs/manuals/pdf/Lisa1to2Upgrade.pdf) = d769d74ebe959aacce8bd82f47c395b1
+MD5 (docs/manuals/pdf/LisaHardwareInfoCS460.pdf) = 192a020d8b86fcbe95b9996a8877acbb
+MD5 (docs/manuals/pdf/Lisa_Hardware_Reference_Manual_Jul81.pdf) = f2cb68e13cac228429b7943e6513bbb6
 ```
 
 ## images/source
