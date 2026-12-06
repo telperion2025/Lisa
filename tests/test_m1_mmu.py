@@ -174,18 +174,21 @@ class TestLisaMMUFaultsCPU(unittest.TestCase):
         mmu = LisaMMU(setup=False)
         # only segment 0 mapped
         mmu.set_regs(context=0, segment=0, sorg=0x000, slim=0x0700)
-        # segment 1 left invalid (default 0x0000 slim => limit 0 means full but type 0)
-        # Make segment 1 explicitly invalid
+        # segment 1 explicitly invalid
         mmu.set_regs(context=0, segment=1, sorg=0x000, slim=0x0C00)
         mem = bytearray(0x40000)
+        # vector 2 (bus error) -> handler at 0x2000
+        mem[2*4:2*4+4] = (0x2000).to_bytes(4, 'big')
         code, _, _ = Asm68k().assemble([
             "MOVE.L $020000, D0",  # segment 1 logical
             "STOP #$2700",
         ], 0x1000)
         mem[0x1000:0x1000+len(code)] = code
+        handler, _, _ = Asm68k().assemble(["MOVEQ #77, D0", "STOP #$2700"], 0x2000)
+        mem[0x2000:0x2000+len(handler)] = handler
         emu = Emu68k(mem, lisa_mmu=mmu)
-        with self.assertRaises(AsmError):
-            emu.run(0x1000)
+        d0 = emu.run(0x1000)
+        self.assertEqual(d0, 77)
 
 
 if __name__ == "__main__":
