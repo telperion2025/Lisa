@@ -210,3 +210,20 @@ Notes: confirms Sony 80 tracks (0-79), 2 heads, sectors 0-12, 2:1 interleave, 80
 - Step 7: **mapped with key constants** (Sony cmds/params/geometry/offsets). Remaining: full GCR/header/format tables.
 - Step 8: **mapped with key constants** (Twiggy RWTS cmds/status/errors/remap). Remaining: full low-level opcode/state-machine details.
 - Step 9: **mapped with key constants** (Profile/Widget VIA/handshake/state machine/errors). Remaining: full command-buffer byte protocol and Widget-specific command values.
+
+### Sony (step 7) — header/transfer evidence (SONYASM)
+- Header buffer offset `DISKHDR=$3E8`, data offset $400; raw header/data pointers in config block.
+- Header is copied as 24 bytes (`MOVEM.L D0-D5,(A0)` / reverse). Code manipulates header words via `MOVEP` (bit/byte packing) including backward link/data-used packing (`AND #$07FF,...`).
+- Sector stepping logic uses side (top/bottom) and track increment/decrement with `TOPSIDE=0/BOTSIDE=1`.
+- Full GCR/nibble decode tables not extracted in this pass (look further in SONYASM for decode tables / D5AA sync handling).
+
+### Profile/Widget (step 9) — command/transfer details (PROFILEASM)
+- Command buffer at `COMMAND_BUFFER (HWSTATUS+6)`, 6-byte command area (`CHECKSUM` follows). `CMD_BUF` also referenced.
+- Read status: sets DDRA to input, reads 4 error status bytes from `IRA(A4)` into buffer.
+- Header read: `RDHDR` reads 1st 8 bytes, then 3-byte qty, 3-byte qty, 1 byte, then 2-byte quantities via `READLP` (keeps running checksum).
+- Widget header read (`RD_WHDR`) uses same READLP/checksum approach.
+- Data read: fast loop processes bytes in groups (`MOVEQ #63,D2` etc) with tight timing note (14-21 CPU cycles between bytes).
+- Data write: `WRDATA` writes 512 bytes as 4 bytes * 128 loops; `WR_WDATA` computes checksum on fly; widget/profile header write paths separated (`WRHDR` etc).
+- Multi-block state machine includes read-next/write-next and spare-table update handshake.
+
+Note: this is a protocol/structure map; exact 6-byte command field meanings should be fully enumerated from PROFILEASM command construction (next detailed pass if needed for M4).
