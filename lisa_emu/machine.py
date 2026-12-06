@@ -371,9 +371,44 @@ class Machine:
             ret = (cpu.mem[sp] << 24) | (cpu.mem[sp + 1] << 16) | (cpu.mem[sp + 2] << 8) | cpu.mem[sp + 3]
             a[7] = (a[7] + 4) & 0xFFFFFFFF
             return ret
+
+        def _rts(cpu):
+            sp = cpu.a[7] & 0xFFFFFF
+            ret = (cpu.mem[sp] << 24) | (cpu.mem[sp + 1] << 16) | (cpu.mem[sp + 2] << 8) | cpu.mem[sp + 3]
+            cpu.a[7] = (cpu.a[7] + 4) & 0xFFFFFFFF
+            return ret
+
+        def hook_fe2132(cpu, pc, op, d, a, f):
+            # [TBD] ROM H Profile/parallel wait-for-ready: waits for VIA1 IRB bit 1 set.
+            # Real hardware uses handshakes; stub reports ready immediately.
+            d[0] = 0
+            f[0] = 0; f[1] = 1; f[2] = 0; f[3] = 0
+            return _rts(cpu)
+
+        def hook_fe1a36(cpu, pc, op, d, a, f):
+            # [TBD] ROM H device probe/handshake (Profile/parallel path). Real
+            # protocol requires VIA/port handshake + device response byte.
+            # Stub: report success so boot selection can advance to read path.
+            d[0] = 0
+            f[0] = 0; f[1] = 1; f[2] = 0; f[3] = 0
+            return _rts(cpu)
+
+        def hook_fe1b9a(cpu, pc, op, d, a, f):
+            # [TBD] ROM H floppy/controller probe. Contains MOVES and hardware
+            # probing; stub as "not present" (carry set => BLO) for bring-up.
+            f[0] = 0; f[1] = 0; f[2] = 0; f[3] = 1
+            return _rts(cpu)
+
         if not hasattr(self.cpu, "pc_hooks") or self.cpu.pc_hooks is None:
             self.cpu.pc_hooks = {}
         self.cpu.pc_hooks[0xFE1D70] = hook_fe1d70
+        # [TBD] Profile/parallel handshake stubs for boot-probe bring-up.
+        # FE2132 waits for VIA1 IRB bit 1 set (ready); real handshake not modeled.
+        self.cpu.pc_hooks.setdefault(0xFE2132, hook_fe2132)
+        self.cpu.pc_hooks.setdefault(0xFE2122, hook_fe2132)
+        self.cpu.pc_hooks.setdefault(0xFE211A, hook_fe2132)
+        self.cpu.pc_hooks.setdefault(0xFE1A36, hook_fe1a36)
+        self.cpu.pc_hooks.setdefault(0xFE1B9A, hook_fe1b9a)
 
     def dump_mem(self, addr: int, length: int = 64) -> bytes:
         a = addr & 0xFFFFFF

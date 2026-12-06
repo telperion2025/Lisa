@@ -97,11 +97,10 @@ class LisaIO:
         # [TBD] Provisional input defaults so ROM POST can progress past
         # hardware-wait loops. Bit meanings need confirmation from schematics.
         # ROM H polls VIA1 IRB bit 6 (phys 0xD901, logical 0xFCD901).
-        # ROM H polls VIA1 IRB bit 1 (phys 0xD901, FE2138 COPS/comm wait).
-        # ROM H polls VIA2 IRB bit 4 (phys 0xDD81, logical 0xFCDD81).
-        # ROM H polls VIA2 IFR bit 1 / CA1 (FE2DC6) for COPS byte-ready - now modeled
-        # via VIA6522.input_queue / IFR bit 1.
-        self.via1.irb_in = 0x42
+        # ROM H polls VIA1 IRB bit 1 (phys 0xD901, FE2138 COPS/comm wait) in some
+        # phases, but FE20FC waits for bit 1 to clear. Use bit 6 only by default;
+        # specific boot paths may need dynamic status.
+        self.via1.irb_in = 0x40
         self.via2.irb_in = 0x10
         self.log = []
         self.log_limit = 500
