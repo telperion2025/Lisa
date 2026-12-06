@@ -4,7 +4,27 @@ A from-scratch emulator of the Apple Lisa line (Lisa 1, 1983, and Lisa 2 / Macin
 
 ## Status
 
-Spec phase. Design spec: [`docs/design-spec.md`](docs/design-spec.md)
+Spec phase; M1 (CPU core) underway. Design spec: [`docs/design-spec.md`](docs/design-spec.md)
+
+## Repository layout
+
+```
+lisa_emu/                 Python package (reorganized from the SOPHIE BASIC 68k modules)
+  defs.py                 shared 68k ISA/memory layer (exceptions, memory primitives,
+                          MMU/FP constants, float conversions) used by core and tools
+  core/cpu.py             Emu68k: the MC68000-family interpreter core, with a pluggable
+                          MMU seam (_translate) where the Lisa MMU will slot in
+  tools/asm_common.py     two-pass assembler driver (Assembler)
+  tools/asm_m68k.py       Asm68k assembler backend (tables, encoders, model gating)
+  tools/disasm.py         68000-family disassembler (disassemble_68k)
+tests/test_smoke.py       assemble -> execute -> disassemble round-trip tests
+docs/design-spec.md       design spec (M0)
+```
+
+Run the tests: `python3 tests/test_smoke.py`
+
+The core depends only on `lisa_emu.defs`; the tools depend on the core's shared
+layer, never the reverse.  Layering: `defs` <- `core`, `tools`.
 
 ## House conventions
 
