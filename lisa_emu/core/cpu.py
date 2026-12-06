@@ -95,6 +95,9 @@ class Emu68k:
         ctrl = self._lisa_ctrl(phys, True, n, masked)
         if ctrl is not None:
             return
+        io = self.io
+        if io is not None and io.write(phys, n, masked):
+            return
         _write_mem(self.mem, phys, masked.to_bytes(n, "big"))
 
     def _mmu_enabled(self) -> bool:
