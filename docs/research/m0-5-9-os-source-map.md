@@ -248,3 +248,10 @@ This gives the concrete 6504/VIA-parallel protocol surface needed for M4 (comman
   - top-side progression: `(15*256+12,0), (31*256+11,192), (47*256+10,368), (63*256+9,528), (79*256+8,672)`
   - bottom-side progression: `(64*256+8,800), (48*256+9,928), (32*256+10,1072), (16*256+11,1232), (0*256+12,1408)`
 - Confirms 800 blocks/side and zone-varying sectors/track (12 down to 8 sectors/track ranges), matching Sony GCR variable-speed zones. Full decode routine is `LOOP2/FNDBLK` above table.
+
+### Profile/Widget (step 9) — single-block command send (S3) details
+- Sends 6 command bytes from `COMMAND_BUFFER` to `ORA(A4)` sequentially.
+- Byte 4 (D0, 5th byte sent) is sector/low-bits remapped when `REMAP_INTERLEAVE` set: low 4 bits remapped via `INT1TAB` (Profile) or `INT2TAB` (Seagate), high 4 bits preserved.
+- `INT1TAB/INT2TAB` both: `0,5,10,15,4,9,14,3,8,13,2,7,12,1,6,11` (9:1 interleave on top of 5:1).
+- Read command (`COMMAND_BUFFER[0]==0`): next state read, `EXPECT_HS=2`. Write goes to WRT path.
+- Bad-response handling: negative reply `$00` for Profile/Seagate, `$69` for Widget (`DRIVETYPE>=2`).
