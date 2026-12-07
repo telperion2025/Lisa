@@ -460,10 +460,15 @@ class Machine:
         self.cpu.pc_hooks.setdefault(0x07F0B8, hook_iwm_handshake_poll)
 
         # [TBD] A84000 boot module lives at physical 0x2800 (observed when MMU
-        # setup is off). The handler enables MMU setup (writes FCE010), so install
-        # seg-reg mapping logical A84000..A87FFF -> physical 0x2800..0x67FF for all
-        # contexts. (Previous wrong alias mapped to 0x7F000; removed.)
+        # setup is off). The handler enables MMU setup (writes FCE010) and
+        # reprograms seg 0x54 SORG/SLIM to SORG=0x0200 (phys 0x44000 for offset
+        # 0x4000). Mirror module to that location and install initial seg-reg
+        # mapping logical A84000..A87FFF -> physical 0x2800 for all contexts.
         if self.mmu is not None:
+            # Mirror boot module to expected physical location (SORG=0x0200).
+            src = self.cpu.mem[0x2800:0x2800 + 0x4000]
+            self.cpu.mem[0x44000:0x44000 + 0x4000] = src
+            self.cpu.mem[0x2800:0x2800 + 0x4000] = src
             src_phys_page = 0x2800 >> 9    # 0x14
             dst_log_page = 0xA84000 >> 9   # 0x5420
             for ctx in range(4):
@@ -492,8 +497,25 @@ class Machine:
 
         def hook_a84000_rte(cpu2, pc2, op2, d2, a2, f2):
             # [TBD] A84000 handler rewrites seg regs (seg0/1/2/3... observed),
-            # remapping low memory/vectors/stack. Restore for bring-up.
-            _restore_mmu(getattr(self, '_a84000_mmu_snap', None))
+            # remapping low memory/vectors/stack. Preserve RTE frame across
+            # MMU restore. The frame was pushed under pre-handler (snapshot)
+            # mapping; handler may have remapped the stack segment, so read
+            # frame via snapshot mapping, then restore and write via restored.
+            snap = getattr(self, '_a84000_mmu_snap', None)
+            if snap is not None:
+                sp = cpu2.a[7] & 0xFFFFFF
+                # Read frame under snapshot mapping by temporarily restoring.
+                # (simplest: snapshot == restore target)
+                cur_setup, cur_ctx, _cur_regs = (self.mmu.setup, self.mmu.context, None)
+                # Read using current (possibly remapped) mapping first as fallback
+                frame_cur = bytes(cpu2._read(sp + i, 1) for i in range(8))
+                # Read using physical identity address (frame was pushed pre-remap)
+                frame_phys = bytes(self.cpu.mem[(sp + i) & 0xFFFFFF] for i in range(8))
+                # Prefer physical/identity frame if current looks zero but phys doesn't
+                frame = frame_phys if (frame_cur[:6] == b'\x00'*6 and frame_phys[:6] != b'\x00'*6) else frame_cur
+                _restore_mmu(snap)
+                for i, b in enumerate(frame):
+                    cpu2._write(sp + i, 1, b)
             return None  # execute RTE
 
         # Snapshot on TRAP#6 entry (07F418) before handler runs.
@@ -784,7 +806,19 @@ class Machine:
                 return None
             tag, data = blk
             _write_buf(cpu2, 0x01FFF4, tag[:12])
-            _write_buf(cpu2, 0x00020000, data[:512])
+            # [TBD] Load enough boot blocks (ROM would read multiple sectors).
+            # Workshop boot needs at least ~0x2000 bytes beyond 0x7F000.
+            nblocks = min(80, getattr(disk, 'block_count', 80))
+            for i in range(nblocks):
+                try:
+                    _data = disk.read_block(i)
+                except Exception:
+                    _data = None
+                if _data is None:
+                    break
+                _write_buf(cpu2, 0x00020000 + i * 512, bytes(_data)[:512])
+                # Also mirror to 0x7F000 (bootloader executes there in this path).
+                _write_buf(cpu2, 0x0007F000 + i * 512, bytes(_data)[:512])
             try:
                 del cpu2.pc_hooks[0xFE1C82]
             except Exception:

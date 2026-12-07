@@ -589,18 +589,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
             du = (ext_cas >> 6) & 7
             dc = ext_cas & 7
             text = "CAS.%s D%d,D%d,%s" % (sizename[size], dc, du, src)
-        elif (op & 0xFE00) in (0x0E00, 0x1600):
-            size = (op >> 6) & 3
-            to_mem = bool(op & 0x1000)
-            src, p = ea((op >> 3) & 7, op & 7, p, size)
-            ext_ms = word(p)
-            p += 2
-            regcode = (ext_ms >> 12) & 0xF
-            rname = "D%d" % regcode if regcode < 8 else "A%d" % (regcode - 8)
-            if to_mem:
-                text = "MOVES.%s %s,%s" % (sizename[size], rname, src)
-            else:
-                text = "MOVES.%s %s,%s" % (sizename[size], src, rname)
+        # MOVES (68010+) removed: mask incorrectly matched 68000 MOVE.B (0x1600).
         elif (op & 0xFFC0) == 0x06C0:
             low = op & 0x003F
             if low <= 0x0F:

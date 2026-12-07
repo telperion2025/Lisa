@@ -1468,26 +1468,7 @@ class Emu68k:
                     else:
                         d[dc] = (d[dc] & ~mask) | mem
                     continue
-                if (op & 0xFE00) in (0x0E00, 0x1600):
-                    size = (op >> 6) & 3
-                    to_mem = bool(op & 0x1000)
-                    ea_ms, pc = self._ea(d, a, (op >> 3) & 7, op & 7, size, pc)
-                    ext_ms = imm(2)
-                    regcode = (ext_ms >> 12) & 0xF
-                    if to_mem:
-                        value = d[regcode] if regcode < 8 else a[regcode - 8]
-                        self._set(ea_ms, size, value, d, a)
-                    else:
-                        value = self._get(ea_ms, size, d, a)
-                        if size == 1 and value & 0x8000:
-                            value |= 0xFFFF0000
-                        elif size == 0 and value & 0x80:
-                            value |= 0xFFFFFF00
-                        if regcode < 8:
-                            d[regcode] = value & _68_MAX
-                        else:
-                            a[regcode - 8] = value & _68_MAX
-                    continue
+                # MOVES (68010+) removed: mask incorrectly matched 68000 MOVE.B (0x1600).
                 if (op & 0xFFC0) == 0x06C0:
                     if (op & 0x003F) <= 0x0F:             # RTM
                         if a[7] == 0x10000:
