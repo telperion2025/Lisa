@@ -369,6 +369,34 @@ class Machine:
             self.mmu.set_regs(ctx, 0x7C, sorg=0x0000, slim=0x0700)
             self.mmu.set_regs(ctx, 0x7D, sorg=0x0000, slim=0x0700)
 
+    def install_boot_globals_sanity_stub(self) -> None:
+        """Bring-up hack [TBD]: ensure minimal ROM zero-page globals are sane.
+
+        ROM H uses 0x02A8 as a memory-top indicator (FE152E compares it to
+        0x00080000). Memtest-skip / incomplete POST can leave it unset/garbage,
+        causing loaded boot code to fail environment checks. Force a 1MB value.
+        """
+        def _set_long(cpu, addr, value):
+            for i, b in enumerate(int(value).to_bytes(4, 'big')):
+                phys = cpu._translate((addr + i) & 0xFFFFFF, True, False)
+                cpu.mem[phys & 0xFFFFFF] = b
+                for start, bm in cpu.rom_overlay_dirty.items():
+                    p = phys & 0xFFFFFF
+                    if start <= p < start + len(bm):
+                        bm[p - start] = 1
+
+        def hook(cpu, pc, op, d, a, f):
+            # If RAM-top global is unset/too small, force 1MB [TBD].
+            phys = cpu._translate(0x02A8, False, False)
+            cur = (cpu.mem[phys] << 24) | (cpu.mem[phys+1] << 16) | (cpu.mem[phys+2] << 8) | cpu.mem[phys+3]
+            if cur < 0x00080000:
+                _set_long(cpu, 0x02A8, 0x00100000)
+            return None  # execute original compare
+
+        if not hasattr(self.cpu, "pc_hooks") or self.cpu.pc_hooks is None:
+            self.cpu.pc_hooks = {}
+        self.cpu.pc_hooks[0xFE152E] = hook
+
     def install_rom_lowmem_write_guard(self) -> None:
         """Bring-up guard [TBD]: prevent ROM memory-pattern loops from wrapping
         24-bit addresses into the low stack/vector page (0x0000-0x0FFF).
