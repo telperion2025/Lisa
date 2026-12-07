@@ -443,6 +443,27 @@ class Machine:
         # Boot-entry fallback (ROM POST path may not have run). [TBD]
         self.cpu.pc_hooks.setdefault(0xFE1B9A, fixup_boot_entry)
 
+        def hook_a84000_base(cpu2, pc2, op2, d2, a2, f2):
+            # [TBD] Workshop bootloader computes continuation at hardcoded
+            # 0xA84000 base and later executes there (TRAP/vector path). The
+            # loaded/relocated image currently lives at 0x7F000..0x82FFF.
+            # Mirror it to 0xA84000 base as a bring-up alias until real MMU/load
+            # segment mapping is modeled.
+            src0, dst0, size = 0x0007F000, 0x00A84000, 0x00004000
+            mem = cpu2.mem
+            for i in range(size):
+                mem[(dst0 + i) & 0xFFFFFF] = mem[(src0 + i) & 0xFFFFFF]
+            try:
+                del cpu2.pc_hooks[0x07F418]
+            except Exception:
+                pass
+            return None  # execute TRAP #6 normally
+
+        # One-shot alias before TRAP #6 transfers control to A84000-base code.
+        if not hasattr(self.cpu, "pc_hooks") or self.cpu.pc_hooks is None:
+            self.cpu.pc_hooks = {}
+        self.cpu.pc_hooks.setdefault(0x07F418, hook_a84000_base)
+
     def install_rom_lowmem_write_guard(self) -> None:
         """Bring-up guard [TBD]: prevent ROM memory-pattern loops from wrapping
         24-bit addresses into the low stack/vector page (0x0000-0x0FFF).
