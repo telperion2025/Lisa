@@ -459,9 +459,47 @@ class Machine:
         # Only 7F0B8: A84000 logical maps to a different module at phys 0x2800.
         self.cpu.pc_hooks.setdefault(0x07F0B8, hook_iwm_handshake_poll)
 
-        # NOTE: Do not alias A84000->7F000 here. At TRAP#6 time MMU setup is off
-        # and A84000 already translates to the loaded boot image at physical 0x2800
-        # (observed). Forcing setup+alias to 7F000 breaks execution. [TBD]
+        # [TBD] A84000 boot module lives at physical 0x2800 (observed when MMU
+        # setup is off). The handler enables MMU setup (writes FCE010), so install
+        # seg-reg mapping logical A84000..A87FFF -> physical 0x2800..0x67FF for all
+        # contexts. (Previous wrong alias mapped to 0x7F000; removed.)
+        if self.mmu is not None:
+            src_phys_page = 0x2800 >> 9    # 0x14
+            dst_log_page = 0xA84000 >> 9   # 0x5420
+            for ctx in range(4):
+                for i in range(0x4000 // 0x200):  # 32KB
+                    self.mmu.set_regs(ctx, dst_log_page + i, sorg=src_phys_page + i, slim=0x0FFF)
+
+        def _snap_mmu():
+            if self.mmu is None: return None
+            return (self.mmu.setup, self.mmu.context, [[(s.sorg, s.slim) for s in ctx] for ctx in self.mmu.contexts])
+
+        def _restore_mmu(snap):
+            if self.mmu is None or snap is None: return
+            setup, ctx, regs = snap
+            for ci, cregs in enumerate(regs):
+                for si, (sorg, slim) in enumerate(cregs):
+                    s = self.mmu.contexts[ci][si]
+                    s.sorg, s.slim = sorg, slim
+            self.mmu.setup = setup
+            self.mmu.context = ctx
+
+        def hook_a84000_pre(cpu2, pc2, op2, d2, a2, f2):
+            # [TBD] Snapshot MMU seg regs before A84000 handler; handler
+            # progressively rewrites seg mappings (breaks stack/low mem).
+            self._a84000_mmu_snap = _snap_mmu()
+            return None
+
+        def hook_a84000_rte(cpu2, pc2, op2, d2, a2, f2):
+            # [TBD] A84000 handler rewrites seg regs (seg0/1/2/3... observed),
+            # remapping low memory/vectors/stack. Restore for bring-up.
+            _restore_mmu(getattr(self, '_a84000_mmu_snap', None))
+            return None  # execute RTE
+
+        # Snapshot on TRAP#6 entry (07F418) before handler runs.
+        # Keep existing hook? none now. Also hook vector entry A84000.
+        self.cpu.pc_hooks.setdefault(0x07F418, hook_a84000_pre)
+        self.cpu.pc_hooks.setdefault(0xA840DA, hook_a84000_rte)
 
     def install_rom_lowmem_write_guard(self) -> None:
         """Bring-up guard [TBD]: prevent ROM memory-pattern loops from wrapping

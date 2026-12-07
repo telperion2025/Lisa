@@ -115,7 +115,13 @@ class LisaMMU:
         logical_addr &= ADDR_MASK_24
         if self.setup:
             # Setup mode: special decode handled by bus; pass-through for now.
-            return logical_addr
+            # [TBD] Bring-up: keep A84000 boot-module range translated so the
+            # TRAP#6 handler can toggle setup without losing its code mapping
+            # (module is physically at 0x2800, logical A84000).
+            if 0xA84000 <= logical_addr <= 0xA87FFF:
+                pass  # fall through to seg-reg translation
+            else:
+                return logical_addr
 
         # Manual: supervisor defaults to context 0 on reset, but context bits
         # can select requested context. We honor explicit context selection.
