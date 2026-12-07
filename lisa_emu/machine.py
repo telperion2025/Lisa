@@ -364,7 +364,8 @@ class Machine:
             side = 0
             try:
                 from .io.sony_disk import address_to_block
-                block = address_to_block(side, track, sector, sides=2)
+                sides = getattr(getattr(disk, "image", disk), "sides", 1)
+                block = address_to_block(side, track, sector, sides=sides)
                 data = disk.read_block(block)
                 try:
                     tag = disk.read_tag(block)
@@ -439,7 +440,8 @@ class Machine:
                 return _rts(cpu)
             try:
                 from .io.sony_disk import address_to_block
-                block = address_to_block(0, 0, 0, sides=2)
+                sides = getattr(getattr(disk, "image", disk), "sides", 1)
+                block = address_to_block(0, 0, 0, sides=sides)
                 data = disk.read_block(block)
                 try:
                     tag = disk.read_tag(block)
