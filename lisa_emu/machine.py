@@ -596,7 +596,10 @@ class Machine:
                     except Exception:
                         tag = b"\x00" * 12
                 except Exception:
-                    return None
+                    # [TBD] return read error (C=1) instead of letting ROM loop hang.
+                    f[0] = 0; f[1] = 0; f[2] = 0; f[3] = 1
+                    d[0] = 0xFFFFFFFF
+                    return _rts(cpu)
             if len(data) < 512:
                 data = data + bytes(512 - len(data))
             if len(tag) < 12:
