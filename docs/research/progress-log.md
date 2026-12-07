@@ -32,3 +32,5 @@
 - `8e98e2e` pushed (400-block load + log).
 
 - Vector table installed by boot image (memcpy 0x7F780, count=0x10E, src=0x7CB48, dst=0x8): vec38(TRAP#6)=0x10881A0C, vec39=0x1A3618A2 etc. Source contains ASCII "Hardware Interface 9.3, Oct  28, 1983 Copyright 1983, Apple Computer Inc." near start. These are 32-bit addresses/values as copied; v38 target 0x881A0C is zero in current identity-mapped RAM (image loaded at 0x020000/0x7F000 only). Need to determine intended base/relocation for this boot runtime (possibly different load base than 0x7F000).
+
+- Insight: 512 TRAP#6 calls are building the MMU map the boot runtime needs; our snapshot/restore preserves execution but discards that map. Removing restore reintroduces v38/stack remap crash (FF0018). Next step: keep MMU programming but also mirror low-memory/stack pages to remapped physical locations (or selectively restore only segs that break stack/vectors while preserving runtime-needed mappings).
