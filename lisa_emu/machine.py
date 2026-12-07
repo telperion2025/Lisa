@@ -364,13 +364,17 @@ class Machine:
             side = 0
             try:
                 from .io.sony_disk import address_to_block
-                sides = getattr(getattr(disk, "image", disk), "sides", 1)
+                src = getattr(disk, "image", disk)
+                sides = getattr(src, "sides", 1)
                 block = address_to_block(side, track, sector, sides=sides)
                 data = disk.read_block(block)
                 try:
-                    tag = disk.read_tag(block)
+                    tag = src.read_tag(block)
                 except Exception:
-                    tag = b"\x00" * 12
+                    try:
+                        tag = disk.read_tag(block)
+                    except Exception:
+                        tag = b"\x00" * 12
             except Exception:
                 # Fallback to linear block if mapping fails.
                 try:
@@ -440,13 +444,17 @@ class Machine:
                 return _rts(cpu)
             try:
                 from .io.sony_disk import address_to_block
-                sides = getattr(getattr(disk, "image", disk), "sides", 1)
+                src = getattr(disk, "image", disk)
+                sides = getattr(src, "sides", 1)
                 block = address_to_block(0, 0, 0, sides=sides)
                 data = disk.read_block(block)
                 try:
-                    tag = disk.read_tag(block)
+                    tag = src.read_tag(block)
                 except Exception:
-                    tag = b"\x00" * 12
+                    try:
+                        tag = disk.read_tag(block)
+                    except Exception:
+                        tag = b"\x00" * 12
             except Exception:
                 try:
                     data = disk.read_block(0)
@@ -468,6 +476,13 @@ class Machine:
                 for start,bm in cpu.rom_overlay_dirty.items():
                     p=phys&0xFFFFFF
                     if start<=p<start+len(bm): bm[p-start]=1
+            # [TBD] Also mirror to physical 0 for the common 0x20000->0x00000 mapping.
+            if a2 == 0x00020000:
+                for i,b in enumerate(data[:512]):
+                    pa = i & 0xFFFFFF
+                    cpu.mem[pa] = b
+                    for start,bm in cpu.rom_overlay_dirty.items():
+                        if start <= pa < start+len(bm): bm[pa-start]=1
             sig = ((cpu.mem[cpu._translate((a1+4)&0xFFFFFF, False, False)] << 8) |
                    cpu.mem[cpu._translate((a1+5)&0xFFFFFF, False, False)])
             if sig != 0xAAAA:
