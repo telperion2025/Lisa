@@ -374,9 +374,12 @@ class Machine:
                 # identity SORG=seg for higher segs to avoid low-mem aliasing.
                 sorg = 0x0000 if seg < 0x8 else seg
                 self.mmu.set_regs(ctx, seg, sorg=sorg, slim=0x0700)
-            # SORG=0, SLIM 0x0700 (128 pages, non-stack, r/w) [TBD]
-            self.mmu.set_regs(ctx, 0x7C, sorg=0x0000, slim=0x0700)
-            self.mmu.set_regs(ctx, 0x7D, sorg=0x0000, slim=0x0700)
+            # Map logical 0xFC0000-0xFFFFFF (IO/MMIO window) to physical
+            # 0x0C0000-0x0FFFFF so LisaIO/VIA/IWM decode sees expected phys addrs.
+            # segno = logical >> 9; phys = (sorg<<9)+off => sorg = segno-0x7800.
+            # [TBD] real ROM MMU init should establish this.
+            for seg in range(0x7E00, 0x8000):
+                self.mmu.set_regs(ctx, seg, sorg=seg - 0x7800, slim=0x0700)
 
     def install_boot_globals_sanity_stub(self) -> None:
         """Bring-up hack [TBD]: ensure minimal ROM zero-page globals are sane.
@@ -463,6 +466,17 @@ class Machine:
         if not hasattr(self.cpu, "pc_hooks") or self.cpu.pc_hooks is None:
             self.cpu.pc_hooks = {}
         self.cpu.pc_hooks.setdefault(0x07F418, hook_a84000_base)
+
+        def hook_iwm_handshake_poll(cpu2, pc2, op2, d2, a2, f2):
+            # [TBD] Workshop bootloader IWM/VIA handshake poll (A840AE/7F0AE).
+            # Routine waits for VIA reg1 to clear after status-bit ack; real
+            # 6504/IWM protocol not modeled. Skip to RTS to avoid deadlock.
+            sp = cpu2.a[7] & 0xFFFFFF
+            ret = cpu2._read(sp, 4) & 0xFFFFFFFF
+            cpu2.a[7] = (cpu2.a[7] + 4) & 0xFFFFFFFF
+            return ret
+        self.cpu.pc_hooks.setdefault(0xA840AE, hook_iwm_handshake_poll)
+        self.cpu.pc_hooks.setdefault(0x07F0AE, hook_iwm_handshake_poll)
 
     def install_rom_lowmem_write_guard(self) -> None:
         """Bring-up guard [TBD]: prevent ROM memory-pattern loops from wrapping

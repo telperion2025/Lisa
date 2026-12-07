@@ -149,10 +149,11 @@ class LisaIO:
         if self._is_io_space(phys):
             # [TBD] Minimal IWM/FDC bring-up stub: Workshop 3.0 bootloader polls
             # logical 0xFCC000 (phys 0x0CC000 with SORG=0) and fails on 0x00.
-            # Return 0x1F as a permissive "ready/no-error" placeholder until a
-            # real IWM/6504 state machine is modeled.
-            if 0x0CC000 <= phys <= 0x0CCFFF:
-                v = 0x1F
+            # Return 0x5F (0x1F + bit6) as permissive "ready/no-error" placeholder
+            # until a real IWM/6504 state machine is modeled. Covers 0xCC000-0xCDFFF
+            # (observed bootloader polls FCD901 bit 6 via logical FCCxxx window).
+            if 0x0CC000 <= phys <= 0x0CDFFF:
+                v = 0x5F
                 if len(self.log) < self.log_limit:
                     self.log.append(("R", hex(phys), "IWM", None, hex(v)))
                 return v
