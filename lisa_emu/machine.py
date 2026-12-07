@@ -194,14 +194,25 @@ class Machine:
         raise NotImplementedError("peripheral attachment lands with M2+")
 
     def load_rom(self, data: bytes, base: int = DEFAULT_BOOT_ROM_BASE) -> None:
-        """Load ROM bytes into physical bus at base."""
+        """Load ROM bytes into physical bus at base.
+
+        Mirrors the image every len(data) bytes up to 0x1000000 (or until a
+        non-ROM-mapped gap is reached) so common 16KB ROM decode mirrors
+        (e.g. FE0000/FE4000/FE8000/FEC000) work. [TBD] exact decode window.
+        """
+        if len(data) == 0:
+            raise ValueError("empty ROM")
         end = base + len(data)
         if base < 0 or end > len(self.bus):
             raise ValueError("ROM does not fit in bus: base=%#x size=%#x bus=%#x" % (base, len(data), len(self.bus)))
-        self.bus[base:end] = data
+        # Primary copy + mirrors (every len(data) from base to end of 24-bit space).
         self.rom_base = base
         self.rom_size = len(data)
-        self.cpu.rom_write_protect.append((base & 0xFFFFFF, (end - 1) & 0xFFFFFF))
+        off = base
+        while off + len(data) <= len(self.bus):
+            self.bus[off:off+len(data)] = data
+            self.cpu.rom_write_protect.append((off & 0xFFFFFF, (off + len(data) - 1) & 0xFFFFFF))
+            off += len(data)
 
     def load_boot_rom_pair(self, lo_path: str | Path, hi_path: str | Path,
                            base: int = DEFAULT_BOOT_ROM_BASE) -> bytes:
@@ -341,6 +352,56 @@ class Machine:
         if not hasattr(self.cpu, "pc_hooks") or self.cpu.pc_hooks is None:
             self.cpu.pc_hooks = {}
         self.cpu.pc_hooks[0xFE1F70] = hook_fe1f70
+
+    def install_rom_memtest_skip(self) -> None:
+        """Bring-up hook [TBD]: fast-skip ROM H memory test/fill routine.
+
+        Entries: FE3128 (write+add $0110), FE312E (EOR+add $0110), FE3136 (no add).
+        The real routine fills/tests memory in 0x5A-byte strides and can walk the
+        full 24-bit address space (destructive wrap). Bootloader/ROM uses it for
+        memory sizing; we preserve register side effects but skip memory writes.
+        """
+        def _rts(cpu):
+            sp = cpu.a[7] & 0xFFFFFF
+            ret = (cpu.mem[sp] << 24) | (cpu.mem[sp + 1] << 16) | (cpu.mem[sp + 2] << 8) | cpu.mem[sp + 3]
+            cpu.a[7] = (cpu.a[7] + 4) & 0xFFFFFFFF
+            return ret
+
+        def _read_long_phys(cpu, addr):
+            a = addr & 0xFFFFFF
+            return (cpu.mem[a] << 24) | (cpu.mem[(a+1)&0xFFFFFF] << 16) | (cpu.mem[(a+2)&0xFFFFFF] << 8) | cpu.mem[(a+3)&0xFFFFFF]
+
+        def _skip(cpu, d, a, f, add_0110: bool):
+            a1 = a[1] & 0xFFFFFFFF
+            d0 = d[0] & 0xFFFFFFFF
+            d1_count = d[1] & 0xFFFF  # DEC.W / DB-style count
+            step = 0x5A
+            if add_0110:
+                a1 = (a1 + _read_long_phys(cpu, 0x0110)) & 0xFFFFFFFF
+            d0w = d0 & 0xFFFF
+            d3 = (step - d0w) & 0xFFFFFFFF
+            total = (d1_count * step) & 0xFFFFFFFF
+            a1_end = (a1 + total) & 0xFFFFFFFF
+            # A2 is saved/restored by the real routine; preserve it.
+            a[1] = a1_end
+            d[1] = d[1] & 0xFFFF0000  # D1.w = 0
+            d[3] = d3
+            # Z set (D1.w became 0), others cleared (approx)
+            f[0] = 0; f[1] = 1; f[2] = 0; f[3] = 0
+            return _rts(cpu)
+
+        def hook_3128(cpu, pc, op, d, a, f):  # write + add $0110
+            return _skip(cpu, d, a, f, True)
+        def hook_312e(cpu, pc, op, d, a, f):  # eor + add $0110
+            return _skip(cpu, d, a, f, True)
+        def hook_3136(cpu, pc, op, d, a, f):  # no add $0110 (enters after ADDA.L)
+            return _skip(cpu, d, a, f, False)
+
+        if not hasattr(self.cpu, "pc_hooks") or self.cpu.pc_hooks is None:
+            self.cpu.pc_hooks = {}
+        self.cpu.pc_hooks[0xFE3128] = hook_3128
+        self.cpu.pc_hooks[0xFE312E] = hook_312e
+        self.cpu.pc_hooks[0xFE3136] = hook_3136
 
     def install_floppy_boot_stub(self) -> None:
         """Bring-up hook [TBD]: satisfy ROM H floppy boot read (FE1D70) using an
