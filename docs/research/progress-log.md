@@ -30,3 +30,5 @@
 - Traced cause: after RTE#511, boot code runs `0x07F520` (clears/restores vectors, then JMP (A0)=0x08075A) and later calls memcpy `0x07F780` with dest=`0x12`, count=`0x176`, src=`0xC87D0008` (bogus 32-bit pointer from A5-relative globals). The bad source pointer causes garbage copy over low vectors; next trap6 vectors to 0x881A0C (zero RAM) and linear walk follows.
 - Root issue: boot image A5/globals base (and/or relocation/base assumptions) is wrong for our current boot-handoff state. Need to determine correct A5/globals/relocation for Workshop boot image (ROM sets A5-related state; our stub bypasses/guesses).
 - `8e98e2e` pushed (400-block load + log).
+
+- Vector table installed by boot image (memcpy 0x7F780, count=0x10E, src=0x7CB48, dst=0x8): vec38(TRAP#6)=0x10881A0C, vec39=0x1A3618A2 etc. Source contains ASCII "Hardware Interface 9.3, Oct  28, 1983 Copyright 1983, Apple Computer Inc." near start. These are 32-bit addresses/values as copied; v38 target 0x881A0C is zero in current identity-mapped RAM (image loaded at 0x020000/0x7F000 only). Need to determine intended base/relocation for this boot runtime (possibly different load base than 0x7F000).
