@@ -604,31 +604,17 @@ class Machine:
             f[0] = 0; f[1] = 1; f[2] = 0; f[3] = 0
             return _rts(cpu)
 
-        def hook_fe1b9a(cpu, pc, op, d, a, f):
-            # [TBD] ROM H floppy/controller probe+boot-read path.
-            # Bring-up stub: when a floppy image is present, emulate floppy boot
-            # block read (tag->A1=0x01FFF4, data->A2=0x020000) then jump to 1C6C.
-            # Load is deferred to FE1C82 (just before JMP (A2)) because ROM routines
-            # clobber low memory after probe.
-            # Ensure minimal globals are sane (ROM POST may not have established
-            # them in this bring-up flow). [TBD]
-            try:
-                phys_2a8 = cpu._translate(0x02A8, False, False)
-                cur = (cpu.mem[phys_2a8] << 24) | (cpu.mem[phys_2a8+1] << 16) | (cpu.mem[phys_2a8+2] << 8) | cpu.mem[phys_2a8+3]
-                if cur < 0x00080000 or cur > 0x00F00000:
-                    for addr, val in ((0x02A4,0x00002000),(0x0294,0x00100000),(0x02A8,0x000FE000),(0x0110,0x0007E000),(0x0260,0x000002B0)):
-                        for i,b in enumerate(int(val).to_bytes(4,'big')):
-                            phys = cpu._translate((addr+i)&0xFFFFFF, True, False); cpu.mem[phys&0xFFFFFF]=b
-                            for start,bm in cpu.rom_overlay_dirty.items():
-                                p=phys&0xFFFFFF
-                                if start<=p<start+len(bm): bm[p-start]=1
-            except Exception:
-                pass
+        def _floppy_disk():
             floppy = getattr(self, "floppy", None)
             disk = getattr(floppy, "disk", None) or floppy
             if disk is None or not hasattr(disk, "read_block"):
-                f[0] = 0; f[1] = 0; f[2] = 0; f[3] = 1
-                return _rts(cpu)
+                prof = getattr(self, "profile", None)
+                disk = getattr(prof, "image", None) if prof is not None else None
+            if disk is None or not hasattr(disk, "read_block"):
+                return None
+            return disk
+
+        def _read_floppy_block0(disk):
             try:
                 from .io.sony_disk import address_to_block
                 src = getattr(disk, "image", disk)
@@ -644,43 +630,59 @@ class Machine:
                         tag = b"\x00" * 12
             except Exception:
                 try:
-                    data = disk.read_block(0)
-                    tag = b"\x00" * 12
+                    data = disk.read_block(0); tag = b"\x00" * 12
                 except Exception:
-                    f[0] = 0; f[1] = 0; f[2] = 0; f[3] = 1
-                    return _rts(cpu)
+                    return None
             if len(data) < 512: data = data + bytes(512-len(data))
             if len(tag) < 12: tag = tag + bytes(12-len(tag))
+            return tag[:12], data[:512]
 
-            def _write_buf(buf, payload):
-                for i,b in enumerate(payload):
-                    phys = cpu._translate((buf+i)&0xFFFFFF, True, False); cpu.mem[phys]=b
-                    for start,bm in cpu.rom_overlay_dirty.items():
-                        p=phys&0xFFFFFF
-                        if start<=p<start+len(bm): bm[p-start]=1
+        def _write_buf(cpu, buf, payload):
+            for i,b in enumerate(payload):
+                phys = cpu._translate((buf+i)&0xFFFFFF, True, False); cpu.mem[phys]=b
+                for start,bm in cpu.rom_overlay_dirty.items():
+                    p=phys&0xFFFFFF
+                    if start<=p<start+len(bm): bm[p-start]=1
 
-            def hook_fe1c82(cpu2, pc2, op2, d2, a2, f2):
-                _write_buf(0x01FFF4, tag[:12])
-                _write_buf(0x00020000, data[:512])
-                # remove one-shot hook
-                try:
-                    del cpu2.pc_hooks[0xFE1C82]
-                except Exception:
-                    pass
-                return None  # execute ROM FE1C82 normally
-
-            if not hasattr(cpu, "pc_hooks") or cpu.pc_hooks is None:
-                cpu.pc_hooks = {}
-            cpu.pc_hooks[0xFE1C82] = hook_fe1c82
-
-            # signature check on tag
+        def hook_fe1b9a(cpu, pc, op, d, a, f):
+            # [TBD] ROM H floppy probe/boot-read path.
+            # ROM-native probe mode: report success/failure via RTS + flags/D3 so
+            # FE18F8 device scan can continue normally. The old bring-up shortcut
+            # (jump to FE1C6C) derailed clean FE18F8 scan callers.
+            # Boot-block load is deferred to FE1C82 one-shot hook (below).
+            try:
+                phys_2a8 = cpu._translate(0x02A8, False, False)
+                cur = (cpu.mem[phys_2a8] << 24) | (cpu.mem[phys_2a8+1] << 16) | (cpu.mem[phys_2a8+2] << 8) | cpu.mem[phys_2a8+3]
+                if cur < 0x00080000 or cur > 0x00F00000:
+                    for addr, val in ((0x02A4,0x00002000),(0x0294,0x00100000),(0x02A8,0x000FE000),(0x0110,0x0007E000),(0x0260,0x000002B0)):
+                        for i,b in enumerate(int(val).to_bytes(4,'big')):
+                            phys = cpu._translate((addr+i)&0xFFFFFF, True, False); cpu.mem[phys&0xFFFFFF]=b
+                            for start,bm in cpu.rom_overlay_dirty.items():
+                                p=phys&0xFFFFFF
+                                if start<=p<start+len(bm): bm[p-start]=1
+            except Exception:
+                pass
+            disk = _floppy_disk()
+            if disk is None:
+                f[0] = 0; f[1] = 0; f[2] = 0; f[3] = 1  # C=1 fail
+                d[0] = 0
+                return _rts(cpu)
+            blk = _read_floppy_block0(disk)
+            if blk is None:
+                f[0] = 0; f[1] = 0; f[2] = 0; f[3] = 1
+                d[0] = 0
+                return _rts(cpu)
+            tag, data = blk
+            # signature check on tag (same as old bring-up)
             if (tag[4] << 8 | tag[5]) != 0xAAAA:
                 f[0]=0; f[1]=0; f[2]=0; f[3]=1
+                d[0] = 0
                 return _rts(cpu)
-            cpu.a[7] = (cpu.a[7] + 4) & 0xFFFFFFFF
-            d[6] = (d[6] + 1) & 0xFFFFFFFF
-            f[0]=0; f[1]=1; f[2]=0; f[3]=0
-            return 0xFE1C6C
+            # Success (probe/read ok). D3 is used by FE18F8 scan. [TBD exact value]
+            d[3] = (d[3] & 0xFFFFFF00) | 0x01
+            d[6] = (d[6] & 0xFFFFFFFF)
+            f[0]=0; f[1]=0; f[2]=0; f[3]=0  # C=0 success
+            return _rts(cpu)
 
         def hook_fe1e04(cpu, pc, op, d, a, f):
             # [TBD] Controller wait/handshake used by floppy boot path.
@@ -693,6 +695,23 @@ class Machine:
             d[0] = 0
             f[0] = 0; f[1] = 1; f[2] = 0; f[3] = 0
             return _rts(cpu)
+
+        def hook_fe1c82(cpu2, pc2, op2, d2, a2, f2):
+            # [TBD] One-shot boot-block load just before ROM JMP (A2).
+            disk = _floppy_disk()
+            if disk is None:
+                return None
+            blk = _read_floppy_block0(disk)
+            if blk is None:
+                return None
+            tag, data = blk
+            _write_buf(cpu2, 0x01FFF4, tag[:12])
+            _write_buf(cpu2, 0x00020000, data[:512])
+            try:
+                del cpu2.pc_hooks[0xFE1C82]
+            except Exception:
+                pass
+            return None  # execute ROM FE1C82 normally
 
         if not hasattr(self.cpu, "pc_hooks") or self.cpu.pc_hooks is None:
             self.cpu.pc_hooks = {}
@@ -707,6 +726,35 @@ class Machine:
         self.cpu.pc_hooks.setdefault(0xFE1B9A, hook_fe1b9a)
         self.cpu.pc_hooks.setdefault(0xFE1E04, hook_fe1e04)
         self.cpu.pc_hooks.setdefault(0xFE1E72, hook_fe1e72)
+        # Install FE1C82 one-shot at setup time (ROM-native FE1B9A no longer does).
+        self.cpu.pc_hooks.setdefault(0xFE1C82, hook_fe1c82)
+
+    def install_floppy_boot_shortcut(self) -> None:
+        """Bring-up shortcut [TBD]: force FE1B9A to boot floppy immediately.
+
+        Bypasses ROM device-scan/menu path (non-ROM-native). Use only when a
+        direct boot shortcut is needed; prefer ROM-native FE1B9A + FE1C82 hooks.
+        """
+        if not hasattr(self.cpu, "pc_hooks") or self.cpu.pc_hooks is None:
+            self.cpu.pc_hooks = {}
+        def _rts(cpu):
+            sp = cpu.a[7] & 0xFFFFFF
+            ret = cpu._read(sp, 4) & 0xFFFFFFFF
+            cpu.a[7] = (cpu.a[7] + 4) & 0xFFFFFFFF
+            return ret
+        def hook(cpu, pc, op, d, a, f):
+            floppy = getattr(self, "floppy", None)
+            disk = getattr(floppy, "disk", None) or floppy
+            if disk is None or not hasattr(disk, "read_block"):
+                f[0]=0; f[1]=0; f[2]=0; f[3]=1
+                return _rts(cpu)
+            # ensure FE1C82 one-shot exists
+            self.install_floppy_boot_stub() if 0xFE1C82 not in cpu.pc_hooks else None
+            d[6] = (d[6] + 1) & 0xFFFFFFFF
+            cpu.a[7] = (cpu.a[7] + 4) & 0xFFFFFFFF
+            f[0]=0; f[1]=1; f[2]=0; f[3]=0
+            return 0xFE1C6C
+        self.cpu.pc_hooks[0xFE1B9A] = hook
 
     def dump_mem(self, addr: int, length: int = 64) -> bytes:
         a = addr & 0xFFFFFF
