@@ -372,9 +372,11 @@ class Machine:
     def install_boot_globals_sanity_stub(self) -> None:
         """Bring-up hack [TBD]: ensure minimal ROM zero-page globals are sane.
 
-        ROM H uses 0x02A8 as a memory-top indicator (FE152E compares it to
-        0x00080000). Memtest-skip / incomplete POST can leave it unset/garbage,
-        causing loaded boot code to fail environment checks. Force a 1MB value.
+        ROM H initializes memory globals around FE0680-FE06A0:
+          0x2A4=A2, 0x294=A3, 0x2A8=A3-A2 (RAM size), 0x0110=(A3-A2)-0x80000.
+        FE152E compares 0x2A8 to 0x00080000. Memtest-skip/incomplete POST can
+        leave these unset/garbage (observed 0x2A8=0x780060da), causing loaded
+        boot code to fail environment checks. Force coherent 1MB defaults.
         """
         def _set_long(cpu, addr, value):
             for i, b in enumerate(int(value).to_bytes(4, 'big')):
@@ -385,17 +387,23 @@ class Machine:
                     if start <= p < start + len(bm):
                         bm[p - start] = 1
 
-        def hook(cpu, pc, op, d, a, f):
-            # If RAM-top global is unset/too small, force 1MB [TBD].
-            phys = cpu._translate(0x02A8, False, False)
-            cur = (cpu.mem[phys] << 24) | (cpu.mem[phys+1] << 16) | (cpu.mem[phys+2] << 8) | cpu.mem[phys+3]
-            if cur < 0x00080000:
-                _set_long(cpu, 0x02A8, 0x00100000)
-            return None  # execute original compare
+        def _get_long(cpu, addr):
+            phys = cpu._translate(addr, False, False)
+            return (cpu.mem[phys] << 24) | (cpu.mem[phys+1] << 16) | (cpu.mem[phys+2] << 8) | cpu.mem[phys+3]
+
+        def fixup(cpu, pc, op, d, a, f):
+            cur = _get_long(cpu, 0x02A8)
+            if cur < 0x00080000 or cur > 0x00F00000:
+                _set_long(cpu, 0x02A8, 0x00100000)  # 1MB RAM [TBD]
+                _set_long(cpu, 0x0110, 0x00080000)  # size - 512KB
+            return None  # execute original instruction
 
         if not hasattr(self.cpu, "pc_hooks") or self.cpu.pc_hooks is None:
             self.cpu.pc_hooks = {}
-        self.cpu.pc_hooks[0xFE152E] = hook
+        # Hook after globals are stored (FE069A stores 0x1B0; FE069E stores 0x260)
+        self.cpu.pc_hooks[0xFE069E] = fixup
+        # Also guard at the comparison point
+        self.cpu.pc_hooks[0xFE152E] = fixup
 
     def install_rom_lowmem_write_guard(self) -> None:
         """Bring-up guard [TBD]: prevent ROM memory-pattern loops from wrapping
