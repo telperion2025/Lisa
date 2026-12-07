@@ -354,7 +354,8 @@ class Machine:
                 disk = getattr(prof, "image", None) if prof is not None else None
             if disk is None or not hasattr(disk, "read_block"):
                 return None
-            buf = a[1] & 0xFFFFFF
+            buf_a1 = a[1] & 0xFFFFFF
+            buf_a2 = a[2] & 0xFFFFFF
             # [TBD] ROM floppy boot read passes sector/track in D1 (e.g. 0x8000ssTT
             # where ss=sector, TT=track/side encoding). D0 not used as block here.
             d1 = d[1] & 0xFFFFFFFF
@@ -365,16 +366,35 @@ class Machine:
                 from .io.sony_disk import address_to_block
                 block = address_to_block(side, track, sector, sides=2)
                 data = disk.read_block(block)
+                try:
+                    tag = disk.read_tag(block)
+                except Exception:
+                    tag = b"\x00" * 12
             except Exception:
                 # Fallback to linear block if mapping fails.
                 try:
-                    data = disk.read_block(d[0] & 0xFFFF)
+                    block = d[0] & 0xFFFF
+                    data = disk.read_block(block)
+                    try:
+                        tag = disk.read_tag(block)
+                    except Exception:
+                        tag = b"\x00" * 12
                 except Exception:
                     return None
             if len(data) < 512:
                 data = data + bytes(512 - len(data))
+            if len(tag) < 12:
+                tag = tag + bytes(12 - len(tag))
+            # FE1D70 copies 12-byte tag/header to A1, then 512-byte data to A2.
+            for i, b in enumerate(tag[:12]):
+                phys = cpu._translate((buf_a1 + i) & 0xFFFFFF, True, False)
+                cpu.mem[phys & 0xFFFFFF] = b
+                for start, bm in cpu.rom_overlay_dirty.items():
+                    p = phys & 0xFFFFFF
+                    if start <= p < start + len(bm):
+                        bm[p - start] = 1
             for i, b in enumerate(data[:512]):
-                phys = cpu._translate((buf + i) & 0xFFFFFF, True, False)
+                phys = cpu._translate((buf_a2 + i) & 0xFFFFFF, True, False)
                 cpu.mem[phys & 0xFFFFFF] = b
                 for start, bm in cpu.rom_overlay_dirty.items():
                     p = phys & 0xFFFFFF
@@ -410,14 +430,51 @@ class Machine:
 
         def hook_fe1b9a(cpu, pc, op, d, a, f):
             # [TBD] ROM H floppy/controller probe+boot-read path.
-            # Bit13-set branch contains MOVES/privileged probe; stub as not-present.
-            # Bit13-clear branch is the floppy controller path - let ROM run it when
-            # FE1E04/FE1E72/FE1D70 stubs are installed.
-            d0 = d[0] & 0xFFFFFFFF
-            if d0 & (1 << 13):
+            # Bring-up stub: when a floppy image is present, emulate floppy boot
+            # block read (tag->A1=0x01FFF4, data->A2=0x020000) then jump to 1C6C.
+            floppy = getattr(self, "floppy", None)
+            disk = getattr(floppy, "disk", None) or floppy
+            if disk is None or not hasattr(disk, "read_block"):
                 f[0] = 0; f[1] = 0; f[2] = 0; f[3] = 1
                 return _rts(cpu)
-            return None  # let ROM execute floppy path
+            try:
+                from .io.sony_disk import address_to_block
+                block = address_to_block(0, 0, 0, sides=2)
+                data = disk.read_block(block)
+                try:
+                    tag = disk.read_tag(block)
+                except Exception:
+                    tag = b"\x00" * 12
+            except Exception:
+                try:
+                    data = disk.read_block(0)
+                    tag = b"\x00" * 12
+                except Exception:
+                    f[0] = 0; f[1] = 0; f[2] = 0; f[3] = 1
+                    return _rts(cpu)
+            if len(data) < 512: data = data + bytes(512-len(data))
+            if len(tag) < 12: tag = tag + bytes(12-len(tag))
+            a1 = 0x01FFF4
+            a2 = 0x00020000
+            for i,b in enumerate(tag[:12]):
+                phys = cpu._translate((a1+i)&0xFFFFFF, True, False); cpu.mem[phys]=b
+                for start,bm in cpu.rom_overlay_dirty.items():
+                    p=phys&0xFFFFFF
+                    if start<=p<start+len(bm): bm[p-start]=1
+            for i,b in enumerate(data[:512]):
+                phys = cpu._translate((a2+i)&0xFFFFFF, True, False); cpu.mem[phys]=b
+                for start,bm in cpu.rom_overlay_dirty.items():
+                    p=phys&0xFFFFFF
+                    if start<=p<start+len(bm): bm[p-start]=1
+            sig = ((cpu.mem[cpu._translate((a1+4)&0xFFFFFF, False, False)] << 8) |
+                   cpu.mem[cpu._translate((a1+5)&0xFFFFFF, False, False)])
+            if sig != 0xAAAA:
+                f[0]=0; f[1]=0; f[2]=0; f[3]=1
+                return _rts(cpu)
+            cpu.a[7] = (cpu.a[7] + 4) & 0xFFFFFFFF
+            d[6] = (d[6] + 1) & 0xFFFFFFFF
+            f[0]=0; f[1]=1; f[2]=0; f[3]=0
+            return 0xFE1C6C
 
         def hook_fe1e04(cpu, pc, op, d, a, f):
             # [TBD] Controller wait/handshake used by floppy boot path.
