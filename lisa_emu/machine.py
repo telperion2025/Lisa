@@ -413,12 +413,28 @@ class Machine:
                 _set_long(cpu, 0x0260, 0x000002B0)
             return None
 
+        def fixup_vectors_init(cpu, pc, op, d, a, f):
+            # FE06AC vector-init runs on observed POST path, but FE0680-06A6
+            # (which sets 2A4/294/2A8/0110/1B0/260) may not. [TBD]
+            cur = _get_long(cpu, 0x02A8)
+            if cur < 0x00080000 or cur > 0x00F00000:
+                _set_long(cpu, 0x02A4, 0x00002000)
+                _set_long(cpu, 0x0294, 0x00100000)
+                _set_long(cpu, 0x02A8, 0x000FE000)
+                _set_long(cpu, 0x0110, 0x0007E000)
+                _set_long(cpu, 0x0260, 0x000002B0)
+            return None
+
         if not hasattr(self.cpu, "pc_hooks") or self.cpu.pc_hooks is None:
             self.cpu.pc_hooks = {}
         # Hook after globals are stored (FE069A stores 0x1B0; FE069E stores 0x260)
         self.cpu.pc_hooks[0xFE069E] = fixup
         # Also guard at the comparison point
         self.cpu.pc_hooks[0xFE152E] = fixup
+        # Observed POST path calls FE06AC without FE0680 globals init.
+        self.cpu.pc_hooks.setdefault(0xFE06AC, fixup_vectors_init)
+        # FE0886 uses 0x110/0x2A8 before FE06AC on observed path.
+        self.cpu.pc_hooks.setdefault(0xFE0886, fixup_vectors_init)
         # Boot-entry fallback (ROM POST path may not have run). [TBD]
         self.cpu.pc_hooks.setdefault(0xFE1B9A, fixup_boot_entry)
 
