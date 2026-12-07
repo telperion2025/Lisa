@@ -353,6 +353,31 @@ class Machine:
             self.cpu.pc_hooks = {}
         self.cpu.pc_hooks[0xFE1F70] = hook_fe1f70
 
+    def install_rom_lowmem_write_guard(self) -> None:
+        """Bring-up guard [TBD]: prevent ROM memory-pattern loops from wrapping
+        24-bit addresses into the low stack/vector page (0x0000-0x0FFF).
+
+        FE325A/FE326A write bit patterns using (A1 + D0.w) addressing; when A1 is
+        near top of 24-bit space this wraps into low RAM and corrupts the stack.
+        Real hardware also wraps on 24-bit bus, so this indicates a stack/context
+        mismatch in bring-up; guard preserves control flow for debugging.
+        """
+        def _guard(cpu, d, a, beq_target, loop_pc):
+            a1 = a[1] & 0xFFFFFFFF
+            d0 = d[0] & 0xFFFFFFFF
+            addr24 = (a1 + (d0 & 0xFFFF)) & 0xFFFFFF
+            if addr24 < 0x1000:
+                d[1] = (d[1] & 0xFFFF0000) | ((d[1] - 1) & 0xFFFF)
+                if (d[1] & 0xFFFF) == 0:
+                    return beq_target
+                d[0] = (d[0] + 0x5A) & 0xFFFFFFFF
+                return loop_pc
+            return None
+        if not hasattr(self.cpu, "pc_hooks") or self.cpu.pc_hooks is None:
+            self.cpu.pc_hooks = {}
+        self.cpu.pc_hooks[0xFE325A] = lambda cpu,pc,op,d,a,f: _guard(cpu,d,a,0xFE3268,0xFE325A)
+        self.cpu.pc_hooks[0xFE326A] = lambda cpu,pc,op,d,a,f: _guard(cpu,d,a,0xFE3278,0xFE326A)
+
     def install_rom_memtest_skip(self) -> None:
         """Bring-up hook [TBD]: fast-skip ROM H memory test/fill routine.
 
