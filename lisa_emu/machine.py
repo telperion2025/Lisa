@@ -437,6 +437,8 @@ class Machine:
             # [TBD] ROM H floppy/controller probe+boot-read path.
             # Bring-up stub: when a floppy image is present, emulate floppy boot
             # block read (tag->A1=0x01FFF4, data->A2=0x020000) then jump to 1C6C.
+            # Load is deferred to FE1C82 (just before JMP (A2)) because ROM routines
+            # clobber low memory after probe.
             floppy = getattr(self, "floppy", None)
             disk = getattr(floppy, "disk", None) or floppy
             if disk is None or not hasattr(disk, "read_block"):
@@ -464,28 +466,30 @@ class Machine:
                     return _rts(cpu)
             if len(data) < 512: data = data + bytes(512-len(data))
             if len(tag) < 12: tag = tag + bytes(12-len(tag))
-            a1 = 0x01FFF4
-            a2 = 0x00020000
-            for i,b in enumerate(tag[:12]):
-                phys = cpu._translate((a1+i)&0xFFFFFF, True, False); cpu.mem[phys]=b
-                for start,bm in cpu.rom_overlay_dirty.items():
-                    p=phys&0xFFFFFF
-                    if start<=p<start+len(bm): bm[p-start]=1
-            for i,b in enumerate(data[:512]):
-                phys = cpu._translate((a2+i)&0xFFFFFF, True, False); cpu.mem[phys]=b
-                for start,bm in cpu.rom_overlay_dirty.items():
-                    p=phys&0xFFFFFF
-                    if start<=p<start+len(bm): bm[p-start]=1
-            # [TBD] Also mirror to physical 0 for the common 0x20000->0x00000 mapping.
-            if a2 == 0x00020000:
-                for i,b in enumerate(data[:512]):
-                    pa = i & 0xFFFFFF
-                    cpu.mem[pa] = b
+
+            def _write_buf(buf, payload):
+                for i,b in enumerate(payload):
+                    phys = cpu._translate((buf+i)&0xFFFFFF, True, False); cpu.mem[phys]=b
                     for start,bm in cpu.rom_overlay_dirty.items():
-                        if start <= pa < start+len(bm): bm[pa-start]=1
-            sig = ((cpu.mem[cpu._translate((a1+4)&0xFFFFFF, False, False)] << 8) |
-                   cpu.mem[cpu._translate((a1+5)&0xFFFFFF, False, False)])
-            if sig != 0xAAAA:
+                        p=phys&0xFFFFFF
+                        if start<=p<start+len(bm): bm[p-start]=1
+
+            def hook_fe1c82(cpu2, pc2, op2, d2, a2, f2):
+                _write_buf(0x01FFF4, tag[:12])
+                _write_buf(0x00020000, data[:512])
+                # remove one-shot hook
+                try:
+                    del cpu2.pc_hooks[0xFE1C82]
+                except Exception:
+                    pass
+                return None  # execute ROM FE1C82 normally
+
+            if not hasattr(cpu, "pc_hooks") or cpu.pc_hooks is None:
+                cpu.pc_hooks = {}
+            cpu.pc_hooks[0xFE1C82] = hook_fe1c82
+
+            # signature check on tag
+            if (tag[4] << 8 | tag[5]) != 0xAAAA:
                 f[0]=0; f[1]=0; f[2]=0; f[3]=1
                 return _rts(cpu)
             cpu.a[7] = (cpu.a[7] + 4) & 0xFFFFFFFF
