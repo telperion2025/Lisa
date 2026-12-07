@@ -437,9 +437,6 @@ class Machine:
         self.cpu.pc_hooks.setdefault(0xFE0886, fixup_vectors_init)
         # Boot-entry fallback (ROM POST path may not have run). [TBD]
         self.cpu.pc_hooks.setdefault(0xFE1B9A, fixup_boot_entry)
-        # Floppy boot handoff path can clobber globals after FE1B9A. [TBD]
-        self.cpu.pc_hooks.setdefault(0xFE1C6C, fixup_boot_entry)
-        self.cpu.pc_hooks.setdefault(0xFE1BCC, fixup_boot_entry)
 
     def install_rom_lowmem_write_guard(self) -> None:
         """Bring-up guard [TBD]: prevent ROM memory-pattern loops from wrapping
