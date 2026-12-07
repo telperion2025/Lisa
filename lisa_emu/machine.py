@@ -807,8 +807,8 @@ class Machine:
             tag, data = blk
             _write_buf(cpu2, 0x01FFF4, tag[:12])
             # [TBD] Load enough boot blocks (ROM would read multiple sectors).
-            # Workshop boot needs at least ~0x2000 bytes beyond 0x7F000.
-            nblocks = min(80, getattr(disk, 'block_count', 80))
+            # Workshop boot needs >80 blocks (vector table at 0x7CB48 observed).
+            nblocks = min(400, getattr(disk, 'block_count', 400))
             for i in range(nblocks):
                 try:
                     _data = disk.read_block(i)
