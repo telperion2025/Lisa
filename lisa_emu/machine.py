@@ -437,6 +437,9 @@ class Machine:
         self.cpu.pc_hooks.setdefault(0xFE0886, fixup_vectors_init)
         # Boot-entry fallback (ROM POST path may not have run). [TBD]
         self.cpu.pc_hooks.setdefault(0xFE1B9A, fixup_boot_entry)
+        # Floppy boot handoff path can clobber globals after FE1B9A. [TBD]
+        self.cpu.pc_hooks.setdefault(0xFE1C6C, fixup_boot_entry)
+        self.cpu.pc_hooks.setdefault(0xFE1BCC, fixup_boot_entry)
 
     def install_rom_lowmem_write_guard(self) -> None:
         """Bring-up guard [TBD]: prevent ROM memory-pattern loops from wrapping
@@ -698,6 +701,19 @@ class Machine:
 
         def hook_fe1c82(cpu2, pc2, op2, d2, a2, f2):
             # [TBD] One-shot boot-block load just before ROM JMP (A2).
+            # Reseed minimal globals; ROM/boot path may have corrupted them.
+            try:
+                phys_2a8 = cpu2._translate(0x02A8, False, False)
+                cur = (cpu2.mem[phys_2a8] << 24) | (cpu2.mem[phys_2a8+1] << 16) | (cpu2.mem[phys_2a8+2] << 8) | cpu2.mem[phys_2a8+3]
+                if cur < 0x00080000 or cur > 0x00F00000:
+                    for addr, val in ((0x02A4,0x00002000),(0x0294,0x00100000),(0x02A8,0x000FE000),(0x0110,0x0007E000),(0x0260,0x000002B0)):
+                        for i,b in enumerate(int(val).to_bytes(4,'big')):
+                            phys = cpu2._translate((addr+i)&0xFFFFFF, True, False); cpu2.mem[phys&0xFFFFFF]=b
+                            for start,bm in cpu2.rom_overlay_dirty.items():
+                                p=phys&0xFFFFFF
+                                if start<=p<start+len(bm): bm[p-start]=1
+            except Exception:
+                pass
             disk = _floppy_disk()
             if disk is None:
                 return None
