@@ -590,6 +590,20 @@ class Machine:
             # block read (tag->A1=0x01FFF4, data->A2=0x020000) then jump to 1C6C.
             # Load is deferred to FE1C82 (just before JMP (A2)) because ROM routines
             # clobber low memory after probe.
+            # Ensure minimal globals are sane (ROM POST may not have established
+            # them in this bring-up flow). [TBD]
+            try:
+                phys_2a8 = cpu._translate(0x02A8, False, False)
+                cur = (cpu.mem[phys_2a8] << 24) | (cpu.mem[phys_2a8+1] << 16) | (cpu.mem[phys_2a8+2] << 8) | cpu.mem[phys_2a8+3]
+                if cur < 0x00080000 or cur > 0x00F00000:
+                    for addr, val in ((0x02A4,0x00002000),(0x0294,0x00100000),(0x02A8,0x000FE000),(0x0110,0x0007E000),(0x0260,0x000002B0)):
+                        for i,b in enumerate(int(val).to_bytes(4,'big')):
+                            phys = cpu._translate((addr+i)&0xFFFFFF, True, False); cpu.mem[phys&0xFFFFFF]=b
+                            for start,bm in cpu.rom_overlay_dirty.items():
+                                p=phys&0xFFFFFF
+                                if start<=p<start+len(bm): bm[p-start]=1
+            except Exception:
+                pass
             floppy = getattr(self, "floppy", None)
             disk = getattr(floppy, "disk", None) or floppy
             if disk is None or not hasattr(disk, "read_block"):
