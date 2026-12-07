@@ -23,3 +23,10 @@
 - Boot image installs its own trap/vector/runtime pointers assuming a memory layout not fully reproduced.
 - MMU/overlay/SPLMT semantics still provisional.
 - Real IWM/6504/Profile/VIA handshakes still stubbed.
+
+## 2026-04-08 (session cont.)
+
+- 400-block load did NOT fix the zero-walk: v38 still becomes `0x10881A0C` at trap6 #512.
+- Traced cause: after RTE#511, boot code runs `0x07F520` (clears/restores vectors, then JMP (A0)=0x08075A) and later calls memcpy `0x07F780` with dest=`0x12`, count=`0x176`, src=`0xC87D0008` (bogus 32-bit pointer from A5-relative globals). The bad source pointer causes garbage copy over low vectors; next trap6 vectors to 0x881A0C (zero RAM) and linear walk follows.
+- Root issue: boot image A5/globals base (and/or relocation/base assumptions) is wrong for our current boot-handoff state. Need to determine correct A5/globals/relocation for Workshop boot image (ROM sets A5-related state; our stub bypasses/guesses).
+- `8e98e2e` pushed (400-block load + log).
