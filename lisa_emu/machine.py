@@ -446,37 +446,18 @@ class Machine:
         # Boot-entry fallback (ROM POST path may not have run). [TBD]
         self.cpu.pc_hooks.setdefault(0xFE1B9A, fixup_boot_entry)
 
-        def hook_a84000_base(cpu2, pc2, op2, d2, a2, f2):
-            # [TBD] Workshop bootloader computes continuation at hardcoded
-            # 0xA84000 base and later executes there (TRAP/vector path). The
-            # loaded/relocated image currently lives at 0x7F000..0x82FFF.
-            # Mirror it to 0xA84000 base as a bring-up alias until real MMU/load
-            # segment mapping is modeled.
-            src0, dst0, size = 0x0007F000, 0x00A84000, 0x00004000
-            mem = cpu2.mem
-            for i in range(size):
-                mem[(dst0 + i) & 0xFFFFFF] = mem[(src0 + i) & 0xFFFFFF]
-            try:
-                del cpu2.pc_hooks[0x07F418]
-            except Exception:
-                pass
-            return None  # execute TRAP #6 normally
-
-        # One-shot alias before TRAP #6 transfers control to A84000-base code.
+        def hook_iwm_handshake_poll(cpu2, pc2, op2, d2, a2, f2):
+            # [TBD] Workshop bootloader IWM/VIA handshake poll body (A840B8/7F0B8).
+            # Routine: TST.B 1(A0); BEQ done; read FCD901 wait bit6; loop.
+            # Real 6504/IWM protocol not modeled. Skip poll to "reg1 == 0" exit.
+            # Hook at TST instruction (after MOVEM push) so stack stays balanced
+            # for both BSR and fall-through entries.
+            return (pc2 + 0x10) & 0xFFFFFFFF  # -> A840C8/7F0C8 MOVEM.L (A7)+,D0/A1
         if not hasattr(self.cpu, "pc_hooks") or self.cpu.pc_hooks is None:
             self.cpu.pc_hooks = {}
-        self.cpu.pc_hooks.setdefault(0x07F418, hook_a84000_base)
-
-        def hook_iwm_handshake_poll(cpu2, pc2, op2, d2, a2, f2):
-            # [TBD] Workshop bootloader IWM/VIA handshake poll (A840AE/7F0AE).
-            # Routine waits for VIA reg1 to clear after status-bit ack; real
-            # 6504/IWM protocol not modeled. Skip to RTS to avoid deadlock.
-            sp = cpu2.a[7] & 0xFFFFFF
-            ret = cpu2._read(sp, 4) & 0xFFFFFFFF
-            cpu2.a[7] = (cpu2.a[7] + 4) & 0xFFFFFFFF
-            return ret
-        self.cpu.pc_hooks.setdefault(0xA840AE, hook_iwm_handshake_poll)
-        self.cpu.pc_hooks.setdefault(0x07F0AE, hook_iwm_handshake_poll)
+        # Hook poll-test instruction, not routine entry (entry may be fallen into).
+        self.cpu.pc_hooks.setdefault(0xA840B8, hook_iwm_handshake_poll)
+        self.cpu.pc_hooks.setdefault(0x07F0B8, hook_iwm_handshake_poll)
 
         # [TBD] Workshop bootloader uses A84000-base logical addresses (vector 38,
         # continuations) while ROM/boot block loaded image lives at 0x7F000 phys.
