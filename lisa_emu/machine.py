@@ -478,6 +478,16 @@ class Machine:
         self.cpu.pc_hooks.setdefault(0xA840AE, hook_iwm_handshake_poll)
         self.cpu.pc_hooks.setdefault(0x07F0AE, hook_iwm_handshake_poll)
 
+        # [TBD] Workshop bootloader uses A84000-base logical addresses (vector 38,
+        # continuations) while ROM/boot block loaded image lives at 0x7F000 phys.
+        # Alias logical A84000..A87FFF -> physical 7F000..82FFF via MMU pages.
+        if self.mmu is not None:
+            src_phys_page = 0x7F000 >> 9   # 0x3F8
+            dst_log_page = 0xA84000 >> 9   # 0x5420
+            for ctx in range(4):
+                for i in range(0x4000 // 0x200):  # 32KB
+                    self.mmu.set_regs(ctx, dst_log_page + i, sorg=src_phys_page + i, slim=0x0700)
+
     def install_rom_lowmem_write_guard(self) -> None:
         """Bring-up guard [TBD]: prevent ROM memory-pattern loops from wrapping
         24-bit addresses into the low stack/vector page (0x0000-0x0FFF).
