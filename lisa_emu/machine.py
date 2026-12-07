@@ -358,14 +358,16 @@ class Machine:
 
         ROM/boot paths observed running with MMU setup=False and only segs
         0/0x7E/0x7F mapped, leaving 0xFCxxxx (IWM/VIA/IO) unmapped and causing
-        bus faults. Map 0x7C->0xFC0000 and 0x7D->0xFD0000 (identity-like via
-        SORG) for all contexts. Real mapping should come from ROM MMU init.
+        bus faults. With SORG=0, logical 0xFCxxxx maps to physical 0x0Cxxxx
+        (Lisa I/O window used by ROM/VIA decode). Real mapping should come
+        from ROM MMU init.
         """
         if self.mmu is None:
             return
         for ctx in range(4):
-            self.mmu.set_regs(ctx, 0x7C, sorg=0x07E0, slim=0x0700)
-            self.mmu.set_regs(ctx, 0x7D, sorg=0x07E8, slim=0x0700)
+            # SORG=0, SLIM 0x0700 (128 pages, non-stack, r/w) [TBD]
+            self.mmu.set_regs(ctx, 0x7C, sorg=0x0000, slim=0x0700)
+            self.mmu.set_regs(ctx, 0x7D, sorg=0x0000, slim=0x0700)
 
     def install_rom_lowmem_write_guard(self) -> None:
         """Bring-up guard [TBD]: prevent ROM memory-pattern loops from wrapping

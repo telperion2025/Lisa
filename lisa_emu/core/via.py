@@ -133,9 +133,11 @@ class LisaIO:
     def _is_io_space(self, phys: int) -> bool:
         # [TBD] With seg126 SORG=0, logical 0xFCxxxx maps to physical 0x0Cxxxx.
         # Treat 0x0C000-0x0FFFF as Lisa I/O window to avoid RAM aliasing.
+        # Also include 0xCC000-0xCFFFF for IWM/FDC access (logical FCC000 with
+        # SORG=0 maps to phys CC000). [TBD confirm real decode/window]
         # Do NOT blanket-catch 0xFC0000-0xFFFFFF: that range includes ROM
         # (0xFE0000) and control-port/MMU decode handled elsewhere.
-        return 0x000C000 <= phys <= 0x000FFFF
+        return (0x000C000 <= phys <= 0x000FFFF) or (0x0CC000 <= phys <= 0x0CFFFF)
 
     def read(self, phys: int, n: int):
         via, reg = self._decode_via(phys)
@@ -145,6 +147,15 @@ class LisaIO:
                 self.log.append(("R", hex(phys), via.name, reg, hex(v)))
             return v
         if self._is_io_space(phys):
+            # [TBD] Minimal IWM/FDC bring-up stub: Workshop 3.0 bootloader polls
+            # logical 0xFCC000 (phys 0x0CC000 with SORG=0) and fails on 0x00.
+            # Return 0x1F as a permissive "ready/no-error" placeholder until a
+            # real IWM/6504 state machine is modeled.
+            if 0x0CC000 <= phys <= 0x0CCFFF:
+                v = 0x1F
+                if len(self.log) < self.log_limit:
+                    self.log.append(("R", hex(phys), "IWM", None, hex(v)))
+                return v
             # [TBD] Unknown IO reads default to 0x00; specific device models
             # must replace this (0xFF caused false-positive ROM poll loops).
             # Exception: slot/card signature scan space (0xC100-0xC1FF) returns 0xFF
