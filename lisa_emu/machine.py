@@ -346,7 +346,7 @@ class Machine:
             d[0] = 0
             f[0] = 0; f[1] = 1; f[2] = 0; f[3] = 0  # Z, no C
             sp = a[7] & 0xFFFFFF
-            ret = (cpu.mem[sp] << 24) | (cpu.mem[sp + 1] << 16) | (cpu.mem[sp + 2] << 8) | cpu.mem[sp + 3]
+            ret = cpu._read(sp, 4) & 0xFFFFFFFF
             a[7] = (a[7] + 4) & 0xFFFFFFFF
             return ret
         if not hasattr(self.cpu, "pc_hooks") or self.cpu.pc_hooks is None:
@@ -473,7 +473,7 @@ class Machine:
         """
         def _rts(cpu):
             sp = cpu.a[7] & 0xFFFFFF
-            ret = (cpu.mem[sp] << 24) | (cpu.mem[sp + 1] << 16) | (cpu.mem[sp + 2] << 8) | cpu.mem[sp + 3]
+            ret = cpu._read(sp, 4) & 0xFFFFFFFF
             cpu.a[7] = (cpu.a[7] + 4) & 0xFFFFFFFF
             return ret
 
@@ -579,13 +579,13 @@ class Machine:
             d[0] = 0
             f[0] = 0; f[1] = 1; f[2] = 0; f[3] = 0
             sp = a[7] & 0xFFFFFF
-            ret = (cpu.mem[sp] << 24) | (cpu.mem[sp + 1] << 16) | (cpu.mem[sp + 2] << 8) | cpu.mem[sp + 3]
+            ret = cpu._read(sp, 4) & 0xFFFFFFFF
             a[7] = (a[7] + 4) & 0xFFFFFFFF
             return ret
 
         def _rts(cpu):
             sp = cpu.a[7] & 0xFFFFFF
-            ret = (cpu.mem[sp] << 24) | (cpu.mem[sp + 1] << 16) | (cpu.mem[sp + 2] << 8) | cpu.mem[sp + 3]
+            ret = cpu._read(sp, 4) & 0xFFFFFFFF
             cpu.a[7] = (cpu.a[7] + 4) & 0xFFFFFFFF
             return ret
 
