@@ -395,42 +395,26 @@ class Machine:
 
         def hook_fe1b9a(cpu, pc, op, d, a, f):
             # [TBD] ROM H floppy/controller probe+boot-read path.
-            # Real path uses controller IO/MOVES/handshake then reads boot block.
-            # Bring-up stub: if a floppy image is present, read block 0 into the
-            # ROM's expected buffer and jump to floppy boot success continuation.
-            floppy = getattr(self, "floppy", None)
-            disk = getattr(floppy, "disk", None) or floppy
-            if disk is None or not hasattr(disk, "read_block"):
-                f[0] = 0; f[1] = 0; f[2] = 0; f[3] = 1  # not present
-                return _rts(cpu)
-            # Mirror the buffer address used by the floppy path (A1=0x01FFF4).
-            buf = 0x01FFF4
-            try:
-                data = disk.read_block(0)
-            except Exception:
+            # Bit13-set branch contains MOVES/privileged probe; stub as not-present.
+            # Bit13-clear branch is the floppy controller path - let ROM run it when
+            # FE1E04/FE1E72/FE1D70 stubs are installed.
+            d0 = d[0] & 0xFFFFFFFF
+            if d0 & (1 << 13):
                 f[0] = 0; f[1] = 0; f[2] = 0; f[3] = 1
                 return _rts(cpu)
-            if len(data) < 512:
-                data = data + bytes(512 - len(data))
-            for i, b in enumerate(data[:512]):
-                phys = cpu._translate((buf + i) & 0xFFFFFF, True, False)
-                cpu.mem[phys & 0xFFFFFF] = b
-                for start, bm in cpu.rom_overlay_dirty.items():
-                    p = phys & 0xFFFFFF
-                    if start <= p < start + len(bm):
-                        bm[p - start] = 1
-            # Check boot signature like ROM (0xAAAA at offset 4 from A1).
-            sig = ((cpu.mem[(cpu._translate((buf+4)&0xFFFFFF, False, False)) & 0xFFFFFF] << 8) |
-                   cpu.mem[(cpu._translate((buf+5)&0xFFFFFF, False, False)) & 0xFFFFFF])
-            if sig != 0xAAAA:
-                f[0] = 0; f[1] = 0; f[2] = 0; f[3] = 1
-                return _rts(cpu)
-            # Success: jump to floppy boot continuation (sets up A2 and JMPs A2).
-            # Pop FE1B9A caller return address (we're diverting control flow).
-            cpu.a[7] = (cpu.a[7] + 4) & 0xFFFFFFFF
-            d[6] = (d[6] + 1) & 0xFFFFFFFF
+            return None  # let ROM execute floppy path
+
+        def hook_fe1e04(cpu, pc, op, d, a, f):
+            # [TBD] Controller wait/handshake used by floppy boot path.
+            d[0] = 0
             f[0] = 0; f[1] = 1; f[2] = 0; f[3] = 0
-            return 0xFE1C6C
+            return _rts(cpu)
+
+        def hook_fe1e72(cpu, pc, op, d, a, f):
+            # [TBD] Controller wait/handshake used by floppy boot path.
+            d[0] = 0
+            f[0] = 0; f[1] = 1; f[2] = 0; f[3] = 0
+            return _rts(cpu)
 
         if not hasattr(self.cpu, "pc_hooks") or self.cpu.pc_hooks is None:
             self.cpu.pc_hooks = {}
@@ -442,6 +426,8 @@ class Machine:
         self.cpu.pc_hooks.setdefault(0xFE211A, hook_fe2132)
         self.cpu.pc_hooks.setdefault(0xFE1A36, hook_fe1a36)
         self.cpu.pc_hooks.setdefault(0xFE1B9A, hook_fe1b9a)
+        self.cpu.pc_hooks.setdefault(0xFE1E04, hook_fe1e04)
+        self.cpu.pc_hooks.setdefault(0xFE1E72, hook_fe1e72)
 
     def dump_mem(self, addr: int, length: int = 64) -> bytes:
         a = addr & 0xFFFFFF
