@@ -398,12 +398,25 @@ class Machine:
                 _set_long(cpu, 0x0110, 0x00080000)  # size - 512KB
             return None  # execute original instruction
 
+        def fixup_boot_entry(cpu, pc, op, d, a, f):
+            # Also apply at floppy-boot entry when ROM POST didn't initialize.
+            cur = _get_long(cpu, 0x02A8)
+            if cur < 0x00080000 or cur > 0x00F00000:
+                _set_long(cpu, 0x02A4, 0x00002000)
+                _set_long(cpu, 0x0294, 0x00100000)
+                _set_long(cpu, 0x02A8, 0x000FE000)
+                _set_long(cpu, 0x0110, 0x0007E000)
+                _set_long(cpu, 0x0260, 0x000002B0)
+            return None
+
         if not hasattr(self.cpu, "pc_hooks") or self.cpu.pc_hooks is None:
             self.cpu.pc_hooks = {}
         # Hook after globals are stored (FE069A stores 0x1B0; FE069E stores 0x260)
         self.cpu.pc_hooks[0xFE069E] = fixup
         # Also guard at the comparison point
         self.cpu.pc_hooks[0xFE152E] = fixup
+        # Boot-entry fallback (ROM POST path may not have run). [TBD]
+        self.cpu.pc_hooks.setdefault(0xFE1B9A, fixup_boot_entry)
 
     def install_rom_lowmem_write_guard(self) -> None:
         """Bring-up guard [TBD]: prevent ROM memory-pattern loops from wrapping
