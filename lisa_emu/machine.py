@@ -353,6 +353,20 @@ class Machine:
             self.cpu.pc_hooks = {}
         self.cpu.pc_hooks[0xFE1F70] = hook_fe1f70
 
+    def install_io_segment_map_stub(self) -> None:
+        """Bring-up hack [TBD]: map IO logical segments to physical IO window.
+
+        ROM/boot paths observed running with MMU setup=False and only segs
+        0/0x7E/0x7F mapped, leaving 0xFCxxxx (IWM/VIA/IO) unmapped and causing
+        bus faults. Map 0x7C->0xFC0000 and 0x7D->0xFD0000 (identity-like via
+        SORG) for all contexts. Real mapping should come from ROM MMU init.
+        """
+        if self.mmu is None:
+            return
+        for ctx in range(4):
+            self.mmu.set_regs(ctx, 0x7C, sorg=0x07E0, slim=0x0700)
+            self.mmu.set_regs(ctx, 0x7D, sorg=0x07E8, slim=0x0700)
+
     def install_rom_lowmem_write_guard(self) -> None:
         """Bring-up guard [TBD]: prevent ROM memory-pattern loops from wrapping
         24-bit addresses into the low stack/vector page (0x0000-0x0FFF).
