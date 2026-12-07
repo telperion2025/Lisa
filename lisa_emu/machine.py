@@ -347,15 +347,30 @@ class Machine:
         inserted Sony/400K DC42 image. Copies 512 bytes into A1. Real IWM/6504
         protocol not modeled; block mapping is provisional."""
         def hook_fe1d70(cpu, pc, op, d, a, f):
-            floppy = getattr(self, "floppy", None)
-            if floppy is None:
+            disk = getattr(self, "floppy", None)
+            if disk is None or not hasattr(disk, "read_block"):
+                # Bring-up fallback: allow Profile image to serve floppy-path reads.
+                prof = getattr(self, "profile", None)
+                disk = getattr(prof, "image", None) if prof is not None else None
+            if disk is None or not hasattr(disk, "read_block"):
                 return None
             buf = a[1] & 0xFFFFFF
-            block = d[0] & 0xFFFF  # [TBD] ROM passes block in D0 here
+            # [TBD] ROM floppy boot read passes sector/track in D1 (e.g. 0x8000ssTT
+            # where ss=sector, TT=track/side encoding). D0 not used as block here.
+            d1 = d[1] & 0xFFFFFFFF
+            sector = (d1 >> 8) & 0xFF
+            track = d1 & 0xFF
+            side = 0
             try:
-                data = floppy.read_block(block)
+                from .io.sony_disk import address_to_block
+                block = address_to_block(side, track, sector, sides=2)
+                data = disk.read_block(block)
             except Exception:
-                return None
+                # Fallback to linear block if mapping fails.
+                try:
+                    data = disk.read_block(d[0] & 0xFFFF)
+                except Exception:
+                    return None
             if len(data) < 512:
                 data = data + bytes(512 - len(data))
             for i, b in enumerate(data[:512]):
@@ -419,6 +434,7 @@ class Machine:
         if not hasattr(self.cpu, "pc_hooks") or self.cpu.pc_hooks is None:
             self.cpu.pc_hooks = {}
         self.cpu.pc_hooks[0xFE1D70] = hook_fe1d70
+        self.cpu.pc_hooks[0xFE1D76] = hook_fe1d70
         # [TBD] Profile/parallel handshake stubs for boot-probe bring-up.
         # FE2132 waits for VIA1 IRB bit 1 set (ready); real handshake not modeled.
         self.cpu.pc_hooks.setdefault(0xFE2132, hook_fe2132)
