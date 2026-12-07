@@ -147,8 +147,11 @@ class LisaMMU:
                         f"MMU limit fault: ctx={ctx} seg={segno:#x} page={page:#x} limit={limit:#x} addr={logical_addr:#x}")
 
         if type_field == SLIM_TYPE_INVALID:
-            raise LisaBusError(
-                f"MMU invalid segment: ctx={ctx} seg={segno:#x} addr={logical_addr:#x}")
+            # [TBD] Bring-up fallback: identity-map invalid segments so boot/OS
+            # code can run before full MMU init is modeled. Real hardware faults.
+            base = ((segno & 0xFFF) << PAGE_SHIFT)
+            phys = (base + offset) & 0xFFFFFF
+            return phys
 
         # SORG provides the base page number (units of 512 bytes). The
         # physical address is (SORG*512 + offset). Lisa physical bus is 24-bit.

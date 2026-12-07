@@ -365,10 +365,16 @@ class Machine:
         if self.mmu is None:
             return
         for ctx in range(4):
-            # Identity-map low RAM segments for bring-up (ROM POST may not have
-            # initialized them in this flow). [TBD]
-            for seg in range(0, 8):
-                self.mmu.set_regs(ctx, seg, sorg=0x0000, slim=0x0700)
+            # Identity-map RAM segments for bring-up (ROM POST may not have
+            # initialized them in this flow). [TBD] Wide range prevents logical
+            # 0x80000+ bootloader buffers from aliasing to low physical memory.
+            for seg in range(0, 0x800):
+                if seg in (0x7C, 0x7D, 0x7E, 0x7F):
+                    continue
+                # Keep legacy SORG=0 for low segs (bring-up compat) [TBD]; use
+                # identity SORG=seg for higher segs to avoid low-mem aliasing.
+                sorg = 0x0000 if seg < 0x8 else seg
+                self.mmu.set_regs(ctx, seg, sorg=sorg, slim=0x0700)
             # SORG=0, SLIM 0x0700 (128 pages, non-stack, r/w) [TBD]
             self.mmu.set_regs(ctx, 0x7C, sorg=0x0000, slim=0x0700)
             self.mmu.set_regs(ctx, 0x7D, sorg=0x0000, slim=0x0700)
@@ -720,11 +726,16 @@ class Machine:
             tag, data = blk
             _write_buf(cpu2, 0x01FFF4, tag[:12])
             _write_buf(cpu2, 0x00020000, data[:512])
+            # ROM leaves D0=0xAAAA (signature check) but boot block expects D0
+            # to be RAM top / workspace pointer. [TBD] use ROM-derived value.
+            d2[0] = 0x00100000
+            a2[2] = 0x00020000
             try:
                 del cpu2.pc_hooks[0xFE1C82]
             except Exception:
                 pass
-            return None  # execute ROM FE1C82 normally
+            # Skip ROM MOVEM save/restore (would restore D0=AAAA); jump directly.
+            return 0x00FE1C96
 
         if not hasattr(self.cpu, "pc_hooks") or self.cpu.pc_hooks is None:
             self.cpu.pc_hooks = {}
