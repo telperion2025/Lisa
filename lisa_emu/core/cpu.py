@@ -101,14 +101,12 @@ class Emu68k:
             if v is not None:
                 return v & ((1 << (8 * n)) - 1)
         # ROM read overlay (e.g. boot ROM mirrored at 0 for MMU-off alias).
-        # Fetches always return ROM. Data reads return RAM when the byte was
-        # written (stack/variables), else ROM (constants/vectors/ROM data).
-        # [TBD] refine with real hardware overlay disable/window.
+        # Reads return RAM when the byte was written (stack/variables/loaded code),
+        # else ROM (constants/vectors/ROM data). [TBD] refine with real hardware
+        # overlay disable/window and distinguish fetch/data if needed.
         for start, end, data in getattr(self, "rom_overlays", ()):
             if start <= phys and (phys + n - 1) <= end:
                 off = phys - start
-                if fetch:
-                    return int.from_bytes(data[off:off + n], "big")
                 dirty = getattr(self, "rom_overlay_dirty", {}).get(start)
                 if dirty is None:
                     return int.from_bytes(data[off:off + n], "big")
