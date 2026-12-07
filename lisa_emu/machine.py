@@ -368,9 +368,8 @@ class Machine:
             # Identity-map RAM segments for bring-up (ROM POST may not have
             # initialized them in this flow). [TBD] Wide range prevents logical
             # 0x80000+ bootloader buffers from aliasing to low physical memory.
-            for seg in range(0, 0x800):
-                if seg in (0x7C, 0x7D, 0x7E, 0x7F):
-                    continue
+            # Do NOT map 0x700-0x7FF: those are ROM/IO/MMIO window segments.
+            for seg in range(0, 0x700):
                 # Keep legacy SORG=0 for low segs (bring-up compat) [TBD]; use
                 # identity SORG=seg for higher segs to avoid low-mem aliasing.
                 sorg = 0x0000 if seg < 0x8 else seg
@@ -705,16 +704,15 @@ class Machine:
         def hook_fe1c82(cpu2, pc2, op2, d2, a2, f2):
             # [TBD] One-shot boot-block load just before ROM JMP (A2).
             # Reseed minimal globals; ROM/boot path may have corrupted them.
+            # Always reseed here (bring-up): observed 0x2A8=0x200000 causes
+            # relocation to 0x100000 and later runaway; 0xFE000 -> 0x7F000 works.
             try:
-                phys_2a8 = cpu2._translate(0x02A8, False, False)
-                cur = (cpu2.mem[phys_2a8] << 24) | (cpu2.mem[phys_2a8+1] << 16) | (cpu2.mem[phys_2a8+2] << 8) | cpu2.mem[phys_2a8+3]
-                if cur < 0x00080000 or cur > 0x00F00000:
-                    for addr, val in ((0x02A4,0x00002000),(0x0294,0x00100000),(0x02A8,0x000FE000),(0x0110,0x0007E000),(0x0260,0x000002B0)):
-                        for i,b in enumerate(int(val).to_bytes(4,'big')):
-                            phys = cpu2._translate((addr+i)&0xFFFFFF, True, False); cpu2.mem[phys&0xFFFFFF]=b
-                            for start,bm in cpu2.rom_overlay_dirty.items():
-                                p=phys&0xFFFFFF
-                                if start<=p<start+len(bm): bm[p-start]=1
+                for addr, val in ((0x02A4,0x00002000),(0x0294,0x00100000),(0x02A8,0x000FE000),(0x0110,0x0007E000),(0x0260,0x000002B0)):
+                    for i,b in enumerate(int(val).to_bytes(4,'big')):
+                        phys = cpu2._translate((addr+i)&0xFFFFFF, True, False); cpu2.mem[phys&0xFFFFFF]=b
+                        for start,bm in cpu2.rom_overlay_dirty.items():
+                            p=phys&0xFFFFFF
+                            if start<=p<start+len(bm): bm[p-start]=1
             except Exception:
                 pass
             disk = _floppy_disk()
@@ -726,15 +724,12 @@ class Machine:
             tag, data = blk
             _write_buf(cpu2, 0x01FFF4, tag[:12])
             _write_buf(cpu2, 0x00020000, data[:512])
-            # ROM leaves D0=0xAAAA (signature check) but boot block expects D0
-            # to be RAM top / workspace pointer. [TBD] use ROM-derived value.
-            d2[0] = 0x00100000
-            a2[2] = 0x00020000
             try:
                 del cpu2.pc_hooks[0xFE1C82]
             except Exception:
                 pass
-            # Skip ROM MOVEM save/restore (would restore D0=AAAA); jump directly.
+            # Skip ROM MOVEM/BSRs; JMP (A2) at FE1C96. Boot block computes its
+            # own relocation base from 0x2A8. [TBD]
             return 0x00FE1C96
 
         if not hasattr(self.cpu, "pc_hooks") or self.cpu.pc_hooks is None:
