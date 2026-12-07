@@ -447,16 +447,16 @@ class Machine:
         self.cpu.pc_hooks.setdefault(0xFE1B9A, fixup_boot_entry)
 
         def hook_iwm_handshake_poll(cpu2, pc2, op2, d2, a2, f2):
-            # [TBD] Workshop bootloader IWM/VIA handshake poll body (A840B8/7F0B8).
+            # [TBD] Workshop bootloader IWM/VIA handshake poll body (7F0B8).
             # Routine: TST.B 1(A0); BEQ done; read FCD901 wait bit6; loop.
             # Real 6504/IWM protocol not modeled. Skip poll to "reg1 == 0" exit.
             # Hook at TST instruction (after MOVEM push) so stack stays balanced
             # for both BSR and fall-through entries.
-            return (pc2 + 0x10) & 0xFFFFFFFF  # -> A840C8/7F0C8 MOVEM.L (A7)+,D0/A1
+            return (pc2 + 0x10) & 0xFFFFFFFF  # -> 7F0C8 MOVEM.L (A7)+,D0/A1
         if not hasattr(self.cpu, "pc_hooks") or self.cpu.pc_hooks is None:
             self.cpu.pc_hooks = {}
         # Hook poll-test instruction, not routine entry (entry may be fallen into).
-        self.cpu.pc_hooks.setdefault(0xA840B8, hook_iwm_handshake_poll)
+        # Only 7F0B8: A84000 logical maps to a different module at phys 0x2800.
         self.cpu.pc_hooks.setdefault(0x07F0B8, hook_iwm_handshake_poll)
 
         # NOTE: Do not alias A84000->7F000 here. At TRAP#6 time MMU setup is off
