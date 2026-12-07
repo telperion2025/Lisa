@@ -365,6 +365,10 @@ class Machine:
         if self.mmu is None:
             return
         for ctx in range(4):
+            # Identity-map low RAM segments for bring-up (ROM POST may not have
+            # initialized them in this flow). [TBD]
+            for seg in range(0, 8):
+                self.mmu.set_regs(ctx, seg, sorg=0x0000, slim=0x0700)
             # SORG=0, SLIM 0x0700 (128 pages, non-stack, r/w) [TBD]
             self.mmu.set_regs(ctx, 0x7C, sorg=0x0000, slim=0x0700)
             self.mmu.set_regs(ctx, 0x7D, sorg=0x0000, slim=0x0700)
