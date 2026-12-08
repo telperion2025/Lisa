@@ -521,6 +521,8 @@ class Emu68k:
     def _ea(self, d: list[int], a: list[int], mode: int, reg: int,
             size: int, pc: int) -> tuple[tuple[str, int], int]:
         n = {0: 1, 1: 2, 2: 4}[size]
+        # 68000: byte predec/postinc on A7 uses 2 to keep stack word-aligned.
+        an = 2 if (size == 0 and reg == 7) else n
         if mode == 0:
             return ("d", reg), pc
         if mode == 1:
@@ -529,10 +531,10 @@ class Emu68k:
             return ("m", a[reg]), pc
         if mode == 3:
             addr = a[reg]
-            a[reg] = (a[reg] + n) & _68_MAX
+            a[reg] = (a[reg] + an) & _68_MAX
             return ("m", addr), pc
         if mode == 4:
-            a[reg] = (a[reg] - n) & _68_MAX
+            a[reg] = (a[reg] - an) & _68_MAX
             return ("m", a[reg]), pc
         if mode == 5:
             disp = self._signed16(self._read(pc, 2))
@@ -665,12 +667,14 @@ class Emu68k:
             return ("a", reg), pc
         if mode == 2:
             return ("m", a[reg]), pc
+        # 68000: byte predec/postinc on A7 uses 2 to keep stack word-aligned.
+        an = 2 if (nbytes == 1 and reg == 7) else nbytes
         if mode == 3:
             addr = a[reg]
-            a[reg] = (a[reg] + nbytes) & 0xFFFFFFFF
+            a[reg] = (a[reg] + an) & 0xFFFFFFFF
             return ("m", addr), pc
         if mode == 4:
-            a[reg] = (a[reg] - nbytes) & 0xFFFFFFFF
+            a[reg] = (a[reg] - an) & 0xFFFFFFFF
             return ("m", a[reg]), pc
         if mode == 5:
             disp = self._signed16(self._read(pc, 2))

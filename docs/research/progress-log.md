@@ -89,3 +89,9 @@
 - Removed 880E40/881A0C `-4(A5)` pointer redirects to scratch RAM (they redirected legitimate A84000-module data pointers). Kept 8800AE/8800CE/880CF8/882544/881360/20581A/882926 bring-up guards.
 - Workshop 3.0 ROM-native forced-floppy probe (ROM H, MMU on, same stubs as before): back to stable baseline `881A0C=8716`, `A84000=511`, `880E40=8715`, last PC `0x204D8E` at 8M-step limit. No regression.
 - Remaining real blocker unchanged: uninitialized bootloader A5 globals / disk-param struct (`0x81F6` zeroed) and incomplete IWM/6504/FDC protocol side effects; 880CF8/8800CE guards still mask required state init.
+
+## 2026-04-08 (continued) - 68000 A7 byte predec/postinc fix; new boot halt
+- Found and fixed a real 68000 CPU core bug in `lisa_emu/core/cpu.py`: byte-size predecrement/postincrement on A7 used +/-1 instead of +/-2, violating 68000 stack word-alignment. This produced odd SP (observed at 0x7FFCA, SP=0x7C9C3) and garbled bootloader stack/args. Fixed in both `_ea()` and `_ea_fp()`.
+- After fix, Workshop 3.0 ROM-native forced-floppy probe (same setup) no longer enters the old 8716-hit 881A0C/880E40 uninitialized loop; it halts at `0x7F76E` (`JMP (A0)` self-loop) with even SP `0x7C8DE`. A84000 hits 514.
+- Halt path: `0x808FA` pushes `14(A6)+8` (value `0x520408`, from uninitialized frame field) then JSRs trampoline `0x7F768` which pops continuation `0x80906` and calls A1=`0x520408` (garbage). After return it JMPs (A0) -> self-loop. Root cause remains uninitialized bootloader frame/A5-global state from skipped/incomplete floppy I/O setup.
+- Tests unchanged: 8 passed, 1 failed (missing local TOSEC zip).
