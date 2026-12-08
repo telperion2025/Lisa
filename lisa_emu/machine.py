@@ -933,16 +933,12 @@ class Machine:
         self.cpu.pc_hooks[0x20581A] = hook_20581a
 
         # [TBD] 882926 is 32-bit signed divide (D0/D1). Uninitialized disk
-        # parameter structs can pass divisor=0 (observed $8(A3)=0 at 881356),
-        # which would trap. Guard to avoid exception-driven chaos.
+        # parameter structs can pass divisor=0 (observed $8(A3)=0 at 881356).
+        # Patch divisor to 0x200 (plausible block size) instead of returning 0
+        # to avoid both traps and zero-result loops.
         def hook_882926(cpu3, pc3, op3, d3, a3, f3):
             if (cpu3.d[1] & 0xFFFFFFFF) == 0:
-                cpu3.d[0] = 0
-                cpu3.d[1] = 0
-                sp = cpu3.a[7] & 0xFFFFFF
-                ret = cpu3._read(sp, 4) & 0xFFFFFFFF
-                cpu3.a[7] = (cpu3.a[7] + 4) & 0xFFFFFFFF
-                return ret & 0xFFFFFF
+                cpu3.d[1] = 0x200
             return None
         self.cpu.pc_hooks[0x882926] = hook_882926
         self.cpu.pc_hooks[0x7F2926] = hook_882926
