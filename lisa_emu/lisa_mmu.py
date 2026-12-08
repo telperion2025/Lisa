@@ -113,10 +113,11 @@ class LisaMMU:
         Raises LisaBusError on limit/access faults.
         """
         logical_addr &= ADDR_MASK_24
-        # [TBD] Bring-up: keep A84000 boot-module range executable regardless
-        # of MMU setup/SORG (handler remaps its own seg 0x54 during setup).
-        # Identity-map to physical 0xA84000. (Data writes may corrupt handler;
-        # proper fix is correct A5/global init.)
+        # [TBD] Bring-up: keep A84000 boot-module range stable while the handler
+        # remaps its own seg 0x54 during MMU setup. Identity-map logical->physical
+        # A84000. The module is seeded in RAM by machine setup; bootloader may
+        # patch it. Data slots in this range are module-owned (not handler code
+        # corruption per se), but unresolved A5/global init can still trash it.
         if 0xA84000 <= logical_addr <= 0xA87FFF:
             return 0xA84000 + (logical_addr & 0x3FFF)
         # [TBD] Bring-up: Workshop boot runtime is loaded at physical 0x880000

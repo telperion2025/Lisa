@@ -380,6 +380,11 @@ class Machine:
             # [TBD] real ROM MMU init should establish this.
             for seg in range(0x7E00, 0x8000):
                 self.mmu.set_regs(ctx, seg, sorg=seg - 0x7800, slim=0x0700)
+            # [TBD] Correct A84000-range mapping in 128KB-segment MMU model:
+            # logical seg 0x54 (0xA80000-0xA9FFFF) must identity-map so the
+            # bootloader-placed MMU-setup module and its data slots share the
+            # same physical backing (no 0x2800 mirror / no hard override).
+            self.mmu.set_regs(ctx, 0x54, sorg=0x5400, slim=0x0700)
 
     def install_boot_globals_sanity_stub(self) -> None:
         """Bring-up hack [TBD]: ensure minimal ROM zero-page globals are sane.
@@ -459,21 +464,15 @@ class Machine:
         # Only 7F0B8: A84000 logical maps to a different module at phys 0x2800.
         self.cpu.pc_hooks.setdefault(0x07F0B8, hook_iwm_handshake_poll)
 
-        # [TBD] A84000 boot module lives at physical 0x2800 (observed when MMU
-        # setup is off). Mirror to 0x44000 (SORG=0x0200 path) and also to
-        # physical 0xA84000 so MMU identity override can map logical A84000
-        # there without corrupting the 0x2800 handler copy via data writes.
+        # [TBD] A84000 MMU-setup module: seed physical backing with the 0x2800
+        # boot-module image observed in ROM/boot context. The bootloader may
+        # overwrite/extend it; keep it writable (no hard MMU override).
         if self.mmu is not None:
-            # Mirror boot module to expected physical locations.
             src = self.cpu.mem[0x2800:0x2800 + 0x4000]
             self.cpu.mem[0x44000:0x44000 + 0x4000] = src
-            self.cpu.mem[0x2800:0x2800 + 0x4000] = src
             self.cpu.mem[0xA84000:0xA84000 + 0x4000] = src
-            src_phys_page = 0x2800 >> 9    # 0x14
-            dst_log_page = 0xA84000 >> 9   # 0x5420
-            for ctx in range(4):
-                for i in range(0x4000 // 0x200):  # 32KB
-                    self.mmu.set_regs(ctx, dst_log_page + i, sorg=src_phys_page + i, slim=0x0FFF)
+            # Correct 128KB-seg mapping is set in install_io_segment_map_stub
+            # (seg 0x54 identity). Avoid old 512B-page SORG loop (model mismatch).
 
         def _snap_mmu():
             if self.mmu is None: return None
@@ -943,41 +942,11 @@ class Machine:
         self.cpu.pc_hooks[0x882926] = hook_882926
         self.cpu.pc_hooks[0x7F2926] = hook_882926
 
-        # [TBD] 880E40 uses -4(A5) as a table pointer and writes divide results.
-        # Observed -4(A5)=0xA840DC which aliases MMU handler (A84000->phys 0x2800)
-        # and corrupts it. Redirect to scratch RAM.
-        def hook_880e40(cpu3, pc3, op3, d3, a3, f3):
-            a5 = cpu3.a[5] & 0xFFFFFF
-            ptr_addr = (a5 - 4) & 0xFFFFFF
-            ptr = cpu3._read(ptr_addr, 4) & 0xFFFFFFFF
-            if 0x00A84000 <= ptr <= 0x00A87FFF:
-                val = 0x00090000
-                for i,b in enumerate(((val>>24)&0xFF,(val>>16)&0xFF,(val>>8)&0xFF,val&0xFF)):
-                    phys = cpu3._translate((ptr_addr+i) & 0xFFFFFF, True, False)
-                    cpu3.mem[phys & 0xFFFFFF] = b
-                    for start, bm in cpu3.rom_overlay_dirty.items():
-                        p = phys & 0xFFFFFF
-                        if start <= p < start + len(bm):
-                            bm[p - start] = 1
-            return None
-        self.cpu.pc_hooks[0x880E40] = hook_880e40
-        self.cpu.pc_hooks[0x7F0E40] = hook_880e40
-
-        # [TBD] Also fix A5-4 when in bootloader range (881A0C is hot).
-        def hook_fix_a5_table_ptr(cpu3, pc3, op3, d3, a3, f3):
-            a5 = cpu3.a[5] & 0xFFFFFF
-            if 0x70000 <= a5 <= 0x80000:
-                ptr_addr = (a5 - 4) & 0xFFFFFF
-                ptr = cpu3._read(ptr_addr, 4) & 0xFFFFFFFF
-                if 0x00A84000 <= ptr <= 0x00A87FFF:
-                    val = 0x00090000
-                    for i,b in enumerate(((val>>24)&0xFF,(val>>16)&0xFF,(val>>8)&0xFF,val&0xFF)):
-                        phys = cpu3._translate((ptr_addr+i) & 0xFFFFFF, True, False)
-                        cpu3.mem[phys & 0xFFFFFF] = b
-            return None
-        # Don't override if something else is there; just setdefault
-        self.cpu.pc_hooks.setdefault(0x881A0C, hook_fix_a5_table_ptr)
-        self.cpu.pc_hooks.setdefault(0x7F1A0C, hook_fix_a5_table_ptr)
+        # [TBD] Removed: 880E40/881A0C A5-4 pointer redirects.
+        # The A84000 module is bootloader-placed and contains both code and
+        # data slots; redirecting legitimate A840xx pointers corrupted boot
+        # state more than the (misdiagnosed) handler-overwrite it tried to avoid.
+        # If A840xx pointer corruption reappears, fix A5/global init instead.
 
     def install_floppy_boot_shortcut(self) -> None:
         """Bring-up shortcut [TBD]: force FE1B9A to boot floppy immediately.
