@@ -124,14 +124,12 @@ class LisaMMU:
         # so force identity mapping for this loaded range when MMU is active.
         if not self.setup and 0x00880000 <= logical_addr <= 0x008BFFFF:
             return logical_addr
-        # [TBD] Bring-up: force Lisa I/O window mapping when MMU is active.
-        # Bootloader MMU setup + our snapshot-restore can clobber the IO seg map,
-        # leaving logical 0xFCC000/0xFCD901 translated to RAM.
-        # Map logical 0xFCC000-0xFCFFFF -> physical 0x0CC000-0x0CFFFF (IWM/FDC/VIA IO).
-        # Do NOT remap 0xFC0000-0xFCBFFF (may contain MMU/control decode) or ROM.
-        # Disabled for now: too broad and breaks early boot MMU/control flow. [TBD]
-        # if not self.setup and 0x00FCC000 <= logical_addr <= 0x00FCFFFF:
-        #     return 0x000C0000 + (logical_addr - 0x00FC0000)
+        # [TBD] Bring-up: force IWM/FDC logical window mapping when MMU is active.
+        # Snapshot-restore clobbers IO seg map, leaving logical 0xFCD901 mapped to
+        # RAM. Narrowly map FCD000-FCDFFF only (IWM/FDC range) to avoid breaking
+        # MMU control/VIA/other IO.
+        if not self.setup and 0x00FCD000 <= logical_addr <= 0x00FCDFFF:
+            return 0x000C0000 + (logical_addr - 0x00FC0000)
         if self.setup:
             # Setup mode: special decode handled by bus; pass-through for now.
             return logical_addr

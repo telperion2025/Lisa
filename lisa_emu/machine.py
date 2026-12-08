@@ -489,6 +489,7 @@ class Machine:
             self.mmu.setup = setup
             self.mmu.context = ctx
 
+
         def hook_a84000_pre(cpu2, pc2, op2, d2, a2, f2):
             # [TBD] Snapshot MMU seg regs before A84000 handler; handler
             # progressively rewrites seg mappings (breaks stack/low mem).
