@@ -859,9 +859,55 @@ class Machine:
             return ret
         self.cpu.pc_hooks[0x8800AE] = hook_8800ae
         self.cpu.pc_hooks[0x7F00AE] = hook_8800ae
-        # [TBD] 0x8800CE/0x880D14 shims removed: they skipped real I/O but left
-        # A0/continuation state invalid, causing JMP (A0) to 0xAE0000. Let the
-        # real routine run; rely on IWM stub + poll hook for now.
+        # [TBD] Workshop boot-runtime floppy I/O wrapper at 0x8800CE.
+        # Real routine programs FCC000/FCD901 and sets A6+5/A6+8 status; our IWM
+        # stub is incomplete so it reports error. Shim: mark done/no-error and RTS.
+        def hook_8800ce(cpu3, pc3, op3, d3, a3, f3):
+            a6 = cpu3.a[6] & 0xFFFFFF
+            for off, val in ((5, 0), (8, 1)):  # A6+5=error, A6+8=done
+                phys = cpu3._translate((a6 + off) & 0xFFFFFF, True, False)
+                cpu3.mem[phys & 0xFFFFFF] = val & 0xFF
+                for start, bm in cpu3.rom_overlay_dirty.items():
+                    p = phys & 0xFFFFFF
+                    if start <= p < start + len(bm):
+                        bm[p - start] = 1
+            sp = cpu3.a[7] & 0xFFFFFF
+            ret = cpu3._read(sp, 4) & 0xFFFFFFFF
+            cpu3.a[7] = (cpu3.a[7] + 4) & 0xFFFFFFFF
+            return ret
+        self.cpu.pc_hooks[0x8800CE] = hook_8800ce
+        self.cpu.pc_hooks[0x7F00CE] = hook_8800ce
+
+        # [TBD] 880CF8 is a fatal boot-error reporter (does I/O then JMP FE0084).
+        # For bring-up, skip the fatal report and return to caller as if handled.
+        # Caller pushes 1 word arg; 880CF8 normally cleans it (ADDQ #2,A7) before JMP(A0).
+        def hook_880cf8(cpu3, pc3, op3, d3, a3, f3):
+            sp = cpu3.a[7] & 0xFFFFFF
+            ret = cpu3._read(sp, 4) & 0xFFFFFFFF
+            # pop return addr + 1 word caller arg
+            cpu3.a[7] = (cpu3.a[7] + 6) & 0xFFFFFFFF
+            return ret
+        self.cpu.pc_hooks[0x880CF8] = hook_880cf8
+        self.cpu.pc_hooks[0x7F0CF8] = hook_880cf8
+
+        # [TBD] Workshop boot-runtime post-I/O validation expects A5-relative
+        # globals (DB56/DB5A) to reflect a successful read. Our 8800CE shim
+        # skips real I/O so DB56 stays -1. Patch stack value so the store at
+        # 882544 writes a sane DB56 (1 < DB5A).
+        def hook_882544(cpu3, pc3, op3, d3, a3, f3):
+            sp = cpu3.a[7] & 0xFFFFFF
+            # MOVE.L (A7)+,$DB56(A5) will pop this; make it 1
+            val = 1
+            for i,b in enumerate(((val>>24)&0xFF,(val>>16)&0xFF,(val>>8)&0xFF,val&0xFF)):
+                phys = cpu3._translate((sp+i) & 0xFFFFFF, True, False)
+                cpu3.mem[phys & 0xFFFFFF] = b
+                for start, bm in cpu3.rom_overlay_dirty.items():
+                    p = phys & 0xFFFFFF
+                    if start <= p < start + len(bm):
+                        bm[p - start] = 1
+            return None  # execute original instruction
+        self.cpu.pc_hooks[0x882544] = hook_882544
+        self.cpu.pc_hooks[0x7F2544] = hook_882544
 
     def install_floppy_boot_shortcut(self) -> None:
         """Bring-up shortcut [TBD]: force FE1B9A to boot floppy immediately.
