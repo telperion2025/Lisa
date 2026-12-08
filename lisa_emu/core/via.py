@@ -153,8 +153,17 @@ class LisaIO:
             # until a real IWM/6504 state machine is modeled. Covers 0xCC000-0xCDFFF
             # (observed bootloader polls FCD901 bit 6 via logical FCCxxx window).
             # FCD902 returns 0x00 (no pending command) so 0x8800AE-style polls exit.
+            # [TBD] CDD81 polled by 8800CE path; return bit7-set after a few reads
+            # to simulate completion. Crude.
             if 0x0CC000 <= phys <= 0x0CDFFF:
-                v = 0x00 if phys == 0x0CD902 else 0x5F
+                if phys == 0x0CD902:
+                    v = 0x00
+                elif phys == 0x0CDD81:
+                    n = getattr(self, '_cdd81_polls', 0)
+                    self._cdd81_polls = n + 1
+                    v = 0x5F if (n % 8) < 4 else 0xDF
+                else:
+                    v = 0x5F
                 if len(self.log) < self.log_limit:
                     self.log.append(("R", hex(phys), "IWM", None, hex(v)))
                 return v
