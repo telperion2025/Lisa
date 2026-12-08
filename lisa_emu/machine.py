@@ -857,8 +857,8 @@ class Machine:
             ret = cpu3._read(sp, 4) & 0xFFFFFFFF
             cpu3.a[7] = (cpu3.a[7] + 4) & 0xFFFFFFFF
             return ret
-        self.cpu.pc_hooks.setdefault(0x8800AE, hook_8800ae)
-        self.cpu.pc_hooks.setdefault(0x7F00AE, hook_8800ae)
+        self.cpu.pc_hooks[0x8800AE] = hook_8800ae
+        self.cpu.pc_hooks[0x7F00AE] = hook_8800ae
         def hook_8800ce(cpu3, pc3, op3, d3, a3, f3):
             a6 = cpu3.a[6] & 0xFFFFFF
             for off, val in ((5, 0), (8, 1)):  # A6+5=error, A6+8=done
@@ -872,12 +872,12 @@ class Machine:
             ret = cpu3._read(sp, 4) & 0xFFFFFFFF
             cpu3.a[7] = (cpu3.a[7] + 4) & 0xFFFFFFFF
             return ret
-        self.cpu.pc_hooks.setdefault(0x8800CE, hook_8800ce)
-        self.cpu.pc_hooks.setdefault(0x7F00CE, hook_8800ce)
+        self.cpu.pc_hooks[0x8800CE] = hook_8800ce
+        self.cpu.pc_hooks[0x7F00CE] = hook_8800ce
         def hook_880d14(cpu3, pc3, op3, d3, a3, f3):
             return 0x00880D1E  # force no-error branch
-        self.cpu.pc_hooks.setdefault(0x880D14, hook_880d14)
-        self.cpu.pc_hooks.setdefault(0x7F0D14, hook_880d14)
+        self.cpu.pc_hooks[0x880D14] = hook_880d14
+        self.cpu.pc_hooks[0x7F0D14] = hook_880d14
 
     def install_floppy_boot_shortcut(self) -> None:
         """Bring-up shortcut [TBD]: force FE1B9A to boot floppy immediately.
