@@ -36,3 +36,5 @@
 - Insight: 512 TRAP#6 calls are building the MMU map the boot runtime needs; our snapshot/restore preserves execution but discards that map. Removing restore reintroduces v38/stack remap crash (FF0018). Next step: keep MMU programming but also mirror low-memory/stack pages to remapped physical locations (or selectively restore only segs that break stack/vectors while preserving runtime-needed mappings).
 
 - Attempted no-restore+segment-mirror (copy old->new phys for changed low segs, mark ROM-overlay dirty). Result regressed to ROM menu at trap6#2 (even with dirty-bit fix). Pure restore remains the stable baseline; need deeper MMU coherence strategy.
+
+- Likely reason mirror diverged: copied `mem[]` backing bytes, but source range overlapped ROM overlay (0x0000-0x3FFF) where effective reads come from ROM when not dirty. Mirror must copy effective bytes (ROM if overlay-clean, RAM if dirty) and mark destination dirty appropriately.
