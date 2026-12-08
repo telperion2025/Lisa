@@ -813,6 +813,10 @@ class Machine:
                 _write_buf(cpu2, 0x00020000 + i * 512, bytes(_data)[:512])
                 # Also mirror to 0x7F000 (bootloader executes there in this path).
                 _write_buf(cpu2, 0x0007F000 + i * 512, bytes(_data)[:512])
+                # [TBD] Mirror to 0x880000 so runtime vector v38 (0x881A0C=base+0x1A0C)
+                # resolves to boot-image code instead of zero RAM. Does not overlap
+                # 0x20000/0x7F000; MMU is in bring-up identity fallback at this point.
+                _write_buf(cpu2, 0x00880000 + i * 512, bytes(_data)[:512])
             try:
                 del cpu2.pc_hooks[0xFE1C82]
             except Exception:

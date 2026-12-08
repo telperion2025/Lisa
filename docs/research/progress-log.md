@@ -42,3 +42,24 @@
 - Added safe capture of handler-programmed "desired" MMU state before restore (no apply). Applying desired MMU at vector-install hook did not change outcome (0x2C3Fxx zero-walk, trap6=512); desired seg44 is invalid/identity in captured state (logical 0x881A0C -> phys 0x1A0C). Reverted apply hook; kept capture.
 
 - v38 target 0x881A0C matches boot image offset 0x1A0C (base 0x880000): offset 0x1A0C contains valid 68k code. Tried mirroring image to 0x880000 during stub; caused early boot corruption (0x20000 garbled, 0x880000 zeros) - likely stub/translation side effect; needs careful debug.
+
+## 2026-04-08 (continued) - 0x880000 mirror debug (no 0x20000 corruption; runtime bails to ROM FE0084)
+
+### What was tested
+- Reproduced "mirror to 0x880000 in FE1C82 stub corrupts 0x20000" claim.
+- Patched FE1C82 (script-level) to also mirror 400 boot blocks to `0x00880000`.
+- Ran ROM-native Workshop 3.0 forced-floppy boot path (ROM H, MMU on, IO-seg map stub, IWM 0x5F stub, boot-globals/memtest/lowmem stubs).
+
+### Findings
+- **No 0x20000 corruption observed.** Before/after mirror, `phys 0x20000` and `0x7F000` retained boot block 0 bytes; `0x880000` got identical bytes; translation of 0x880000 was identity (MMU setup=false at hook time).
+- With mirror present, boot completes 512 TRAP#6 A84000 MMU-setup calls as before, then execution reaches `0x881A0C` (v38 target, `base+0x1A0C`) twice (`A5=0x7EEE0`, `A7=0x7C8C4/0x7C890`, SR=0x2700) instead of walking zero RAM.
+- The 0x88xxxx runtime then takes a failure/error path and returns to ROM monitor/menu: `0x880722 -> 0xFE0084` (ROM) -> ROM menu loop (`FE2DC6`).
+- Failure path detail: runtime polls I/O via 0x8800AE/0x8800CE wrappers (accesses `0xFCC000/0xFCD901`, which MMU IO-seg map translates to physical `0x0CC000/0x0CD901` inside IWM-stub range). It calls ROM floppy-read service `FE0094` (jumps to FE1D76) 3x; FE1D76 hook returns success (as intended). Later wrapper sets completion but leaves error flag nonzero at frame `A6+5` (`0x880d10 TST.B 5(A6)` / `0x880d14 BEQ` not taken), then branches to error handler `0x8806E8 -> 0x880700 -> 0x880722 JMP $00FE0084`.
+- `0x88071A` compares `D3 = word[$00FE3FFC]` (ROM H has `0x0248`) to `#$0202`; for ROM H it takes the non-"OS BOOT FAILED" message path but still jumps to `FE0084` (common ROM bailout entry).
+- Conclusion: mirror is safe/necessary for v38 resolution; the real blocker is boot-runtime I/O/poll semantics (FCD901/VIA/IWM/controller status expectations) causing a controlled ROM bailout, not memory corruption.
+
+### Code change (kept, [TBD])
+- `lisa_emu/machine.py` (`FE1C82` stub): added mirror of loaded boot blocks to `0x00880000` in addition to `0x20000`/`0x7F000`.
+
+### Tests
+- `PYTHONPATH=. python3 -m pytest -q tests/test_m2_rom_boot_trace.py tests/test_m2_cops_via2_queue.py tests/test_m3_sony_dc42.py tests/test_m4_profile_image.py tests/test_m5_twiggy_scaffold.py` -> `8 passed, 1 failed` (same env-only missing local TOSEC zip).
