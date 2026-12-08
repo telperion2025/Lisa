@@ -859,25 +859,9 @@ class Machine:
             return ret
         self.cpu.pc_hooks[0x8800AE] = hook_8800ae
         self.cpu.pc_hooks[0x7F00AE] = hook_8800ae
-        def hook_8800ce(cpu3, pc3, op3, d3, a3, f3):
-            a6 = cpu3.a[6] & 0xFFFFFF
-            for off, val in ((5, 0), (8, 1)):  # A6+5=error, A6+8=done
-                phys = cpu3._translate((a6 + off) & 0xFFFFFF, True, False)
-                cpu3.mem[phys & 0xFFFFFF] = val & 0xFF
-                for start, bm in cpu3.rom_overlay_dirty.items():
-                    p = phys & 0xFFFFFF
-                    if start <= p < start + len(bm):
-                        bm[p - start] = 1
-            sp = cpu3.a[7] & 0xFFFFFF
-            ret = cpu3._read(sp, 4) & 0xFFFFFFFF
-            cpu3.a[7] = (cpu3.a[7] + 4) & 0xFFFFFFFF
-            return ret
-        self.cpu.pc_hooks[0x8800CE] = hook_8800ce
-        self.cpu.pc_hooks[0x7F00CE] = hook_8800ce
-        def hook_880d14(cpu3, pc3, op3, d3, a3, f3):
-            return 0x00880D1E  # force no-error branch
-        self.cpu.pc_hooks[0x880D14] = hook_880d14
-        self.cpu.pc_hooks[0x7F0D14] = hook_880d14
+        # [TBD] 0x8800CE/0x880D14 shims removed: they skipped real I/O but left
+        # A0/continuation state invalid, causing JMP (A0) to 0xAE0000. Let the
+        # real routine run; rely on IWM stub + poll hook for now.
 
     def install_floppy_boot_shortcut(self) -> None:
         """Bring-up shortcut [TBD]: force FE1B9A to boot floppy immediately.
