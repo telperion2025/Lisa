@@ -115,9 +115,10 @@ class LisaMMU:
         logical_addr &= ADDR_MASK_24
         # [TBD] Bring-up: keep A84000 boot-module range executable regardless
         # of MMU setup/SORG (handler remaps its own seg 0x54 during setup).
-        # Use fixed physical 0x2800 copy.
+        # Identity-map to physical 0xA84000. (Data writes may corrupt handler;
+        # proper fix is correct A5/global init.)
         if 0xA84000 <= logical_addr <= 0xA87FFF:
-            return 0x2800 + (logical_addr & 0x3FFF)
+            return 0xA84000 + (logical_addr & 0x3FFF)
         # [TBD] Bring-up: Workshop boot runtime is loaded at physical 0x880000
         # (image base) and v38/entry points expect logical 0x881A0C etc.
         # Bootloader MMU setup leaves seg 0x440+ mapped to SORG=0 (phys low RAM),

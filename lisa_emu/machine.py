@@ -460,15 +460,15 @@ class Machine:
         self.cpu.pc_hooks.setdefault(0x07F0B8, hook_iwm_handshake_poll)
 
         # [TBD] A84000 boot module lives at physical 0x2800 (observed when MMU
-        # setup is off). The handler enables MMU setup (writes FCE010) and
-        # reprograms seg 0x54 SORG/SLIM to SORG=0x0200 (phys 0x44000 for offset
-        # 0x4000). Mirror module to that location and install initial seg-reg
-        # mapping logical A84000..A87FFF -> physical 0x2800 for all contexts.
+        # setup is off). Mirror to 0x44000 (SORG=0x0200 path) and also to
+        # physical 0xA84000 so MMU identity override can map logical A84000
+        # there without corrupting the 0x2800 handler copy via data writes.
         if self.mmu is not None:
-            # Mirror boot module to expected physical location (SORG=0x0200).
+            # Mirror boot module to expected physical locations.
             src = self.cpu.mem[0x2800:0x2800 + 0x4000]
             self.cpu.mem[0x44000:0x44000 + 0x4000] = src
             self.cpu.mem[0x2800:0x2800 + 0x4000] = src
+            self.cpu.mem[0xA84000:0xA84000 + 0x4000] = src
             src_phys_page = 0x2800 >> 9    # 0x14
             dst_log_page = 0xA84000 >> 9   # 0x5420
             for ctx in range(4):
@@ -962,6 +962,22 @@ class Machine:
             return None
         self.cpu.pc_hooks[0x880E40] = hook_880e40
         self.cpu.pc_hooks[0x7F0E40] = hook_880e40
+
+        # [TBD] Also fix A5-4 when in bootloader range (881A0C is hot).
+        def hook_fix_a5_table_ptr(cpu3, pc3, op3, d3, a3, f3):
+            a5 = cpu3.a[5] & 0xFFFFFF
+            if 0x70000 <= a5 <= 0x80000:
+                ptr_addr = (a5 - 4) & 0xFFFFFF
+                ptr = cpu3._read(ptr_addr, 4) & 0xFFFFFFFF
+                if 0x00A84000 <= ptr <= 0x00A87FFF:
+                    val = 0x00090000
+                    for i,b in enumerate(((val>>24)&0xFF,(val>>16)&0xFF,(val>>8)&0xFF,val&0xFF)):
+                        phys = cpu3._translate((ptr_addr+i) & 0xFFFFFF, True, False)
+                        cpu3.mem[phys & 0xFFFFFF] = b
+            return None
+        # Don't override if something else is there; just setdefault
+        self.cpu.pc_hooks.setdefault(0x881A0C, hook_fix_a5_table_ptr)
+        self.cpu.pc_hooks.setdefault(0x7F1A0C, hook_fix_a5_table_ptr)
 
     def install_floppy_boot_shortcut(self) -> None:
         """Bring-up shortcut [TBD]: force FE1B9A to boot floppy immediately.
