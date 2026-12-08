@@ -152,8 +152,9 @@ class LisaIO:
             # Return 0x5F (0x1F + bit6) as permissive "ready/no-error" placeholder
             # until a real IWM/6504 state machine is modeled. Covers 0xCC000-0xCDFFF
             # (observed bootloader polls FCD901 bit 6 via logical FCCxxx window).
+            # FCD902 returns 0x00 (no pending command) so 0x8800AE-style polls exit.
             if 0x0CC000 <= phys <= 0x0CDFFF:
-                v = 0x5F
+                v = 0x00 if phys == 0x0CD902 else 0x5F
                 if len(self.log) < self.log_limit:
                     self.log.append(("R", hex(phys), "IWM", None, hex(v)))
                 return v
