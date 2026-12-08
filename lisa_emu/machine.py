@@ -909,6 +909,29 @@ class Machine:
         self.cpu.pc_hooks[0x882544] = hook_882544
         self.cpu.pc_hooks[0x7F2544] = hook_882544
 
+        # [TBD] Boot runtime stores I/O results through frame pointers that are
+        # uninitialized because 880CF8/fake I/O skipped real setup. Guard the
+        # store at 881360 (MOVE.W D0,(A0)) when A0 is an obviously bad pointer.
+        def hook_881360(cpu3, pc3, op3, d3, a3, f3):
+            a0 = cpu3.a[0] & 0xFFFFFF
+            if a0 >= 0x900000 or a0 < 0x2000:
+                return (pc3 + 2) & 0xFFFFFF  # skip store
+            return None
+        self.cpu.pc_hooks[0x881360] = hook_881360
+        self.cpu.pc_hooks[0x7F1360] = hook_881360
+
+        # [TBD] Bootloader copy loop at 20581A copies (A2)+ -> (A1)+ until A2>D0.
+        # When source/end pointers are bogus (uninitialized), it loops forever and
+        # trashes memory. Bail out by forcing A2 past D0.
+        def hook_20581a(cpu3, pc3, op3, d3, a3, f3):
+            a2 = cpu3.a[2] & 0xFFFFFFFF
+            d0 = cpu3.d[0] & 0xFFFFFFFF
+            # if pointers look bogus/high, force loop exit
+            if a2 > 0x00FFFFFF or d0 > 0x00FFFFFF:
+                cpu3.a[2] = (d0 + 4) & 0xFFFFFFFF
+            return None
+        self.cpu.pc_hooks[0x20581A] = hook_20581a
+
     def install_floppy_boot_shortcut(self) -> None:
         """Bring-up shortcut [TBD]: force FE1B9A to boot floppy immediately.
 
