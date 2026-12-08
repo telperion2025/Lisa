@@ -872,7 +872,8 @@ class Machine:
                         bm[p - start] = 1
             sp = cpu3.a[7] & 0xFFFFFF
             ret = cpu3._read(sp, 4) & 0xFFFFFFFF
-            cpu3.a[7] = (cpu3.a[7] + 4) & 0xFFFFFFFF
+            # Real routine pops ret into A1, consumes 1 word arg, then JMP (A1).
+            cpu3.a[7] = (cpu3.a[7] + 6) & 0xFFFFFFFF
             return ret
         self.cpu.pc_hooks[0x8800CE] = hook_8800ce
         self.cpu.pc_hooks[0x7F00CE] = hook_8800ce
