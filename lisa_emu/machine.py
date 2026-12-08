@@ -943,6 +943,26 @@ class Machine:
         self.cpu.pc_hooks[0x882926] = hook_882926
         self.cpu.pc_hooks[0x7F2926] = hook_882926
 
+        # [TBD] 880E40 uses -4(A5) as a table pointer and writes divide results.
+        # Observed -4(A5)=0xA840DC which aliases MMU handler (A84000->phys 0x2800)
+        # and corrupts it. Redirect to scratch RAM.
+        def hook_880e40(cpu3, pc3, op3, d3, a3, f3):
+            a5 = cpu3.a[5] & 0xFFFFFF
+            ptr_addr = (a5 - 4) & 0xFFFFFF
+            ptr = cpu3._read(ptr_addr, 4) & 0xFFFFFFFF
+            if 0x00A84000 <= ptr <= 0x00A87FFF:
+                val = 0x00090000
+                for i,b in enumerate(((val>>24)&0xFF,(val>>16)&0xFF,(val>>8)&0xFF,val&0xFF)):
+                    phys = cpu3._translate((ptr_addr+i) & 0xFFFFFF, True, False)
+                    cpu3.mem[phys & 0xFFFFFF] = b
+                    for start, bm in cpu3.rom_overlay_dirty.items():
+                        p = phys & 0xFFFFFF
+                        if start <= p < start + len(bm):
+                            bm[p - start] = 1
+            return None
+        self.cpu.pc_hooks[0x880E40] = hook_880e40
+        self.cpu.pc_hooks[0x7F0E40] = hook_880e40
+
     def install_floppy_boot_shortcut(self) -> None:
         """Bring-up shortcut [TBD]: force FE1B9A to boot floppy immediately.
 
