@@ -40,3 +40,5 @@
 - Likely reason mirror diverged: copied `mem[]` backing bytes, but source range overlapped ROM overlay (0x0000-0x3FFF) where effective reads come from ROM when not dirty. Mirror must copy effective bytes (ROM if overlay-clean, RAM if dirty) and mark destination dirty appropriately.
 
 - Added safe capture of handler-programmed "desired" MMU state before restore (no apply). Applying desired MMU at vector-install hook did not change outcome (0x2C3Fxx zero-walk, trap6=512); desired seg44 is invalid/identity in captured state (logical 0x881A0C -> phys 0x1A0C). Reverted apply hook; kept capture.
+
+- v38 target 0x881A0C matches boot image offset 0x1A0C (base 0x880000): offset 0x1A0C contains valid 68k code. Tried mirroring image to 0x880000 during stub; caused early boot corruption (0x20000 garbled, 0x880000 zeros) - likely stub/translation side effect; needs careful debug.
