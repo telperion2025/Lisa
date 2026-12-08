@@ -813,10 +813,15 @@ class Machine:
                 _write_buf(cpu2, 0x00020000 + i * 512, bytes(_data)[:512])
                 # Also mirror to 0x7F000 (bootloader executes there in this path).
                 _write_buf(cpu2, 0x0007F000 + i * 512, bytes(_data)[:512])
-                # [TBD] Mirror to 0x880000 so runtime vector v38 (0x881A0C=base+0x1A0C)
-                # resolves to boot-image code instead of zero RAM. Does not overlap
-                # 0x20000/0x7F000; MMU is in bring-up identity fallback at this point.
-                _write_buf(cpu2, 0x00880000 + i * 512, bytes(_data)[:512])
+                # [TBD] Mirror to physical 0x880000 so runtime vector v38
+                # (0x881A0C = base+0x1A0C) can resolve to boot-image code.
+                # Write directly to physical memory (bypass MMU translation):
+                # at this point MMU is active (setup=False) with bootloader-programmed
+                # SORG mappings; translating logical 0x880000 aliases to low physical
+                # RAM (e.g. 0x8800) and corrupts 0x20000.
+                base880 = 0x00880000 + i * 512
+                for j, b in enumerate(bytes(_data)[:512]):
+                    cpu2.mem[(base880 + j) & 0xFFFFFF] = b
             try:
                 del cpu2.pc_hooks[0xFE1C82]
             except Exception:
@@ -840,6 +845,38 @@ class Machine:
         self.cpu.pc_hooks.setdefault(0xFE1E72, hook_fe1e72)
         # Install FE1C82 one-shot at setup time (ROM-native FE1B9A no longer does).
         self.cpu.pc_hooks.setdefault(0xFE1C82, hook_fe1c82)
+
+        # [TBD] Workshop boot-runtime I/O poll/wrapper/error-check shims.
+        # The 0x88xxxx runtime polls FCD901/FCD902 (IWM/FDC status) via 0x8800AE
+        # and wrapper 0x8800CE; incomplete IWM/VIA state causes A6+5 error flag and
+        # bailout to ROM FE0084 (error handler 0x8806E8). These are evidence-based
+        # bring-up shims; they may need refinement once IWM/6504 semantics exist.
+        def hook_8800ae(cpu3, pc3, op3, d3, a3, f3):
+            sp = cpu3.a[7] & 0xFFFFFF
+            ret = cpu3._read(sp, 4) & 0xFFFFFFFF
+            cpu3.a[7] = (cpu3.a[7] + 4) & 0xFFFFFFFF
+            return ret
+        self.cpu.pc_hooks.setdefault(0x8800AE, hook_8800ae)
+        self.cpu.pc_hooks.setdefault(0x7F00AE, hook_8800ae)
+        def hook_8800ce(cpu3, pc3, op3, d3, a3, f3):
+            a6 = cpu3.a[6] & 0xFFFFFF
+            for off, val in ((5, 0), (8, 1)):  # A6+5=error, A6+8=done
+                phys = cpu3._translate((a6 + off) & 0xFFFFFF, True, False)
+                cpu3.mem[phys & 0xFFFFFF] = val & 0xFF
+                for start, bm in cpu3.rom_overlay_dirty.items():
+                    p = phys & 0xFFFFFF
+                    if start <= p < start + len(bm):
+                        bm[p - start] = 1
+            sp = cpu3.a[7] & 0xFFFFFF
+            ret = cpu3._read(sp, 4) & 0xFFFFFFFF
+            cpu3.a[7] = (cpu3.a[7] + 4) & 0xFFFFFFFF
+            return ret
+        self.cpu.pc_hooks.setdefault(0x8800CE, hook_8800ce)
+        self.cpu.pc_hooks.setdefault(0x7F00CE, hook_8800ce)
+        def hook_880d14(cpu3, pc3, op3, d3, a3, f3):
+            return 0x00880D1E  # force no-error branch
+        self.cpu.pc_hooks.setdefault(0x880D14, hook_880d14)
+        self.cpu.pc_hooks.setdefault(0x7F0D14, hook_880d14)
 
     def install_floppy_boot_shortcut(self) -> None:
         """Bring-up shortcut [TBD]: force FE1B9A to boot floppy immediately.

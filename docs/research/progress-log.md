@@ -63,3 +63,9 @@
 
 ### Tests
 - `PYTHONPATH=. python3 -m pytest -q tests/test_m2_rom_boot_trace.py tests/test_m2_cops_via2_queue.py tests/test_m3_sony_dc42.py tests/test_m4_profile_image.py tests/test_m5_twiggy_scaffold.py` -> `8 passed, 1 failed` (same env-only missing local TOSEC zip).
+
+### Follow-up: corruption root cause fixed; runtime still bails (I/O status)
+- Root cause of 0x20000 corruption when mirroring to 0x880000: FE1C82 hook ran with MMU active (setup=False) and bootloader-programmed SORG mappings; logical 0x880000 translated to physical 0x8800 (seg 0x400 SORG=0), so _write_buf wrote into low RAM and later blocks overwrote 0x20000. Fix: write 0x880000 mirror directly to physical memory (`cpu2.mem[...]`), bypassing MMU translation.
+- Added [TBD] MMU translate identity override for logical 0x00880000-0x008BFFFF when MMU active, so v38 logical 0x881A0C resolves to physical 0x881A0C (bootloader MMU left SORG=0 for seg 0x440+).
+- Tried MMU translate override for logical 0xFCC000-0xFCFFFF -> phys 0x0CC000-0x0CFFFF to counter snapshot-restore clobber of IO seg map; reverted (broke early boot/MMU/control flow). IO-seg-map clobber remains a blocker for runtime FCD901 status reads.
+- Added [TBD] boot-runtime shims (0x8800AE poll RTS, 0x8800CE wrapper done/no-error, 0x880D14 force no-error branch); hooks did not prevent bailout in current path (need to confirm hook dispatch/firing at 0x88xxxx PCs and/or find the actual failing branch). Boot still reaches 0x881A0C twice then bails to FE0084/ROM menu.
