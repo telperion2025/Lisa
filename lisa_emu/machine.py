@@ -496,22 +496,16 @@ class Machine:
             return None
 
         def hook_a84000_rte(cpu2, pc2, op2, d2, a2, f2):
-            # [TBD] A84000 handler rewrites seg regs (seg0/1/2/3... observed),
-            # remapping low memory/vectors/stack. Preserve RTE frame across
-            # MMU restore. The frame was pushed under pre-handler (snapshot)
-            # mapping; handler may have remapped the stack segment, so read
-            # frame via snapshot mapping, then restore and write via restored.
+            # [TBD] Preserve RTE frame across MMU restore. Also capture the
+            # handler-programmed MMU state ("desired") before restoring, so it can
+            # be applied later at boot-runtime handoff.
             snap = getattr(self, '_a84000_mmu_snap', None)
             if snap is not None:
                 sp = cpu2.a[7] & 0xFFFFFF
-                # Read frame under snapshot mapping by temporarily restoring.
-                # (simplest: snapshot == restore target)
-                cur_setup, cur_ctx, _cur_regs = (self.mmu.setup, self.mmu.context, None)
-                # Read using current (possibly remapped) mapping first as fallback
+                # Capture programmed MMU state before restore.
+                self._a84000_mmu_desired = _snap_mmu()
                 frame_cur = bytes(cpu2._read(sp + i, 1) for i in range(8))
-                # Read using physical identity address (frame was pushed pre-remap)
                 frame_phys = bytes(self.cpu.mem[(sp + i) & 0xFFFFFF] for i in range(8))
-                # Prefer physical/identity frame if current looks zero but phys doesn't
                 frame = frame_phys if (frame_cur[:6] == b'\x00'*6 and frame_phys[:6] != b'\x00'*6) else frame_cur
                 _restore_mmu(snap)
                 for i, b in enumerate(frame):

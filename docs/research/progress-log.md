@@ -38,3 +38,5 @@
 - Attempted no-restore+segment-mirror (copy old->new phys for changed low segs, mark ROM-overlay dirty). Result regressed to ROM menu at trap6#2 (even with dirty-bit fix). Pure restore remains the stable baseline; need deeper MMU coherence strategy.
 
 - Likely reason mirror diverged: copied `mem[]` backing bytes, but source range overlapped ROM overlay (0x0000-0x3FFF) where effective reads come from ROM when not dirty. Mirror must copy effective bytes (ROM if overlay-clean, RAM if dirty) and mark destination dirty appropriately.
+
+- Added safe capture of handler-programmed "desired" MMU state before restore (no apply). Applying desired MMU at vector-install hook did not change outcome (0x2C3Fxx zero-walk, trap6=512); desired seg44 is invalid/identity in captured state (logical 0x881A0C -> phys 0x1A0C). Reverted apply hook; kept capture.
