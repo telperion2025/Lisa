@@ -96,5 +96,17 @@ class TestMusashiDifferential(unittest.TestCase):
     def test_sub_cmp(self):
         self._compare(["MOVEQ #10,D0", "MOVEQ #3,D1", "SUB.L D1,D0", "CMP.L D1,D0"], steps=4)
 
+    def test_a7_byte_postincrement_musashi(self):
+        self._compare(["MOVEA.W #$0100,A7", "MOVE.B (A7)+,D0", "NOP"], steps=2)
+
+    def test_a7_byte_predecrement_musashi(self):
+        self._compare(["MOVEA.W #$0100,A7", "MOVE.B -(A7),D0", "NOP"], steps=2)
+
+    def test_a7_byte_postincrement_output_musashi(self):
+        self._compare(["MOVEA.W #$0100,A7", "MOVE.B D0,(A7)+", "NOP"], steps=2)
+
+    def test_a7_byte_predecrement_output_musashi(self):
+        self._compare(["MOVEA.W #$0100,A7", "MOVE.B D0,-(A7)", "NOP"], steps=2)
+
 if __name__ == '__main__':
     unittest.main()
