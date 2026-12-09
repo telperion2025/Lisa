@@ -339,6 +339,11 @@ Zero `*A4` path `0x808D2` differs; no claim it has same `D5` expression.
 - Retrieved + checked Lisa Pascal `Pascal_Compiler_Source_1984`, `Lisa Pascal sources txt format`, `Lisa Pascal sources exports`, `Lisa source`, Lisa internals, `SOURCEIV`, `COMPIV`, UCSD Pascal source volumes, etc. No `CLOADER`.
 - Source-level reconstruction remains blocked on actual `CLOADER` source, `SYSTEM.LLD` source disk, or authoritative reference trace. Runtime disassembly + called address + conditional tests remain only evidence.
 
+## 2026-12-10 - LisaPascal + reference-manual source checks
+- Retrieved + checked `rochus-keller/LisaPascal` (CHM Lisa source parser/browser + Lisa assembler grammar); no `CLOADER`, `CLOAD`, `CLOADSEG`, `CLOAD_UNP`, `CLOAD_LLD`, `BUILD_SY`, `FINDSPAR`, `ALLOC_OP`, `SYSTEM.LLD` match.
+- Converted **Lisa Pascal 3.0 Reference Manual** `Lisa_Pascal_3.0_Reference_Manual_1984.pdf`, checked Pascal Workshop Files appendix + full text. `system.lld`, `system.bt_*`, `SYSTEM.UNPACK`, `system.os`, `system.shell`, `Pascal`, `Code`, `Linker`, `Debugger` etc listed, no source. Appendix says `SYSTEM.LLD` size `10240` on Pascal Diskette 1; doesn't provide `SYSTEM.LLD` source. No `CLOADER`.
+- `Lisa_Pascal_3.0_Reference_Manual_1984.pdf`, `Pascal_Reference_Manual_1983.pdf`, `Pascal_Workshop_Manual...`, `Lisa_Workshop_3.0_Users_Guide_1984.pdf`, Pascal Workshop Hansotten docs checked listings/search; no source.
+
 ## 2026-12-10 - corrected Pascal runtime routine map + CLOADSEG + memcpy verification
 - **`BUILD_SY 0x802FA`** name marker `BUILD_SY`; `LINK A6,#-48`; Pascal epilogue `ADDA.W #$1A,A7`. **`BUILD_SY`** full relevant tail verified.
 - **`CLOADSEG 0x804FA`** name marker `CLOADSEG ` (not `CLOAD_SEG`); `LINK A6,#-8`; `MOVEM A3/A4`; ends `0x80776`; returns `ADDA.W #$C,A7`. `CLOADSEG` calls `INITMEDI`, `FINDSPAR`, `0x7F4FC`, `FIND_POS`, `FILLBUF`, `GETBYTE`, `GETLONG`, etc. (conditional called graph; don't confuse calls inside `CLOAD_UNP` after `CLOADSEG`.)
