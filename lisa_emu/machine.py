@@ -593,9 +593,12 @@ class Machine:
         self.cpu.pc_hooks[0xFE3136] = hook_3136
 
     def install_floppy_boot_stub(self) -> None:
-        """Bring-up hook [TBD]: satisfy ROM H floppy boot read (FE1D70) using an
-        inserted Sony/400K DC42 image. Copies 512 bytes into A1. Real IWM/6504
-        protocol not modeled; block mapping is provisional."""
+        """Bring-up hook [TBD]: satisfy ROM H floppy boot read (FE1D70/FE1D76)
+        using an inserted Sony/400K DC42 image.
+
+        Real ROM FE1D76 contract: reads 12-byte tag/header to A1+, then
+        512-byte data to A2+. Real IWM/6504 protocol not modeled; Sony
+        block mapping (D1 sector/track) is provisional."""
         def hook_fe1d70(cpu, pc, op, d, a, f):
             disk = getattr(self, "floppy", None)
             if disk is None or not hasattr(disk, "read_block"):
