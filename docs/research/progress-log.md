@@ -114,3 +114,18 @@
 - `-14(A6) = D5 + *A4(new) = 0x400 + 0x520000 = 0x520400`. `0x808FA` pushes `-14(A6)+8 = 0x520408`. Full check: `-14(A6)=20+16 - old(*A4) + D7*0x20000 = 0x1600 + 0x1600 - 0x1200 + 0x520000 = 0x520400`.
 - Confirmed writes instrumentation on correct globals: `*0x7EC6E: 0 -> 0x1200 -> 0x520000`; `*0x7EE2E=0x18`. `*0x7EC6E` is accumulator `A4`, not directly `D7`. Called target is `D7*0x20000 + 20 +16 - old + 8` after `0x808FA`.
 - FE1D76 read verification on actual Workshop calls: for calls reachable under current mapping, post-call `A1[0:12]==read_tag(block)` and `A2[0:512]==read_block(block)`. But FE1D76 does not target `0x520400/0x520408`, and it does not populate called target. Whether `D1->block` mapping matches real Lisa `CONVERT` beyond my inverse tests remains unverified.
+
+## 2026-12-09 - actual CLOADER chain + routine names (CLOAD_UNP/CLOAD_LLD/ALLOC_OP/FINDSPAR)
+- Corrected runtime disassembly (must start at real instruction boundary; runtime probes + raw name strings are authoritative).
+- Routine names from preceding Pascal name markers:
+  - `0x80C16 ALLOC_OP` (name bytes first-letter-high-bit + `LLOC_OP`, NUL; `LINK A6,#-224`)
+  - `0x80844 CLOAD_UNP` (`LINK A6,#-2`; calls `CLOAD_LLD` at `0x80864`; called conditionally from `ALLOC_OP 0x80C7E`; returns success on current path)
+  - `0x8088C CLOAD_LLD` (`LINK A6,#-18`; name `CLOAD_LLD`, NUL; Pascal epilogue at `0x80906`; currently halting invocation called from `ALLOC_OP 0x80CC4`, not `CLOAD_UNP`, on Workshop path)
+  - `0x7FE26 FINDSPAR` (name `FINDSPAR`; `LINK A6,#0`; called from `CLOAD_LLD 0x808F6`; returns to `CLOAD_LLD 0x808FA`)
+  - `0x80596 ALLOC_SC`
+  - `0x81430 INITMEDI` (preceding name marker)
+  - enclosing `0x80D50` caller routine in `SYSTEM.LLD` code segment named `CLOADER`, called `ALLOC_OP` at `0x80D86`.
+  - preceding `SYSTEM.UNPACK`, `SYSTEM.OS`, `SYSTEM.LLD` strings in `CLOADER` segment.
+- Correct full chain on halt: `CLOADER → ALLOC_OP → CLOAD_LLD(0x80CC4) → FINDSPAR → CLOAD_LLD 0x808FA → 0x7F768 → A1=0x520408`. `CLOAD_UNP` also ran first and returned success; on this path it does not necessarily produce `0x520408`.
+- `CLOAD_UNP` FE1D76 reads in current run: reads packed code file blocks into scratch/tag/data buffers; verified read correctness per currently selected `block`, but none target `0x520400`. `CLOAD_UNP` output fields `ALLOC_OP-10=0x1600`, `ALLOC_OP-6=0x2522`; halting `CLOAD_LLD` args: `A4 base=0x7EC6E`, `14=ALLOC_OP-6=0x2522`, `16=ALLOC_OP-10=0x1600`, `A5-626=0x7EC6E`, plus `ALLOC_OP A6`.
+- `CLOAD_LLD` frame/address derivation earlier (`D7`, `*A4`, `D5`, `FINDSPAR`, called address `0x520408`, called address `-14(A6)+8`) remains valid for currently halting `CLOAD_LLD`, with `CLOAD_LLD` not `CLOAD_UNP`.
