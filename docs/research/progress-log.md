@@ -369,3 +369,17 @@ Zero `*A4` path `0x808D2` differs; no claim it has same `D5` expression.
 - **Packed code stream address:** `FILLBUF` source buffer `A5-9354`, `A5=0x7EEE0`; current `A5-9354=0x7CA3E`; `A5-9354 + (A5-9380)`. FE1D76 `A1` tag + `A2` data must match this stream read/unpack contract; matching which FE1D76 `A1/A2`, disk `block`, `D1`, `A2` offset provides called routine at `D5+8` remains unresolved.
 - Conditional `BUILD_SY` early/shared return hooks can stop before full calls; filtered `FINDSPAR` + called-address probes don't prove `BUILD_SY` outputs on every conditional path. Currently halting `CLOAD_LLD` may come directly from `ALLOC_OP`, not `BUILD_SY`, depending `CLOAD_UNP` conditional.
 - No CLOADER source found; no code change from these probes.
+
+## 2026-12-09 - FIND_POS + FILLBUF exact reads (conditional instrumentation)
+- **`FIND_POS 0x8152A`, `LINK A6,#-12`, name `FIND_POS`.** `8(A6)` target stream position. `A5-9354` packed/input buffer, `A5-9386`, `A5-9380`, `A5-9414` (`0x200` observed), `A5-9384`, `A5-9382`, `A5-9416`, `A5-9418`; `-4(A6)`, `-8(A6)`, `-12(A6)`. `A4=0x7C9F8` in BUILD_SY context observed; `BUILD_SY A4-224` supplies `FIND_POS` arg inside BUILD_SY `0x8036E`.
+- `FIND_POS` calls **`0x818DA`** = `D0/D1` **32-bit signed divide** wrapper → `0x81926`, not multiply. Calls **`0x818A6`** = **32-bit multiply**. `FIND_POS` uses them to calculate `A5-9386`, `A5-9380`, then if `A5-9386` changed calls read routines **`0x81596` + `0x8159E`**; read-call details:
+```text
+0x8158A MOVE.L A5-9386,-(A7)
+0x8158E PEA -8(A6)
+0x81592 PEA -12(A6)
+0x81596 JSR ...                 // output pointers + disk pos
+0x8159A MOVE.L -8(A6),-(A7)
+0x8159E JSR ...                 // read/seek/read into buffer
+```
+- `FIND_POS` return `D0`; Pascal epilogue pops return + arg. `FIND_POS` args observed in `BUILD_SY` / actual `FIND_POS.8(A6)` instrumentation: `0`, `0x1C`, `0x54`, `0x9C`, `0xC6`, `0xDE`, `0x200`, `0x2600`, `0xC00`, `0x9728`, etc. FE1D76 reads occur under `FIND_POS` for some but not all `FIND_POS.arg` values.
+- **`FILLBUF` called when `A5-9380 == A5-9414`.** When full, it calls `0x818DA`, then recursive `FILLBUF`, then reads byte. Conditional prints shouldn't be read as `FILLBUF` itself calling `FIND_POS`. `FILLBUF` reads one byte from `A5-9354 + A5-9380`. `GETBYTE` reads two `FILLBUF` bytes; `GETWORD` reads `GETBYTE` + `0x10000`; `GETLONG` reads long components. No incorrect `FIND_POS` shorthand retained; exact derivation remains in instruction dump.
