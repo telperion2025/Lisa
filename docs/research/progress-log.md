@@ -383,3 +383,9 @@ Zero `*A4` path `0x808D2` differs; no claim it has same `D5` expression.
 ```
 - `FIND_POS` return `D0`; Pascal epilogue pops return + arg. `FIND_POS` args observed in `BUILD_SY` / actual `FIND_POS.8(A6)` instrumentation: `0`, `0x1C`, `0x54`, `0x9C`, `0xC6`, `0xDE`, `0x200`, `0x2600`, `0xC00`, `0x9728`, etc. FE1D76 reads occur under `FIND_POS` for some but not all `FIND_POS.arg` values.
 - **`FILLBUF` called when `A5-9380 == A5-9414`.** When full, it calls `0x818DA`, then recursive `FILLBUF`, then reads byte. Conditional prints shouldn't be read as `FILLBUF` itself calling `FIND_POS`. `FILLBUF` reads one byte from `A5-9354 + A5-9380`. `GETBYTE` reads two `FILLBUF` bytes; `GETWORD` reads `GETBYTE` + `0x10000`; `GETLONG` reads long components. No incorrect `FIND_POS` shorthand retained; exact derivation remains in instruction dump.
+
+## 2026-12-09 - called-address brute-force scan negative
+- At `CLOAD_LLD 0x80902`, snapshot CPU + `FINDSPAR` scratch map; cloned `Emu68k`; called address `D7*0x20000 + X`; called address scratch `X`. `scratch_base=sorg*512=0x3200`; `current_X=D5+8=0x408`; called address currently `0x520408`.
+- Test `X` candidates from raw `4E56/48E7/4E75/4EBA/4ED0`, known checkpoints `0x486`, `0x8FA`, `0x170`, `X=0x408`, `RTS/MOVEM` offsets, run `0x7F768`, max 50-100 steps, check `0x80906`. **No `X`.**
+- Fallback scan **every even `X` `0x0000..0x1FFF`** in scratch, 50 steps; **no `X`.**
+- Confirms called-address choice inside already-loaded scratch isn't sufficient; called routine contents / caller state / other scratch region / called address generated elsewhere remains.
