@@ -82,3 +82,35 @@ def test_a7_long_predec_postinc_adjusts_by_four():
     c2, _ = _ea(cpu, d, a, mode=4, reg=7, size=2)
     assert c2 == ("m", 0x0FC)
     assert a[7] == 0x0FC
+
+
+def test_ea_fp_a7_byte_predec_postinc_adjusts_by_two():
+    cpu = Emu68k(bytearray(0x1000))
+    d = [0] * 8
+    a = [0] * 8
+
+    a[7] = 0x100
+    c1, _ = cpu._ea_fp(d, a, mode=3, reg=7, nbytes=1, pc=0x2000)
+    assert c1 == ("m", 0x100)
+    assert a[7] == 0x102
+
+    a[7] = 0x100
+    c2, _ = cpu._ea_fp(d, a, mode=4, reg=7, nbytes=1, pc=0x2000)
+    assert c2 == ("m", 0x0FE)
+    assert a[7] == 0x0FE
+
+
+def test_ea_fp_a1_byte_predec_postinc_adjusts_by_one():
+    cpu = Emu68k(bytearray(0x1000))
+    d = [0] * 8
+    a = [0] * 8
+
+    a[1] = 0x100
+    c1, _ = cpu._ea_fp(d, a, mode=3, reg=1, nbytes=1, pc=0x2000)
+    assert c1 == ("m", 0x100)
+    assert a[1] == 0x101
+
+    a[1] = 0x100
+    c2, _ = cpu._ea_fp(d, a, mode=4, reg=1, nbytes=1, pc=0x2000)
+    assert c2 == ("m", 0x0FF)
+    assert a[1] == 0x0FF
