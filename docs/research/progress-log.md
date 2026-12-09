@@ -328,3 +328,25 @@ Zero `*A4` path `0x808D2` differs; no claim it has same `D5` expression.
 - Checked other `.VOL` volumes in complete `files.zip` (`15SYS1`, `15SYS2`, `ADAP6502`, `IV2UTILS`, `VOLITION`); no match. Scratch extractor not committed; original external disk images not modified.
 - `libexplain` remains missing for building `ucsd-psystem-fs`; custom read-only scan used only to inspect `SOURCEIV`, not needed for repo. Separate 68000 UCSD disks + `68k_ucsd_dsks.zip` remain unchecked.
 - No boot code change. **CLOADER applet source still not located.**
+
+## 2026-12-09 - BUILD_SY actual called read/unpack routines + packed-stream reads
+- Conditional **`BUILD_SY` + `CLOAD_UNP` call graph** probes with `_ea`, runtime Pascal name-marker scan, and corrected instruction-boundary disassembly.
+- `BUILD_SY` actual direct called routines observed on halting conditional run (names + verified disasm; not inferred from raw scans):
+  - `0x8152A FIND_POS`
+  - `0x815B2 FILLBUF`
+  - `0x815F8 GETBYTE`
+  - `0x81646 GETWORD`
+  - `0x81696 GETLONG`
+  - `0x818A6`, `0x818DA` arithmetic helpers (also called by `FINDSPAR` / other runtime code; preceding name markers alone not relied on)
+  - `0x7FD2A TRAP` error path
+  - `0x7F780` called separately; earlier memcpy attribution not yet verified against this `0x7F780` printout (trampoline `0x7F768` is distinct)
+  - `0x80868` in listings inside `CLOAD_UNP`, not a separate called read/unpack routine.
+- `BUILD_SY` call PCs observed `0x8036E`, `0x80374`, `0x8037C`, `0x8038C`, repeated per packed-code record; `0x803F6`, `0x80402`, `0x80422`, `0x80474`, `0x804EE`, `0x8050C`, `0x80536`, etc. `FE1D76` reads occur in called read routines beneath `FILLBUF`/`FIND_POS`, not directly in `BUILD_SY`.
+- **`FILLBUF` `0x815B2`:** reads byte at `A5-9354 + (A5-9380)`, increments `A5-9380`; if `A5-9380 == A5-9414`, uses `A5-9386`, `A5-9380`, `A5-9414`, `0x818DA`, and `FILLBUF`. `FILLBUF` calls `FILLBUF` recursively on empty/full buffer condition shown. `FILLBUF` output `8(A6)`. Returns byte to `GETBYTE`; name marker `FILLBUF ` (trailing space/NUL in binary). `FIND_POS` is called separately by `BUILD_SY`, not inside `FILLBUF` printed listing.
+- **`GETBYTE` `0x815F8`:** reads byte pairs via `FILLBUF`, shifts/adjusts `D6/D7`, returns word `8(A6)`. Name `GETBYTE`, despite `GETWORD` also existing.
+- **`GETWORD` `0x81646`:** reads words via `GETBYTE`, combines `0x10000`, adjusts negative `D7`, returns long `8(A6)`. Name `GETWORD`.
+- **`GETLONG` `0x81696`:** reads long via `GETWORD`/`GETBYTE`-family, `0x100000000` adjust, returns `8(A6)`. Name `GETLONG`.
+- **`FIND_POS` `0x8152A`:** `LINK A6,#-12`; reads/writes `A5-9386`; `A5-9414`, `A5-9382`, `A5-9384`, `A5-9416`, `A5-9418`; `8(A6)`; calls `FIND_POS`-related read `0x818DA`, then computes output; returns `D0`; `FIND_POS` name marker. Conditional `FIND_POS` calls occur inside `FILLBUF`, not `BUILD_SY` directly in printed listing.
+- **Packed code stream address:** `FILLBUF` source buffer `A5-9354`, `A5=0x7EEE0`; current `A5-9354=0x7CA3E`; `A5-9354 + (A5-9380)`. FE1D76 `A1` tag + `A2` data must match this stream read/unpack contract; matching which FE1D76 `A1/A2`, disk `block`, `D1`, `A2` offset provides called routine at `D5+8` remains unresolved.
+- Conditional `BUILD_SY` early/shared return hooks can stop before full calls; filtered `FINDSPAR` + called-address probes don't prove `BUILD_SY` outputs on every conditional path. Currently halting `CLOAD_LLD` may come directly from `ALLOC_OP`, not `BUILD_SY`, depending `CLOAD_UNP` conditional.
+- No CLOADER source found; no code change from these probes.
