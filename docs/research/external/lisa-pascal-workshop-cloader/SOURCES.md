@@ -1,0 +1,126 @@
+# Source checklist: Pascal Workshop / `CLOADER` (`CLOAD_LLD`, `CLOAD_UNP`, `FINDSPAR`, `ALLOC_OP`, `BUILD_SY`)
+
+Purpose: record what was checked while tracing Pascal Workshop 3.0 `SYSTEM.LLD`
+`CLOADER` at runtime, which references were retrieved, and which source checks
+were negative. No Apple original code/ROM image is modified.
+
+## Primary evidence in this repo
+
+- `docs/research/progress-log.md` — session logs, corrections, instrumentation.
+- `docs/research/rom-disasm/lisa2_boot_H_FE0000.asm` — ROM H disassembly.
+- `lisa_emu/machine.py`, `lisa_emu/core/cpu.py`, `lisa_emu/lisa_mmu.py`.
+- `lisa_emu/io/sony_disk.py`.
+- `images/source/Lisa_Source/LISA_OS/OS/source-LOADER.TEXT.unix.txt` —
+  Lisa OS loader, **not** Pascal Workshop `CLOADER`. It contains
+  `FINDSPARE`, `ALLOC_OP`, `LOAD_LLD`, `BUILD_SYSGLOBAL`, `INITMEDIA`, but not
+  `FINDSPAR`, `CLOAD_LLD`, `CLOAD_UNP`, `BUILD_SY`, or `CLOADER`.
+- `images/source/Lisa_Source/LISA_OS/OS/SOURCE-SONYASM.TEXT.unix.txt` —
+  Sony block/track/sector `CONVERT`, used to verify Sony mapping approach.
+- Local disk reproduction: Lisa Pascal Workshop 3.0 disk 1,
+  `~/mirrors/bitsavers-lisa/bits/workshop_3.0/688-0036_Pascal_Workshop_3.0_1.dc42`
+  (original image; not modified).
+- Additional local Pascal Workshop 3.0 disks 2-9 + supplements in
+  `~/mirrors/bitsavers-lisa/bits/workshop_3.0/` (checked; no plain `CLOADER`
+  match).
+- Local bitsavers mirror `~/mirrors/bitsavers-lisa`, especially
+  `Lisa_Hardware_Manual_Sep82`, Pascal Workshop manuals, Lisa source.
+
+## Retrieved external references stored here
+
+- `Lisa_Develpment_System_Internals_Documentation_198402.pdf`
+  (sic `Lisa_Develpment...`, original upstream filename; Apple Lisa
+  Development System Internals Documentation, February 1984)
+  + `Lisa_Develpment_System_Internals_Documentation_198402.txt`
+  extracted with `pdftotext -layout`.
+  Source URL:
+  `http://pascal.hansotten.com/uploads/lisa/Lisa_Develpment_System_Internals_Documentation_198402.pdf`
+  Source search for `CLOAD`, `CLOADER`, `ALLOC_OP`, `FINDSPAR`, `BUILD_SY`,
+  `SYSTEM.LLD`: no match.
+- `Pascal_Compiler_Source_1984.zip`
+  Source URL:
+  `http://pascal.hansotten.com/uploads/lisa/Pascal_Compiler_Source_1984.zip`
+  Contains Lisa Pascal `Pas_1.dc42`, `Pas_2.dc42`, `Pas_3.dc42`, `Gen.dc42`,
+  `Tests.dc42`; no plain `CLOADER` match in direct scan; Lisa disk extraction
+  not completed.
+- `Lisa_Pascal_sources_txt_format.zip`
+  Source URL:
+  `http://pascal.hansotten.com/uploads/lisa/Lisa%20Pascal%20sources%20txt%20format.zip`
+  Contains Lisa Pascal source-text extracts; checked the extracted source tree
+  for `CLOADER`, `CLOAD_UNP`, `CLOAD_LLD`, `BUILD_SY`, `FINDSPAR`, `ALLOC_OP`;
+  no match. (Negative scan, not proof no source exists inside DC42-only disks.)
+- Also retrieved in scratch `/tmp` but not committed: `lisa-source.zip`
+  (`http://pascal.hansotten.com/uploads/lisa/lisa-source.zip`); it mirrors
+  `images/source/Lisa_Source`, no `CLOADER` match.
+- `Lisa Pascal sources exports.zip`, `Pascal Reference Manual`, `Lisa Pascal
+  3.0 Reference Manual`, SVS Pascal CP/M-68K references were listed on source
+  page; `Lisa Pascal sources txt format`, `Pascal Compiler Source`, and Lisa
+  internals were retrieved/checked.
+
+## External source checklist (checked, no `CLOADER` source match unless noted)
+
+### Apple / Lisa
+
+- `images/source/Lisa_Source`, `LISA_OS`, `APPS`, `Lisa_Toolkit`, `DICT`.
+- Retrieved Lisa Pascal source tree `lisa-source.zip`.
+- Retrieved Pascal compiler source `Pascal_Compiler_Source_1984.zip`.
+- Retrieved Pascal source text `Lisa Pascal sources txt format.zip`.
+- `Pascal_Workshop`, `CLOADER`, `SYSTEM.LLD`, `CLOAD_UNP`, `CLOAD_LLD`,
+  `ALLOC_OP`, `FINDSPAR`, `BUILD_SY` searches in local repo/mirrors.
+- Apple Lisa Development System Internals Documentation (PDF + extracted text).
+- Pascal Workshop 1.0/2.0/3.0 manuals in local bitsavers mirror.
+- Lisa Pascal 3.0 reference / Lisa Pascal reference manuals listed by source
+  site (documentation, no runtime `CLOADER` source match).
+
+### UCSD Pascal p-System
+
+- UCSD Pascal 1.5 source package `UCSD-Pascal-p-system` / `UCSD PASCAL 1.5
+  sources.zip`; no match.
+- `jdykstra/ucsd-psystem-os`; no match.
+- UCSD Pascal II.0 listing PDF + OCR (`UCSD_PASCAL_II.0_Listing...`);
+  `pdftotext -layout`; no `CLOAD_UNP`, `CLOAD_LLD`, `ALLOC_OP`, `FINDSPAR`,
+  `CLOADER`. Stock UCSD Pascal II listing does not include this `CLOADER`.
+- UCSD Pascal IV.0/IV.13 listing references; no match.
+- **`SOURCEIV.ZIP`** was found listed in UCSD Yahoo-archive `messages.zip` as
+  “Source code for IV.13 and some IV.2 named disks”; not retrieved yet. This
+  is the strongest outstanding external source lead.
+- **68000 UCSD Pascal** disks + extracted `files.zip`, `68k_ucsd_dsks.zip`
+  links were found; `files.zip` download did not complete in time; no match yet.
+- `ucsd-psystem-fs` cloned; build blocked by missing `libexplain`; disk
+  extraction not completed.
+- LisaEm reference cloned `/tmp/lisaem-ref`; no `CLOAD_LLD` / `CLOAD_UNP` /
+  `ALLOC_OP` / `FINDSPAR` match.
+
+### Pascal Workshop vs UCSD
+
+Pascal Workshop 3.0 runtime `CLOADER` in `SYSTEM.LLD` uses names
+`CLOAD_UNP`, `CLOAD_LLD`, `ALLOC_OP`, `FINDSPAR`, `BUILD_SY`, `INITMEDI`,
+`ALLOC_SC`; these are runtime name markers read from loaded RAM. No matching
+source has yet been located in checked UCSD or Lisa Pascal source packages.
+
+## Current evidence status
+
+**Confirmed runtime, not yet source-confirmed:** instruction-level disassembly,
+call graph, address derivation, called target `0x520408` unloaded, no writes,
+which FE1D76 reads are correct per currently selected block.
+
+**Confirmed code contradictions/rulings:**
+- `CLOAD_UNP` calls `BUILD_SY`, not `CLOAD_LLD`.
+- `FINDSPAR` calls `FINDSPARE`, adds returned pad to `D7`; `FINDSPARE`
+  returns `round_up(x,512)-x`.
+- `CLOAD_LLD` calls `FINDSPAR` **after** computing current called address;
+  current called address is `-14(A6)+8`, pushed by `0x80900`, consumed by
+  `JSR 0x7F768` at `0x80902`.
+- FE1D76 reads 12 tag bytes to `A1+`, 512 data bytes to `A2+`.
+- Safe called `RTS` proves trampoline only; does not prove required called
+  routine side effects.
+- Copying arbitrary disk blocks to `0x520400` did not match; bypassing called
+  routine only moved failure.
+- CPU A7 byte predec/postinc bug found + fixed independently of boot blocker.
+- A84000 “corruption” claim from session re-examined; previous bad `-4(A5)`
+  scratch redirects removed.
+- `8800CE` shim stack contract corrected but isn't on current halt path.
+
+**Still missing:** which `CLOADER` stage should reserve/fill `D7*0x20000`
+scratch space and load called code at `-14(A6)+8`, or corrected disk read /
+CLOAD_UNP→BUILD_SY→CLOAD_LLD input selection. Obtain original `CLOADER` source
+or extract actual `SYSTEM.LLD` source disk.

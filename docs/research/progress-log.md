@@ -104,7 +104,7 @@
 - Memory write watch to logical/physical `0x520400-0x52040F`: **no writes** on Workshop path before `0x7F768`. At trampoline `A1=0x520408`, first 8 bytes at logical/physical target are zero. Called target address inside `0x520400` region was not populated by FE1D76; FE1D76 calls in this run read other buffers (A1 tag ~0x7CA3E, A2 data elsewhere) and disk directory/file blocks.
 - Pure CPU test: `0x7F768` trampoline itself works. If called `A1` contains `RTS`, returns to `A0=0x80906`. Called target invalid/unloaded or called routine not returning properly causes `0x7F76E` self-loop; bypassing called routine only moves failure to `0x80906`. Copying arbitrary disk blocks to `0x520400` does not match.
 - Correction to earlier note: `0x808F6` calls `0x7FE26`; `0x7FE26` returns to `0x808FA`. `0x808F6` does not itself directly call `0x7FE42`. Boot-image disassembly address prints with wrong base were corrected; runtime probes are authoritative.
-- `0x7FE26` analysis: uses `D7`; computes/calls `0x7FDE0` (multiply-related); writes `(A4)`; returns. Halt at `0x8088C` occurs in caller chain after `0x7FE26`, when `0x808FA` calls `0x7F768` with `A1=-14(A6)+8=0x520408`. Missing upstream initialization/called-routine loading remains.
+- `0x7FE26 FINDSPAR` analysis: `D7`; calls `0x7FDE0 FINDSPARE`; returns pad added to `D7`. `FINDSPARE` computes `round_up(x,512)-x`. `CLOAD_LLD`, not `FINDSPAR`, writes `*A4`. Called address `-14(A6)+8` was computed **before** `FINDSPAR`, so `FINDSPAR`'s later `D7` adjustment does not recompute current called address. Halt at `CLOAD_LLD` occurs at `0x80902`, when `A1=-14(A6)+8=0x520408`. Missing upstream initialization/called-routine loading remains.
 - Full test suite check on my changes + original baseline `172c90c`: my CPU tests are not regressions; 5 MMU invalid-segment tests already fail on baseline. Known env-only test missing `images/disks/Apple_Lisa_TOSEC_2012_04_23.zip`.
 
 ## 2026-12-09 - precise 8088C derivation + corrected A5 offsets
@@ -141,3 +141,154 @@
 - Therefore `CLOAD_UNP` is a conditional wrapper that calls `BUILD_SY`; it does not itself call `CLOAD_LLD`. `BUILD_SY` may perform its own reads/setup; on current conditional Workshop run it returns before the halting `CLOAD_LLD`.
 - Conditional at `ALLOC_OP 0x80C66/0x80C6A` after `INITMEDI`: `EORI.B #1,D0`; `BEQ 0x80C74`; when `INITMEDI` returned success, `CLOAD_UNP` at `0x80C7E` was called in current run.
 - Simple tag runs that first `CLOAD_LLD` comes from `ALLOC_OP 0x80CC4`, not `CLOAD_UNP`, depend on earlier `CLOAD_UNP` having already run; current `CLOAD_LLD` still is halting on `0x520408`.
+
+## 2026-12-09 - full session reconciliation: sources checked + reasoning + verified corrections
+### Reproduction / scope
+- Repro disk: Lisa Pascal Workshop 3.0 disk 1 `688-0036_Pascal_Workshop_3.0_1.dc42`, original DC42 not modified. Additional Workshop disks 2-9 + supplements checked for `CLOADER` strings.
+- Boot harness for probes: ROM H (`images/roms/lisa/lisa2_boot_lo_H.bin` + `lisa2_boot_hi_H.bin`, base `0xFE0000`, mirror at `0x0`, reset vectors), `Machine('lisa2', use_mmu=True)`, `mmu.setup=True`; `install_profile_boot_stub`, `install_floppy_boot_stub`, `install_rom_memtest_skip`, `install_rom_lowmem_write_guard`, `install_io_segment_map_stub`, `install_boot_globals_sanity_stub`; forced floppy bring-up hooks used by current Workshop probes (`FE0AE2` delay shorten, `FE2DC6` force boot `0xFE16E6`, `FE1754` force floppy select + `mem[0x1B3]=1`, FE1D70/FE1D76/FE1C82/FE1B9A/profile/floppy `[TBD]` hooks installed by Machine); `SonyDisk(load_sony_image(...))`.
+- Currently halting snapshot: `CLOAD_LLD` called from `ALLOC_OP 0x80CC4`; `FINDSPAR` called; called address `A1=0x520408`; `A0=0x80906`; `A6=0x7C900`, `A5=0x7EEE0`; `A4=0x7EC6E`; `D4=0x2922`, `D5=0x400`, `D6`, `D7=0x29` at pre-FINDSPAR; `*A4=0x520000`; `-14(A6)=0x520400`; `-14(A6)+8=0x520408`; `A5-178=0x7EE2E`, observed word `0x18`; `A5-626=0x7EC6E`; `ALLOC_OP-10=0x1600`; `ALLOC_OP-6=0x2522`. `D7*0x20000 + ...` allocation formula matches observed `0x29*0x20000=0x520000`. SP aligned in halt checks. Step-limit runs often stop at `0x7F76E`, not necessarily real boot completion.
+
+### Exact verified `CLOAD_LLD` instructions
+```text
+0x8088C CLOAD_LLD LINK A6,#-18
+0x80894 MOVEA.L 12(A6),A4
+0x80898 MOVE.W -178(A5),D0
+0x8089C ADD.W #$11,D0
+0x808A0 MOVE.W D0,D7
+0x808A2 TST.L (A4)
+0x808A6 MOVE.L (A4),D6
+0x808A8 MOVE.L 20(A6),D0
+0x808AC SUB.L (A4),D0
+0x808AE MOVE.L D0,D5
+0x808B0 MOVE.L D5,D0
+0x808B2 ADD.L 16(A6),D0
+0x808B6 MOVE.L D0,D4
+0x808B8 EXT.L D7
+0x808BA MOVE.L D7,-(A7)
+0x808BC MOVE.L #$00020000,-(A7)
+0x808C2 JSR 0x818A6       // 32-bit multiply D7 * 0x20000
+0x808C6 MOVE.L (A7)+,(A4) // *A4=D7*0x20000
+0x808C8 MOVE.L D5,D0
+0x808CA ADD.L (A4),D0
+0x808CC MOVE.L D0,-14(A6)
+0x808EC ... nonzero/zero branch convergence
+0x808F2 MOVE.W #5,-(A7)
+0x808F6 JSR FINDSPAR(0x7FE26)
+0x808FA MOVE.L -14(A6),D0
+0x808FE ADDQ.L #8,D0
+0x80900 MOVE.L D0,-(A7)
+0x80902 JSR 0x7F768
+0x80906 return
+```
+Correction: actual `0x808B6` instruction is `MOVE.L D0,D4`, not `MOVEA.L D0,A4`. `MOVEA.L 12(A6),A4` at `0x80894` loaded `A4=0x7EC6E`; `D4` receives `D5+16(A6)` for called-register setup. No `CLOAD_LLD` `MOVEA.L D0,A4` at `0x808B6`.
+
+Nonzero `*A4` derivation:
+```text
+old=old(*A4)
+D5=20(A6)-old+16(A6)
+D7=*(A5-178)+0x11
+*A4(new)=D7*0x20000
+-14(A6)=D5 + *A4(new) = D5 + D7*0x20000
+A1=-14(A6)+8
+```
+Full observed check: `20=0x1600`, `16=0x1600`, `old=0x1200`, `D5=0x400`, `D7=0x29`, `*A4(new)=0x520000`, `-14=0x520400`, `A1=0x520408`.
+Zero `*A4` path `0x808D2` differs; no claim it has same `D5` expression.
+
+### `FINDSPAR` / `FINDSPARE` verified
+```text
+0x7FDE0 FINDSPARE(x):
+    D0 = x + 512 - 1
+    D0 = D0 / 512       // 32-bit divide helper at 0x818DA
+    D0 = D0 * 512       // 32-bit multiply at 0x818A6
+    D0 = D0 - x
+    output_word = D0
+    D0 = output_word
+    return round_up(x,512)-x
+
+0x7FE26 FINDSPAR(D7, output):
+    call FINDSPARE(D7)
+    output = pad
+    D0 = pad; EXT.W; EXT.L
+    D7 = D7 + pad
+    return
+```
+- `FINDSPAR` called **after** current called address (`-14(A6)`, `D4`, `D6`, etc.) was computed. It does not recompute current called address. Any statement that it aligns called address before `CLOAD_LLD` calls it is inaccurate; it adjusts `D7` for subsequent/scratch allocation.
+- Filtered instrumentation for halting call `FINDSPAR` return address `0x808FA` (correct `CLOAD_LLD` return after FINDSPAR): `D7 at FINDSPAR entry=0x29`, `pad=D0=0xDE`, `CLOAD_LLD D7 at 0x808FA=0x29`; called address `D0 at 0x80900=0x520408`. Called address was computed before `FINDSPAR`; current `D7` at `CLOAD_LLD 0x808FA` printed `0x29` in this checkpoint run, while separate unfiltered prints inside `FINDSPAR` belong to other calls/checkpoint ambiguity. Do not confuse `FINDSPAR`'s `0x7FE44` with `FINDSPARE`'s `0x7FE1A`.
+- `FINDSPARE` name in Lisa OS `source-LOADER` (`FINDSPARE`) is separate; Pascal Workshop runtime uses `FINDSPAR`; don't conflate.
+
+### `CLOAD_UNP`, `BUILD_SY`, `CLOADER`, `ALLOC_OP`, `INITMEDI`
+- `CLOAD_UNP 0x80844`, `LINK A6,#-2`; args `8=caller A6`, `12=ptr`, `16=ptr`; calls **`BUILD_SY 0x802FA` at `0x80864`**. It doesn't call `CLOAD_LLD`. On current halting run it need not have produced `0x520408`.
+- `BUILD_SY 0x802FA`, `LINK A6,#-48`; name marker `BUILD_SY`; returns before halting `CLOAD_LLD` on currently tested conditional path.
+- `ALLOC_OP 0x80C16`, `LINK A6,#-224`, called by `CLOADER 0x80D50` at `0x80D86`. `CLOADER` enclosing routine name marker `CLOADER`; `SYSTEM.LLD` segment; preceding `SYSTEM.UNPACK`, `SYSTEM.OS`, `SYSTEM.LLD`, `SYSTEM`-related strings.
+- `ALLOC_OP` conditional `0x80C60 INITMEDI`; `0x80C66 EORI.B #1,D0`; `0x80C6A BEQ 0x80C74`; `0x80C7E CLOAD_UNP` if branch taken. Conditional `CLOAD_UNP` tag runs verified called + returned in some runs; not a prerequisite in simple tag runs where first `CLOAD_LLD` caller is `ALLOC_OP 0x80CC4`. First `CLOAD_LLD` tag runs are separate conditional cases, not contradictions.
+- `ALLOC_OP` `0x80C48 ALLOC_SC`, `0x80C56`, `0x80C60`, `0x80C7E`, `0x80C88`, `0x80C9E`, `0x80CAC`, `0x80CC4`. No reliance on wrong `0x80C8C` caller (that PC is `MOVE.B`, inside `ALLOC_OP`, not `CLOAD_LLD` caller).
+- Called address producer remains unidentified; `CLOAD_UNP` + `BUILD_SY` source not found.
+
+### FE1D76 / floppy evidence
+- ROM H `FE1D76` (`docs/research/rom-disasm/lisa2_boot_H_FE0000.asm`): `FE1D70` sets `D2=$C00000`; `FE1D76` saves regs/SR; `FCC001/FCD901` commands; reads 12 tag bytes `MOVEP...` to `A1+`; reads 512 data bytes to `A2+`; returns `D0=0`, C clear; restores. Our `hook_fe1d70` implements tag→A1 + data→A2, not “512 into A1”; docstring fixed.
+- `A1 tag ~0x7CA3E`, `A2 data` scratch addresses observed in some runs; tag/data verification checked `A1[0:12]`, `A2[0:512]` vs `read_tag(block)`, `read_block(block)` for actual reads reachable under currently selected block.
+- `D1` currently assumed `sector=(D1>>8)&$FF`, `track=D1&$FF`, `side=0`; `address_to_block(...sides=...)`. Lisa OS `SOURCE-SONYASM CONVERT` checked; independence vs real Lisa `CONVERT` **not fully verified**.
+- `CLOAD_LLD` halt occurs before its called routine; called target `0x520400-0x52040F` had **zero writes**, logical + physical, before `0x7F768`; called `0x520408` first bytes remained `0x00`. No FE1D76 read in checked runs targeted `0x520400`.
+- FE1D76 reads can read packed code file blocks into scratch buffers; checked actual reads but haven't yet matched them to `CLOAD_UNP`→`BUILD_SY`→`CLOAD_LLD` production of `0x520408`. Closing FE1D76 “read correctness” doesn't close called-target production.
+- FE1D76 real protocol still incomplete: `IWM/6504/FDC`, `FCC001`, `FCD901`, `CDD81`, tags, track/sector side mapping, disk status; `[TBD]` `8800CE` etc remain. `8800CE` shim **not on currently halting `CLOAD_LLD` path**; `8800CE` stack fix doesn't advance this halt. `FE1C82` `[TBD]` boot-block stub separate from runtime `CLOADER` path.
+- `8800CE` real routine contract disassembled; shim corrected ret+arg pop 4→6. Pure contract fix doesn't imply real reads implemented.
+
+### Trampoline `0x7F768` + called routine contract
+```text
+0x7F768 MOVEA.L (A7)+,A0
+0x7F76A MOVEA.L (A7)+,A1
+0x7F76C JSR (A1)
+0x7F76E JMP (A0)
+```
+- Pure CPU test with called address `A1=RTS`, `A0=0x80906`, correct stack reaches `0x80906`. Trampoline itself isn't the bug.
+- On real path called routine at `A1` must eventually return with `A0=0x80906` intact and required side effects/frame outputs done. Called address invalid/zero OR called routine returning without what `0x80906` expects both lead to later failure; currently halt occurs at `JSR(A1)`, because `A1` target contains no valid called code.
+- Safe called `RTS` full-boot test may move failure to `0x80906`; this confirms nothing about `CLOAD_LLD` caller's expected side effects. Bypassing called routine likewise only moves failure. Copying arbitrary disk block `0x...` to `0x520400` tested no match. Removing previous `[TBD]` `881360`, `20581A`, `882926`, `880CF8`, `882544`, etc guards not justified by this halt; current halt precedes those in `CLOAD_LLD` call path.
+
+### 68000 CPU + MMU + A84000 session corrections (pushed code)
+- Fixed `lisa_emu/core/cpu.py` `_ea` + `_ea_fp`: byte predecrement/postincrement on A7 uses +/-2, not +/-1. This was a real regression vs 68000 and caused odd SP `0x7C9C3`, garbled args/control flow. Workshop baseline changed from old 8716 `881A0C` loop to current `CLOAD_LLD` halt. Pushed `376ec9d`.
+- Re-examined A84000 `0xA84000-0xA87FFF`, seg `0x54`, `SORG`, `SLIM`, handler remap `0xA840DA` RTE; handler remaps seg `0x54`. Keep MMU translate override for stability; don't remove blindly. Removed incorrect 512B-page SORG loop; added explicit 128KB-segment seg `0x54` identity fallback. Added snapshot/restore protections remain. Pushed `be810be`.
+- Removed 880E40/881A0C `-4(A5)` scratch redirects to A840xx; they were misdiagnosed corruption + redirected legitimate module data. Earlier `-4(A5)=0xA840DC`, `A5=0x7EEE0`, `0x7F120` writes etc are **A84000 module operations**, not proof random corruption. `-4(A5)` pointer redirect removal stands.
+- `A84000` claim `physical 0x2800` handler copy / `mirror handler` claim corrected. Physical `0x2800` bytes weren't runtime A84000 module; don't compare runtime A84000 against `0x2800`. A84000 logical→physical backing currently identity-forced; exact hardware mapping remains `[TBD]`, not blocking current `CLOAD_LLD`.
+- `FE1D76` etc tagged `[TBD]`; no original Apple code/ROM modified.
+
+### Reasoning process / rejected hypotheses
+1. First saw `0x7F76E` after CPU SP fix; didn't attribute to CPU once SP verified even; traced called target at `A1`, not `A0`.
+2. Checked `A84000` corruption hypothesis; found it conflated `A84000` module data/code + earlier bad pointer redirects + wrong disasm bases; removed those changes.
+3. Checked disk read hypothesis; verified FE1D76 read contract + selected blocks, but no evidence FE1D76 writes `0x520400`; can't infer arbitrary disk copy.
+4. Checked `CLOAD_UNP` name/chain; corrected `CLOAD_LLD→BUILD_SY`, `CLOAD_UNP→CLOAD_LLD`, `CLOAD_UNP→BUILD_SY`, `FINDSPAR→FINDSPARE`, `CLOAD_LLD→FINDSPAR` details.
+5. Checked `0x808FA` / `0x808F6` / `0x80902` / `0x808CC` / `0x8088C` / `0x80C8C` / `0x80C16` / `0x80D50` PC confusions; corrected.
+6. Checked called address arithmetic `D5`, `D7`, `*A4`, `D4`, `D6`, `-14(A6)`, `+8`, `A4=0x7EC6E`, `A5=0x7EEE0`, `A5-178`, `A5-626`, `ALLOC_OP-10/-6`, called output `0x520400`, `0x520408`. Reconciled contradictions; `D4=0x2922`, `D6=...`, `D0` values at checkpoints recorded; exact zero-path separated.
+7. Checked `FINDSPAR` internal D7 prints vs `CLOAD_LLD` D7 prints; filtered by return address `0x808FA`; verified `pad=0xDE`, inside `D7` aligned `0x200`, but current called address uses pre-FINDSPAR `D7`; no current address recompute.
+8. Checked arbitrary disk seeding, called-routine bypass, safe `RTS`, invalid target checks; rejected as not satisfying called routine side effects. Reverted probe-only changes; no probe scripts committed from `/tmp`.
+9. Checked `0x8800CE`, `FE1D76`, `FE1C82`, `CLOAD_UNP`, A84000 etc symptom patches; kept only verified minimal changes + prior independently fixed CPU/A84000 cleanup. `8800CE` correction committed but currently not on halt path.
+
+### Tests / known unrelated failures
+- Targeted M2/M3/M4/M5 tests after my changes: `8 passed`, `1 failed` known missing local `images/disks/Apple_Lisa_TOSEC_2012_04_23.zip`.
+- Full pytest check on my changes + original baseline `172c90c`: `204 passed`, plus 5 pre-existing MMU invalid-segment tests; no my-change regressions. Baseline 5 + env-only TOSEC test remain.
+- Full test list: `test_m1_mmu::test_invalid_segment_faults`, `test_m1_mmu::test_cpu_bus_error_on_unmapped_segment`, `test_m1_mmu3::test_invalid_segment_bus_error_vector`, `test_m1_mmu_kat::test_all_segments_identity_mappable`, `test_m1_mmu_kat::test_unmapped_segments_fault`. These fail on original baseline too. CPU tests pass.
+- `git status`: only preexisting `scripts/mirror-bitsavers-lisa.sh` mode change remains uncommitted; `images/disks/` untracked in checkpoint; don't commit. Session commits pushed `be810be`, `376ec9d`, `bd74b09`, `5ce5d64`, `25db8bc`, `50cb621`, `a1fea77`, `a02a1a0`, plus documentation `a02a1a0+`; exact current head check `git rev-parse HEAD`.
+
+### Retrieved source material + source search
+- Repo-saved session references `docs/research/external/lisa-pascal-workshop-cloader/SOURCES.md`; retrieved `Lisa_Develpment_System_Internals_Documentation_198402.pdf` + extracted `.txt`; `Pascal_Compiler_Source_1984.zip`; `Lisa_Pascal_sources_txt_format.zip`. Original download URLs listed in `SOURCES.md`.
+- Source Hansotten page `apple-lisa-pascal/apple-lisa-pascal-sources`; links `lisa-source.zip`, `Pascal_Compiler_Source_1984.zip`, `Lisa Pascal sources txt format.zip`, `Lisa Pascal sources exports.zip`, `Pascal Reference Manual`, `Lisa Pascal 3.0 Reference Manual`, `Lisa_Develpment_System_Internals_Documentation_198402.pdf` (sic upstream), SVS Pascal CP/M-68K, Pascal Compiler Source 1984.
+- Retrieved checked `lisa-source.zip`, `Pascal_Compiler_Source_1984.zip`, `Lisa Pascal sources txt format.zip`, Lisa internals PDF; `Pascal_Compiler_Source_1984` contains Lisa Pascal `Pas_1`, `Pas_2`, `Pas_3`, `Gen`, `Tests` DC42 disks; `Lisa Pascal sources txt format` contains source-text extracts; no `CLOADER` match.
+- Searched `images/source/Lisa_Source`, `LISA_OS`, `APPS`, `Lisa_Toolkit`, `DICT`, extracted Pascal sources; `source-LOADER`, `SOURCE-CD`, `SOURCE-STARTUP`, `SOURCE-PMMAKE`, `source-ldlfs`, etc. `source-LOADER` related names don't match `CLOAD_LLD`.
+- LisaEm reference cloned; no match. UCSD p-System references checked:
+  - `ucsd-psystem-os`, `UCSD-Pascal-p-system`, `ucsd-pascal`, `UCSD Pascal 1.5`, `UCSD Pascal 1.5 Sources`, `UCSD Pascal II.0 listing`, PDF + `pdftotext`, `UCSD Pascal IV`, `UCSD Pascal IV.13`, `SOURCEIV.ZIP` listed in `messages.zip`, **`SOURCEIV.ZIP` not yet retrieved**.
+  - `SOURCEIV.ZIP` described “Source code for IV.13 and some IV.2 named disks”; strongest outstanding UCSD lead if proving stock `CLOADER`, but Pascal Workshop `CLOAD_LLD` still not proven.
+  - **68000 UCSD Pascal** disks + `files.zip`, `68k_ucsd_dsks.zip`, `ucsd_68k.dsk`, etc listed; `files.zip` attempt didn't complete; no match yet.
+  - `ucsd-psystem-fs` cloned; build blocked missing `libexplain`; no extraction. `libexplain` not installed; FUSE extraction not forced.
+  - `UCSD P-System Internal Architecture`, `Softech` docs references; no match.
+- Local bitsavers mirror searches limited scope after broad recursive search timed out; no `CLOAD_UNP`, `CLOAD_LLD`, `ALLOC_OP`, `FINDSPAR`, `CLOADER` match found.
+- Original Apple source/ROM images unmodified. Retrieved references stored under `docs/research/external`, no scratch probes committed.
+
+### Blocker / next concrete implementation steps
+**Currently blocked on source-level or deeper data-flow evidence, not a trivial guard.** CPU SP + A84000 + FE1D76 contract bugs already removed/fixed.
+
+1. Retrieve `SOURCEIV.ZIP` from Pascal Hansotten `messages.zip`; scan for `CLOADER`, `CLOAD_UNP`, `CLOAD_LLD`, `BUILD_SY`, `FINDSPAR`, `ALLOC_OP`, `FINDSPARE`. Also check 68000 UCSD disks.
+2. Or obtain Apple Lisa Pascal Workshop `CLOADER` source / disk; extract `SYSTEM.LLD`, `SYSTEM.UNPACK`, `SYSTEM.OS`, `CLOADER`. Lisa Pascal compiler source (`Pas_1..4`, `Gen`, `Tests`) checked/extracted but no match; runtime app source still needed.
+3. Or install `libexplain`, build `ucsd-psystem-fs`, extract `Pascal_Compiler_Source_1984`, Pascal Workshop disks, `SYSTEM.LLD`; scan source. Build disk-extractor if needed for Lisa DC42.
+4. Or reverse-engineer remaining `BUILD_SY` + `CLOAD_UNP` + `CLOAD_LLD` instruction-level data flow on both conditional paths; find which output/frame/global `CLOAD_LLD` relies on `-14(A6)`, `*A4`, `D7`, `D4`, `D6`, `FINDSPAR`, called address `D7*0x20000 + D5 +24 +...`, `A5-178`, `A5-626`, `ALLOC_OP-10`, `ALLOC_OP-6`, `A5` globals to already contain called code. Track writes to `D7*0x20000`, `0x520400`, `0x520408`, not just `0x520400-0x52040F` after current checkpoint.
+5. Verify what `FINDSPAR` `pad` implies for `D7*0x20000` scratch layout; whether called address `D7*0x20000 + D5 +24` must be adjusted after `FINDSPAR`; why `FINDSPAR` called after address computation in `CLOAD_LLD`.
+6. Implement real FE1D76/IWM/6504 reads + CLOAD_UNP→BUILD_SY→CLOAD_LLD source/destination matching; only remove symptom guards after called target at `0x520408` contains real called routine and side effects.
+7. Keep tests + pushed logs current; correct earlier intermediate logs via appended reconciliation rather than relying on shorthand.
