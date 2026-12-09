@@ -329,6 +329,12 @@ Zero `*A4` path `0x808D2` differs; no claim it has same `D5` expression.
 - `libexplain` remains missing for building `ucsd-psystem-fs`; custom read-only scan used only to inspect `SOURCEIV`, not needed for repo. Separate 68000 UCSD disks + `68k_ucsd_dsks.zip` remain unchecked.
 - No boot code change. **CLOADER applet source still not located.**
 
+## 2026-12-09 - regression test for A7 byte predec/postinc fix
+- Added `tests/test_m1_a7_byte_predec_postinc.py`.
+- Covers A7 byte postincrement +2, predecrement -2; A7 word predec/postinc +/-2; A7 long predec/postinc +/-4; A1 byte predec/postinc +/-1 (not +/-2); address + displacement returned; called `_ea`.
+- Tests `5 passed`.
+- Full suite excluding known baseline 5 MMU + missing TOSEC: `209 passed`, `6 deselected`.
+
 ## 2026-12-09 - Lisa Pascal sources exports checked + preserved
 - Retrieved `Lisa Pascal sources exports.zip`, stored `docs/research/external/lisa-pascal-workshop-cloader/Lisa_Pascal_sources_exports.zip`.
 - Contents checked: Applesauce-extracted `Pas_2`, `Pas_3`, `Tests`; no `CLOAD`, `CLOADER`, `CLOAD_UNP`, `CLOAD_LLD`, `BUILD_SY`, `FINDSPAR`, `ALLOC_OP`, `FINDSPARE` match. No `CLOADER` source.
