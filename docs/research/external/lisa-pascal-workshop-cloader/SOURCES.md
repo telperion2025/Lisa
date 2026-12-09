@@ -110,6 +110,36 @@ Pascal Workshop 3.0 runtime `CLOADER` in `SYSTEM.LLD` uses names
 `ALLOC_SC`; these are runtime name markers read from loaded RAM. No matching
 source has yet been located in checked UCSD or Lisa Pascal source packages.
 
+## Full Pascal Workshop disk extraction
+
+Using `eschaton/lisafs` (read-only Lisa filesystem tool retrieved for reference,
+not committed):
+
+- Pascal Workshop 3.0 disks `688-0036_Pascal_Workshop_3.0_1.dc42` ...
+  `688-0044_Pascal_Workshop_3.0_9.dc42` extracted + checked.
+- `system.lld` = `SYSTEM.LLD`, **object** not source; does not contain
+  `CLOADER`, `CLOADSEG`, `CLOAD_UNP`, `CLOAD_LLD`, `BUILD_SY`, `FINDSPAR`.
+- `SYSTEM.UNPACK`, `system.os`, `system.shell`, `system.debug`, `system.debug2`,
+  `Pascal.Obj`, `Code.Obj`, `PasLibCall.Obj`, `SUlib.Obj`, `Intrinsic.Lib`
+  checked; no matching source.
+- `system.bt_Profile`, `system.bt_Priam Disk`, `system.bt_Sony` contain
+  **boot-track object/runtime** name markers `CLOADER`, `CLOADSEG`, `CLOAD_DEB`,
+  `CLOAD_UNP`, `CLOAD_LLD`, `BUILD_SY`, `FINDSPAR`, `FIND_POS`, `FILLBUF`,
+  `GETBYTE`, `GETWORD`, `GETLONG`, `ALLOC_OP`, `ALLOC_SC`, `FIND_SEN`,
+  `FINDMAIN`, `LOADCODE`, `LOADSYS`, `LOADER`, `LOADSEG`, `LOAD_DEB`,
+  `LOAD_UNP`, `LOAD_LLD`, `INITMEDI`. No `CLOADER` source.
+- `SUlib.Obj` has `FILLBUF`, not `CLOADER`.
+- Pascal Workshop 1.0 disks listed in local mirror; `lisafs` list/extract not
+  completed (`Cannot allocate memory`); raw scans checked what was available.
+- Pascal Workshop 2.0 / 3.0 internet disks references found; Pascal Workshop
+  2.0 WinWorld download attempt timed out. Pascal Workshop 3.0 local disks are
+  what was extracted above.
+- Additional internet searches for exact routine names, `SYSTEM.LLD`, `CLOADER`,
+  Apple Lisa Pascal Workshop, UCSD p-System `CLOADSEG`, `CLOAD_UNP`,
+  `CLOAD_LLD`, `BUILD_SY`, `FINDSPAR`, `FINDSPARE`, `ALLOC_OP`, `FILLBUF`,
+  `FIND_POS`, `SOURCEIV`, `COMPIV`, source listings, reference traces: no
+  accessible match. Copyright restrictions ignored; availability is the issue.
+
 ## Current evidence status
 
 **Confirmed runtime, not yet source-confirmed:** instruction-level disassembly,
