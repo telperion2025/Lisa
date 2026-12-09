@@ -329,6 +329,18 @@ Zero `*A4` path `0x808D2` differs; no claim it has same `D5` expression.
 - `libexplain` remains missing for building `ucsd-psystem-fs`; custom read-only scan used only to inspect `SOURCEIV`, not needed for repo. Separate 68000 UCSD disks + `68k_ucsd_dsks.zip` remain unchecked.
 - No boot code change. **CLOADER applet source still not located.**
 
+## 2026-12-10 - corrected Pascal runtime routine map + CLOADSEG + memcpy verification
+- **`BUILD_SY 0x802FA`** name marker `BUILD_SY`; `LINK A6,#-48`; Pascal epilogue `ADDA.W #$1A,A7`. **`BUILD_SY`** full relevant tail verified.
+- **`CLOADSEG 0x804FA`** name marker `CLOADSEG ` (not `CLOAD_SEG`); `LINK A6,#-8`; `MOVEM A3/A4`; ends `0x80776`; returns `ADDA.W #$C,A7`. `CLOADSEG` calls `INITMEDI`, `FINDSPAR`, `0x7F4FC`, `FIND_POS`, `FILLBUF`, `GETBYTE`, `GETLONG`, etc. (conditional called graph; don't confuse calls inside `CLOAD_UNP` after `CLOADSEG`.)
+- **`CLOAD_DEB` name marker `0x80778`;** adjacent name markers `SYSTEM.DEBUG`, `SYSTEM.DEBUG2`, `CLOAD_UNP`. Exact `CLOAD_DEB` start not relied on.
+- **separate `CLOAD_UNP 0x8079E`.** There are (at least) two routines named `CLOAD_UNP`.
+- **`CLOAD_UNP 0x8079E`** (not currently called chain from `ALLOC_OP`; exact enclosing `CLOAD_DEB` attribution not relied on): `LINK A6,#-80`; `MOVEM D4/D5/D6/D7/A3/A4`; `FIND_POS`, `FILLBUF`, `GETBYTE`, `GETLONG`, `INITMEDI`, `BUILD_SY`, `memcpy`, `TRAP`, etc.
+- **`CLOAD_UNP 0x80844`** (called by `ALLOC_OP 0x80C7E` per `_ea`; conditional `BUILD_SY` caller): `LINK A6,#-2`; calls **`BUILD_SY` `0x802FA` at `0x80864`**; name marker `CLOAD_UNP`; separate from `0x8079E`. `CLOAD_UNP`, which currently called chain relies on, is this `0x80844`, not the `CLOAD_DEB` routine.
+- **`CLOAD_LLD 0x8088C`**, called currently halting invocation by `ALLOC_OP 0x80CC4`; separate from `CLOAD_UNP`; `FINDSPAR`; called address.
+- **`0x7F780 memcpy`.** Corrected earlier uncertainty. `MOVEM.L D4/D5/D6/D7/A3/A4/A5/A6,-(A7)`, then `MOVEM.L 36(A7),D4/A0/A1`, `D4=len`, `A0=dest`, `A1=source`, `MOVEM...`, copy. `0x7F768`, which dispatches called address + return cont, is separate. Called name checkpoint `0x7F780`, which printed memcpy, confirmed.
+- Conditional `memcpy` instrumentation at `0x7F78A`, filtering `dest` intervals for called address physical `0x5608`, `0x3608`, `0x3200`, `0x3608`, etc. Actual memcpy calls inspected: `0x1200←0x7CA56 len0x200`, `0x1400←...`, `0x1608←0x7CB48 len0x10E`, `0x3B16`, `0x3B2A`, `0x46E2`, `0x8208`, etc. **No memcpy dest interval shown fills called address physical `0x5608`, `0x3608`, or required scratch called address.** Separate FE1D76 reads can fill called address bytes in `D7` scratch; called address still not verified called-routine start.
+- Correct current chain: `CLOADER → ALLOC_OP → [CLOAD_UNP 0x80844 → BUILD_SY] + CLOAD_LLD 0x80CC4`; `CLOADSEG` separately `CLOADSEG`, not claim `CLOADSEG→CLOAD_LLD`. `CLOAD_UNP 0x8079E` separately `CLOAD_DEB`, not claim it.
+
 ## 2026-12-09 - regression test for A7 byte predec/postinc fix
 - Added `tests/test_m1_a7_byte_predec_postinc.py`.
 - Covers A7 byte postincrement +2, predecrement -2; A7 word predec/postinc +/-2; A7 long predec/postinc +/-4; A1 byte predec/postinc +/-1 (not +/-2); address + displacement returned; called `_ea`.
@@ -358,7 +370,7 @@ Zero `*A4` path `0x808D2` differs; no claim it has same `D5` expression.
   - `0x81696 GETLONG`
   - `0x818A6`, `0x818DA` arithmetic helpers (also called by `FINDSPAR` / other runtime code; preceding name markers alone not relied on)
   - `0x7FD2A TRAP` error path
-  - `0x7F780` called separately; earlier memcpy attribution not yet verified against this `0x7F780` printout (trampoline `0x7F768` is distinct)
+  - `0x7F780` **memcpy**: `MOVEM.L 36(A7),D4/A0/A1`, `D4=len`, `A0=dest`, `A1=source`; copy `D4` bytes `(A1)+→(A0)+`. `0x7F768`, which dispatches called address + return cont, is distinct; `0x7F780` shared called-print in earlier scan was misleading.
   - `0x80868` in listings inside `CLOAD_UNP`, not a separate called read/unpack routine.
 - `BUILD_SY` call PCs observed `0x8036E`, `0x80374`, `0x8037C`, `0x8038C`, repeated per packed-code record; `0x803F6`, `0x80402`, `0x80422`, `0x80474`, `0x804EE`, `0x8050C`, `0x80536`, etc. `FE1D76` reads occur in called read routines beneath `FILLBUF`/`FIND_POS`, not directly in `BUILD_SY`.
 - **`FILLBUF` `0x815B2`:** reads byte at `A5-9354 + (A5-9380)`, increments `A5-9380`; if `A5-9380 == A5-9414`, uses `A5-9386`, `A5-9380`, `A5-9414`, `0x818DA`, and `FILLBUF`. `FILLBUF` calls `FILLBUF` recursively on empty/full buffer condition shown. `FILLBUF` output `8(A6)`. Returns byte to `GETBYTE`; name marker `FILLBUF ` (trailing space/NUL in binary). `FIND_POS` is called separately by `BUILD_SY`, not inside `FILLBUF` printed listing.
