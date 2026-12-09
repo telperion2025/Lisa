@@ -329,6 +329,10 @@ Zero `*A4` path `0x808D2` differs; no claim it has same `D5` expression.
 - `libexplain` remains missing for building `ucsd-psystem-fs`; custom read-only scan used only to inspect `SOURCEIV`, not needed for repo. Separate 68000 UCSD disks + `68k_ucsd_dsks.zip` remain unchecked.
 - No boot code change. **CLOADER applet source still not located.**
 
+## 2026-12-09 - Lisa Pascal sources exports checked + preserved
+- Retrieved `Lisa Pascal sources exports.zip`, stored `docs/research/external/lisa-pascal-workshop-cloader/Lisa_Pascal_sources_exports.zip`.
+- Contents checked: Applesauce-extracted `Pas_2`, `Pas_3`, `Tests`; no `CLOAD`, `CLOADER`, `CLOAD_UNP`, `CLOAD_LLD`, `BUILD_SY`, `FINDSPAR`, `ALLOC_OP`, `FINDSPARE` match. No `CLOADER` source.
+
 ## 2026-12-09 - BUILD_SY actual called read/unpack routines + packed-stream reads
 - Conditional **`BUILD_SY` + `CLOAD_UNP` call graph** probes with `_ea`, runtime Pascal name-marker scan, and corrected instruction-boundary disassembly.
 - `BUILD_SY` actual direct called routines observed on halting conditional run (names + verified disasm; not inferred from raw scans):

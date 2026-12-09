@@ -51,10 +51,14 @@ were negative. No Apple original code/ROM image is modified.
 - Also retrieved in scratch `/tmp` but not committed: `lisa-source.zip`
   (`http://pascal.hansotten.com/uploads/lisa/lisa-source.zip`); it mirrors
   `images/source/Lisa_Source`, no `CLOADER` match.
-- `Lisa Pascal sources exports.zip`, `Pascal Reference Manual`, `Lisa Pascal
-  3.0 Reference Manual`, SVS Pascal CP/M-68K references were listed on source
-  page; `Lisa Pascal sources txt format`, `Pascal Compiler Source`, and Lisa
-  internals were retrieved/checked.
+- `Lisa_Pascal_sources_exports.zip` (also stored here), retrieved from
+  `http://pascal.hansotten.com/uploads/lisa/Lisa%20Pascal%20sources%20exports.zip`;
+  contains Applesauce-extracted `Pas_2`, `Pas_3`, `Tests` source disks; checked
+  for `CLOAD`, `CLOADER`, `CLOAD_UNP`, `CLOAD_LLD`, `BUILD_SY`, `FINDSPAR`,
+  `ALLOC_OP`, `FINDSPARE`; no match.
+- `Pascal Reference Manual`, `Lisa Pascal 3.0 Reference Manual`, SVS Pascal
+  CP/M-68K references were listed on source page; `Lisa Pascal sources txt
+  format`, `Pascal Compiler Source`, and Lisa internals were retrieved/checked.
 
 ## External source checklist (checked, no `CLOADER` source match unless noted)
 
