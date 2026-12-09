@@ -129,3 +129,9 @@
 - Correct full chain on halt: `CLOADER → ALLOC_OP → CLOAD_LLD(0x80CC4) → FINDSPAR → CLOAD_LLD 0x808FA → 0x7F768 → A1=0x520408`. `CLOAD_UNP` also ran first and returned success; on this path it does not necessarily produce `0x520408`.
 - `CLOAD_UNP` FE1D76 reads in current run: reads packed code file blocks into scratch/tag/data buffers; verified read correctness per currently selected `block`, but none target `0x520400`. `CLOAD_UNP` output fields `ALLOC_OP-10=0x1600`, `ALLOC_OP-6=0x2522`; halting `CLOAD_LLD` args: `A4 base=0x7EC6E`, `14=ALLOC_OP-6=0x2522`, `16=ALLOC_OP-10=0x1600`, `A5-626=0x7EC6E`, plus `ALLOC_OP A6`.
 - `CLOAD_LLD` frame/address derivation earlier (`D7`, `*A4`, `D5`, `FINDSPAR`, called address `0x520408`, called address `-14(A6)+8`) remains valid for currently halting `CLOAD_LLD`, with `CLOAD_LLD` not `CLOAD_UNP`.
+
+## 2026-12-09 - corrected CLOAD_LLD PCs around FINDSPAR -> trampoline
+- `CLOAD_LLD 0x808F6` calls `FINDSPAR`.
+- `CLOAD_LLD 0x808FA` = `MOVE.L -14(A6),D0`; `0x808FE` = `ADDQ.L #8,D0`; `0x80900` = `MOVE.L D0,-(A7)`.
+- **`CLOAD_LLD 0x80902` = `JSR 0x7F768`.** `0x80906` is `A0`/return continuation for trampoline. Called address pushed is `-14(A6)+8=0x520408`.
+- `CLOAD_LLD` called target check should refer to `CLOAD_LLD 0x80902`, not `0x808FA`.
