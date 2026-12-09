@@ -335,6 +335,15 @@ Zero `*A4` path `0x808D2` differs; no claim it has same `D5` expression.
 - Tests `5 passed`.
 - Full suite excluding known baseline 5 MMU + missing TOSEC: `209 passed`, `6 deselected`.
 
+## 2026-12-09 - Musashi differential validation of A7 byte predec/postinc
+- Added `tests/test_m1_differential_musashi.py` cases comparing actual `MOVE.B` A7 byte predec/postinc instruction sequences against known-good Musashi:
+  - `MOVEA.W #$0100,A7; MOVE.B (A7)+,D0`
+  - `MOVEA.W #$0100,A7; MOVE.B -(A7),D0`
+  - `MOVEA.W #$0100,A7; MOVE.B D0,(A7)+`
+  - `MOVEA.W #$0100,A7; MOVE.B D0,-(A7)`
+- `4 passed` filtered; full suite excluding known baseline + env test `215 passed, 6 deselected`.
+- Earlier `_ea` + `_ea_fp` regression tests `7 passed`; actual instruction + Musashi checks added.
+
 ## 2026-12-09 - Lisa Pascal sources exports checked + preserved
 - Retrieved `Lisa Pascal sources exports.zip`, stored `docs/research/external/lisa-pascal-workshop-cloader/Lisa_Pascal_sources_exports.zip`.
 - Contents checked: Applesauce-extracted `Pas_2`, `Pas_3`, `Tests`; no `CLOAD`, `CLOADER`, `CLOAD_UNP`, `CLOAD_LLD`, `BUILD_SY`, `FINDSPAR`, `ALLOC_OP`, `FINDSPARE` match. No `CLOADER` source.
