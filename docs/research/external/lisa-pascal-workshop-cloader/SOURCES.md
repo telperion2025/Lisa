@@ -80,11 +80,20 @@ were negative. No Apple original code/ROM image is modified.
   `pdftotext -layout`; no `CLOAD_UNP`, `CLOAD_LLD`, `ALLOC_OP`, `FINDSPAR`,
   `CLOADER`. Stock UCSD Pascal II listing does not include this `CLOADER`.
 - UCSD Pascal IV.0/IV.13 listing references; no match.
-- **`SOURCEIV.ZIP`** was found listed in UCSD Yahoo-archive `messages.zip` as
-  “Source code for IV.13 and some IV.2 named disks”; not retrieved yet. This
-  is the strongest outstanding external source lead.
+- **`SOURCEIV.ZIP`** (also stored here) retrieved from complete UCSD
+  Yahoo-archive `files.zip`, which was found linked by `messages.zip`; listed
+  description is “Source code for IV.13 and some IV.2 named disks.” Contains
+  UCSD `.VOL` source/compiler disks including `IV13COMP`, `P401_1F`, `P4021FA`,
+  `P403_1F`, `P404_1F`, `P404_1FA`, `P405_1F`, `P405_2F`, `P406_1F`, `P4211FA`,
+  `421_2f`, `P422_1F`, `P42232FA`, `P423_1F`, `P424_1F`, `P4001FA`, `P42232FA`.
+  Checked raw `.VOL`s + read-only extraction of directory/file contents; no
+  `CLOADER`, `CLOAD_UNP`, `CLOAD_LLD`, `BUILD_SY`, `FINDSPAR`, `ALLOC_OP`,
+  `FINDSPARE`, or `CLOAD` match. Source search note: extraction was verified
+  on `IV13COMP` + other SOURCEIV volumes; no repo scratch extractor committed.
 - **68000 UCSD Pascal** disks + extracted `files.zip`, `68k_ucsd_dsks.zip`
-  links were found; `files.zip` download did not complete in time; no match yet.
+  links were found; complete `files.zip` download succeeded; `SOURCEIV.ZIP`
+  was extracted from it. Separate 68000 UCSD disks + `68k_ucsd_dsks.zip` not
+  checked. No match in `SOURCEIV`; no match in other `.VOL`s in `files.zip`.
 - `ucsd-psystem-fs` cloned; build blocked by missing `libexplain`; disk
   extraction not completed.
 - LisaEm reference cloned `/tmp/lisaem-ref`; no `CLOAD_LLD` / `CLOAD_UNP` /
@@ -105,8 +114,10 @@ which FE1D76 reads are correct per currently selected block.
 
 **Confirmed code contradictions/rulings:**
 - `CLOAD_UNP` calls `BUILD_SY`, not `CLOAD_LLD`.
-- `FINDSPAR` calls `FINDSPARE`, adds returned pad to `D7`; `FINDSPARE`
-  returns `round_up(x,512)-x`.
+- `FINDSPAR` calls `FINDSPARE`, adds returned pad to `FINDSPAR`-local `D7`
+  (caller `D7` saved/restored); `FINDSPARE` returns `round_up(x,512)-x`.
+  `FINDSPAR` also programs scratch/MMU table entries; it does not recompute
+  current called address.
 - `CLOAD_LLD` calls `FINDSPAR` **after** computing current called address;
   current called address is `-14(A6)+8`, pushed by `0x80900`, consumed by
   `JSR 0x7F768` at `0x80902`.

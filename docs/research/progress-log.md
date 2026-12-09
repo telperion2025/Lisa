@@ -104,7 +104,7 @@
 - Memory write watch to logical/physical `0x520400-0x52040F`: **no writes** on Workshop path before `0x7F768`. At trampoline `A1=0x520408`, first 8 bytes at logical/physical target are zero. Called target address inside `0x520400` region was not populated by FE1D76; FE1D76 calls in this run read other buffers (A1 tag ~0x7CA3E, A2 data elsewhere) and disk directory/file blocks.
 - Pure CPU test: `0x7F768` trampoline itself works. If called `A1` contains `RTS`, returns to `A0=0x80906`. Called target invalid/unloaded or called routine not returning properly causes `0x7F76E` self-loop; bypassing called routine only moves failure to `0x80906`. Copying arbitrary disk blocks to `0x520400` does not match.
 - Correction to earlier note: `0x808F6` calls `0x7FE26`; `0x7FE26` returns to `0x808FA`. `0x808F6` does not itself directly call `0x7FE42`. Boot-image disassembly address prints with wrong base were corrected; runtime probes are authoritative.
-- `0x7FE26 FINDSPAR` analysis: `D7`; calls `0x7FDE0 FINDSPARE`; returns pad added to `D7`. `FINDSPARE` computes `round_up(x,512)-x`. `CLOAD_LLD`, not `FINDSPAR`, writes `*A4`. Called address `-14(A6)+8` was computed **before** `FINDSPAR`, so `FINDSPAR`'s later `D7` adjustment does not recompute current called address. Halt at `CLOAD_LLD` occurs at `0x80902`, when `A1=-14(A6)+8=0x520408`. Missing upstream initialization/called-routine loading remains.
+- `0x7FE26 FINDSPAR` analysis: saved/restored `D7`; local `D7`; calls `0x7FDE0 FINDSPARE`; pad added to `FINDSPAR`-local `D7`, not caller `D7`. `FINDSPARE` computes `round_up(x,512)-x`. `CLOAD_LLD`, not `FINDSPAR`, writes `*A4`. Called address `-14(A6)+8` was computed **before** `FINDSPAR`, so `FINDSPAR`'s local `D7` adjustment does not recompute current called address. Halt at `CLOAD_LLD` occurs at `0x80902`, when `A1=-14(A6)+8=0x520408`. Missing upstream initialization/called-routine loading remains.
 - Full test suite check on my changes + original baseline `172c90c`: my CPU tests are not regressions; 5 MMU invalid-segment tests already fail on baseline. Known env-only test missing `images/disks/Apple_Lisa_TOSEC_2012_04_23.zip`.
 
 ## 2026-12-09 - precise 8088C derivation + corrected A5 offsets
@@ -195,26 +195,47 @@ Full observed check: `20=0x1600`, `16=0x1600`, `old=0x1200`, `D5=0x400`, `D7=0x2
 Zero `*A4` path `0x808D2` differs; no claim it has same `D5` expression.
 
 ### `FINDSPAR` / `FINDSPARE` verified
+- `0x7FDE0 FINDSPARE(x)`: returns `round_up(x,512)-x`, called inside `FINDSPAR`. Full `FINDSPARE` instruction-level formula checked (`x+512-1`, `/512`, `*512`, `-x`); output word + `D0`; rounding-up property applies for normal positive scratch sizes. Do not confuse `FINDSPAR` and `FINDSPARE`.
+- `0x7FE26 FINDSPAR`, `LINK A6,#0`, `MOVEM.L D7/A4,-(A7)` / restore at return. Name marker `FINDSPAR`; epilogue pops caller ret + `ADDA.W #$C,A7` (12 bytes incoming args); `0x808F6` call inside `CLOAD_LLD`.
+- Actual `FINDSPAR` instructions:
 ```text
-0x7FDE0 FINDSPARE(x):
-    D0 = x + 512 - 1
-    D0 = D0 / 512       // 32-bit divide helper at 0x818DA
-    D0 = D0 * 512       // 32-bit multiply at 0x818A6
-    D0 = D0 - x
-    output_word = D0
-    D0 = output_word
-    return round_up(x,512)-x
-
-0x7FE26 FINDSPAR(D7, output):
-    call FINDSPARE(D7)
-    output = pad
-    D0 = pad; EXT.W; EXT.L
-    D7 = D7 + pad
-    return
+0x7FE2A MOVEM.L D7/A4,-(A7)
+0x7FE2E MOVE.L 10(A6),D7
+0x7FE32 CLR.W -(A7)
+0x7FE34 MOVE.L D7,-(A7)
+0x7FE36 JSR FINDSPARE(0x7FDE0)
+0x7FE3A MOVE.W (A7)+,D0
+0x7FE3C EXT.L D0
+0x7FE3E ADD.L D0,D7              // adjusts FINDSPAR-local D7, not caller D7 (caller D7 saved/restored)
+0x7FE40 MOVEA.L -4(A5),A0
+0x7FE44 MOVE.W 18(A6),D0
+0x7FE48 ASL.W #2,D0
+0x7FE4A LEA (0,A0,D0.W),A4
+0x7FE4E MOVE.L 14(A6),-(A7)
+0x7FE52 MOVE.L #$00000200,-(A7)
+0x7FE58 JSR 0x818A6              // 14(A6) * 512
+0x7FE5C MOVE.L (A7)+,D0
+0x7FE5E MOVE.W D0,(A4)
+0x7FE60 MOVE.L D7,-(A7)
+0x7FE62 MOVE.L #$00000200,-(A7)
+0x7FE68 JSR 0x818DA
+0x7FE6C MOVE.L (A7)+,D0
+0x7FE6E MOVE.B D0,3(A4)
+0x7FE72 MOVE.B 9(A6),2(A4)
+0x7FE78 MOVE.W 18(A6),-(A7)
+0x7FE7C CLR.W -(A7)
+0x7FE7E MOVE.W #$0001,-(A7)
+0x7FE82 CLR.W -(A7)
+0x7FE84 JSR ...
+0x7FE88 MOVEM.L (A7)+,D7/A4
+0x7FE8C UNLK A6
+0x7FE8E MOVEA.L (A7)+,A0
+0x7FE90 ... return cleanup
 ```
-- `FINDSPAR` called **after** current called address (`-14(A6)`, `D4`, `D6`, etc.) was computed. It does not recompute current called address. Any statement that it aligns called address before `CLOAD_LLD` calls it is inaccurate; it adjusts `D7` for subsequent/scratch allocation.
-- Filtered instrumentation for halting call `FINDSPAR` return address `0x808FA` (correct `CLOAD_LLD` return after FINDSPAR): `D7 at FINDSPAR entry=0x29`, `pad=D0=0xDE`, `CLOAD_LLD D7 at 0x808FA=0x29`; called address `D0 at 0x80900=0x520408`. Called address was computed before `FINDSPAR`; current `D7` at `CLOAD_LLD 0x808FA` printed `0x29` in this checkpoint run, while separate unfiltered prints inside `FINDSPAR` belong to other calls/checkpoint ambiguity. Do not confuse `FINDSPAR`'s `0x7FE44` with `FINDSPARE`'s `0x7FE1A`.
-- `FINDSPARE` name in Lisa OS `source-LOADER` (`FINDSPARE`) is separate; Pascal Workshop runtime uses `FINDSPAR`; don't conflate.
+- `FINDSPAR` programs scratch/MMU table entries: `A4=(-4(A5)) + 4*(18(A6))`; writes `(A4)`, `2(A4)`, `3(A4)`, calls follow-up routine. `A4` restored. `18(A6)=5` observed on halting call. `D7` register inside `FINDSPAR` aligned with `FINDSPARE`, but caller `D7` at `CLOAD_LLD` observed `0x29` at `0x808FA`, consistent with `D7` saved/restored.
+- Called address in `CLOAD_LLD` was computed **before** `FINDSPAR`; `FINDSPAR` doesn't recompute `-14(A6)`. Any statement that `FINDSPAR` aligns current called address or adds pad to caller `D7` is incorrect.
+- Filtered probes at `0x7FE3A/0x7FE3E/0x7FE44` in earlier attempts hit surrounding routines or wrong filters; verified probes must target `FINDSPAR 0x7FE2A-0x7FE88`, not `FINDSPARE 0x7FDE0-0x7FE1A`, filter return address `0x808FA`. Final conclusion relies on full aligned instruction dump + register prints at `CLOAD_LLD 0x808A2-0x80902`.
+- `FINDSPAR` relationship to current called address: none verified for `-14(A6)+8`; called address uses `D7*0x20000`, `D5`, `16(A6)`, `20(A6)`, etc before `FINDSPAR`, per `CLOAD_LLD` checkpoint prints. `FINDSPAR` scratch layout vs `D7*0x20000` remains a separate unresolved question.
 
 ### `CLOAD_UNP`, `BUILD_SY`, `CLOADER`, `ALLOC_OP`, `INITMEDI`
 - `CLOAD_UNP 0x80844`, `LINK A6,#-2`; args `8=caller A6`, `12=ptr`, `16=ptr`; calls **`BUILD_SY 0x802FA` at `0x80864`**. It doesn't call `CLOAD_LLD`. On current halting run it need not have produced `0x520408`.
@@ -258,7 +279,7 @@ Zero `*A4` path `0x808D2` differs; no claim it has same `D5` expression.
 4. Checked `CLOAD_UNP` name/chain; corrected `CLOAD_LLD→BUILD_SY`, `CLOAD_UNP→CLOAD_LLD`, `CLOAD_UNP→BUILD_SY`, `FINDSPAR→FINDSPARE`, `CLOAD_LLD→FINDSPAR` details.
 5. Checked `0x808FA` / `0x808F6` / `0x80902` / `0x808CC` / `0x8088C` / `0x80C8C` / `0x80C16` / `0x80D50` PC confusions; corrected.
 6. Checked called address arithmetic `D5`, `D7`, `*A4`, `D4`, `D6`, `-14(A6)`, `+8`, `A4=0x7EC6E`, `A5=0x7EEE0`, `A5-178`, `A5-626`, `ALLOC_OP-10/-6`, called output `0x520400`, `0x520408`. Reconciled contradictions; `D4=0x2922`, `D6=...`, `D0` values at checkpoints recorded; exact zero-path separated.
-7. Checked `FINDSPAR` internal D7 prints vs `CLOAD_LLD` D7 prints; filtered by return address `0x808FA`; verified `pad=0xDE`, inside `D7` aligned `0x200`, but current called address uses pre-FINDSPAR `D7`; no current address recompute.
+7. Checked `FINDSPAR` internal D7 prints vs `CLOAD_LLD` D7 prints; verified caller `D7` saved/restored; full `FINDSPAR 0x7FE2A-0x7FE88` dump corrected earlier probes at `FINDSPARE` / wrong checkpoints. Called address uses pre-FINDSPAR `CLOAD_LLD` values; no current address recompute.
 8. Checked arbitrary disk seeding, called-routine bypass, safe `RTS`, invalid target checks; rejected as not satisfying called routine side effects. Reverted probe-only changes; no probe scripts committed from `/tmp`.
 9. Checked `0x8800CE`, `FE1D76`, `FE1C82`, `CLOAD_UNP`, A84000 etc symptom patches; kept only verified minimal changes + prior independently fixed CPU/A84000 cleanup. `8800CE` correction committed but currently not on halt path.
 
@@ -288,7 +309,15 @@ Zero `*A4` path `0x808D2` differs; no claim it has same `D5` expression.
 1. Retrieve `SOURCEIV.ZIP` from Pascal Hansotten `messages.zip`; scan for `CLOADER`, `CLOAD_UNP`, `CLOAD_LLD`, `BUILD_SY`, `FINDSPAR`, `ALLOC_OP`, `FINDSPARE`. Also check 68000 UCSD disks.
 2. Or obtain Apple Lisa Pascal Workshop `CLOADER` source / disk; extract `SYSTEM.LLD`, `SYSTEM.UNPACK`, `SYSTEM.OS`, `CLOADER`. Lisa Pascal compiler source (`Pas_1..4`, `Gen`, `Tests`) checked/extracted but no match; runtime app source still needed.
 3. Or install `libexplain`, build `ucsd-psystem-fs`, extract `Pascal_Compiler_Source_1984`, Pascal Workshop disks, `SYSTEM.LLD`; scan source. Build disk-extractor if needed for Lisa DC42.
-4. Or reverse-engineer remaining `BUILD_SY` + `CLOAD_UNP` + `CLOAD_LLD` instruction-level data flow on both conditional paths; find which output/frame/global `CLOAD_LLD` relies on `-14(A6)`, `*A4`, `D7`, `D4`, `D6`, `FINDSPAR`, called address `D7*0x20000 + D5 +24 +...`, `A5-178`, `A5-626`, `ALLOC_OP-10`, `ALLOC_OP-6`, `A5` globals to already contain called code. Track writes to `D7*0x20000`, `0x520400`, `0x520408`, not just `0x520400-0x52040F` after current checkpoint.
-5. Verify what `FINDSPAR` `pad` implies for `D7*0x20000` scratch layout; whether called address `D7*0x20000 + D5 +24` must be adjusted after `FINDSPAR`; why `FINDSPAR` called after address computation in `CLOAD_LLD`.
+4. Or reverse-engineer remaining `BUILD_SY` + `CLOAD_UNP` + `CLOAD_LLD` instruction-level data flow on both conditional paths; find which output/frame/global `CLOAD_LLD` relies on `-14(A6)`, `*A4`, `D7`, `D4`, `D6`, `FINDSPAR`, called address `-14(A6)+8`, `A5-178`, `A5-626`, `ALLOC_OP-10`, `ALLOC_OP-6`, `A5` globals to already contain called code. Track writes to `D7*0x20000`, `0x520400`, `0x520408`, not just `0x520400-0x52040F` after current checkpoint.
+5. Verify what `FINDSPAR`'s scratch/MMU table programming implies for `D7*0x20000` scratch layout; whether called address `-14(A6)+8` (`=D5 + D7*0x20000 + 8` in nonzero `*A4` path) must be adjusted after `FINDSPAR`; why `FINDSPAR` called after address computation in `CLOAD_LLD`.
 6. Implement real FE1D76/IWM/6504 reads + CLOAD_UNP→BUILD_SY→CLOAD_LLD source/destination matching; only remove symptom guards after called target at `0x520408` contains real called routine and side effects.
 7. Keep tests + pushed logs current; correct earlier intermediate logs via appended reconciliation rather than relying on shorthand.
+
+## 2026-12-09 - SOURCEIV.ZIP retrieved + checked; no CLOADER match
+- Retrieved complete UCSD Pascal `files.zip` (~121MB scratch) from Pascal Hansotten; found + extracted **`SOURCEIV.ZIP`**; stored `SOURCEIV.ZIP` in `docs/research/external/lisa-pascal-workshop-cloader/SOURCEIV.ZIP`.
+- `SOURCEIV.ZIP` description in UCSD `messages.zip`: “Source code for IV.13 and some IV.2 named disks.” Contains `.VOL` volumes `IV13COMP`, `P4001FA`, `P401_1F`, `P4021FA`, `P403_1F`, `P404_1F`, `P404_1FA`, `P405_1F`, `P405_2F`, `P406_1F`, `P4211FA`, `421_2f`, `P422_1F`, `P42232FA`, `P423_1F`, `P424_1F`, etc. `COMPIV` sources in complete `files.zip` checked listing.
+- Checked raw `.VOL` contents + read-only extraction of UCSD directory + file payloads (directory at block `0x400`, 26-byte entries; first/last block + `dlastbyte`; little-endian flag per `ucsd-psystem-fs`); no `CLOADER`, `CLOAD`, `CLOAD_UNP`, `CLOAD_LLD`, `BUILD_SY`, `FINDSPAR`, `ALLOC_OP`, `FINDSPARE` match.
+- Checked other `.VOL` volumes in complete `files.zip` (`15SYS1`, `15SYS2`, `ADAP6502`, `IV2UTILS`, `VOLITION`); no match. Scratch extractor not committed; original external disk images not modified.
+- `libexplain` remains missing for building `ucsd-psystem-fs`; custom read-only scan used only to inspect `SOURCEIV`, not needed for repo. Separate 68000 UCSD disks + `68k_ucsd_dsks.zip` remain unchecked.
+- No boot code change. **CLOADER applet source still not located.**
