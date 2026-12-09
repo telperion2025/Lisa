@@ -135,3 +135,9 @@
 - `CLOAD_LLD 0x808FA` = `MOVE.L -14(A6),D0`; `0x808FE` = `ADDQ.L #8,D0`; `0x80900` = `MOVE.L D0,-(A7)`.
 - **`CLOAD_LLD 0x80902` = `JSR 0x7F768`.** `0x80906` is `A0`/return continuation for trampoline. Called address pushed is `-14(A6)+8=0x520408`.
 - `CLOAD_LLD` called target check should refer to `CLOAD_LLD 0x80902`, not `0x808FA`.
+
+## 2026-12-09 - CLOAD_UNP calls BUILD_SY, not CLOAD_LLD
+- `CLOAD_UNP 0x80864` actual `_ea` target is `0x802FA BUILD_SY`, not `CLOAD_LLD`. `BUILD_SY` has `LINK A6,#-48`; preceding name marker `BUILD_SY\0\0`.
+- Therefore `CLOAD_UNP` is a conditional wrapper that calls `BUILD_SY`; it does not itself call `CLOAD_LLD`. `BUILD_SY` may perform its own reads/setup; on current conditional Workshop run it returns before the halting `CLOAD_LLD`.
+- Conditional at `ALLOC_OP 0x80C66/0x80C6A` after `INITMEDI`: `EORI.B #1,D0`; `BEQ 0x80C74`; when `INITMEDI` returned success, `CLOAD_UNP` at `0x80C7E` was called in current run.
+- Simple tag runs that first `CLOAD_LLD` comes from `ALLOC_OP 0x80CC4`, not `CLOAD_UNP`, depend on earlier `CLOAD_UNP` having already run; current `CLOAD_LLD` still is halting on `0x520408`.
