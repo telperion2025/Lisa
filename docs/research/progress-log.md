@@ -389,3 +389,8 @@ Zero `*A4` path `0x808D2` differs; no claim it has same `D5` expression.
 - Test `X` candidates from raw `4E56/48E7/4E75/4EBA/4ED0`, known checkpoints `0x486`, `0x8FA`, `0x170`, `X=0x408`, `RTS/MOVEM` offsets, run `0x7F768`, max 50-100 steps, check `0x80906`. **No `X`.**
 - Fallback scan **every even `X` `0x0000..0x1FFF`** in scratch, 50 steps; **no `X`.**
 - Confirms called-address choice inside already-loaded scratch isn't sufficient; called routine contents / caller state / other scratch region / called address generated elsewhere remains.
+
+## 2026-12-09 - global called-address scan negative
+- Cloned called address test at `0x7F768`, replace called address arg, check `0x80906`, max 50 steps.
+- Enumerate `4E56`, `48E7`, `4E75`, `4EBA`, `4ED0` byte-pattern candidates in physical `0x000000-0x1FFFFF`; `1968` candidates.
+- **Only hit `0x80902`.** It re-enters `JSR 0x7F768`, not verified called routine; discard artifact. No other called address with those patterns returns. Raw-pattern scans still don't prove absence of called routine at misaligned boundary / no-pattern address.
