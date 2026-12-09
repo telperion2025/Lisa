@@ -106,3 +106,11 @@
 - Correction to earlier note: `0x808F6` calls `0x7FE26`; `0x7FE26` returns to `0x808FA`. `0x808F6` does not itself directly call `0x7FE42`. Boot-image disassembly address prints with wrong base were corrected; runtime probes are authoritative.
 - `0x7FE26` analysis: uses `D7`; computes/calls `0x7FDE0` (multiply-related); writes `(A4)`; returns. Halt at `0x8088C` occurs in caller chain after `0x7FE26`, when `0x808FA` calls `0x7F768` with `A1=-14(A6)+8=0x520408`. Missing upstream initialization/called-routine loading remains.
 - Full test suite check on my changes + original baseline `172c90c`: my CPU tests are not regressions; 5 MMU invalid-segment tests already fail on baseline. Known env-only test missing `images/disks/Apple_Lisa_TOSEC_2012_04_23.zip`.
+
+## 2026-12-09 - precise 8088C derivation + corrected A5 offsets
+- `A5=0x7EEE0`. Correct addresses: `-4(A5)=0x7EEDC`, `-178(A5)=A5-0xB2=0x7EE2E`, `-378(A5)=A5-0x17A=0x7ED66`, `-570(A5)=A5-0x23A=0x7ECA6`, `-626(A5)=A5-0x272=0x7EC6E`.
+- Caller `0x80C8C` sets `D7.w = *(A5-178) + 0x11` at `0x80C9C-0x80CB2`; observed `*(A5-178)=0x18`, `D7=0x29`. Caller at `0x80CBE/CC4` passes `12(A6)=A5-626=0x7EC6E`, `14(A6)=0x2522`, `16(A6)=0x1600`, `20(A6)=0x1600` to `0x8088C`.
+- Inside `0x8088C`, `A4=*12(A6)=0x7EC6E`. `*A4` observed `0x1200`, then at `0x808C6` set to `D7 * 0x20000 = 0x520000`. `D5 = 20(A6) - old(*A4) + 16(A6)`; observed `D5=0x400`.
+- `-14(A6) = D5 + *A4(new) = 0x400 + 0x520000 = 0x520400`. `0x808FA` pushes `-14(A6)+8 = 0x520408`. Full check: `-14(A6)=20+16 - old(*A4) + D7*0x20000 = 0x1600 + 0x1600 - 0x1200 + 0x520000 = 0x520400`.
+- Confirmed writes instrumentation on correct globals: `*0x7EC6E: 0 -> 0x1200 -> 0x520000`; `*0x7EE2E=0x18`. `*0x7EC6E` is accumulator `A4`, not directly `D7`. Called target is `D7*0x20000 + 20 +16 - old + 8` after `0x808FA`.
+- FE1D76 read verification on actual Workshop calls: for calls reachable under current mapping, post-call `A1[0:12]==read_tag(block)` and `A2[0:512]==read_block(block)`. But FE1D76 does not target `0x520400/0x520408`, and it does not populate called target. Whether `D1->block` mapping matches real Lisa `CONVERT` beyond my inverse tests remains unverified.
