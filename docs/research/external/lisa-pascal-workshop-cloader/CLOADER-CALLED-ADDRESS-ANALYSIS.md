@@ -641,3 +641,219 @@ scans were run; any check not listed here isn't claimed as run.
 No `[TBD]` was converted to `[C]` or `[S]`; no unverified called address,
 called routine, `block`, scratch output, `sorg`, `slim`, source location, or
 side effect was invented. Remaining `[TBD]` areas aren't implied complete.
+
+## Correction: full Lisa OS source in `Hans_Otten`, `source-LOADER`, `LOADSEG`, `MOVEMULTIPLE`, `UNPACKCODE`
+
+User correction checked directly. The `Hans_Otten` repo-root tree **does contain full
+Lisa OS source**, including `Hans_Otten/Lisa_Source`, `LISA_OS`, `OS`, `LIBS`,
+`LIBHW`, `Lisa_Toolkit`, `APPS`, `DICT`, `Linkmaps 3.0`, `Linkmaps and Misc. 3.0`,
+`OS exec files`, etc. It does **not**, by inspection, contain matching Pascal
+Workshop `CLOADER`, `CLOADER.TEXT`, `CLOADER.PAS`, `CLOADER.ASM`, `CLOADER.OBJ`,
+`CLOADSEG`, `CLOAD_UNP`, `CLOAD_LLD`, `CLOAD_DEB`, `BUILD_SY`, `FINDSPAR`, or
+`SYSTEM.LLD` **Pascal Workshop** source disk.
+
+A recursive rescan of all 1,473 files in `Hans_Otten`, raw + high-bit-cleared +
+Lisa-space-expanded + printable + filename, case-insensitive, found no `CLOAD*`.
+Properly extracted `Pascal_Compiler_Source_1984` `Pas_1`, `Pas_2`, `Pas_3`, `Gen`,
+`Tests`, `Pascal_Compiler_Source_1984`, `SOURCEIV`, `COMPIV`, etc. were checked;
+apparent raw `.dc42` matches for `FILLBUF`, `FIND_POS`, `BUILD_SY`, `FINDSPAR`,
+`LOADSYS`, etc. in raw disk images aren't extracted-source proof. Separately, real
+name collisions exist.
+
+### Lisa OS `source-LOADER`, which isn't `CLOADER`
+
+`Hans_Otten/Lisa_Source/LISA_OS/OS/source-LOADER.TEXT.unix.txt`, `PROGRAM LOADER`,
+which Apple Lisa OS loader, contains:
+
+```text
+FINDSPARE             not `FINDSPAR`; round-up page remainder
+FINDSPARE(size)       value=ceil(size/pagesize)*pagesize; returns value-size
+SETMMU                origin=base/pagesize; limit=roundup(length)/pagesize
+LOADSYS
+BUILD_SYSGLOBAL
+LOADSEG
+LOAD_LLD
+LOAD_UNPACKTABLE
+LOADCODE
+FINDMAINENTRY         actual name; checkpoint shorthand `FINDMAIN`
+ALLOC_OP
+FILLBUF
+FIND_POS              verified Pascal Workshop `CLOADER` uses `FIND_POS`;
+                      Lisa OS `source-ldlfs`, which has `FIND_POSITION`, not
+                      necessarily this `FIND_POS`
+GETBYTE
+GETWORD
+GETLONG
+MOVEMULTIPLE
+MOVER
+UNPACKCODE
+SYSTEM.LLD
+SYSTEM.UNPACK
+SYSTEM.OS
+SYSTEM.BT_*
+```
+
+`LOADSYS`, which actual full source, begins `lld_name='SYSTEM.LLD'`,
+`codename='SYSTEM.OS'`, `unpkT_name='SYSTEM.UNPACK'`, `LOAD_DEBUGGER`,
+`LOAD_UNPACKTABLE(unpkt_name,unpktaddr)`, `OPENINPUT(lld_name)`, `LOAD_LLD`,
+`OPENINPUT(codename)`, `ALLOC_SCREEN_DATA`, `BUILD_SYSGLOBAL`, `INSTALL_LLD`,
+`LOADCODE`, `MAKESUPSTK`, `FINDMAINENTRY`, `ALLOC_OP`. Comment requires
+`SYSTEM.UNPACK` + `SYSTEM.LLD`, which LOS `SYSTEM.LLD` can share MMU with low
+level drivers. This is Lisa OS `LOADSYS`, not proof Pascal Workshop `CLOADER`.
+
+### `LOADSEG` called-address production verified in Lisa OS source
+
+`LOADSEG(segnumb,jtbase,mmuselect,hi_or_lo,seglength,segbase,with_jt)` reads one
+segment; `X=segbase` code-header base. Object markers in this source:
+
+```text
+nameblock      = $FF80 / 0x80 marker as byte; Pascal byte value -128
+endblock       = $FF81 / 0x81 marker as byte; Pascal byte value -127; 0x81 on disk
+codeblock      = $FF85 / 0x85 marker as byte; Pascal byte value -123; 0x85 on disk
+packcodeblock  = $FFA0 / 0xA0 marker as byte; Pascal byte value -96;  0xA0 on disk
+execblock      = $FF98 / 0x98 marker as byte; Pascal byte value -104
+versionctrl    = $FF99 / 0x99 marker as byte; Pascal byte value -103
+packtable      = $FFA1 / 0xA1 marker as byte; Pascal byte value -95;  0xA1 on disk
+darn_nonsense  = $FF9E / 0x9E marker as byte; Pascal byte value -98
+```
+
+`codeheader` 8 bytes:
+
+```text
+hdr     int1
+size1   int1
+size2   int2       {blocksize}
+reloff  int4       {reloffset / relocation offset}
+```
+
+Loop, `FILLBUF(search_ptr)`, `GETBYTE`, `GETBYTE`, `GETWORD`, `search_ptr`,
+`blocksize`, `header`, `endblock`, `counter`, rejects `counter<>0` / `blocksize<=0`.
+
+Unpacked `codeblock`, `lenpacked=0`, `lenunpacked=0` or from jump table:
+
+```text
+seglength = blocksize           if lenunpacked=0
+seglength = lenunpacked         otherwise
+X = BGETSPACE(..., seglength, onpage)
+reloffset = GETLONG
+MOVEMULTIPLE(seglength-8, X+8)  {read normal code; leave 8-byte header}
+X[0..7] = codeheader(hdr=codeblock,size1=0,size2=seglength,reloff=reloffset)
+X+8, which first byte of called routine / code, populated
+seglength -= 8
+```
+
+Packed `packcodeblock`, `lenpacked<>0`:
+
+```text
+MOVEMULTIPLE(lenpacked-8, X+8)  {read packed code; leave 8-byte header}
+X[0..7] = codeheader(hdr=codeblock,size1=0,size2=seglength,reloff=reloffset)
+UNPACKCODE(version=p_unpackTab.packversion,
+           pinbuf=X+12,
+           poutbuf=X+8,
+           ptable=p_unpackTab + 8,
+           sizepacked=lenpacked-12,
+           sizeunpacked=lenunpacked-8)
+```
+
+Note `X+12`, not `X+8`, packed input; `X+8`, which output `X+8`, output buffer;
+`X` has reconstructed 8-byte header; `X+4` leftover from packed block? Source
+`MOVEMULTIPLE(lenpacked-8,X+8)` then `UNPACKCODE` reads `X+12`, output `X+8`.
+Packed `PACKEDCODE` body has `address:int4`, `unpacked_code_size:int4`, packed
+code; source `UNPACKCODE`, which `LisaPascalCrossCompiler`, confirms `PACKEDCODE`
+block `0xA0`, `PACKTABLE` `0xA1`, table version `1`, 256 words, output `CODEBLOCK`
+`0x85`, `address`, code; `UNPACKCODE` itself reads backwards; `X+8`, output start;
+`A0`, `A1`, `A2`, `A3`, `A4`, `D0-D7`, `SZ`, `FIFO`, `COPY1ST`, `COPY2ND`,
+`COPYD3`, `COPYWRD`, `GETWORD`, etc.; `UNPACK`, which `SYSTEM.UNPACK`, which
+source `source-UNPACK`, which matching `UNPACKCODE`, which LOS `SYSTEM.UNPACK`.
+
+### `MOVEMULTIPLE`, `FILLBUF`, `FIND_POSITION`, `READ_PAGE`, `READ_BLOCK`, `READ_SEQ`, `FE1D76`, `D1`, `block`, scratch `sorg`, output offset
+
+Lisa OS `source-ldlfs`, which `FILLBUF`, `MOVEMULTIPLE`, `GETBYTE`, `GETWORD`,
+`GETLONG`, `FIND_POSITION`, `READ_PAGE`, `READ_BLOCK`, `READ_SEQ`, `buf`, `hdr`,
+`bufsize`, `nextbyte`, `curr_page`, `last_page`, `ld_filemap`, `block0`,
+`driveselect`, `search_ptr`, etc.
+
+```text
+FILLBUF(byteadr):
+  curr_page = byteadr div bufsize
+  nextbyte  = byteadr - curr_page*bufsize
+  if curr_page changed:
+      FIND_POSITION(curr_page, blocknumb, length)
+      READ_PAGE(blocknumb)
+```
+
+```text
+FIND_POSITION(block, var adr, len):
+  walk ld_filemap; find contiguous run; return disk address + contiguous length
+  adr = ld_filemap[nextentry].address + (block - abspage)
+  len = numb_pages - (block - abspage)
+```
+
+```text
+READ_PAGE(spage):
+  READ_BLOCK(status, driveselect, block0 + spage, buf, hdr)
+
+MOVEMULTIPLE(bytecount,destination):
+  first copy available buf[nextbyte...] to destination; advance nextbyte;
+  while bytecount >= bufsize:
+      FIND_POSITION(curr_page+1, blocknumb, length)
+      pages=min(length, bytecount div bufsize)
+      READ_SEQ(status,driveselect,block0+blocknumb,pages,destination,hdr)
+      direct disk-to-memory reads; curr_page; destination; bytecount; blocknumb
+  final FILLBUF((curr_page+1)*bufsize); copy remaining bytes
+```
+
+```text
+GETBYTE: buf[nextbyte++], FILLBUF((curr_page+1)*bufsize) at page end
+GETWORD: big-endian; GETBYTE hi + GETBYTE lo; undo sign extension
+GETLONG: GETWORD hi + GETWORD lo; undo sign extension
+```
+
+Conditional `FE1D76`, which reads 12 tag + 512 data, is **not** shown to equal
+Lisa OS `READ_BLOCK`, `READ_PAGE`, `READ_SEQ`, or `ASM_READ_BLOCK`. Current
+Pascal Workshop repro instrumentation shows `CLOADER` FE1D76 reads go through
+`0x7FD2A`, not `CLOADER`, which inside `FILLBUF`, which reads `X+8`, which
+`MOVEMULTIPLE`, which source `source-ldlfs`; don't conflate unless authoritative
+source proves it. Current verified `CLOADER`, which `FILLBUF`, which reads
+`A5-9354`, which called `0x7FD2A`, not `READ_PAGE`, which `ASM_READ_BLOCK`.
+We still need which `FE1D76 block + D1 + A2 output offset + scratch sorg +
+scratch output + disk block + source output offset` produces `X+8`, which called
+routine at `X+8`; `D1→block`, `block_to_address`, `address_to_block`, `sides`,
+`track`, `sector`, `side`, `block0`, `FIND_POSITION`, `curr_page`, `nextbyte`,
+`blocknumb`, `output offset`, `scratch sorg*512`, `sorg`, `slim`, `FINDSPAR`,
+`FINDSPARE`, `CLOADER`, `CLOADSEG`, `CLOAD_UNP`, `CLOAD_LLD`, `BUILD_SY`,
+`SYSTEM.UNPACK`, `SYSTEM.OS`, `SYSTEM.LLD`, `SYSTEM.BT`, `D5+8`, `X+8`, `X`,
+`X+8`, `X`, `X_offset`, `X+8_offset`, `D5`, `D4`, `D6`, `D7`, called address,
+`reloffset`, `blocksize`, `seglength`, `lenpacked`, `lenunpacked`, etc. remain
+to verify.
+
+### What Lisa OS `source-LOADER` does not prove
+
+* No `CLOADER`, `CLOADSEG`, `CLOAD_UNP`, `CLOAD_LLD`, `BUILD_SY`, `FINDSPAR`,
+  `CLOADER.OBJ`, `CLOADER.TEXT`, `CLOADER.PAS`, `CLOADER.ASM`, `SYSTEM.LLD`
+  Pascal Workshop source disk, called routine name, called routine prologue,
+  source symbol map, linker map, assembly listing, or called routine side
+  effects at Pascal Workshop `CLOAD_LLD 0x80906`.
+* `ALLOC_OP`, which Lisa OS `ALLOC_OP`, allocates outer process syslocal + user
+  stack; Pascal Workshop `ALLOC_OP`, which calls `CLOAD_UNP`, `CLOADSEG`,
+  `CLOAD_LLD`, `BUILD_SY`, `FINDSPAR`, `CLOADER`, `SYSTEM.LLD`, etc., not same.
+* `FINDSPARE`, which Lisa OS rounds segment allocation; `FINDSPAR`, which Pascal
+  Workshop scratch/MMU called address, not same.
+* `LOAD_LLD`, which Lisa OS `LOAD_LLD`, reads low-level driver `SYSTEM.LLD` via
+  `LOADSEG(...,with_jt=false)`; Pascal Workshop `CLOAD_LLD`, which calls `X+8`,
+  not proven same called address semantics beyond `X+8` code-header analogy.
+* `LOADSYS`, `LOADCODE`, `FINDMAINENTRY`, `LOADSEG`, `LOAD_UNPACKTABLE`,
+  `BUILD_SYSGLOBAL`, `FINDSPARE`, `FILLBUF`, `FIND_POS`, `GETBYTE`, `GETWORD`,
+  `GETLONG`, `MOVEMULTIPLE`, `UNPACKCODE`, which Lisa OS, are reusable verified
+  patterns, not `CLOADER` called-address production.
+* Lisa OS `SYSTEM.LLD`, `SYSTEM.UNPACK`, `SYSTEM.OS`, `SYSTEM.BT`, `DRIVERS.OBJ`,
+  `DRIVERL.OBJ`, `FCSYSTEM.LLD`, `SYSTEM.LLD + SYSTEM.UNPACK`, `LibHW-BUILDLLD`,
+  which builds LOS `SYSTEM.LLD`, not proven Pascal Workshop `CLOADER`.
+* `SOURCE-CD`, `SOURCE-STARTUP`, `SOURCE-UNPACK`, `SOURCE-PROF`, `SOURCE-TWIG`,
+  `SOURCE-PROF`, `SOURCE-LDASM`, `SOURCE-SYSGLOBAL`, `SOURCE-MOVER`, etc. checked
+  for movemultiple/disk reads; no `CLOADER`.
+* Full Lisa OS source contradicts blanket “nothing called `CLOADER` anywhere”;
+  correct scope is no matching **Pascal Workshop `CLOADER`, `CLOAD*`, `BUILD_SY`,
+  `FINDSPAR`, etc.**, but real Lisa OS `LOADER`, `LOADSYS`, `LOADSEG`, `LOAD_LLD`,
+  `LOADCODE`, `FILLBUF`, `GETBYTE`, `GETWORD`, `GETLONG`, `FINDSPARE`, `ALLOC_OP`
+  source exists.
