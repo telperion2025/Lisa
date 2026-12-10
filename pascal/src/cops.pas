@@ -54,6 +54,11 @@ type
     constructor Create;
     { Power-on: keyboard id reset code and the mouse plug. }
     procedure PowerOn;
+    { The reset line (keyboard VIA PB0) released: the COPS restarts and
+      sends the keyboard id and the mouse plug again, which the boot ROM
+      waits for after pulsing the line [C, ROM H $FE0AAA/$FE0AC4 and the
+      scan at $FE09C2]. The clock keeps running. }
+    procedure ResetReleased;
     { CRDY as read on PB6: False = low = ready for a command. }
     function Crdy: Boolean; inline;
     procedure Tick;
@@ -156,6 +161,15 @@ begin
   ClkS := N[13] * 10 + N[14];
   ClkT := N[15];
   ClkTicks := 0;
+end;
+
+procedure TCops.ResetReleased;
+begin
+  SetLength(Fifo, 0);
+  Gap := 0;
+  PortOn := True;
+  SetMode := False;
+  PowerOn;
 end;
 
 procedure TCops.PowerOn;

@@ -108,6 +108,8 @@ var
   op: Word;
   msg: string;
   failByGroup: array[0..15] of Integer;
+  expCyc: LongWord;
+  cycFails: Integer;
   gotPairs: array of array[0..1] of LongWord;
   tmp0, tmp1: LongWord;
 
@@ -158,7 +160,7 @@ begin
   F := TFileStream.Create(ParamStr(1), fmOpenRead);
   bus := TVecBus.Create;
   cpu := TM68000.Create(bus);
-  total := 0; fails := 0; skipped := 0;
+  total := 0; fails := 0; skipped := 0; cycFails := 0;
   FillChar(failByGroup, SizeOf(failByGroup), 0);
   while F.Position < F.Size do
   begin
@@ -167,6 +169,7 @@ begin
     ReadState(expS);
     expNW := ReadU32;
     for i := 0 to MAXW - 1 do begin expW[i, 0] := ReadU32; expW[i, 1] := ReadU32; end;
+    expCyc := ReadU32;
     Inc(total);
     op := code[0];
 
@@ -228,6 +231,11 @@ begin
     if gotS.SSP <> expS.SSP then msg := msg + ' SSP';
     if (gotS.SR and ($A700 or ccrMask)) <> (expS.SR and ($A700 or ccrMask)) then msg := msg + ' SR';
     if gotS.PC <> expS.PC then msg := msg + ' PC';
+    if (msg = '') and (LongWord(cpu.LastCycles) <> expCyc) then
+    begin
+      msg := Format(' CYCLES(%d vs %d)', [cpu.LastCycles, expCyc]);
+      Inc(cycFails);
+    end;
 
     { writes: sort ours, compare with Musashi's (first MAXW) }
     SetLength(gotPairs, bus.NW);
@@ -263,7 +271,8 @@ begin
       end;
     end;
   end;
-  WriteLn(Format('%d vectors, %d failed, %d skipped (Musashi deviations)', [total, fails, skipped]));
+  WriteLn(Format('%d vectors, %d failed (%d on cycles), %d skipped (Musashi deviations)',
+    [total, fails, cycFails, skipped]));
   if fails > 0 then
   begin
     Write('failures by line:');

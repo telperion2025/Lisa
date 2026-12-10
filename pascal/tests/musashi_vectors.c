@@ -8,7 +8,8 @@
  * the start PC hold the instruction stream; every other unwritten byte is
  * mem_hash(addr). Each record (little-endian uint32 unless noted):
  *   in : d0-d7 a0-a6 usp ssp sr pc, code[6] (uint16)
- *   out: d0-d7 a0-a6 usp ssp sr pc, nwrites, then MAXW x (addr, value)
+ *   out: d0-d7 a0-a6 usp ssp sr pc, nwrites, then MAXW x (addr, value),
+ *        then the clock cycles Musashi counted
  * Writes are the final value of each byte written, sorted by address.
  */
 #include <stdio.h>
@@ -106,7 +107,7 @@ int main(int argc, char **argv) {
         for (int i = 0; i < 8; i++) m68k_set_reg(M68K_REG_D0 + i, d[i]);
         for (int i = 0; i < 7; i++) m68k_set_reg(M68K_REG_A0 + i, a[i]);
         m68k_set_reg(M68K_REG_PC, pc);
-        m68k_execute(1);
+        int cycles = m68k_execute(1);
 
         for (int i = 0; i < 8; i++) put32(out, d[i]);
         for (int i = 0; i < 7; i++) put32(out, a[i]);
@@ -121,6 +122,7 @@ int main(int argc, char **argv) {
         int k = nw > MAXW ? MAXW : nw;
         put32(out, nw);
         for (int i = 0; i < MAXW; i++) { put32(out, i < k ? pairs[i][0] : 0); put32(out, i < k ? pairs[i][1] : 0); }
+        put32(out, (uint32_t)cycles);
     }
     fclose(out);
     return 0;

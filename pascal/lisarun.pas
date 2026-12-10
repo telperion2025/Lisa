@@ -5,6 +5,7 @@
             [--no-forcing] [--no-fdc] [--fdc-log] [--cops-log] [--exceptions]
             [--screen FILE.pbm] [--input FILE] [--hd FILE] [--hd-log]
             [--boot-hd] [--fixed-clock] [--clock YYYY-MM-DD[THH:MM]]
+            [--speed turbo|lisa|cycles] [--sound FILE.wav]
 
   --profile prints the 40 busiest PCs and the exceptions taken; --dump prints
   logical memory (hex ADDR:LEN, supervisor view) after the run; --mmu prints
@@ -26,6 +27,15 @@
   controller out and lets invalid MMU segments pass through, as the Python
   reference does (lockstep uses it).
 
+  --speed sets the timing. turbo (the default) gives the devices one E
+  clock per instruction and runs as fast as the host can, many times a
+  real Lisa. lisa counts the 68000's clock cycles (5.09376 MHz) and gives
+  the devices one E clock per 10 of them, and holds the run to the wall
+  clock: the speed of a real Lisa. cycles counts cycles the same way but
+  runs as fast as it can (emulated time is still the Lisa's). --sound
+  records the speaker to a WAV file (22050 Hz, 16-bit mono, in emulated
+  time).
+
   --trace writes one line per step to standard output (the lockstep format,
   see machine.pas); the summary goes to standard error.
 
@@ -34,12 +44,12 @@ program lisarun;
 
 {$mode objfpc}{$H+}{$R-}{$Q-}
 
-uses SysUtils, DateUtils, Math, m68k, lisammu, machine, bringup, floppyctl, inputscript;
+uses SysUtils, DateUtils, Math, m68k, lisammu, machine, bringup, floppyctl, inputscript, speaker;
 
 var
   M: TLisaMachine;
   steps, done: QWord;
-  disk, romDir, screenFile, inputFile, hdFile, clockArg: string;
+  disk, romDir, screenFile, inputFile, hdFile, clockArg, soundFile, speed: string;
   hdLog, fixedClock: Boolean;
   script: TInputScript;
   forcing: Boolean;
@@ -135,6 +145,8 @@ begin
     else if ParamStr(i) = '--fixed-clock' then fixedClock := True
     else if (ParamStr(i) = '--clock') and (i < ParamCount) then begin Inc(i); clockArg := ParamStr(i); end
     else if ParamStr(i) = '--boot-hd' then BootFromHardDisk := True
+    else if (ParamStr(i) = '--speed') and (i < ParamCount) then begin Inc(i); speed := ParamStr(i); end
+    else if (ParamStr(i) = '--sound') and (i < ParamCount) then begin Inc(i); soundFile := ParamStr(i); end
     else if ParamStr(i) = '--cops-log' then M.Bus.IO.Cops.Log := True
     else if ParamStr(i) = '--fdc-log' then M.Bus.IO.Fdc.Log := True
     else if (ParamStr(i) = '--watch') and (i < ParamCount) then
@@ -150,12 +162,20 @@ begin
     else if (ParamStr(i) = '--rom-dir') and (i < ParamCount) then begin Inc(i); romDir := ParamStr(i); end
     else
     begin
-      WriteLn(StdErr, 'usage: lisarun [--disk PATH] [--steps N] [--trace] [--trace-from N] [--profile] [--dump ADDR:LEN] [--watch ADDR:LEN] [--mmu] [--rom-dir DIR] [--no-forcing] [--no-fdc] [--fdc-log] [--cops-log] [--exceptions] [--screen FILE.pbm] [--input FILE] [--hd FILE] [--hd-log] [--boot-hd] [--fixed-clock] [--clock YYYY-MM-DD[THH:MM]]');
+      WriteLn(StdErr, 'usage: lisarun [--disk PATH] [--steps N] [--trace] [--trace-from N] [--profile] [--dump ADDR:LEN] [--watch ADDR:LEN] [--mmu] [--rom-dir DIR] [--no-forcing] [--no-fdc] [--fdc-log] [--cops-log] [--exceptions] [--screen FILE.pbm] [--input FILE] [--hd FILE] [--hd-log] [--boot-hd] [--fixed-clock] [--clock YYYY-MM-DD[THH:MM]] [--speed turbo|lisa|cycles] [--sound FILE.wav]');
       Halt(2);
     end;
     Inc(i);
   end;
   SetTextBuf(Output, outBuf, SizeOf(outBuf));
+  if speed = 'lisa' then begin M.CycleTiming := True; M.RealTime := True; end
+  else if speed = 'cycles' then M.CycleTiming := True
+  else if (speed <> '') and (speed <> 'turbo') then
+  begin
+    WriteLn(StdErr, 'lisarun: --speed is turbo, lisa or cycles');
+    Halt(2);
+  end;
+  if soundFile <> '' then M.Bus.IO.Speaker := TSpeaker.Create;
 
   M.LoadRomPair(IncludeTrailingPathDelimiter(romDir) + 'lisa2_boot_lo_H.bin',
                 IncludeTrailingPathDelimiter(romDir) + 'lisa2_boot_hi_H.bin');
@@ -201,6 +221,17 @@ begin
   WriteLn(StdErr, Format('%d steps in %d ms (%.2fM/s); PC=%.6x SR=%.4x setup=%d ctx=%d',
     [done, ms, done / Max(ms, 1) / 1000, M.Cpu.PC and $FFFFFF, M.Cpu.GetSR,
      Ord(M.Bus.Mmu.Setup), M.Bus.Mmu.Context]));
+  { A real Lisa runs the same instructions in Cycles / 5.09376 MHz. }
+  WriteLn(StdErr, Format('emulated time %.2f s (%d E clocks); %d CPU cycles, %.1fx a real Lisa',
+    [M.Bus.IO.Ticks / E_CLOCK_HZ, M.Bus.IO.Ticks, M.Cpu.Cycles,
+     M.Cpu.Cycles / (E_CLOCK_HZ * 10.0) * 1000 / Max(ms, 1)]));
+  if M.Bus.IO.Speaker <> nil then
+  begin
+    M.Bus.IO.Speaker.SaveWav(soundFile);
+    WriteLn(StdErr, Format('sound: %.2f s sounding, %d samples, peak %d, saved to %s',
+      [M.Bus.IO.Speaker.SoundTicks / E_CLOCK_HZ, M.Bus.IO.Speaker.Samples,
+       M.Bus.IO.Speaker.Peak, soundFile]));
+  end;
   if M.Cpu.Halted then WriteLn(StdErr, 'halted: double bus fault')
   else if M.Cpu.Stopped then WriteLn(StdErr, 'stopped (STOP instruction)');
   with M.Bus.IO.Fdc do
