@@ -35,14 +35,14 @@ EOF
 
 SCRIPT=build/install-workshop.input
 {
-  echo "16000000 mouseto 600 208"     # Install
-  echo "16500000 click"
-  echo "30000000 mouseto 600 121"     # OK: the disk on the internal connector
-  echo "30500000 click"
-  echo "40000000 mouseto 600 173"     # Continue: erase and initialize
-  echo "40500000 click"
-  echo "100000000 mouseto 600 70"     # Don't Share (no MacWorks part)
-  echo "100500000 click"
+  echo "25000000 mouseto 600 208"     # Install
+  echo "+500000 click"
+  echo "+20000000 mouseto 600 121"    # OK: the disk on the internal connector
+  echo "+500000 click"
+  echo "+15000000 mouseto 600 173"    # Continue: erase and initialize
+  echo "+500000 click"
+  echo "+80000000 mouseto 600 70"     # Don't Share (no MacWorks part)
+  echo "+500000 click"
   for d in 2 3 4 5 6 1; do
     case $d in
       1) f="$WS/688-0036_Pascal_Workshop_3.0_1.dc42" ;;
@@ -53,13 +53,13 @@ SCRIPT=build/install-workshop.input
     echo "+1 mouseto 600 118"         # Continue
     echo "+500000 click"
   done
-  echo "+20000000 mouseto 607 117"    # OK: minimal Workshop installed
+  echo "+40000000 mouseto 607 117"    # OK: minimal Workshop installed
   echo "+500000 click"
   echo "+20000000 screen build/install-done.pbm"
 } > "$SCRIPT"
 
 rm -f "$HD"
-build/lisarun --hd "$HD" --input "$SCRIPT" --steps 1000000000 2>&1 | grep -v '^input:'
-echo "installed onto $HD; booting it:"
+build/lisarun --hd "$HD" --input "$SCRIPT" --steps 1400000000 2>&1 | grep -v '^input:'
+echo "installed onto $HD; starting up from it (boot ROM, no shortcuts):"
 printf '60000000 screen build/workshop-boot.pbm\n' > build/boot-hd.input
-build/lisarun --disk '' --hd "$HD" --boot-hd --input build/boot-hd.input --steps 60000000 2>&1 | grep -v '^input:'
+build/lisarun --disk '' --hd "$HD" --no-forcing --input build/boot-hd.input --steps 60000000 2>&1 | grep -v '^input:'

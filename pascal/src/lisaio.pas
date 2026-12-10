@@ -14,7 +14,7 @@ unit lisaio;
 
 interface
 
-uses floppyctl, cops, profile;
+uses floppyctl, cops, profile, scc;
 
 type
   TVIA6522 = class
@@ -58,6 +58,7 @@ type
     Via1, Via2: TVIA6522;
     Fdc: TFloppyController;
     Cops: TCops;
+    Scc: TScc;
     { ProFile on the parallel port, or nil (nothing attached). }
     HardDisk: TProFile;
     HdBusyLine: Boolean;
@@ -75,9 +76,36 @@ type
       address bits 20-15 of the frame buffer (90 bytes a line, 720x364). }
     VideoLatch: Byte;
     FrameTicks: Integer;
+    { E clocks owed for I/O accesses: the 68000 waits for the E clock on a
+      VIA (VPA) cycle and the board adds wait states elsewhere, so each I/O
+      access costs about one more E clock [S, 6522/68000 data sheets; the
+      ROM's video test counts on it: 3572 polls of the status register must
+      outlast a 16.7 ms frame]. Full I/O model only. }
+    PendingTicks: Integer;
+    { Serial number [C, RM248.S RDSERN and OS SERNUM]: after syncing to the
+      vertical retrace (disable, enable, wait), the 68000 reads 56 + 56
+      words at $FE8000 (special space); bit 15 of each is one bit of the
+      video state PROM's serial number. Modelled as a 112-bit stream that
+      restarts when the retrace interrupt is enabled [S]. }
+    SerialPos: Integer;
+    { Parity [C, RM248.S PARTST; equates RM248.E]: any access to $FCE01E
+      enables parity checking and $FCE01C disables it (and clears the
+      error); $FCE006/$FCE004 turn write-wrong-parity on/off. A RAM word
+      written with wrong parity and read back while checking is on raises
+      NMI (level 7), sets status bit 1 (hard error, active low) and
+      latches the physical address, read at $FCF000 as address >> 5.
+      Full I/O model only. }
+    ParityOn, WwpOn, ParityError, NmiPending: Boolean;
+    ErrAddr: LongWord;
+    BadParity: array of LongWord;   { word addresses written with WWP on }
+    SerialBits: array[0..111] of Byte;
     { System status register $FCF801, active low [C, manual]: bit 0 soft
       error, 1 hard error, 2 vertical retrace, 3 bus timeout. Bits 4-7
       (video bit, sync, serial number) read 0 [TBD]. }
+    function SerialWord: Word;
+    procedure RamWritten(Phys: LongWord);
+    procedure ParityControl(Phys: LongWord);
+    procedure RamRead(Phys: LongWord);
     function StatusReg: Byte;
     constructor Create;
     destructor Destroy; override;
@@ -246,13 +274,87 @@ begin
   end;
 end;
 
+{ The two 56-bit halves: each is 6 data bytes and the sync byte $FF; the
+  ROM finds the sync and keeps the 6 bytes after it as 12 nibbles. With a[]
+  the 28 nibbles saved (sync $F,$F, 12, sync $F,$F, 12), its check
+  (RDSERN CheckSum) is a[24]*100 + a[25]*10 + a[26] = sum(a[0..23]) +
+  a[27] - 60. Zero data with a[26] = a[27] = 2 (last byte of the second
+  half $22; its low bit must be 0, or the sync is found a bit early)
+  satisfies it [TBD: a real machine's number]. }
+procedure InitSerial(var Bits: array of Byte);
+const
+  Half1: array[0..6] of Byte = ($00, $00, $00, $00, $00, $00, $FF);
+  Half2: array[0..6] of Byte = ($00, $00, $00, $00, $00, $22, $FF);
+var i, b: Integer;
+begin
+  for i := 0 to 6 do
+    for b := 0 to 7 do
+    begin
+      Bits[i * 8 + b] := (Half1[i] shr (7 - b)) and 1;
+      Bits[56 + i * 8 + b] := (Half2[i] shr (7 - b)) and 1;
+    end;
+end;
+
+procedure TLisaIO.RamWritten(Phys: LongWord);
+var i: Integer;
+begin
+  Phys := Phys and not 1;
+  for i := 0 to High(BadParity) do
+    if BadParity[i] = Phys then
+    begin
+      if not WwpOn then
+      begin
+        BadParity[i] := BadParity[High(BadParity)];
+        SetLength(BadParity, Length(BadParity) - 1);
+      end;
+      Exit;
+    end;
+  if WwpOn then
+  begin
+    SetLength(BadParity, Length(BadParity) + 1);
+    BadParity[High(BadParity)] := Phys;
+  end;
+end;
+
+procedure TLisaIO.ParityControl(Phys: LongWord);
+begin
+  case Phys of
+    $FCE004: WwpOn := False;
+    $FCE006: WwpOn := True;
+    $FCE01C: begin ParityOn := False; ParityError := False; end;
+    $FCE01E: ParityOn := True;
+  end;
+end;
+
+procedure TLisaIO.RamRead(Phys: LongWord);
+var i: Integer;
+begin
+  Phys := Phys and not 1;
+  for i := 0 to High(BadParity) do
+    if BadParity[i] = Phys then
+    begin
+      if not ParityError then ErrAddr := Phys;
+      ParityError := True;
+      NmiPending := True;
+      Exit;
+    end;
+end;
+
+function TLisaIO.SerialWord: Word;
+begin
+  Result := Word(SerialBits[SerialPos]) shl 15;
+  SerialPos := (SerialPos + 1) mod 112;
+end;
+
 constructor TLisaIO.Create;
 begin
   inherited Create;
+  InitSerial(SerialBits);
   Via1 := TVIA6522.Create('VIA1');
   Via2 := TVIA6522.Create('VIA2');
   Fdc := TFloppyController.Create;
   Cops := TCops.Create;
+  Scc := TScc.Create;
   FdcEnabled := True;
   { [TBD] provisional input defaults so ROM POST passes its wait loops. }
   Via1.IrbIn := $40;
@@ -299,6 +401,7 @@ end;
 destructor TLisaIO.Destroy;
 begin
   HardDisk.Free;
+  Scc.Free;
   Via1.Free;
   Via2.Free;
   Fdc.Free;
@@ -328,7 +431,9 @@ begin
       Via2.Ifr := Via2.Ifr or $02;
     end;
   end;
-  if HardDisk <> nil then TickHardDisk;
+  if HardDisk <> nil then TickHardDisk
+  { No drive on the parallel port: OCD (PB0) reads 1, cable open. }
+  else if FdcEnabled then Via1.IrbIn := Via1.IrbIn or $01;
   Inc(FrameTicks);
   if FrameTicks >= VR_PERIOD then
   begin
@@ -339,7 +444,8 @@ end;
 
 function TLisaIO.IrqLevel: Integer;
 begin
-  if Via2.Irq then Result := 2
+  if NmiPending then Result := 7
+  else if Via2.Irq then Result := 2
   else if Via1.Irq or VrPending or (FdcEnabled and Fdc.Fdir) then Result := 1
   else Result := 0;
 end;
@@ -348,6 +454,7 @@ function TLisaIO.StatusReg: Byte;
 begin
   Result := $0B;
   if not VrPending then Result := Result or $04;
+  if ParityError then Result := Result and not $02;
 end;
 
 function TLisaIO.DecodeVia(Phys: LongWord; out Via: TVIA6522): Integer;
@@ -386,6 +493,7 @@ end;
 function TLisaIO.Read(Phys: LongWord): Integer;
 var via: TVIA6522; reg: Integer;
 begin
+  if FdcEnabled and (Phys >= $FC0000) and (Phys <= $FDFFFF) then Inc(PendingTicks);
   reg := DecodeVia(Phys, via);
   if via <> nil then
   begin
@@ -407,15 +515,25 @@ begin
   if (Phys < $FC0000) or (Phys > $FDFFFF) then Exit(-1);
   case Phys of
     $FCE018: begin VrEnabled := False; VrPending := False; Exit(0); end;
-    $FCE01A: begin VrEnabled := True; Exit(0); end;
+    $FCE01A: begin VrEnabled := True; SerialPos := 0; Exit(0); end;
     $FCF801: Exit(StatusReg);
   end;
+  if FdcEnabled then
+    case Phys of
+      $FCE004, $FCE006, $FCE01C, $FCE01E: begin ParityControl(Phys); Exit(0); end;
+      $FCF000: Exit((ErrAddr shr 5) and $FFFF);
+    end;
   if (Phys >= FDC_BASE) and (Phys <= FDC_LAST) then
   begin
     if FdcEnabled then Exit(Fdc.Read(Phys - FDC_BASE));
     if (Phys >= $FCC100) and (Phys <= $FCC1FF) then Exit($FF);
     Exit(0);
   end;
+  { The SCC: odd addresses $FCD200-$FCD3FF, A1-A2 picking the register
+    (B control, A control, B data, A data) [S: decoding beyond the ROM's
+    four addresses]. }
+  if FdcEnabled and (Phys >= $FCD200) and (Phys <= $FCD3FF) and Odd(Phys) then
+    Exit(Scc.Read((Phys shr 1) and 3));
   { [TBD] IWM/FDC placeholder: $FCD000-$FCDFFF reads "ready". }
   if (Phys >= $FCD000) and (Phys <= $FCDFFF) then
   begin
@@ -435,6 +553,7 @@ end;
 function TLisaIO.Write(Phys: LongWord; Value: LongWord): Boolean;
 var via: TVIA6522; reg: Integer;
 begin
+  if FdcEnabled and (Phys >= $FC0000) and (Phys <= $FDFFFF) then Inc(PendingTicks);
   reg := DecodeVia(Phys, via);
   if via <> nil then
   begin
@@ -458,9 +577,15 @@ begin
   end;
   case Phys of
     $FCE018: begin VrEnabled := False; VrPending := False; end;
-    $FCE01A: VrEnabled := True;
+    $FCE01A: begin VrEnabled := True; SerialPos := 0; end;
     $FCE800: VideoLatch := Byte(Value);
   end;
+  if FdcEnabled then
+    case Phys of
+      $FCE004, $FCE006, $FCE01C, $FCE01E: ParityControl(Phys);
+    end;
+  if FdcEnabled and (Phys >= $FCD200) and (Phys <= $FCD3FF) and Odd(Phys) then
+    Scc.Write((Phys shr 1) and 3, Byte(Value));
   if FdcEnabled and (Phys >= FDC_BASE) and (Phys <= FDC_LAST) then Fdc.Write(Phys - FDC_BASE, Byte(Value));
   Result := (Phys >= $FC0000) and (Phys <= $FDFFFF);
 end;

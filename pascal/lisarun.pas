@@ -4,7 +4,7 @@
             [--dump ADDR:LEN] [--watch ADDR:LEN] [--mmu] [--rom-dir DIR]
             [--no-forcing] [--no-fdc] [--fdc-log] [--cops-log] [--exceptions]
             [--screen FILE.pbm] [--input FILE] [--hd FILE] [--hd-log]
-            [--boot-hd]
+            [--boot-hd] [--fixed-clock] [--clock YYYY-MM-DD[THH:MM]]
 
   --profile prints the 40 busiest PCs and the exceptions taken; --dump prints
   logical memory (hex ADDR:LEN, supervisor view) after the run; --mmu prints
@@ -16,6 +16,10 @@
   (532-byte blocks; created blank if missing, saved after the run when
   written); --hd-log prints each ProFile handshake and block; --boot-hd
   makes the boot forcing start up from the hard disk, not the floppy.
+  The clock starts at the host's local time (1980-1995 only: a later year
+  shows as the one with the same calendar); --fixed-clock starts it at
+  1984 day 1 00:00 for repeatable runs; --clock sets a date (1980-1995)
+  and time.
   --exceptions prints each bus error and each exception
   other than interrupts and TRAPs; --screen saves the frame buffer the
   video latch points at as a 720x364 PBM image. --no-fdc leaves the floppy
@@ -35,8 +39,8 @@ uses SysUtils, DateUtils, Math, m68k, lisammu, machine, bringup, floppyctl, inpu
 var
   M: TLisaMachine;
   steps, done: QWord;
-  disk, romDir, screenFile, inputFile, hdFile: string;
-  hdLog: Boolean;
+  disk, romDir, screenFile, inputFile, hdFile, clockArg: string;
+  hdLog, fixedClock: Boolean;
   script: TInputScript;
   forcing: Boolean;
   i: Integer;
@@ -128,6 +132,8 @@ begin
     else if (ParamStr(i) = '--input') and (i < ParamCount) then begin Inc(i); inputFile := ParamStr(i); end
     else if (ParamStr(i) = '--hd') and (i < ParamCount) then begin Inc(i); hdFile := ParamStr(i); end
     else if ParamStr(i) = '--hd-log' then hdLog := True
+    else if ParamStr(i) = '--fixed-clock' then fixedClock := True
+    else if (ParamStr(i) = '--clock') and (i < ParamCount) then begin Inc(i); clockArg := ParamStr(i); end
     else if ParamStr(i) = '--boot-hd' then BootFromHardDisk := True
     else if ParamStr(i) = '--cops-log' then M.Bus.IO.Cops.Log := True
     else if ParamStr(i) = '--fdc-log' then M.Bus.IO.Fdc.Log := True
@@ -144,7 +150,7 @@ begin
     else if (ParamStr(i) = '--rom-dir') and (i < ParamCount) then begin Inc(i); romDir := ParamStr(i); end
     else
     begin
-      WriteLn(StdErr, 'usage: lisarun [--disk PATH] [--steps N] [--trace] [--trace-from N] [--profile] [--dump ADDR:LEN] [--watch ADDR:LEN] [--mmu] [--rom-dir DIR] [--no-forcing] [--no-fdc] [--fdc-log] [--cops-log] [--exceptions] [--screen FILE.pbm] [--input FILE] [--hd FILE] [--hd-log] [--boot-hd]');
+      WriteLn(StdErr, 'usage: lisarun [--disk PATH] [--steps N] [--trace] [--trace-from N] [--profile] [--dump ADDR:LEN] [--watch ADDR:LEN] [--mmu] [--rom-dir DIR] [--no-forcing] [--no-fdc] [--fdc-log] [--cops-log] [--exceptions] [--screen FILE.pbm] [--input FILE] [--hd FILE] [--hd-log] [--boot-hd] [--fixed-clock] [--clock YYYY-MM-DD[THH:MM]]');
       Halt(2);
     end;
     Inc(i);
@@ -167,6 +173,11 @@ begin
     { The COPS model replaces the ready-line stub. }
     M.Bus.IO.Via2.CopsReadyStub := False;
     M.Bus.IO.Cops.PowerOn;
+    if clockArg <> '' then
+      M.Bus.IO.Cops.SetClockDate(EncodeDate(StrToInt(Copy(clockArg, 1, 4)),
+        StrToInt(Copy(clockArg, 6, 2)), StrToInt(Copy(clockArg, 9, 2))) +
+        EncodeTime(StrToIntDef(Copy(clockArg, 12, 2), 0), StrToIntDef(Copy(clockArg, 15, 2), 0), 0, 0))
+    else if not fixedClock then M.Bus.IO.Cops.SetClockFromHost;
     if hdFile <> '' then
     begin
       M.Bus.IO.AttachHardDisk(hdFile);

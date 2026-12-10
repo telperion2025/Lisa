@@ -154,6 +154,13 @@ begin
     Exit(v and mask);
   end;
   if (phys >= RamBytes) and (phys < $200000) then Exit(mask);
+  { Serial number bits at $FE8000-$FEBFFF of the special space (lisaio). }
+  if IO.FdcEnabled and not Fetch and ((phys and $FFC000) = $FE8000) then
+  begin
+    v := IO.SerialWord;
+    if N = 4 then v := (v shl 16) or IO.SerialWord;
+    Exit(v and mask);
+  end;
   if (phys + LongWord(N) - 1 < LongWord(Length(Rom))) then
   begin
     dirty := False;
@@ -166,6 +173,8 @@ begin
       Exit(v);
     end;
   end;
+  if IO.ParityOn and (Length(IO.BadParity) > 0) and (phys < RamBytes) then
+    for i := 0 to (N - 1) div 2 do IO.RamRead(phys + LongWord(2 * i));
   v := 0;
   for i := 0 to N - 1 do v := (v shl 8) or Mem[(phys + LongWord(i)) and $FFFFFF];
   Result := v;
@@ -195,6 +204,8 @@ begin
   if (phys >= ROM_BASE) and ((phys and $3FFF) + LongWord(N) - 1 <= $3FFF) then Exit;
   if phys + LongWord(N) - 1 < LongWord(Length(Rom)) then
     for i := 0 to N - 1 do OverlayDirty[phys + LongWord(i)] := True;
+  if (IO.WwpOn or (Length(IO.BadParity) > 0)) and (phys < RamBytes) then
+    for i := 0 to (N - 1) div 2 do IO.RamWritten(phys + LongWord(2 * i));
   for i := N - 1 downto 0 do
   begin
     Mem[(phys + LongWord(i)) and $FFFFFF] := Byte(Value);
