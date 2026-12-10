@@ -2,15 +2,17 @@
 
     lisarun [--disk PATH] [--steps N] [--trace] [--trace-from N] [--profile]
             [--dump ADDR:LEN] [--watch ADDR:LEN] [--mmu] [--rom-dir DIR]
-            [--no-forcing] [--no-fdc] [--fdc-log] [--screen FILE.pbm]
+            [--no-forcing] [--no-fdc] [--fdc-log] [--exceptions] [--screen FILE.pbm]
 
   --profile prints the 40 busiest PCs and the exceptions taken; --dump prints
   logical memory (hex ADDR:LEN, supervisor view) after the run; --mmu prints
   every segment that is not invalid; --watch reports each write to a logical
   range (hex ADDR:LEN) with the step and PC; --fdc-log prints each floppy
-  controller command; --no-fdc leaves the floppy controller out, as the
-  Python reference does (lockstep uses it); --screen saves the frame buffer the video latch
-  points at as a 720x364 PBM image.
+  controller command; --exceptions prints each bus error and each exception
+  other than interrupts and TRAPs; --screen saves the frame buffer the
+  video latch points at as a 720x364 PBM image. --no-fdc leaves the floppy
+  controller out and lets invalid MMU segments pass through, as the Python
+  reference does (lockstep uses it).
 
   --trace writes one line per step to standard output (the lockstep format,
   see machine.pas); the summary goes to standard error.
@@ -128,6 +130,7 @@ begin
     else if ParamStr(i) = '--mmu' then showMmu := True
     else if (ParamStr(i) = '--screen') and (i < ParamCount) then begin Inc(i); screenFile := ParamStr(i); end
     else if ParamStr(i) = '--no-fdc' then M.Bus.IO.FdcEnabled := False
+    else if ParamStr(i) = '--exceptions' then M.Cpu.ExcLog := True
     else if ParamStr(i) = '--fdc-log' then M.Bus.IO.Fdc.Log := True
     else if (ParamStr(i) = '--watch') and (i < ParamCount) then
     begin
@@ -142,7 +145,7 @@ begin
     else if (ParamStr(i) = '--rom-dir') and (i < ParamCount) then begin Inc(i); romDir := ParamStr(i); end
     else
     begin
-      WriteLn(StdErr, 'usage: lisarun [--disk PATH] [--steps N] [--trace] [--trace-from N] [--profile] [--dump ADDR:LEN] [--watch ADDR:LEN] [--mmu] [--rom-dir DIR] [--no-forcing] [--no-fdc] [--fdc-log] [--screen FILE.pbm]');
+      WriteLn(StdErr, 'usage: lisarun [--disk PATH] [--steps N] [--trace] [--trace-from N] [--profile] [--dump ADDR:LEN] [--watch ADDR:LEN] [--mmu] [--rom-dir DIR] [--no-forcing] [--no-fdc] [--fdc-log] [--exceptions] [--screen FILE.pbm]');
       Halt(2);
     end;
     Inc(i);
@@ -154,7 +157,11 @@ begin
   if disk <> '' then M.InsertDisk(disk);
   { The floppy stubs stand in for the controller; with it they are not
     needed. They stay for --no-fdc, which matches the Python reference. }
-  if not M.Bus.IO.FdcEnabled then InstallFloppyBootStubs(M);
+  if not M.Bus.IO.FdcEnabled then InstallFloppyBootStubs(M)
+  { Invalid segments bus-error, as on the hardware: the OS loads absent
+    code segments from the disk on that fault. The pass-through stays for
+    --no-fdc, which matches the Python reference. }
+  else M.Bus.Mmu.Bringup := False;
   if forcing then InstallBootForcing(M);
   M.PowerOn;
 

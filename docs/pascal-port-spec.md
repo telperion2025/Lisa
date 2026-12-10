@@ -121,6 +121,13 @@ Registers as 8 hex digits. Step counts from 1.
   it shuts down and resets the machine at about 9.5M steps. See
   `docs/worklog/2026-12-10-floppy-controller.md`.
 
+- 2026-12-10: invalid MMU segments now bus-error (the bring-up
+  pass-through stays for `--no-fdc`), and the bus error frame for a fault
+  at a jump target matches what the OS's handler expects. The OS loads the
+  shell's code segments on those faults, and the Workshop 3.0 boot reaches
+  the installer dialog by 15M steps. See
+  `docs/worklog/2026-12-10-shell-code-faults.md`.
+
 ## Order of work
 
 1. Build skeleton, Musashi vector generator, TM68000 passing vectors.
