@@ -16,6 +16,10 @@ Symlinks here provide descriptive names.
 | `lisa1_boot_lo_C.bin` | `341-0176-C.bin` | 8192 | `78d11098a4800858945e852ff65c30e3` | Lisa 1 Boot ROM Lo (C) |
 | `lisa1_boot_hi_D.bin` | `341-0175-D.bin` | 8192 | `6daf686ecadf6ae4b3dfdc268967aede` | Lisa 1 Boot ROM Hi (D, somewhat common) |
 | `lisa1_boot_lo_D.bin` | `341-0176-D.bin` | 8192 | `72dc10a4ea72d4089fa0497e03f3d462` | Lisa 1 Boot ROM Lo (D) |
+| `lisa2_boot_hi_D.bin` | `341-0175-D.bin` (copy) | 8192 | `6daf686ecadf6ae4b3dfdc268967aede` | Boot ROM Hi (D); same bytes as `lisa1_boot_hi_D.bin` |
+| `lisa2_boot_lo_D.bin` | `341-0176-D.bin` (copy) | 8192 | `72dc10a4ea72d4089fa0497e03f3d462` | Boot ROM Lo (D); same bytes as `lisa1_boot_lo_D.bin` |
+| `lisa2_boot_hi_F.bin` | `3410175F.BIN` (copy) | 8192 | `572c442ace30f575c2aad0fac0b22b23` | Lisa 2 Boot ROM Hi (F); same bytes as `_F_old` |
+| `lisa2_boot_lo_F.bin` | `3410176F.BIN` (copy) | 8192 | `cf96a9b2cabc25ead7f44aa248c81a0d` | Lisa 2 Boot ROM Lo (F); same bytes as `_F_old` |
 | `lisa2_boot_hi_F_old.bin` | `3410175F.BIN` | 8192 | `572c442ace30f575c2aad0fac0b22b23` | Lisa 2 Boot ROM Hi (F, old) |
 | `lisa2_boot_lo_F_old.bin` | `3410176F.BIN` | 8192 | `cf96a9b2cabc25ead7f44aa248c81a0d` | Lisa 2 Boot ROM Lo (F, old) |
 | `lisa2_boot_hi_H.bin` | `3410175H.BIN` | 8192 | `00f1238dd6a0a045a8d92f3c824008b6` | Lisa 2 Boot ROM Hi (H, latest LOS ROM) |
@@ -23,7 +27,12 @@ Symlinks here provide descriptive names.
 | `macxl_boot_hi_A.bin` | `3410347A.BIN` | 8192 | `90b9a859f1fef8fcb4ccac3ed04163f9` | Mac XL Boot ROM Hi (3A screen-mod) |
 | `macxl_boot_lo_A.bin` | `3410346A.BIN` | 8192 | `eb9eabf3ef0e5a1cda68c71181425b54` | Mac XL Boot ROM Lo (3A screen-mod) |
 
-To form a 16KB linear boot ROM image for emulation, interleave Hi/Lo by byte (Hi=odd bytes, Lo=even bytes) — confirm byte order against LisaEm/MAME before use.
+Part 341-0175 is always the Hi chip and 341-0176 the Lo chip. Verified for
+revisions D, F and H: `interleave_rom_pairs(lo, hi)` in `lisa_emu/machine.py`
+then yields the reset vector SSP=$000480, PC=$FE00F6; swapping the pair gives an
+invalid PC. (The D/F copies added in 32d6349 had Hi and Lo swapped; fixed.)
+
+To form a 16KB linear boot ROM image for emulation, interleave Hi/Lo by byte (Hi=even/high-order bytes of each 16-bit word, Lo=odd/low-order bytes), as `interleave_rom_pairs` does.
 
 ## I/O board / floppy controller / peripheral ROMs
 
