@@ -27,9 +27,11 @@ spec/roadmap phase. Read this file, then `docs/design-spec.md`, then
    and roadmap steps exist.
 2. **Python first.** Go/C fallback only if speed provably binds, and only
    after profiling.
-3. **From scratch.** No LisaEm/MAME wrappers or code copying. Other emulators
-   are differential oracles only (compare behavior, never read their source
-   for implementation).
+3. **Own code, no copying.** No LisaEm/MAME wrappers and no code copied from
+   other emulators. Use them as differential references (compare behavior).
+   This is not a clean-room project: other emulators' source has been
+   consulted, and every such reference is recorded in `ACKNOWLEDGEMENTS.md`.
+   Add any new reference to another emulator's work there.
 4. **Confidence marks.** Facts about the real machine carry [C] (confirmed),
    [S] (suspected), or [TBD] in docs. Never silently upgrade a [TBD].
 5. **Commit early, commit often.** Each roadmap step ≈ one meaningful commit.

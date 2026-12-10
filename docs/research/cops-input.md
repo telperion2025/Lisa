@@ -42,7 +42,7 @@ comments** ("read keyboard and mouse buttons", send routines):
 bitsavers blocks automated downloads; fetch on the dev machine and commit
 the text under `docs/manuals/` with a provenance header. The COP421
 instruction set (LDD, SKE, LBI, RMB, CAB, XIS, JP...) is the National
-COPS4xx family — 4-bit MCU; a small from-scratch COP421 interpreter (or
+COPS4xx family — 4-bit MCU; a small COP421 interpreter of our own (or
 a behavioral model cross-checked against it) is the M2 unit.
 
 ## 3. Differential oracle: LisaEm notes [C]

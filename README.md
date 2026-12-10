@@ -1,6 +1,6 @@
 # Apple Lisa Emulator
 
-A from-scratch emulator of the Apple Lisa line (Lisa 1, 1983, and Lisa 2 / Macintosh XL, 1984), running Lisa OS 3.1 and the Lisa Office System 7/7.
+An emulator of the Apple Lisa line (Lisa 1, 1983, and Lisa 2 / Macintosh XL, 1984), running Lisa OS 3.1 and the Lisa Office System 7/7.
 
 ## Status
 
@@ -45,7 +45,11 @@ layer, never the reverse.  Layering: `defs` <- `core`, `tools`.
 
 ## House conventions
 
-Follows the Pre-1990 Emulation Campaign doctrine: spec before code, Python first (Go/C fallback only if speed binds), from-scratch emulation (no wrappers), macOS/Linux targets, and [C]/[S]/[TBD] confidence marks in the spec.
+Follows the Pre-1990 Emulation Campaign doctrine: spec before code, Python first (Go/C fallback only if speed binds), own emulation code (no wrappers around other emulators), macOS/Linux targets, and [C]/[S]/[TBD] confidence marks in the spec.
+
+## Acknowledgements
+
+This project builds on the work of LisaEm, MAME, Musashi, Apple, the Computer History Museum, bitsavers and others. [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md) credits them and records where this project has referred to other emulators' source. Because their source has been consulted, this is not a clean-room implementation.
 
 ## Software assets and licensing
 

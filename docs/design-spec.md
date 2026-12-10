@@ -1,13 +1,13 @@
 # Apple Lisa Emulator — Design Spec
 
-House conventions: Pre-1990 Emulation Campaign doctrine — spec before code, Python first (Go/C fallback only if speed binds), from-scratch emulator, macOS/Linux targets, [C]/[S]/[TBD] confidence marks ([C] confirmed, [S] strong secondary evidence, [TBD] to verify before coding).
+House conventions: Pre-1990 Emulation Campaign doctrine — spec before code, Python first (Go/C fallback only if speed binds), own emulation code (no wrappers), macOS/Linux targets, [C]/[S]/[TBD] confidence marks ([C] confirmed, [S] strong secondary evidence, [TBD] to verify before coding).
 
 ## 1. Scope and framing
 
 - **Target platform:** the real Apple Lisa line — Lisa 1 (1983, Twiggy floppy) and Lisa 2 / Macintosh XL (1984, Sony 3.5" floppy), running Lisa Office System 7/7 and Lisa OS 3.1. [C]
 - **This is straight emulation**, not an alternate-history machine. It is distinct from the Banana project (the fictitious 88k Lisa, which shares Lisa peripherals and the load-time translation idea but not this spec's goals). The two projects can share peripheral research; they do not share a repo.
 - Feeds the Pre-1990 Emulation Campaign (wave: personal workstations/micros).
-- Deliverable: a from-scratch emulator, no wrappers around LisaEm or MAME.
+- Deliverable: an emulator with its own code, no wrappers around LisaEm or MAME. Not a clean-room implementation: other emulators' source has been consulted (see `ACKNOWLEDGEMENTS.md`).
 
 ## 2. Available software assets (the big advantage)
 
