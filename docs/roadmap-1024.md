@@ -13,7 +13,7 @@ and often; never let a milestone exist only in the sandbox.**
 - A step is ticked `[x]` only when the code, tests or worklogs on
   main show it done; the evidence for each is listed at the end.
 
-**Progress: 403 of 1024 steps done.**
+**Progress: 425 of 1024 steps done.**
 
 
 ## M0-closure (steps 1-16)
@@ -26,7 +26,7 @@ and often; never let a milestone exist only in the sandbox.**
 6. [ ] Map Lisa OS MMU setup -> SORG/SLIM encodings in notes
 7. [x] Map Sony floppy driver -> sector layout constants in notes
 8. [ ] Map Twiggy driver -> command set in notes
-9. [ ] Map Profile/Widget driver -> parallel-port protocol in notes
+9. [x] Map Profile/Widget driver -> parallel-port protocol in notes
 10. [x] Run scripts/fetch-resources.sh on the dev machine
 11. [x] Collect binary ROM dumps (boot ROM + I/O ROM) into images/roms/
 12. [ ] Record MD5s of all ROM/disk images in docs/checksums.md
@@ -449,7 +449,7 @@ and often; never let a milestone exist only in the sandbox.**
 417. [ ] IO: I/O ROM loading
 418. [x] IO: 6522 VIA model (timers, ports, control lines)
 419. [x] IO: keyboard stub feeding the VIA
-420. [ ] IO: mouse stub feeding the VIA
+420. [x] IO: mouse stub feeding the VIA
 421. [ ] IO: software power-on/off and floppy-eject lines stubbed
 422. [x] Integration: ROM POST completes against stubbed IO board
 423. [ ] Integration: video RAM visible on host display during POST
@@ -523,15 +523,15 @@ and often; never let a milestone exist only in the sandbox.**
 488. [x] Boot: Lisa OS kernel start trace
 489. [x] Boot: kernel builds MMU maps (watch SORG/SLIM writes!)
 490. [x] Boot: kernel probes IO board
-491. [ ] Boot: reach Workshop boot prompt
-492. [ ] Boot: Workshop accepts a command
+491. [x] Boot: reach Workshop boot prompt
+492. [x] Boot: Workshop accepts a command
 493. [x] Debug: add MMU map-diff view (pre vs post kernel init)
 494. [x] Debug: add floppy trace mode
 495. [ ] Perf: floppy read speed budget
 496. [ ] Docs: M3 notes (Q3 closed)
 497. [x] Checkpoint: commit+push+byte-verify after first boot block read
-498. [ ] Checkpoint: commit+push+byte-verify after Workshop prompt reached
-499. [ ] Regression: automated boot-to-Workshop script
+498. [x] Checkpoint: commit+push+byte-verify after Workshop prompt reached
+499. [x] Regression: automated boot-to-Workshop script
 500. [ ] M3 boot test: Lisa Office System (1984) Disk 1 of 5
 501. [ ] M3 boot test: Lisa Office System (1984) Disk 2 of 5
 502. [ ] M3 boot test: Lisa Office System (1984) Disk 3 of 5
@@ -602,7 +602,7 @@ and often; never let a milestone exist only in the sandbox.**
 567. [x] M3 checkpoint: interim push 1
 568. [x] M3 checkpoint: interim push 2
 569. [x] M3 checkpoint: interim push 3
-570. [ ] M3 checkpoint: interim push 4
+570. [x] M3 checkpoint: interim push 4
 571. [ ] M3 checkpoint: interim push 5
 572. [ ] M3 checkpoint: interim push 6
 573. [ ] M3 checkpoint: interim push 7
@@ -610,13 +610,13 @@ and often; never let a milestone exist only in the sandbox.**
 
 ## M4 (steps 575-689)
 
-575. [ ] Profile: fix parallel-port command protocol from OS driver
-576. [ ] Profile: implement command decode
-577. [ ] Profile: implement read sectors
-578. [ ] Profile: implement write sectors
-579. [ ] Profile: implement status commands
+575. [x] Profile: fix parallel-port command protocol from OS driver
+576. [x] Profile: implement command decode
+577. [x] Profile: implement read sectors
+578. [x] Profile: implement write sectors
+579. [x] Profile: implement status commands
 580. [x] Profile: 5MB raw image format
-581. [ ] Profile: mount/attach plumbing in machine.py
+581. [x] Profile: mount/attach plumbing in machine.py
 582. [ ] Widget: differences from Profile documented
 583. [ ] Widget: implement command deltas
 584. [ ] Widget: 10MB image, internal-drive wiring in Lisa 2/10 model
@@ -634,7 +634,7 @@ and often; never let a milestone exist only in the sandbox.**
 596. [ ] Kernel: memory-relocation sanity under MMU (with maps observed)
 597. [ ] Perf: desktop interactivity budget
 598. [ ] Docs: M4 notes (Q5 closed)
-599. [ ] Checkpoint: commit+push+byte-verify after Profile read works
+599. [x] Checkpoint: commit+push+byte-verify after Profile read works
 600. [ ] Checkpoint: commit+push+byte-verify after desktop reached
 601. [ ] Regression: automated boot-to-desktop script
 602. [ ] M4 app launch: LisaWrite
@@ -665,7 +665,7 @@ and often; never let a milestone exist only in the sandbox.**
 627. [ ] M4 app exercise: LisaProject - quit cleanly
 628. [ ] M4 app exercise: LisaList - quit cleanly
 629. [ ] M4 app exercise: LisaTerminal - quit cleanly
-630. [ ] M4 Workshop: disk 1 boots
+630. [x] M4 Workshop: disk 1 boots
 631. [ ] M4 Workshop: disk 2 boots
 632. [ ] M4 Workshop: disk 3 boots
 633. [ ] M4 Workshop: disk 4 boots
@@ -674,10 +674,10 @@ and often; never let a milestone exist only in the sandbox.**
 636. [ ] M4 Workshop: disk 7 boots
 637. [ ] M4 Workshop: disk 8 boots
 638. [ ] M4 Workshop: disk 9 boots
-639. [ ] M4 unit: Profile command 1
-640. [ ] M4 unit: Profile command 2
-641. [ ] M4 unit: Profile command 3
-642. [ ] M4 unit: Profile command 4
+639. [x] M4 unit: Profile command 1
+640. [x] M4 unit: Profile command 2
+641. [x] M4 unit: Profile command 3
+642. [x] M4 unit: Profile command 4
 643. [ ] M4 unit: Profile command 5
 644. [ ] M4 unit: Profile command 6
 645. [ ] M4 unit: Profile command 7
@@ -699,7 +699,7 @@ and often; never let a milestone exist only in the sandbox.**
 661. [ ] M4 unit: Widget command 11
 662. [ ] M4 unit: Widget command 12
 663. [x] M4 unit: harddisk image integrity 1
-664. [ ] M4 unit: harddisk image integrity 2
+664. [x] M4 unit: harddisk image integrity 2
 665. [ ] M4 unit: harddisk image integrity 3
 666. [ ] M4 unit: harddisk image integrity 4
 667. [ ] M4 unit: harddisk image integrity 5
@@ -714,7 +714,7 @@ and often; never let a milestone exist only in the sandbox.**
 676. [ ] M4 differential: desktop session trace vs LisaEm, pass 2
 677. [ ] M4 differential: desktop session trace vs LisaEm, pass 3
 678. [x] M4 checkpoint: interim push 1
-679. [ ] M4 checkpoint: interim push 2
+679. [x] M4 checkpoint: interim push 2
 680. [ ] M4 checkpoint: interim push 3
 681. [ ] M4 checkpoint: interim push 4
 682. [ ] M4 checkpoint: interim push 5
@@ -861,7 +861,7 @@ and often; never let a milestone exist only in the sandbox.**
 817. [ ] Mac XL: square-pixel screen mode toggle
 818. [ ] Mac XL: model config verified against LisaFAQ
 819. [x] Headless: run machine without display for regression
-820. [ ] Headless: scripted input injection
+820. [x] Headless: scripted input injection
 821. [ ] Headless: golden-session capture format
 822. [ ] Packaging: pip-installable package metadata
 823. [ ] Packaging: console entry point (lisa-emu)
@@ -1074,17 +1074,17 @@ and often; never let a milestone exist only in the sandbox.**
 
 | Area | Done | Steps |
 |---|---|---|
-| M0-closure | 7 | 16 |
+| M0-closure | 8 | 16 |
 | M1-CPU | 185 | 208 |
 | M1-MMU | 145 | 158 |
 | M1-wrap | 0 | 4 |
-| M2 | 36 | 87 |
-| M3 | 22 | 101 |
-| M4 | 3 | 115 |
+| M2 | 37 | 87 |
+| M3 | 27 | 101 |
+| M4 | 17 | 115 |
 | M5 | 4 | 125 |
-| M6 | 1 | 89 |
+| M6 | 2 | 89 |
 | Process | 0 | 121 |
-| **Total** | **403** | **1024** |
+| **Total** | **425** | **1024** |
 
 ## Evidence for ticked steps
 
@@ -1098,7 +1098,7 @@ and often; never let a milestone exist only in the sandbox.**
 - Steps 225-232, 234, 242-244, 246-247, 251: lisa_emu/lisa_mmu.py, pascal/src/lisammu.pas, tests/test_m1_mmu*.py, docs/worklog/2026-12-10-mmu-hardware-rules.md
 - Steps 238, 405: docs/worklog/2026-12-10-rom-memory-sizing.md (ROM H MEMSIZ/RSTMMU per RM248.K run unpatched)
 - Steps 256-382: tests/test_m1_mmu_kat.py (all 128 segments map; segments 1-127 fault), tests/test_m1_mmu2.py
-- Steps 222, 254, 427, 468-473, 497, 567-569, 678, 783: work landed on GitHub main
+- Steps 222, 254, 427, 468-473, 497, 567-570, 678-679, 783: work landed on GitHub main
 - Steps 390, 398, 418: pascal/src/lisaio.pas, lisa_emu/core/via.py, docs/worklog/2026-12-10-boot-waits-for-interrupt.md (6522 T1/T2, IFR/IER, IRQ to levels 1/2, 60 Hz retrace)
 - Steps 391-394, 455: lisarun --screen (frame buffer at the video latch $FCE800, 90-byte rows), lisa_emu/core/video.py, tests/test_m2_video.py
 - Steps 400, 408-409, 422, 429, 486-490: docs/worklog/2026-12-10-floppy-controller.md (ROM H POST and boot from the Workshop 3.0 disk, OS mounts it)
@@ -1112,3 +1112,6 @@ and often; never let a milestone exist only in the sandbox.**
 - Steps 580, 663: lisa_emu/io/profile.py, tests/test_m4_profile_image.py
 - Steps 693, 777-778: lisa_emu/io/twiggy.py, tests/test_m5_twiggy_scaffold.py
 - Step 819: pascal/lisarun.pas runs without a display
+- Steps 420, 820: pascal/src/cops.pas, pascal/src/inputscript.pas (lisarun --input), docs/worklog/2026-12-10-profile-hard-disk.md
+- Steps 9, 575-579, 581, 599, 639-642, 664: pascal/src/profile.pas, pascal/tests/profiletest.pas (make profiletest), hardware-notes section 6, docs/worklog/2026-12-10-profile-hard-disk.md
+- Steps 491-492, 498-499, 630: scripts/install-workshop.sh, docs/worklog/2026-12-10-shell-code-faults.md and 2026-12-10-profile-hard-disk.md (installer from disk 1, Workshop installed on the ProFile, boots to the command line, FILE-MGR List works)
