@@ -33,7 +33,9 @@
   the queue fills and the excess is dropped.
 
   Closing the window presses the power button, so the OS can shut down
-  cleanly; closing it again ends the run at once.
+  cleanly, and lets the shutdown run at full speed (a moment, not a real
+  Lisa's 10-20 s); closing it again ends the run at once, leaving any hard
+  disk marked as in use (the OS then asks to check it at the next start).
 
   Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
 unit display;
@@ -351,8 +353,10 @@ begin
     FQuit := True;
     Exit;
   end;
-  { First close: the power button, so the OS can put its files away. }
+  { First close: the power button, so the OS can put its files away; at
+    full speed, so that takes a moment and not a real Lisa's 10-20 s. }
   M.Bus.IO.Cops.SoftPower;
+  M.RealTime := False;
   SDL_SetWindowTitle(FWin, 'Lisa - shutting down (close again to quit now)');
 end;
 
