@@ -331,7 +331,10 @@ begin
       [M.Bus.IO.Speaker.SoundTicks / E_CLOCK_HZ, M.Bus.IO.Speaker.Samples,
        M.Bus.IO.Speaker.Peak, soundFile]));
   end;
-  if M.Cpu.Halted then WriteLn(StdErr, 'halted: double bus fault')
+  { Scripts look for this line: without it, a hard disk the OS had in use
+    was saved as it stood, and the OS will ask to check it next time. }
+  if M.Bus.IO.Cops.PoweredOff then WriteLn(StdErr, 'powered off by the OS')
+  else if M.Cpu.Halted then WriteLn(StdErr, 'halted: double bus fault')
   else if M.Cpu.Stopped then WriteLn(StdErr, 'stopped (STOP instruction)');
   with M.Bus.IO.Fdc do
     WriteLn(StdErr, Format('floppy controller: %d commands, %d sectors read, %d written; IST %.2x IMSK %.2x',

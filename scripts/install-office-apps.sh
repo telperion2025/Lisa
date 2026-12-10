@@ -21,6 +21,11 @@
 # so it is simply moved. LisaGuide is not installed: it runs only by
 # starting up from its own diskette.
 #
+# OFFICE_HD must have been shut down cleanly (the power button, or closing
+# the lisarun window once and letting the OS turn the power off): if not,
+# the OS stops at start-up to offer a disk check and the script's clicks go
+# astray. The script checks that the Lisa powered off at the end.
+#
 # Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -128,5 +133,12 @@ terminal 208 195 330 195"
 } > "$SCRIPT"
 
 cp "$SRC" "$HD"
-build/lisarun --disk '' --hd "$HD" --no-forcing --input "$SCRIPT" --steps 4000000000 2>&1 | grep -v '^input:'
+LOG=build/install-apps.log
+build/lisarun --disk '' --hd "$HD" --no-forcing --input "$SCRIPT" --steps 4000000000 2>&1 | grep -v '^input:' | tee "$LOG"
+if ! grep -q '^powered off by the OS' "$LOG"; then
+  echo "install-office-apps: the Lisa did not shut down at the end, so the clicks went astray" >&2
+  echo "  (most often: $SRC was not shut down cleanly, and the OS stopped to offer a disk check)." >&2
+  echo "  Run scripts/install-office.sh again for a clean $SRC, then this script." >&2
+  exit 1
+fi
 echo "applications installed onto $HD (build/apps-installed.pbm)"
