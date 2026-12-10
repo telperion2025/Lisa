@@ -14,7 +14,7 @@ unit lisaio;
 
 interface
 
-uses floppyctl;
+uses floppyctl, cops;
 
 type
   TVIA6522 = class
@@ -57,8 +57,10 @@ type
   public
     Via1, Via2: TVIA6522;
     Fdc: TFloppyController;
-    { False: the floppy controller is left out and its window reads as the
-      old placeholders did (0, and $FF at $FCC100-$FCC1FF), as in the
+    Cops: TCops;
+    { False: the floppy controller and the COPS are left out: the floppy
+      window reads as the old placeholders did (0, and $FF at $FCC100-
+      $FCC1FF) and the keyboard VIA keeps its bring-up stubs, as in the
       Python reference; for lockstep comparisons (lisarun --no-fdc). }
     FdcEnabled: Boolean;
     Cdd81Polls: Integer;
@@ -244,6 +246,7 @@ begin
   Via1 := TVIA6522.Create('VIA1');
   Via2 := TVIA6522.Create('VIA2');
   Fdc := TFloppyController.Create;
+  Cops := TCops.Create;
   FdcEnabled := True;
   { [TBD] provisional input defaults so ROM POST passes its wait loops. }
   Via1.IrbIn := $40;
@@ -255,6 +258,7 @@ begin
   Via1.Free;
   Via2.Free;
   Fdc.Free;
+  Cops.Free;
   inherited Destroy;
 end;
 
@@ -266,10 +270,19 @@ begin
   begin
     Fdc.Tick;
     { FDIR on VIA2 PB4 and DSKDIAG on VIA1 PB6 (see floppyctl). }
-  if Fdc.Fdir then Via2.IrbIn := Via2.IrbIn or $10
-  else Via2.IrbIn := Via2.IrbIn and not $10;
-  if Fdc.DiskDiag then Via1.IrbIn := Via1.IrbIn or $40
-  else Via1.IrbIn := Via1.IrbIn and not $40;
+    if Fdc.Fdir then Via2.IrbIn := Via2.IrbIn or $10
+    else Via2.IrbIn := Via2.IrbIn and not $10;
+    if Fdc.DiskDiag then Via1.IrbIn := Via1.IrbIn or $40
+    else Via1.IrbIn := Via1.IrbIn and not $40;
+    { COPS: CRDY on VIA2 PB6; its next byte latched into port A with CA1. }
+    Cops.Tick;
+    if Cops.Crdy then Via2.IrbIn := Via2.IrbIn or $40
+    else Via2.IrbIn := Via2.IrbIn and not $40;
+    if ((Via2.Ifr and $02) = 0) and Cops.HasByte then
+    begin
+      Via2.IraIn := Cops.Take;
+      Via2.Ifr := Via2.Ifr or $02;
+    end;
   end;
   Inc(FrameTicks);
   if FrameTicks >= VR_PERIOD then
@@ -315,7 +328,13 @@ function TLisaIO.Read(Phys: LongWord): Integer;
 var via: TVIA6522; reg: Integer;
 begin
   reg := DecodeVia(Phys, via);
-  if via <> nil then Exit(via.Read(reg));
+  if via <> nil then
+  begin
+    { Port A without handshake (register 15): no flags change [C, 6522]. }
+    if FdcEnabled and (via = Via2) and (reg = 15) then
+      Exit((via.Ora and via.DdrA) or (via.IraIn and not via.DdrA));
+    Exit(via.Read(reg));
+  end;
   if (Phys < $FC0000) or (Phys > $FDFFFF) then Exit(-1);
   case Phys of
     $FCE018: begin VrEnabled := False; VrPending := False; Exit(0); end;
@@ -351,6 +370,12 @@ begin
   if via <> nil then
   begin
     via.Write(reg, Byte(Value));
+    if FdcEnabled and (via = Via2) then
+      case reg of
+        15: via.Ora := Byte(Value);
+        { The COPS takes a command when port A is driven (DDRA output). }
+        3: if Byte(Value) <> 0 then Cops.Command(via.Ora);
+      end;
     Exit(True);
   end;
   case Phys of
