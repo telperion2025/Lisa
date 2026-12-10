@@ -439,6 +439,7 @@ EVIDENCE = {
     "selftest": "docs/worklog/2026-12-10-rom-self-tests-clock.md (with --no-forcing, ROM H passes all its self-tests, video and serial number included, and starts up on its own; the cursor follows the mouse)",
     "office": "scripts/install-office.sh, docs/worklog/2026-12-10-office-system.md (Office System 3.0 installed from TOSEC LisaOffice disk 1-5 onto the ProFile, boots unassisted to the desktop)",
     "apps": "scripts/install-office-apps.sh, docs/worklog/2026-12-10-office-apps.md (seven apps installed from TOSEC disks, each opens a new document via Tear Off Stationery; power off via COPS saves the ProFile cleanly)",
+    "window": "pascal/src/display.pas, pascal/src/sdl2lib.pas (lisarun --window), docs/worklog/2026-12-10-live-window.md (the ROM's self-test and startup menu shown live in an SDL2 window at the Lisa's 4:3 shape; the cursor follows the host pointer)",
     "workshop": "scripts/install-workshop.sh, docs/worklog/2026-12-10-shell-code-faults.md and 2026-12-10-profile-hard-disk.md (installer from disk 1, Workshop installed on the ProFile, boots to the command line, FILE-MGR List works)",
 }
 DONE = {
@@ -607,6 +608,10 @@ DONE = {
         "Desktop: shutdown/reboot cycle works",
         "IO: software power-on/off and floppy-eject lines stubbed",
     ] + ["M4 app launch: %s" % a for a in apps],
+    "window": [
+        "Video: renderer to host window (SDL or tkinter blit)",
+        "Integration: video RAM visible on host display during POST",
+    ],
     "workshop": [
         "Boot: reach Workshop boot prompt",
         "Boot: Workshop accepts a command",

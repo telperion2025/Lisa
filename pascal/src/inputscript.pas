@@ -23,9 +23,8 @@
 
   A step written +N counts from the previous event (from when it finished,
   for mouseto and insert, which wait).
-  mouseto reads the OS's own mouse location (LibHW MousX/MousY, found by
-  looking for the code of LibHW's MouseLocation routine,
-  LISA_OS/LIBHW/libhw-MOUSE.TEXT) and sends small moves every
+  mouseto reads the OS's own mouse location (LibHW MousX/MousY, see
+  osmouse.pas) and sends small moves every
   MOVE_INTERVAL steps until it gets there, since the OS may scale mouse
   motion. Events at the same step run in file order; a later event waits
   until a mouseto in progress has finished. Steps are counted as lisarun
@@ -38,9 +37,21 @@ unit inputscript;
 
 interface
 
-uses SysUtils, Classes, Math, machine;
+uses SysUtils, Classes, Math, machine, osmouse;
 
 type
+  { Something that runs the machine for the script: by default M.Run; the
+    live window (display.pas) runs in short slices and draws the screen
+    between them. Quit ends the run early (the window was closed);
+    ScriptActive is True while the script still has events to fire, when
+    the window leaves the keyboard and mouse to the script. }
+  TRunHost = class
+  public
+    ScriptActive: Boolean;
+    function RunSteps(M: TLisaMachine; N: QWord): QWord; virtual;
+    function Quit: Boolean; virtual;
+  end;
+
   TInputEvent = record
     Step: QWord;
     Rel: Boolean;     { Step counts from the previous event }
@@ -56,11 +67,17 @@ type
     procedure LoadFromFile(const Path: string);
     { Runs the machine for N steps, firing the events on the way. }
     function Run(M: TLisaMachine; N: QWord): QWord;
+  public
+    { Runs the steps instead of M.Run when set: the live window, which
+      shows the screen while the script plays. }
+    Host: TRunHost;
+    destructor Destroy; override;
   private
-    MouseAddr: LongWord;               { logical address of MousX, or 0 }
+    Mouse: TOsMouse;
     procedure Fire(M: TLisaMachine; const E: TInputEvent);
-    function FindMouse(M: TLisaMachine): Boolean;
     function MouseXY(M: TLisaMachine; out X, Y: Integer): Boolean;
+    function RunSteps(M: TLisaMachine; N: QWord): QWord;
+    function Stopped(M: TLisaMachine): Boolean;
   end;
 
 { The frame buffer, read from physical memory at the video latch's page, as
@@ -68,6 +85,16 @@ type
 procedure SaveScreen(M: TLisaMachine; const Path: string);
 
 implementation
+
+function TRunHost.RunSteps(M: TLisaMachine; N: QWord): QWord;
+begin
+  Result := M.Run(N);
+end;
+
+function TRunHost.Quit: Boolean;
+begin
+  Result := False;
+end;
 
 const
   MOVE_INTERVAL = 8000;   { steps between mouseto moves (about 16 ms) }
@@ -142,42 +169,30 @@ begin
   end;
 end;
 
-{ MouseLocation: MOVE.L MousX,D0 / MOVE.W D0,D1 / SWAP D0 / RTS =
-  20 39 aa aa aa aa 32 00 48 40 4E 75, looked for in physical memory. }
-function TInputScript.FindMouse(M: TLisaMachine): Boolean;
-var p: LongWord; mem: PByte;
+function TInputScript.MouseXY(M: TLisaMachine; out X, Y: Integer): Boolean;
 begin
-  mem := @M.Bus.Mem[0];
-  p := 0;
-  while p < $200000 - 12 do
+  if Mouse = nil then
   begin
-    if (mem[p] = $20) and (mem[p + 1] = $39) and (mem[p + 6] = $32) and
-       (mem[p + 7] = $00) and (mem[p + 8] = $48) and (mem[p + 9] = $40) and
-       (mem[p + 10] = $4E) and (mem[p + 11] = $75) then
-    begin
-      MouseAddr := (LongWord(mem[p + 2]) shl 24) or (LongWord(mem[p + 3]) shl 16) or
-                   (LongWord(mem[p + 4]) shl 8) or mem[p + 5];
-      if Log then WriteLn(StdErr, Format('input: MousX at %.6x', [MouseAddr]));
-      Exit(True);
-    end;
-    Inc(p, 2);
+    Mouse := TOsMouse.Create;
+    Mouse.Log := Log;
   end;
-  Result := False;
+  Result := Mouse.XY(M, X, Y);
 end;
 
-function TInputScript.MouseXY(M: TLisaMachine; out X, Y: Integer): Boolean;
-var v: LongWord;
+function TInputScript.RunSteps(M: TLisaMachine; N: QWord): QWord;
 begin
-  X := 0; Y := 0;
-  if (MouseAddr = 0) and not FindMouse(M) then Exit(False);
-  try
-    v := M.Bus.Read32(MouseAddr, True);
-  except
-    Exit(False);
-  end;
-  X := SmallInt(v shr 16);
-  Y := SmallInt(v and $FFFF);
-  Result := True;
+  if Host <> nil then Result := Host.RunSteps(M, N) else Result := M.Run(N);
+end;
+
+function TInputScript.Stopped(M: TLisaMachine): Boolean;
+begin
+  Result := M.Cpu.Halted or M.Bus.IO.Cops.PoweredOff or ((Host <> nil) and Host.Quit);
+end;
+
+destructor TInputScript.Destroy;
+begin
+  Mouse.Free;
+  inherited Destroy;
 end;
 
 procedure TInputScript.Fire(M: TLisaMachine; const E: TInputEvent);
@@ -206,8 +221,9 @@ begin
   Result := 0;
   last := 0;
   k := 0;
-  while not M.Cpu.Halted and not M.Bus.IO.Cops.PoweredOff do
+  while not Stopped(M) do
   begin
+    if Host <> nil then Host.ScriptActive := k <= High(Events);
     if k > High(Events) then next := High(QWord)
     else if Events[k].Rel then next := last + Events[k].Step
     else next := Events[k].Step;
@@ -228,8 +244,9 @@ begin
           end;
           if (x = e.A) and (y = e.B) then Break;
           M.Bus.IO.Cops.MouseMove(Clamp(e.A - x, MOVE_STEP), Clamp(e.B - y, MOVE_STEP));
-          Inc(Result, M.Run(Min(QWord(MOVE_INTERVAL), N - Result)));
+          Inc(Result, RunSteps(M, Min(QWord(MOVE_INTERVAL), N - Result)));
           Inc(tries);
+          if Stopped(M) then Break;
         end;
         if Log then
         begin
@@ -239,11 +256,11 @@ begin
       end
       else if e.Kind = 'insert' then
       begin
-        while (Result < N) and (M.Bus.IO.Fdc.Disk <> nil) and not M.Cpu.Halted do
-          Inc(Result, M.Run(Min(QWord(INSERT_POLL), N - Result)));
+        while (Result < N) and (M.Bus.IO.Fdc.Disk <> nil) and not Stopped(M) do
+          Inc(Result, RunSteps(M, Min(QWord(INSERT_POLL), N - Result)));
         if M.Bus.IO.Fdc.Disk = nil then
         begin
-          Inc(Result, M.Run(Min(QWord(INSERT_SETTLE), N - Result)));
+          Inc(Result, RunSteps(M, Min(QWord(INSERT_SETTLE), N - Result)));
           Fire(M, e);
         end;
       end
@@ -253,8 +270,9 @@ begin
     end;
     target := next - Result;
     chunk := Min(target, N - Result);
-    Inc(Result, M.Run(chunk));
+    Inc(Result, RunSteps(M, chunk));
   end;
+  if Host <> nil then Host.ScriptActive := False;
 end;
 
 end.

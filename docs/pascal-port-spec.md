@@ -33,6 +33,10 @@ pascal/
     scc.pas         Z8530 serial controller (the ROM's register test and
                     loopback)
     inputscript.pas scripted keyboard, mouse, disk swaps and screen saves
+    osmouse.pas     where the OS (or boot ROM) keeps the cursor location
+    display.pas     the live window: screen, keyboard, mouse, sound (SDL2)
+    sdl2lib.pas     SDL2 bindings, loaded at run time (dynlibs) only for
+                    --window, so headless builds and runs need no SDL2
     machine.pas     TLisaMachine: models, RAM size, ROM loading, reset
     bringup.pas     bring-up hooks (PC hooks) ported from machine.py and the
                     trace tools, each marked [TBD] as in Python
