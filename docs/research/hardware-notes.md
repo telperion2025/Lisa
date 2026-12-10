@@ -212,6 +212,41 @@ is part of the required ROM set in the catalog.
 - **Twiggy (FileWare) 5.25":** ~871 KB per diskette, two drives on the
   Lisa 1; the media/drives were unreliable and third-party software was
   scarce because of them (Wikipedia) [C]. Known hardest emulation target.
+
+**Twiggy interface** [C, boot ROM RM248.B (TWGBOOT, TWGREAD, CMDCHK,
+CLRFDIR, EJCTDSK) and RM248.E equates (NEWTWIG = 1), OS
+OS/source-twiggy.text (INIT_TWIGGLOB, TWIG_INT), OS/source-mover.text
+(Twiggy equates, ISTWIGIN, DINT), OS/source-LDTWIG.TEXT, ROM 88 VAR.Text;
+2026-12-10]:
+- The Lisa 1 I/O board's 6504 (I/O ROM 40, 341-0138) has the same
+  shared-RAM interface as the Lisa 2's Sony controller, which grew out of
+  it: go byte, command, drive, side, sector, track at $00-$05, error status
+  $08, IST $2F, the 12-byte tag and 512 data bytes at $1F4/$200.
+- Two drives: $00 the upper (drive 1), $80 the lower (drive 2). IST bits
+  0-2 are the upper drive's disk inserted, button, command done (3 their
+  OR); bits 4-7 the same for the lower. IMSK bit 3 / bit 7 enable them.
+  FDIR is IST AND IMSK, bit 3 or 7.
+- $25 / $27 non-zero: a disk in the upper / lower drive; $30-$37 the
+  internal IOB (last command); $0B the self-test result; $18 the ROM id,
+  $40 for 341-0138-D/E and $52 for -F: positive, so the boot ROM sets
+  SYSTYPE 0 (Lisa 1). The ROM copies its 14-byte parameter table to
+  $10-$1D at reset.
+- Media: 46 tracks a side, two sides, sectors per track 22 (tracks 0-3),
+  21 (4-10), 20 (11-16), 19 (17-22), 18 (23-28), 17 (29-34), 16 (35-41),
+  15 (42-45): 851 blocks a side, 1702 in all. The OS numbers side 1's
+  tracks from 45 down to 0 and keeps side 1 track 23 for spares (1684
+  file-system blocks; sparing table at its sectors 0 and 13).
+- DC42 images of Twiggy disks (bitsavers bits/Apple/Lisa/twiggy,
+  encoding byte $54) hold the 1702 blocks in physical order: side 0
+  tracks 0-45, then side 1 tracks 0-45.
+- Boot ids (RM248.B DVCECHK): 0 = upper Twiggy on a Lisa 1 (the internal
+  hard disk on a Lisa 2), 1 = lower Twiggy (the Sony drive on a Lisa 2),
+  2 = ProFile. A Lisa 1 with invalid parameter memory defaults to the
+  ProFile.
+- Modelled in `pascal/src/floppyctl.pas` (Twiggy = True); see
+  `docs/worklog/2026-12-10-lisa1-twiggy.md`. Not known yet [TBD]: where
+  the Twiggy ROM keeps IMSK, the drive type byte $0A, and the bit-level
+  timing (the controller ROM is not run).
 - **Sony 3.5" 400 KB:** single drive on Lisa 2 family; double-density
   GCR, 800 sectors/1024 bytes... [TBD exact sector/track layout from OS
   driver].
@@ -304,7 +339,7 @@ abandonware, development use, removed on rights-holder request.
 | Q1 | SORG/SLIM encoding, fault vector, status register | **Partially closed (2026-12-06, RM248 listing + HW manual):** SORG/SLIM 16-bit, low 12 bits significant; SORG=base page (<<9), SLIM=len[7:0]+access[11:8] ($0700 mem R/W, $0900/$0901 I/O, $0F00 special I/O, $0C00 invalid); reg addrs $00008000/$00008008+seg<<17; SETUP $00FCE010/$00FCE012; SEG1/2 $00FCE008/0A/0C/0E. Bus error on limit fault ($0008); NMI on hard/soft mem err ($007C); MEALTCH $00FCF000 (seg+page high 16), STATREG $00FCF801 (SFER0/PBIT1/VR2/VID4/CS5/INVID6). **Remaining:** full access-control bit semantics (RO/stack), invalid-page exception nuance, status-bit polarity/bit6-7 naming, confirm vs clean manual+OS source. |
 | Q2 | Video stride, video latch + page register addresses | **Partially closed (2026-12-06, RM248 + HW manual):** 720x360 active, 90 bytes/row (R offsets +90), VIDLTCH $00FCE800 (VA20..VA15 in D5-D0), DEFVID $2F, DEFVID2 $AF (LED+page2F), VR enable/disable $00FCE01A/$00FCE018. **Remaining:** total stride/padding, word bit/byte order, high VIDLTCH bit meanings, confirm vs OS video driver. |
 | Q3 | Sony 400 KB sector layout and GCR specifics | OS floppy driver source |
-| Q4 | Twiggy command set and bit timing | OS Twiggy driver; LisaEm as differential runner |
+| Q4 | Twiggy command set and bit timing | **Command set closed (2026-12-10):** the Sony interface with two drives, see section 6 (Twiggy interface). **Remaining:** bit-level timing and GCR, which need a 6504 core running 341-0138. |
 | Q5 | ProFile/Widget command protocol | OS Profile/Widget driver; LisaEm |
 | Q6 | I/O board 6504 protocol and I/O ROM entry points | I/O ROM dump; LisaEm source |
 | Q7 | Slot address windows | hardware manual (full PDF, catalog) |

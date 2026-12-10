@@ -20,6 +20,9 @@
     <step> insert <disk image>         put a floppy in the drive, once the
                                         OS has ejected the last one and
                                         INSERT_SETTLE more steps have run
+    <step> insert-upper <disk image>   the same for a Lisa 1's upper or
+    <step> insert-lower <disk image>   lower Twiggy drive (insert is the
+                                        upper drive on a Lisa 1)
 
   A step written +N counts from the previous event (from when it finished,
   for mouseto and insert, which wait).
@@ -122,7 +125,13 @@ begin
         e.B := StrToInt(parts[3]);
       end
       else if e.Kind = 'button' then e.B := Ord(LowerCase(parts[2]) = 'down')
-      else if (e.Kind = 'screen') or (e.Kind = 'insert') then e.Arg := parts[2]
+      else if (e.Kind = 'screen') or (e.Kind = 'insert') then begin e.Arg := parts[2]; e.A := -1; end
+      else if (e.Kind = 'insert-upper') or (e.Kind = 'insert-lower') then
+      begin
+        e.Arg := parts[2];
+        e.A := Ord(e.Kind = 'insert-lower');
+        e.Kind := 'insert';
+      end
       else if (e.Kind <> 'click') and (e.Kind <> 'power') then
         raise Exception.CreateFmt('input line %d: unknown event %s', [i + 1, parts[1]]);
       SetLength(Events, Length(Events) + 1);
@@ -190,7 +199,7 @@ begin
     else if E.Kind = 'button' then MouseButton(E.B <> 0)
     else if E.Kind = 'power' then SoftPower;
   if E.Kind = 'screen' then SaveScreen(M, E.Arg)
-  else if E.Kind = 'insert' then M.InsertDisk(E.Arg);
+  else if E.Kind = 'insert' then M.InsertDisk(E.Arg, E.A);
 end;
 
 function Clamp(V, Lim: Integer): Integer;
@@ -198,6 +207,13 @@ begin
   if V > Lim then Result := Lim
   else if V < -Lim then Result := -Lim
   else Result := V;
+end;
+
+{ The disk in a drive: -1 the default drive, 0 the upper, 1 the lower. }
+function DriveDisk(M: TLisaMachine; Drive: Integer): TObject;
+begin
+  if Drive < 0 then Result := M.Bus.IO.Fdc.Disk
+  else Result := M.Bus.IO.Fdc.Drives[Drive];
 end;
 
 function TInputScript.Run(M: TLisaMachine; N: QWord): QWord;
@@ -239,9 +255,9 @@ begin
       end
       else if e.Kind = 'insert' then
       begin
-        while (Result < N) and (M.Bus.IO.Fdc.Disk <> nil) and not M.Cpu.Halted do
+        while (Result < N) and (DriveDisk(M, e.A) <> nil) and not M.Cpu.Halted do
           Inc(Result, M.Run(Min(QWord(INSERT_POLL), N - Result)));
-        if M.Bus.IO.Fdc.Disk = nil then
+        if DriveDisk(M, e.A) = nil then
         begin
           Inc(Result, M.Run(Min(QWord(INSERT_SETTLE), N - Result)));
           Fire(M, e);

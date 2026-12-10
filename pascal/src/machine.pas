@@ -66,7 +66,9 @@ type
     constructor Create(RamBytes: LongWord = DEFAULT_RAM);
     destructor Destroy; override;
     procedure LoadRomPair(const LoPath, HiPath: string);
-    procedure InsertDisk(const Path: string);
+    { Drive -1: the default drive (the Sony drive, or a Lisa 1's upper
+      Twiggy drive); 0 the upper Twiggy drive, 1 the lower. }
+    procedure InsertDisk(const Path: string; Drive: Integer = -1);
     procedure SetHook(Addr: LongWord; Fn: TPCHook);
     procedure RemoveHook(Addr: LongWord);
     { Reset: SSP and PC from the ROM at physical 0, SR $2700. }
@@ -122,7 +124,7 @@ begin
   Bus.LoadRom(img);
 end;
 
-procedure TLisaMachine.InsertDisk(const Path: string);
+procedure TLisaMachine.InsertDisk(const Path: string; Drive: Integer);
 var i: Integer;
 begin
   Disk := nil;
@@ -136,7 +138,10 @@ begin
     Disks[High(Disks)] := Disk;
     DiskPaths[High(DiskPaths)] := Path;
   end;
-  Bus.IO.Fdc.InsertDisk(Disk);
+  if Disk.Twiggy <> Bus.IO.Fdc.Twiggy then
+    WriteLn(StdErr, Format('warning: %s is a %s disk in a %s drive',
+      [Path, BoolToStr(Disk.Twiggy, 'Twiggy', 'Sony'), BoolToStr(Bus.IO.Fdc.Twiggy, 'Twiggy', 'Sony')]));
+  Bus.IO.Fdc.InsertDisk(Disk, Drive);
 end;
 
 procedure TLisaMachine.RebuildFilter;

@@ -32,6 +32,14 @@ var
     hard disk on the parallel port (boot id 0, PROBOOT on a Lisa 2) [C,
     RM248.B DVCECHK]. }
   BootFromHardDisk: Boolean = False;
+  { The floppy boot id forced when not booting from the hard disk: 1 is
+    TWIG2, the Lisa 2's Sony drive or a Lisa 1's lower Twiggy drive; 0 is
+    TWIG1, a Lisa 1's upper Twiggy drive (on a Lisa 2, the internal hard
+    disk) [C, RM248.B DVCECHK]. }
+  ForcedFloppyId: Byte = 1;
+  { The hard disk boot id: 0 on a Lisa 2 (PROBOOT), 2 (PROFILE) on a
+    Lisa 1, where 0 is the upper Twiggy drive [C, RM248.B DVCECHK]. }
+  ForcedHardDiskId: Byte = 0;
 
 implementation
 
@@ -255,13 +263,13 @@ function HookForceFloppySel(M: TLisaMachine): Boolean;    { FE1754 }
 begin
   if BootFromHardDisk then
   begin
-    M.Cpu.D[0] := M.Cpu.D[0] and $FFFFFF00;
-    M.Bus.Mem[$01B3] := 0;
+    M.Cpu.D[0] := (M.Cpu.D[0] and $FFFFFF00) or ForcedHardDiskId;
+    M.Bus.Mem[$01B3] := ForcedHardDiskId;
   end
   else
   begin
-    M.Cpu.D[0] := (M.Cpu.D[0] and $FFFFFF00) or 1;
-    M.Bus.Mem[$01B3] := 1;   { raw RAM write, as in Python (no overlay mark) }
+    M.Cpu.D[0] := (M.Cpu.D[0] and $FFFFFF00) or ForcedFloppyId;
+    M.Bus.Mem[$01B3] := ForcedFloppyId;   { raw RAM write, as in Python (no overlay mark) }
   end;
   Result := False;
 end;

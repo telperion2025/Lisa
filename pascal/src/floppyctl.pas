@@ -1,5 +1,6 @@
-{ floppyctl.pas - the Lisa 2 floppy disk controller, modelled at the level of
-  its shared-RAM command interface.
+{ floppyctl.pas - the Lisa floppy disk controller, modelled at the level of
+  its shared-RAM command interface: the Lisa 2's (one Sony drive, I/O ROM
+  88/A8) and the Lisa 1's (two Twiggy drives, I/O ROM 40).
 
   On the Lisa the 3.5" Sony drive is run by a 6504 on the I/O board. The
   68000 never touches the drive: it writes a command block into the 6504's
@@ -42,6 +43,30 @@
   controller's busy line DSKDIAG (high = listening) reads on VIA1 PB6
   [S, OS LDSONY wait_drv].
 
+  The Lisa 1 controller (Twiggy = True). The Sony ROM grew out of the
+  Twiggy ROM and keeps its interface; ROM 88's VAR.Text still describes
+  the two-drive layout. The Lisa 1 differences, from the boot ROM
+  (RM248.E equates with NEWTWIG = 1, RM248.B TWGBOOT/TWGREAD), the OS
+  Twiggy driver (OS/source-twiggy.text, OS/source-mover.text equates and
+  ISTWIGIN/DINT) and the loader (OS/source-LDTWIG.TEXT) [C unless noted]:
+  - two drives: $00 the upper drive (drive 1), $80 the lower (drive 2);
+  - IST bits 0-2 are the upper drive's disk inserted, button and command
+    done, bit 3 their OR; bits 4-7 the same for the lower drive. IMSK bit
+    3 enables the upper drive, bit 7 the lower; FDIR is (IST AND IMSK) bit
+    3 or 7;
+  - 46 tracks a side, two sides, 15-22 sectors a track (sonydisk.pas);
+  - $25 and $27 are non-zero while a disk is in the upper or the lower
+    drive (TWIGD0IN $4B, TWIGD1IN $4F); the internal IOB at $30 is the
+    last command (TWIGPRC $61, TWIGPRP $63, TWIGPRT $6B);
+  - $0B is the controller's self-test result (STST, 0 = passed);
+  - the shared parameters at $10-$1D come from the ROM at reset; they are
+    the table in 341-0138-D/E (its id $40 at $18, positive: a Lisa 1
+    board; the boot ROM sets SYSTYPE 0 from it). 341-0138-F has id $52.
+  Where the Twiggy ROM keeps IMSK is not known [TBD: disassemble
+  341-0138]; it stays at $2C here (the boot ROM reads $2C as a retry count
+  only after an error). Error codes are the new-firmware ones (RM248.E):
+  7 no disk, 23 read error.
+
   Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
 unit floppyctl;
 
@@ -65,6 +90,9 @@ const
   ST_DRVCONN = $24;  ST_FMTTYPE = $25;   ST_ALIVE = $28;
   ST_IMSK = $2C;     ST_OKTOGO = $2E;    ST_IST = $2F;
   BUF_TAG = $1F4;    BUF_DATA = $200;
+  { Lisa 1 (Twiggy) controller }
+  TW_STST = $0B;     TW_D0IN = $25;      TW_D1IN = $27;     TW_IIOB = $30;
+  TW_ROM_ID = $40;   TW_MAX_TRACK = 45;
 
   { error codes (VAR.text) }
   GERR_CMD = 1; GERR_DRV = 2; GERR_SIDE = 3; GERR_SECTOR = 4; GERR_TRACK = 5;
@@ -82,9 +110,18 @@ type
   TFdcState = (fsIdle, fsAccepting, fsBusy, fsWaitRom, fsWaitRom69, fsDead);
 
   TFloppyController = class
+  private
+    FTwiggy: Boolean;
+    function GetDisk: TSonyImage;
+    procedure SetDisk(ADisk: TSonyImage);
+    procedure SetTwiggy(Value: Boolean);
   public
     Ram: array[0..FDC_RAM_SIZE - 1] of Byte;
-    Disk: TSonyImage;               { not owned; nil = no disk in the drive }
+    { The disks in the drives, not owned; nil = empty. Index 0 is the
+      upper drive ($00), 1 the lower ($80); a Lisa 2 has only the lower. }
+    Drives: array[0..1] of TSonyImage;
+    { The Twiggy ROM id at $18 ($40 for 341-0138-D/E, $52 for -F). }
+    TwiggyRomId: Byte;
     State: TFdcState;
     Countdown: Integer;
     { Statistics for the runner. }
@@ -94,7 +131,15 @@ type
     constructor Create;
     { Cold start of the 6504 (LOOP.Text Restart), then a DIP check. }
     procedure Reset;
-    procedure InsertDisk(ADisk: TSonyImage);
+    { Drive -1 is the default drive: the Sony drive on a Lisa 2, the upper
+      drive on a Lisa 1. }
+    procedure InsertDisk(ADisk: TSonyImage; Drive: Integer = -1);
+    { The default drive's disk. }
+    property Disk: TSonyImage read GetDisk write SetDisk;
+    { The Lisa 1 controller with two Twiggy drives. Setting it resets the
+      controller. }
+    property Twiggy: Boolean read FTwiggy write SetTwiggy;
+    function DefaultDrive: Integer;
     procedure Tick;
     { 68000 side: Offset is Phys - FDC_BASE. Even bytes are not connected. }
     function Read(Offset: LongWord): Byte;
@@ -110,6 +155,8 @@ type
     procedure FinishDiskCommand;
     function Validate(Tests: Byte): Integer;
     function CurrentBlock: Integer;
+    function CmdDrive: Integer;      { index of the IIOB's drive }
+    function DoneBit: Byte;          { its command-done IST bit }
   end;
 
 implementation
@@ -118,6 +165,11 @@ const
   { shared parameter defaults (TABLES.Text, ShareRom) }
   ShareRom: array[0..12] of Byte =
     ($D5, $C0, $A7, $89, $64, $1E, $04, $09, $88, $64, $02, 130, $4F);
+  { The Lisa 1 ROM's table, copied to $10-$1D at reset (341-0138-D at
+    $1111, LDA $1111,X / STA $10,X with X from 13 down to 0); byte 8 is
+    the ROM id. }
+  TwiggyShareRom: array[0..13] of Byte =
+    ($00, $04, $00, $A0, $50, $1E, $02, $08, $40, $64, $01, $02, $48, $5A);
 
   { Validate bits (TABLES.Text TestTbl/TestGoB) }
   TT_DRIVE = $01; TT_SIDE = $02; TT_SECTOR = $04; TT_TRACK = $08;
@@ -146,6 +198,7 @@ end;
 constructor TFloppyController.Create;
 begin
   inherited Create;
+  TwiggyRomId := TW_ROM_ID;
   Reset;
 end;
 
@@ -154,47 +207,100 @@ var i: Integer;
 begin
   FillChar(Ram, SizeOf(Ram), 0);
   FillChar(Iiob, SizeOf(Iiob), 0);
-  for i := 0 to High(ShareRom) do Ram[SHARE_RAM + i] := ShareRom[i];
-  { [S] Lisa 2/5 drive: a single-sided 400K Sony (ChkDrv). }
-  Ram[IOB_NOSIDES] := 1;
-  Ram[ST_DRVCONN] := $FF;
+  if FTwiggy then
+  begin
+    for i := 0 to High(TwiggyShareRom) do Ram[SHARE_RAM + i] := TwiggyShareRom[i];
+    Ram[ROM_ID] := TwiggyRomId;
+    Ram[TW_STST] := 0;                  { self-test passed }
+  end
+  else
+  begin
+    for i := 0 to High(ShareRom) do Ram[SHARE_RAM + i] := ShareRom[i];
+    { [S] Lisa 2/5 drive: a single-sided 400K Sony (ChkDrv). }
+    Ram[IOB_NOSIDES] := 1;
+    Ram[ST_DRVCONN] := $FF;
+  end;
   State := fsIdle;
   Countdown := 0;
   CheckDip;
 end;
 
-procedure TFloppyController.InsertDisk(ADisk: TSonyImage);
+procedure TFloppyController.SetTwiggy(Value: Boolean);
 begin
-  Disk := ADisk;
+  FTwiggy := Value;
+  Reset;
+end;
+
+function TFloppyController.DefaultDrive: Integer;
+begin
+  if FTwiggy then Result := 0 else Result := 1;
+end;
+
+function TFloppyController.GetDisk: TSonyImage;
+begin
+  Result := Drives[DefaultDrive];
+end;
+
+procedure TFloppyController.SetDisk(ADisk: TSonyImage);
+begin
+  Drives[DefaultDrive] := ADisk;
+end;
+
+procedure TFloppyController.InsertDisk(ADisk: TSonyImage; Drive: Integer);
+begin
+  if (Drive < 0) or (Drive > 1) or not FTwiggy then Drive := DefaultDrive;
+  Drives[Drive] := ADisk;
   CheckDip;
 end;
 
 { GetDIP (LOOP.Text): a disk in place that is not yet clamped is clamped,
-  and if the drive is enabled for interrupts IST bit 4 is set. A drive
-  with no disk reads unclamped. }
+  and if the drive is enabled for interrupts its disk-inserted IST bit is
+  set (4 for the lower drive, 0 for the upper). A drive with no disk reads
+  unclamped. On a Lisa 2 only the lower drive exists; its state is at
+  $20. On a Lisa 1 the drives' states are at $25 and $27. }
 procedure TFloppyController.CheckDip;
+const InBit: array[0..1] of Byte = ($01, $10);
+      MaskBit: array[0..1] of Byte = ($08, $80);
+      InAddr: array[0..1] of Integer = (TW_D0IN, TW_D1IN);
+var d, first, addr: Integer;
 begin
-  if Disk = nil then Ram[ST_CLAMPED] := 0
-  else if Ram[ST_CLAMPED] = 0 then
+  if FTwiggy then first := 0 else first := 1;
+  for d := first to 1 do
   begin
-    Ram[ST_CLAMPED] := $FF;
-    Ram[ST_CURTRACK] := 0;
-    if (Ram[ST_IMSK] and $80) <> 0 then Ram[ST_IST] := Ram[ST_IST] or $10;
+    if FTwiggy then addr := InAddr[d] else addr := ST_CLAMPED;
+    if Drives[d] = nil then Ram[addr] := 0
+    else if Ram[addr] = 0 then
+    begin
+      Ram[addr] := $FF;
+      Ram[ST_CURTRACK] := 0;
+      if (Ram[ST_IMSK] and MaskBit[d]) <> 0 then Ram[ST_IST] := Ram[ST_IST] or InBit[d];
+    end;
   end;
   UpdInt;
 end;
 
-{ UpdInt (LOOP.Text): IST bit 7 is the OR of bits 4-6; FDIR is IST AND
-  IMSK, remembered in OKTOGO. }
+{ UpdInt (LOOP.Text): IST bit 7 is the OR of bits 4-6 (bit 3 of bits 0-2
+  for the upper drive); FDIR is IST AND IMSK, remembered in OKTOGO. }
 procedure TFloppyController.UpdInt;
 begin
   if (Ram[ST_IST] and $70) <> 0 then Ram[ST_IST] := Ram[ST_IST] or $80;
+  if (Ram[ST_IST] and $07) <> 0 then Ram[ST_IST] := Ram[ST_IST] or $08;
   Ram[ST_OKTOGO] := Ram[ST_IST] and Ram[ST_IMSK];
 end;
 
 function TFloppyController.Fdir: Boolean;
 begin
-  Result := (Ram[ST_OKTOGO] and $80) <> 0;
+  Result := (Ram[ST_OKTOGO] and $88) <> 0;
+end;
+
+function TFloppyController.CmdDrive: Integer;
+begin
+  if FTwiggy and (Iiob[IOB_DRIVE] = $00) then Result := 0 else Result := 1;
+end;
+
+function TFloppyController.DoneBit: Byte;
+begin
+  if CmdDrive = 0 then Result := $04 else Result := $40;
 end;
 
 function TFloppyController.DiskDiag: Boolean;
@@ -252,20 +358,36 @@ function TFloppyController.Validate(Tests: Byte): Integer;
 var spt: Integer;
 begin
   if (Tests and TT_DRIVE) <> 0 then
-  begin
-    if (Iiob[IOB_DRIVE] <> $80) or (Ram[ST_CLAMPED] = 0) then Exit(GERR_CLAMP);
-    if (Ram[ST_IMSK] and $80) = 0 then Exit(GERR_ENABLE);
-  end;
+    if FTwiggy then
+    begin
+      { [S] the Sony ROM's checks, per drive }
+      if not (Iiob[IOB_DRIVE] in [$00, $80]) or (Drives[CmdDrive] = nil) then Exit(GERR_CLAMP);
+      if (Ram[ST_IMSK] and ($08 shl (4 * CmdDrive))) = 0 then Exit(GERR_ENABLE);
+    end
+    else
+    begin
+      if (Iiob[IOB_DRIVE] <> $80) or (Ram[ST_CLAMPED] = 0) then Exit(GERR_CLAMP);
+      if (Ram[ST_IMSK] and $80) = 0 then Exit(GERR_ENABLE);
+    end;
   if (Tests and TT_SIDE) <> 0 then
-    if (Iiob[IOB_SIDE] <> 0) and
+    if FTwiggy then
+    begin
+      if Iiob[IOB_SIDE] > 1 then Exit(GERR_SIDE);
+    end
+    else if (Iiob[IOB_SIDE] <> 0) and
        ((Iiob[IOB_SIDE] <> 1) or (Ram[IOB_NOSIDES] <> 2)) then Exit(GERR_SIDE);
   if (Tests and TT_SECTOR) <> 0 then
   begin
-    spt := 12 - TrackClass(Iiob[IOB_TRACK]);
+    if FTwiggy then spt := TwiggySectorsPerTrack(Iiob[IOB_TRACK])
+    else spt := 12 - TrackClass(Iiob[IOB_TRACK]);
     if Iiob[IOB_SECTOR] >= spt then Exit(GERR_SECTOR);
   end;
   if (Tests and TT_TRACK) <> 0 then
-    if Iiob[IOB_TRACK] > MAX_TRACK then Exit(GERR_TRACK);
+    if FTwiggy then
+    begin
+      if Iiob[IOB_TRACK] > TW_MAX_TRACK then Exit(GERR_TRACK);
+    end
+    else if Iiob[IOB_TRACK] > MAX_TRACK then Exit(GERR_TRACK);
   if (Tests and TT_CONFIRM) <> 0 then
   begin
     { ValidCF increments the IOB byte: $FF becomes 0 }
@@ -285,6 +407,7 @@ procedure TFloppyController.StartCommand;
 var go, cmd: Byte; err: Integer;
 begin
   Move(Ram[0], Iiob[0], SizeOf(Iiob));
+  if FTwiggy then Move(Iiob[0], Ram[TW_IIOB], SizeOf(Iiob));
   go := Iiob[IOB_GOBYTE];
   Inc(Commands);
   if Log then
@@ -304,7 +427,7 @@ begin
         Ram[IOB_GOBYTE] := 0;
         if err <> 0 then
         begin
-          Ram[ST_IST] := Ram[ST_IST] or $40;
+          Ram[ST_IST] := Ram[ST_IST] or DoneBit;
           UpdInt;
         end
         else
@@ -350,24 +473,28 @@ begin
 end;
 
 function TFloppyController.CurrentBlock: Integer;
+var d: TSonyImage;
 begin
-  if Disk = nil then Exit(-1);
-  Result := AddressToBlock(Iiob[IOB_SIDE], Iiob[IOB_TRACK], Iiob[IOB_SECTOR], Disk.Sides);
+  d := Drives[CmdDrive];
+  if d = nil then Exit(-1);
+  Result := d.BlockAt(Iiob[IOB_SIDE], Iiob[IOB_TRACK], Iiob[IOB_SECTOR]);
 end;
 
 procedure TFloppyController.FinishDiskCommand;
-var block, i, t: Integer; buf: array[0..BYTES_PER_SECTOR - 1] of Byte;
-    tag: array[0..TAG_BYTES - 1] of Byte; err: Integer;
+var block, i, t, d, maxTrack, spt: Integer; buf: array[0..BYTES_PER_SECTOR - 1] of Byte;
+    tag: array[0..TAG_BYTES - 1] of Byte; err: Integer; img: TSonyImage;
 begin
   err := 0;
+  d := CmdDrive;
+  img := Drives[d];
   case Iiob[IOB_COMMAND] of
     0, 7:                                             { read }
       begin
         block := CurrentBlock;
-        if (block < 0) or not Disk.ReadBlock(block, buf) then err := SERR_READ
+        if (block < 0) or not img.ReadBlock(block, buf) then err := SERR_READ
         else
         begin
-          Disk.ReadTag(block, tag);
+          img.ReadTag(block, tag);
           Move(tag[0], Ram[BUF_TAG], TAG_BYTES);
           Move(buf[0], Ram[BUF_DATA], BYTES_PER_SECTOR);
           Ram[IOB_DISKID] := 1;                       { a Lisa disk }
@@ -379,22 +506,40 @@ begin
         block := CurrentBlock;
         Move(Ram[BUF_TAG], tag[0], TAG_BYTES);
         Move(Ram[BUF_DATA], buf[0], BYTES_PER_SECTOR);
-        if (block < 0) or not Disk.WriteBlock(block, buf, tag) then err := SERR_WRITE
+        if (block < 0) or not img.WriteBlock(block, buf, tag) then err := SERR_WRITE
         else Inc(DiskWrites);
       end;
-    2: begin Ram[ST_CLAMPED] := 0; Disk := nil; end;  { unclamp: disk ejected }
+    2:                                                { unclamp: disk ejected }
+      begin
+        if FTwiggy then
+        begin
+          if d = 0 then Ram[TW_D0IN] := 0 else Ram[TW_D1IN] := 0;
+        end
+        else Ram[ST_CLAMPED] := 0;
+        Drives[d] := nil;
+      end;
     3, 5:                                             { format, format track }
-      if Disk <> nil then
+      if img <> nil then
       begin
         FillChar(buf, SizeOf(buf), 0);
         FillChar(tag, SizeOf(tag), 0);
-        for t := 0 to MAX_TRACK do
+        if FTwiggy then maxTrack := TW_MAX_TRACK else maxTrack := MAX_TRACK;
+        for t := 0 to maxTrack do
           if (Iiob[IOB_COMMAND] = 3) or (t = Iiob[IOB_TRACK]) then
-            for i := 0 to 11 - TrackClass(t) do
-              Disk.WriteBlock(AddressToBlock(Iiob[IOB_SIDE], t, i, Disk.Sides), buf, tag);
+          begin
+            if FTwiggy then spt := TwiggySectorsPerTrack(t) else spt := 12 - TrackClass(t);
+            for i := 0 to spt - 1 do
+              img.WriteBlock(img.BlockAt(Iiob[IOB_SIDE], t, i), buf, tag);
+          end;
       end;
     4, 6: ;                                           { verify: always good }
-    9: if Disk <> nil then Ram[ST_CLAMPED] := $FF;    { clamp }
+    9:                                                { clamp }
+      if img <> nil then
+      begin
+        if not FTwiggy then Ram[ST_CLAMPED] := $FF
+        else if d = 0 then Ram[TW_D0IN] := $FF
+        else Ram[TW_D1IN] := $FF;
+      end;
   end;
   if Iiob[IOB_COMMAND] in [0, 1, 7, 8] then
   begin
@@ -403,9 +548,10 @@ begin
   end;
   if err <> 0 then Ram[IOB_ERRSTAT] := err;
   if Log then
-    WriteLn(StdErr, Format('fdc: tick %d done cmd %.2x error %d', [Ticks, Iiob[IOB_COMMAND], err]));
+    WriteLn(StdErr, Format('fdc: tick %d done cmd %.2x drive %.2x error %d',
+      [Ticks, Iiob[IOB_COMMAND], Iiob[IOB_DRIVE], err]));
   State := fsIdle;
-  Ram[ST_IST] := Ram[ST_IST] or $40;
+  Ram[ST_IST] := Ram[ST_IST] or DoneBit;
   UpdInt;
 end;
 

@@ -4,6 +4,9 @@
 
   Uses a raw 400K image with tags, written to a temporary file, in which
   every byte of block b is (b + offset) mod 256 and every tag byte is b.
+  Then the Lisa 1 controller (two Twiggy drives) with two raw Twiggy
+  images: byte i of block b is (b + i + k) mod 256 (k = 0 for the upper
+  drive's disk, 7 for the lower's), and the tag holds b (high, low).
 
   Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
 program fdctest;
@@ -93,6 +96,147 @@ begin
     s.WriteBuffer(buf[0], Length(buf));
   finally
     s.Free;
+  end;
+end;
+
+procedure RwtsD(Cmd, Drive, Side, Sector, Track: Byte);
+begin
+  Poke(IOB_COMMAND, Cmd);
+  Poke(IOB_DRIVE, Drive);
+  Poke(IOB_SIDE, Side);
+  Poke(IOB_SECTOR, Sector);
+  Poke(IOB_TRACK, Track);
+  Go($81);
+end;
+
+function MakeTwiggyImage(K: Integer): string;
+var s: TFileStream; buf: array of Byte; b, i: Integer;
+begin
+  Result := GetTempFileName('', 'fdctwig');
+  SetLength(buf, 891848);
+  for b := 0 to TWIGGY_BLOCKS - 1 do
+  begin
+    for i := 0 to 511 do buf[b * 512 + i] := Byte(b + i + K);
+    buf[871424 + b * 12 + 4] := Byte(b shr 8);
+    buf[871424 + b * 12 + 5] := Byte(b);
+  end;
+  s := TFileStream.Create(Result, fmCreate);
+  try
+    s.WriteBuffer(buf[0], Length(buf));
+  finally
+    s.Free;
+  end;
+end;
+
+{ True when the data buffer holds block B of the image made with K. }
+function HasBlock(B, K: Integer): Boolean;
+var i: Integer;
+begin
+  Result := (Peek(BUF_TAG + 4) = Byte(B shr 8)) and (Peek(BUF_TAG + 5) = Byte(B));
+  for i := 0 to 511 do
+    if Peek(BUF_DATA + i) <> Byte(B + i + K) then Result := False;
+end;
+
+procedure TwiggyTests;
+var p0, p1: string; up, low: TSonyImage; ok: Boolean; i: Integer;
+begin
+  { geometry: physical order, side 0 tracks 0-45 then side 1 }
+  Check(TwiggyAddressToBlock(0, 0, 21) = 21, 'Twiggy: track 0 has 22 sectors');
+  Check(TwiggyAddressToBlock(0, 4, 0) = 88, 'Twiggy: track 4 starts at block 88');
+  Check(TwiggyAddressToBlock(0, 45, 14) = 850, 'Twiggy: last block of side 0');
+  Check(TwiggyAddressToBlock(1, 23, 0) = 1320, 'Twiggy: side 1 track 23 (spares) at 1320');
+  Check(TwiggyAddressToBlock(1, 45, 14) = 1701, 'Twiggy: last block');
+  Check(TwiggyAddressToBlock(0, 45, 15) = -1, 'Twiggy: track 45 has 15 sectors');
+  Check(TwiggyAddressToBlock(0, 46, 0) = -1, 'Twiggy: 46 tracks');
+
+  p0 := MakeTwiggyImage(0);
+  p1 := MakeTwiggyImage(7);
+  up := TSonyImage.LoadFromFile(p0);
+  low := TSonyImage.LoadFromFile(p1);
+  F := TFloppyController.Create;
+  try
+    Check(up.Twiggy and (up.BlockCount = 1702) and (up.Sides = 2), 'Twiggy image recognised');
+    F.Twiggy := True;
+    Check(Peek(ROM_ID) = $40, 'Twiggy: ROM id $40 (a Lisa 1 board)');
+    Check(Peek(TW_STST) = 0, 'Twiggy: self-test passed');
+    Check(F.DefaultDrive = 0, 'Twiggy: the default drive is the upper');
+
+    F.InsertDisk(up);
+    F.InsertDisk(low, 1);
+    Check((Peek(TW_D0IN) = $FF) and (Peek(TW_D1IN) = $FF), 'Twiggy: both disks in');
+    Check(Peek(ST_IST) = 0, 'Twiggy: no insert interrupt while disabled');
+
+    { enable the upper drive only (IMSK bit 3) }
+    Poke(IOB_COMMAND, $08);
+    Go($86);
+    RwtsD(0, $80, 0, 0, 0);
+    Check(Peek(IOB_ERRSTAT) = GERR_ENABLE, 'Twiggy: lower drive not enabled: error 8');
+    Check((Peek(ST_IST) and $C0) = $C0, 'Twiggy: lower drive done bits 6, 7');
+    Check(not F.Fdir, 'Twiggy: lower drive masked');
+    ClearIst;
+
+    Poke(IOB_COMMAND, $88);
+    Go($86);
+    Check(Peek(ST_IMSK) = $88, 'Twiggy: both drives enabled');
+
+    { upper drive, side 1 track 23 sector 0 = block 1320 }
+    RwtsD(0, $00, 1, 0, 23);
+    Check(Peek(IOB_ERRSTAT) = 0, 'Twiggy: upper read accepted');
+    Check((Peek(TW_IIOB + 1) = 0) and (Peek(TW_IIOB + 2) = $00) and (Peek(TW_IIOB + 5) = 23),
+      'Twiggy: last command at $30');
+    Check(WaitFdir, 'Twiggy: FDIR after the upper read');
+    Check(Peek(ST_IST) = $0C, 'Twiggy: IST $0C (upper drive done)');
+    Check(HasBlock(1320, 0), 'Twiggy: block 1320 of the upper disk');
+    ClearIst;
+
+    { lower drive, side 0 track 0 sector 21 = block 21 }
+    RwtsD(0, $80, 0, 21, 0);
+    Check(WaitFdir, 'Twiggy: FDIR after the lower read');
+    Check(Peek(ST_IST) = $C0, 'Twiggy: IST $C0 (lower drive done)');
+    Check(HasBlock(21, 7), 'Twiggy: block 21 of the lower disk');
+    ClearIst;
+
+    { bad parameters }
+    RwtsD(0, $00, 0, 19, 17);    { tracks 17-22 have 19 sectors }
+    Check(Peek(IOB_ERRSTAT) = GERR_SECTOR, 'Twiggy: sector out of range: error 4');
+    ClearIst;
+    RwtsD(0, $00, 0, 0, 46);
+    Check(Peek(IOB_ERRSTAT) = GERR_SECTOR, 'Twiggy: track 46 has no sectors: error 4');
+    ClearIst;
+    RwtsD(0, $40, 0, 0, 0);
+    Check(Peek(IOB_ERRSTAT) = GERR_CLAMP, 'Twiggy: drive $40: error 7');
+    ClearIst;
+
+    { write the lower disk's side 1 track 45 sector 14 (block 1701), read back }
+    for i := 0 to 511 do Poke(BUF_DATA + i, Byte(i xor $A5));
+    Poke(BUF_TAG + 4, $12); Poke(BUF_TAG + 5, $34);
+    RwtsD(1, $80, 1, 14, 45);
+    Check(WaitFdir and (Peek(IOB_ERRSTAT) = 0), 'Twiggy: write done');
+    ClearIst;
+    RwtsD(0, $80, 1, 14, 45);
+    Check(WaitFdir, 'Twiggy: read back done');
+    ok := (Peek(BUF_TAG + 4) = $12) and (Peek(BUF_TAG + 5) = $34);
+    for i := 0 to 511 do
+      if Peek(BUF_DATA + i) <> Byte(i xor $A5) then ok := False;
+    Check(ok, 'Twiggy: written block reads back');
+    ClearIst;
+
+    { eject the upper disk; the lower stays }
+    RwtsD(2, $00, 0, 0, 0);
+    Check(WaitFdir, 'Twiggy: unclamp done');
+    Check((Peek(TW_D0IN) = 0) and (F.Drives[0] = nil), 'Twiggy: upper disk ejected');
+    Check((Peek(TW_D1IN) = $FF) and (F.Drives[1] = low), 'Twiggy: lower disk still in');
+    ClearIst;
+
+    { a disk put in the enabled upper drive interrupts with IST bit 0 }
+    F.InsertDisk(up, 0);
+    Check((Peek(ST_IST) = $09) and F.Fdir, 'Twiggy: insert interrupt, IST $09');
+  finally
+    F.Free;
+    up.Free;
+    low.Free;
+    DeleteFile(p0);
+    DeleteFile(p1);
   end;
 end;
 
@@ -216,6 +360,7 @@ begin
     Img.Free;
     DeleteFile(path);
   end;
+  TwiggyTests;
   if Failures = 0 then WriteLn('fdctest: all checks passed')
   else
   begin

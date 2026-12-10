@@ -1,9 +1,25 @@
-{ sonydisk.pas - Apple DiskCopy 4.2 images of Lisa Sony 3.5" disks.
+{ sonydisk.pas - Apple DiskCopy 4.2 images of Lisa floppy disks: the
+  Sony 3.5" disks of the Lisa 2 and the Twiggy (FileWare) 5.25" disks of
+  the Lisa 1.
 
-  Port of lisa_emu/io/sony_disk.py. Geometry [C] from the Lisa OS source
-  (OS/SOURCE-SONYASM.TEXT): 80 tracks per side, 12/11/10/9/8 sectors per
-  track in zones of 16 tracks, 800 blocks per side, 512 data bytes and a
-  12-byte tag per block.
+  Port of lisa_emu/io/sony_disk.py. Sony geometry [C] from the Lisa OS
+  source (OS/SOURCE-SONYASM.TEXT): 80 tracks per side, 12/11/10/9/8
+  sectors per track in zones of 16 tracks, 800 blocks per side, 512 data
+  bytes and a 12-byte tag per block.
+
+  Twiggy geometry [C] from the OS Twiggy driver (OS/source-twiggy.text,
+  INIT_TWIGGLOB) and the loader's track table (OS/source-LDTWIG.TEXT,
+  first_block): 46 tracks per side, two sides, 22 down to 15 sectors per
+  track (tracks 0-3: 22, 4-10: 21, 11-16: 20, 17-22: 19, 23-28: 18,
+  29-34: 17, 35-41: 16, 42-45: 15), 851 blocks per side, 1702 in all.
+  A Twiggy image is 1702 blocks, in physical order: side 0 tracks 0-45,
+  then side 1 tracks 0-45, sectors in order within a track [C: checked on
+  the bitsavers images, whose tags give consecutive file pages under this
+  order and not under the OS's block order; the OS sparing table is found
+  on side 1 track 23 as the driver expects]. The OS numbers its blocks
+  differently (side 1 tracks run 45 down to 0, track 23 of side 1 is kept
+  for spares) and converts them to side/track/sector itself, so the
+  controller and this unit only ever see physical addresses.
 
   DC42 header (84 bytes, big-endian): name length, name[63], data size,
   tag size, data checksum, tag checksum, encoding, format, magic $0100.
@@ -23,6 +39,9 @@ const
   TAG_BYTES = 12;
   TRACKS_PER_SIDE = 80;
   BLOCKS_PER_SIDE = 800;
+  TWIGGY_TRACKS = 46;
+  TWIGGY_BLOCKS_PER_SIDE = 851;
+  TWIGGY_BLOCKS = 2 * TWIGGY_BLOCKS_PER_SIDE;
 
 type
   ESonyDisk = class(Exception);
@@ -32,7 +51,13 @@ type
     Name: string;
     Data: array of Byte;
     Tags: array of Byte;
+    { A Twiggy disk (1702 blocks); otherwise a Sony disk. }
+    Twiggy: Boolean;
     constructor LoadFromFile(const Path: string);
+    { A blank Twiggy disk (all zeros), for tests. }
+    constructor CreateTwiggy;
+    { The block at side/track/sector in this disk's geometry, or -1. }
+    function BlockAt(Side, Track, Sector: Integer): Integer;
     function BlockCount: Integer;
     function Sides: Integer;
     { False when the block is out of range. }
@@ -47,8 +72,38 @@ type
 function SectorsPerTrack(Track: Integer): Integer;
 { -1 when side, track or sector is out of range for the disk. }
 function AddressToBlock(Side, Track, Sector, Sides: Integer): Integer;
+function TwiggySectorsPerTrack(Track: Integer): Integer;
+{ -1 when side, track or sector is out of range. }
+function TwiggyAddressToBlock(Side, Track, Sector: Integer): Integer;
 
 implementation
+
+function TwiggySectorsPerTrack(Track: Integer): Integer;
+begin
+  case Track of
+    0..3: Result := 22;
+    4..10: Result := 21;
+    11..16: Result := 20;
+    17..22: Result := 19;
+    23..28: Result := 18;
+    29..34: Result := 17;
+    35..41: Result := 16;
+    42..45: Result := 15;
+  else
+    Result := 0;
+  end;
+end;
+
+function TwiggyAddressToBlock(Side, Track, Sector: Integer): Integer;
+var t: Integer;
+begin
+  if (Side < 0) or (Side > 1) then Exit(-1);
+  if (Track < 0) or (Track >= TWIGGY_TRACKS) then Exit(-1);
+  if (Sector < 0) or (Sector >= TwiggySectorsPerTrack(Track)) then Exit(-1);
+  Result := Side * TWIGGY_BLOCKS_PER_SIDE;
+  for t := 0 to Track - 1 do Inc(Result, TwiggySectorsPerTrack(t));
+  Inc(Result, Sector);
+end;
 
 function SectorsPerTrack(Track: Integer): Integer;
 begin
@@ -101,6 +156,12 @@ begin
     Move(raw[84], Data[0], dataSize);
     SetLength(Tags, tagSize);
     if tagSize > 0 then Move(raw[84 + dataSize], Tags[0], tagSize);
+    { encoding byte $54 marks a Twiggy image; 1702 blocks is a Twiggy disk
+      whatever the header says }
+    Twiggy := (dataSize = TWIGGY_BLOCKS * BYTES_PER_SECTOR) or (raw[80] = $54);
+    if Twiggy and (dataSize <> TWIGGY_BLOCKS * BYTES_PER_SECTOR) then
+      raise ESonyDisk.CreateFmt('DC42: Twiggy image of %d bytes, not %d',
+        [dataSize, TWIGGY_BLOCKS * BYTES_PER_SECTOR]);
   end
   else
   begin
@@ -110,6 +171,8 @@ begin
       409600, 819200: begin dataSize := n; tagSize := 0; end;
       419200: begin dataSize := 409600; tagSize := 9600; end;
       838400: begin dataSize := 819200; tagSize := 19200; end;
+      871424: begin dataSize := 871424; tagSize := 0; Twiggy := True; end;
+      891848: begin dataSize := 871424; tagSize := 20424; Twiggy := True; end;
     else
       raise ESonyDisk.CreateFmt('unsupported raw Sony image size: %d', [n]);
     end;
@@ -120,6 +183,21 @@ begin
   end;
 end;
 
+constructor TSonyImage.CreateTwiggy;
+begin
+  inherited Create;
+  Name := 'blank Twiggy';
+  Twiggy := True;
+  SetLength(Data, TWIGGY_BLOCKS * BYTES_PER_SECTOR);
+  SetLength(Tags, TWIGGY_BLOCKS * TAG_BYTES);
+end;
+
+function TSonyImage.BlockAt(Side, Track, Sector: Integer): Integer;
+begin
+  if Twiggy then Result := TwiggyAddressToBlock(Side, Track, Sector)
+  else Result := AddressToBlock(Side, Track, Sector, Sides);
+end;
+
 function TSonyImage.BlockCount: Integer;
 begin
   Result := Length(Data) div BYTES_PER_SECTOR;
@@ -127,6 +205,7 @@ end;
 
 function TSonyImage.Sides: Integer;
 begin
+  if Twiggy then Exit(2);
   if BlockCount > BLOCKS_PER_SIDE then Result := 2 else Result := 1;
 end;
 

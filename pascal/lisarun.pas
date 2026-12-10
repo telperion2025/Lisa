@@ -1,6 +1,8 @@
-{ lisarun - boot a Lisa 2 from ROM H and a floppy image.
+{ lisarun - boot a Lisa 2 from ROM H and a floppy image, or a Lisa 1 with
+  its two Twiggy drives.
 
-    lisarun [--disk PATH] [--steps N] [--trace] [--trace-from N] [--profile]
+    lisarun [--lisa1] [--boot-rom REV] [--io-rom REV] [--disk PATH]
+            [--disk2 PATH] [--steps N] [--trace] [--trace-from N] [--profile]
             [--dump ADDR:LEN] [--watch ADDR:LEN] [--mmu] [--rom-dir DIR]
             [--no-forcing] [--no-fdc] [--fdc-log] [--cops-log] [--exceptions]
             [--screen FILE.pbm] [--input FILE] [--hd FILE] [--hd-log]
@@ -39,6 +41,15 @@
   --trace writes one line per step to standard output (the lockstep format,
   see machine.pas); the summary goes to standard error.
 
+  --lisa1 makes the machine a Lisa 1: the I/O board's floppy controller is
+  the Twiggy one (I/O ROM 40, two drives; see floppyctl.pas), --disk goes
+  in the upper drive (drive 1) and --disk2 in the lower (drive 2), and the
+  boot forcing starts up from drive 1 if it has a disk, else drive 2. The
+  boot ROM stays H unless --boot-rom names another revision (B, C, D, F,
+  H: the lisa1_boot_* or lisa2_boot_* pair in the ROM directory).
+  --io-rom F gives the Lisa 1 controller 341-0138-F's id ($52) rather than
+  D/E's ($40).
+
   Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
 program lisarun;
 
@@ -49,7 +60,8 @@ uses SysUtils, DateUtils, Math, m68k, lisammu, machine, bringup, floppyctl, inpu
 var
   M: TLisaMachine;
   steps, done: QWord;
-  disk, romDir, screenFile, inputFile, hdFile, clockArg, soundFile, speed: string;
+  disk, disk2, romDir, screenFile, inputFile, hdFile, clockArg, bootRom, romLo, romHi, soundFile, speed: string;
+  lisa1, diskGiven: Boolean;
   hdLog, fixedClock: Boolean;
   script: TInputScript;
   forcing: Boolean;
@@ -132,6 +144,15 @@ begin
   while i <= ParamCount do
   begin
     if ParamStr(i) = '--trace' then M.Trace := True
+    else if ParamStr(i) = '--lisa1' then lisa1 := True
+    else if (ParamStr(i) = '--disk2') and (i < ParamCount) then begin Inc(i); disk2 := ParamStr(i); end
+    else if (ParamStr(i) = '--boot-rom') and (i < ParamCount) then begin Inc(i); bootRom := UpperCase(ParamStr(i)); end
+    else if (ParamStr(i) = '--io-rom') and (i < ParamCount) then
+    begin
+      Inc(i);
+      if UpperCase(ParamStr(i)) = 'F' then M.Bus.IO.Fdc.TwiggyRomId := $52
+      else M.Bus.IO.Fdc.TwiggyRomId := TW_ROM_ID;
+    end
     else if (ParamStr(i) = '--trace-from') and (i < ParamCount) then begin Inc(i); M.Trace := True; M.TraceFrom := StrToQWord(ParamStr(i)); end
     else if ParamStr(i) = '--profile' then begin M.Profile := True; SetLength(M.PCCount, $1000000); end
     else if (ParamStr(i) = '--dump') and (i < ParamCount) then begin Inc(i); SetLength(dumps, Length(dumps) + 1); dumps[High(dumps)] := ParamStr(i); end
@@ -158,11 +179,11 @@ begin
     end
     else if ParamStr(i) = '--no-forcing' then forcing := False
     else if (ParamStr(i) = '--steps') and (i < ParamCount) then begin Inc(i); steps := StrToQWord(ParamStr(i)); end
-    else if (ParamStr(i) = '--disk') and (i < ParamCount) then begin Inc(i); disk := ParamStr(i); end
+    else if (ParamStr(i) = '--disk') and (i < ParamCount) then begin Inc(i); disk := ParamStr(i); diskGiven := True; end
     else if (ParamStr(i) = '--rom-dir') and (i < ParamCount) then begin Inc(i); romDir := ParamStr(i); end
     else
     begin
-      WriteLn(StdErr, 'usage: lisarun [--disk PATH] [--steps N] [--trace] [--trace-from N] [--profile] [--dump ADDR:LEN] [--watch ADDR:LEN] [--mmu] [--rom-dir DIR] [--no-forcing] [--no-fdc] [--fdc-log] [--cops-log] [--exceptions] [--screen FILE.pbm] [--input FILE] [--hd FILE] [--hd-log] [--boot-hd] [--fixed-clock] [--clock YYYY-MM-DD[THH:MM]] [--speed turbo|lisa|cycles] [--sound FILE.wav]');
+      WriteLn(StdErr, 'usage: lisarun [--lisa1] [--boot-rom REV] [--io-rom REV] [--disk PATH] [--disk2 PATH] [--steps N] [--trace] [--trace-from N] [--profile] [--dump ADDR:LEN] [--watch ADDR:LEN] [--mmu] [--rom-dir DIR] [--no-forcing] [--no-fdc] [--fdc-log] [--cops-log] [--exceptions] [--screen FILE.pbm] [--input FILE] [--hd FILE] [--hd-log] [--boot-hd] [--fixed-clock] [--clock YYYY-MM-DD[THH:MM]] [--speed turbo|lisa|cycles] [--sound FILE.wav]');
       Halt(2);
     end;
     Inc(i);
@@ -177,9 +198,39 @@ begin
   end;
   if soundFile <> '' then M.Bus.IO.Speaker := TSpeaker.Create;
 
-  M.LoadRomPair(IncludeTrailingPathDelimiter(romDir) + 'lisa2_boot_lo_H.bin',
-                IncludeTrailingPathDelimiter(romDir) + 'lisa2_boot_hi_H.bin');
+  if bootRom = '' then bootRom := 'H';
+  { the boot forcing hooks are at ROM H's addresses }
+  if forcing and (bootRom <> 'H') then
+  begin
+    WriteLn(StdErr, 'boot ROM ', bootRom, ': no boot forcing (its hooks are for ROM H)');
+    forcing := False;
+  end;
+  if bootRom[1] in ['B', 'C'] then
+  begin
+    romLo := 'lisa1_boot_lo_' + bootRom + '.bin'; romHi := 'lisa1_boot_hi_' + bootRom + '.bin';
+  end
+  else
+  begin
+    romLo := 'lisa2_boot_lo_' + bootRom + '.bin'; romHi := 'lisa2_boot_hi_' + bootRom + '.bin';
+  end;
+  M.LoadRomPair(IncludeTrailingPathDelimiter(romDir) + romLo,
+                IncludeTrailingPathDelimiter(romDir) + romHi);
+  if lisa1 then
+  begin
+    { the default disk is a Lisa 2 (Sony) disk: a Lisa 1 has none }
+    if not diskGiven then disk := '';
+    M.Bus.IO.Fdc.Twiggy := True;
+    { the disk in drive 1 is started up from, else drive 2 }
+    if (disk = '') and (disk2 <> '') then ForcedFloppyId := 1 else ForcedFloppyId := 0;
+    ForcedHardDiskId := 2;
+  end
+  else if disk2 <> '' then
+  begin
+    WriteLn(StdErr, '--disk2 needs --lisa1 (a Lisa 2 has one floppy drive)');
+    Halt(2);
+  end;
   if disk <> '' then M.InsertDisk(disk);
+  if disk2 <> '' then M.InsertDisk(disk2, 1);
   { The floppy stubs stand in for the controller; with it they are not
     needed. They stay for --no-fdc, which matches the Python reference. }
   if not M.Bus.IO.FdcEnabled then InstallFloppyBootStubs(M)
