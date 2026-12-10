@@ -12,11 +12,12 @@ unit machine;
 
 interface
 
-uses SysUtils, Classes, Math, m68k, lisammu, lisaio, lisabus, sonydisk;
+uses SysUtils, Classes, Math, m68k, lisammu, lisaio, lisabus, sonydisk, speaker;
 
 const
   DEFAULT_RAM = 1024 * 1024;     { Lisa 2 default [C] }
   RUN_CHUNK = 100000;            { steps between power-off checks }
+  PACED_CHUNK = 5000;            { steps between waits in real time (~10 ms) }
 
 type
   TLisaMachine = class;
@@ -31,6 +32,10 @@ type
   private
     FHooks: array of THookEntry;
     FFilter: array[0..8191] of Byte;   { one bit per value of PC and $FFFF }
+    FCycleAcc: Integer;                { CPU cycles not yet an E clock }
+    FPaceStartMs: QWord;               { wall clock when pacing started }
+    FPaceStartTicks: QWord;            { E clocks run by then }
+    procedure Pace;
     procedure RebuildFilter;
     function CpuHook(C: TM68000): Boolean;
     procedure WriteTrace;
@@ -42,6 +47,14 @@ type
       put back in the drive reads as the OS left it. }
     Disks: array of TSonyImage;
     DiskPaths: array of string;
+    { Timing. Turbo (both False): devices get one E clock per instruction
+      and the machine runs as fast as the host allows, which makes a Lisa
+      many times faster than the real one. CycleTiming: devices follow the
+      68000 cycle counts (5.09376 MHz CPU clock, E = CPU / 10), so the
+      emulated time is the real Lisa's. RealTime (needs CycleTiming): the
+      run is held back to the wall clock, at the speed of a real Lisa. }
+    CycleTiming: Boolean;
+    RealTime: Boolean;
     Trace: Boolean;
     TraceFrom: QWord;                  { first step to trace }
     TraceLines: QWord;
@@ -209,10 +222,20 @@ end;
 function TLisaMachine.CpuHook(C: TM68000): Boolean;
 var k, pc: LongWord; i, lvl: Integer;
 begin
-  { Devices advance one E clock per instruction [TBD: real 68000 cycle
-    counts; E = CPU clock / 10 and a typical instruction takes about 10
-    cycles]. An asserted level above the mask is taken before the step. }
-  Bus.IO.Tick;
+  { Devices advance on the E clock, the CPU clock / 10. In Turbo timing
+    (the default) that is one E clock per instruction; with CycleTiming it
+    is one per 10 of the 68000 clock cycles the last step took. An
+    asserted level above the mask is taken before the step. }
+  if CycleTiming then
+  begin
+    Inc(FCycleAcc, C.LastCycles);
+    while FCycleAcc >= 10 do
+    begin
+      Dec(FCycleAcc, 10);
+      Bus.IO.Tick;
+    end;
+  end
+  else Bus.IO.Tick;
   while Bus.IO.PendingTicks > 0 do
   begin
     Dec(Bus.IO.PendingTicks);
@@ -254,16 +277,33 @@ begin
   Cpu.PC := pc;
 end;
 
+procedure TLisaMachine.Pace;
+{ Sleeps while the emulated time (E clocks) is ahead of the wall clock. }
+var ahead: Int64;
+begin
+  if FPaceStartMs = 0 then
+  begin
+    FPaceStartMs := GetTickCount64;
+    FPaceStartTicks := Bus.IO.Ticks;
+    Exit;
+  end;
+  ahead := Int64((Bus.IO.Ticks - FPaceStartTicks) * 1000 div E_CLOCK_HZ) -
+           Int64(GetTickCount64 - FPaceStartMs);
+  if ahead > 0 then Sleep(ahead);
+end;
+
 function TLisaMachine.Run(N: QWord): QWord;
 { Stops early once the OS has turned the power off. }
-var done: QWord;
+var done, chunk: QWord;
 begin
   Result := 0;
+  if RealTime then chunk := PACED_CHUNK else chunk := RUN_CHUNK;
   while (Result < N) and not Bus.IO.Cops.PoweredOff and not Cpu.Halted do
   begin
-    done := Cpu.Run(Min(N - Result, QWord(RUN_CHUNK)));
+    done := Cpu.Run(Min(N - Result, chunk));
     Inc(Result, done);
     if done = 0 then Break;
+    if RealTime then Pace;
   end;
 end;
 
