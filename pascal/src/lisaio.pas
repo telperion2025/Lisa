@@ -14,7 +14,7 @@ unit lisaio;
 
 interface
 
-uses floppyctl;
+uses floppyctl, cops, profile;
 
 type
   TVIA6522 = class
@@ -57,8 +57,13 @@ type
   public
     Via1, Via2: TVIA6522;
     Fdc: TFloppyController;
-    { False: the floppy controller is left out and its window reads as the
-      old placeholders did (0, and $FF at $FCC100-$FCC1FF), as in the
+    Cops: TCops;
+    { ProFile on the parallel port, or nil (nothing attached). }
+    HardDisk: TProFile;
+    HdBusyLine: Boolean;
+    { False: the floppy controller and the COPS are left out: the floppy
+      window reads as the old placeholders did (0, and $FF at $FCC100-
+      $FCC1FF) and the keyboard VIA keeps its bring-up stubs, as in the
       Python reference; for lockstep comparisons (lisarun --no-fdc). }
     FdcEnabled: Boolean;
     Cdd81Polls: Integer;
@@ -87,7 +92,10 @@ type
     function Read(Phys: LongWord): Integer;
     { Returns True when the address is I/O space (the write is consumed). }
     function Write(Phys: LongWord; Value: LongWord): Boolean;
+    procedure AttachHardDisk(const Path: string);
   private
+    procedure TickHardDisk;
+    procedure HardDiskLines;
     function DecodeVia(Phys: LongWord; out Via: TVIA6522): Integer;
   end;
 
@@ -244,17 +252,57 @@ begin
   Via1 := TVIA6522.Create('VIA1');
   Via2 := TVIA6522.Create('VIA2');
   Fdc := TFloppyController.Create;
+  Cops := TCops.Create;
   FdcEnabled := True;
   { [TBD] provisional input defaults so ROM POST passes its wait loops. }
   Via1.IrbIn := $40;
   Via2.IrbIn := $00;
 end;
 
+procedure TLisaIO.AttachHardDisk(const Path: string);
+begin
+  HardDisk := TProFile.Create;
+  HardDisk.Open(Path);
+  { OCD low (cable connected), BSY high (ready); the output lines ENBL,
+    DIR and CMD read high while port B leaves them as inputs (pulled up
+    [TBD]), so a read-modify-write of ORB before DDRB is set does not
+    assert CMD (boot ROM PROINIT does one). }
+  Via1.IrbIn := (Via1.IrbIn and not $03) or $02 or $1C;
+  HdBusyLine := True;
+end;
+
+procedure TLisaIO.TickHardDisk;
+var line: Boolean;
+begin
+  HardDisk.Tick;
+  { BSY on PB1 (1 = ready) and CA1; PCR bit 0 picks the active edge. }
+  line := not HardDisk.Busy;
+  if line then Via1.IrbIn := Via1.IrbIn or $02
+  else Via1.IrbIn := Via1.IrbIn and not $02;
+  Via1.IrbIn := Via1.IrbIn and not $01;
+  if line <> HdBusyLine then
+  begin
+    if line = ((Via1.Regs[12] and $01) <> 0) then Via1.Ifr := Via1.Ifr or $02;
+    HdBusyLine := line;
+  end;
+end;
+
+procedure TLisaIO.HardDiskLines;
+var reply: Byte;
+begin
+  { CMD is PB4, asserted low when driven; the reply byte is port A as
+    driven by the 68000. }
+  reply := (Via1.Ora and Via1.DdrA) or (HardDisk.Bus and not Via1.DdrA);
+  HardDisk.SetCmd(((Via1.DdrB and $10) <> 0) and ((Via1.Orb and $10) = 0), reply);
+end;
+
 destructor TLisaIO.Destroy;
 begin
+  HardDisk.Free;
   Via1.Free;
   Via2.Free;
   Fdc.Free;
+  Cops.Free;
   inherited Destroy;
 end;
 
@@ -266,11 +314,21 @@ begin
   begin
     Fdc.Tick;
     { FDIR on VIA2 PB4 and DSKDIAG on VIA1 PB6 (see floppyctl). }
-  if Fdc.Fdir then Via2.IrbIn := Via2.IrbIn or $10
-  else Via2.IrbIn := Via2.IrbIn and not $10;
-  if Fdc.DiskDiag then Via1.IrbIn := Via1.IrbIn or $40
-  else Via1.IrbIn := Via1.IrbIn and not $40;
+    if Fdc.Fdir then Via2.IrbIn := Via2.IrbIn or $10
+    else Via2.IrbIn := Via2.IrbIn and not $10;
+    if Fdc.DiskDiag then Via1.IrbIn := Via1.IrbIn or $40
+    else Via1.IrbIn := Via1.IrbIn and not $40;
+    { COPS: CRDY on VIA2 PB6; its next byte latched into port A with CA1. }
+    Cops.Tick;
+    if Cops.Crdy then Via2.IrbIn := Via2.IrbIn or $40
+    else Via2.IrbIn := Via2.IrbIn and not $40;
+    if ((Via2.Ifr and $02) = 0) and Cops.HasByte then
+    begin
+      Via2.IraIn := Cops.Take;
+      Via2.Ifr := Via2.Ifr or $02;
+    end;
   end;
+  if HardDisk <> nil then TickHardDisk;
   Inc(FrameTicks);
   if FrameTicks >= VR_PERIOD then
   begin
@@ -298,6 +356,20 @@ const
   Strides: array[0..3] of Integer = (8, 8, 2, 2);
 var i: Integer; delta: LongInt;
 begin
+  { The I/O board decodes the VIAs on A10 [C, OS source-PROFILE: parallel
+    VIA at $FCD801 (the ROM uses $FCD901), keyboard VIA status at $FCDC01
+    (the ROM uses $FCDD81)]: odd addresses $FCD800-$FCDBFF are the parallel
+    VIA, registers 8 bytes apart; $FCDC00-$FCDFFF the keyboard VIA, 2 apart. }
+  if FdcEnabled and (Phys >= $FCD800) and (Phys <= $FCDFFF) and Odd(Phys) then
+  begin
+    if (Phys and $400) = 0 then
+    begin
+      Via := Via1;
+      Exit((Phys shr 3) and 15);
+    end;
+    Via := Via2;
+    Exit((Phys shr 1) and 15);
+  end;
   for i := 0 to 3 do
   begin
     delta := LongInt(Phys) - LongInt(Bases[i]);
@@ -315,7 +387,23 @@ function TLisaIO.Read(Phys: LongWord): Integer;
 var via: TVIA6522; reg: Integer;
 begin
   reg := DecodeVia(Phys, via);
-  if via <> nil then Exit(via.Read(reg));
+  if via <> nil then
+  begin
+    { Port A without handshake (register 15): no flags change [C, 6522]. }
+    if FdcEnabled and (via = Via2) and (reg = 15) then
+      Exit((via.Ora and via.DdrA) or (via.IraIn and not via.DdrA));
+    if (HardDisk <> nil) and (via = Via1) then
+      case reg of
+        1:
+          begin
+            via.Read(1);   { flags }
+            if via.DdrA <> 0 then Exit(via.Ora and via.DdrA);
+            Exit(HardDisk.TakeByte);
+          end;
+        15: Exit((via.Ora and via.DdrA) or (HardDisk.Bus and not via.DdrA));
+      end;
+    Exit(via.Read(reg));
+  end;
   if (Phys < $FC0000) or (Phys > $FDFFFF) then Exit(-1);
   case Phys of
     $FCE018: begin VrEnabled := False; VrPending := False; Exit(0); end;
@@ -351,6 +439,21 @@ begin
   if via <> nil then
   begin
     via.Write(reg, Byte(Value));
+    if FdcEnabled and (via = Via2) then
+      case reg of
+        15: via.Ora := Byte(Value);
+        { The COPS takes a command when port A is driven (DDRA output). }
+        3: if Byte(Value) <> 0 then Cops.Command(via.Ora);
+        { PB7 driven low resets the ProFile (ROM DOCRES). }
+        0, 2: if (HardDisk <> nil) and ((via.DdrB and $80) <> 0) and ((via.Orb and $80) = 0) then
+                HardDisk.Reset;
+      end;
+    if (HardDisk <> nil) and (via = Via1) then
+      case reg of
+        1: HardDisk.PutByte(Byte(Value));
+        15: via.Ora := Byte(Value);
+        0, 2: HardDiskLines;
+      end;
     Exit(True);
   end;
   case Phys of

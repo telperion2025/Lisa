@@ -130,6 +130,20 @@ begin
     if Ctrl(phys, False, 0, v) then Exit(v and mask);
     if not Fetch then
     begin
+      { A long access is two word cycles on the 68000: both addresses are
+        touched (the OS loader clears and re-enables the vertical retrace
+        interrupt with one long write to $FCE018). Kept to the full I/O
+        model; the Python reference makes one access. }
+      if (N = 4) and IO.FdcEnabled then
+      begin
+        iov := IO.Read(phys);
+        if iov >= 0 then
+        begin
+          v := LongWord(iov) and $FFFF;
+          iov := IO.Read(phys + 2);
+          if iov >= 0 then Exit((v shl 16) or (LongWord(iov) and $FFFF));
+        end;
+      end;
       iov := IO.Read(phys);
       if iov >= 0 then Exit(LongWord(iov) and mask);
     end;
@@ -167,7 +181,15 @@ begin
   phys := Mmu.Translate(Addr, True, Sup);
   if N < 4 then Value := Value and ((LongWord(1) shl (8 * N)) - 1);
   if Ctrl(phys, True, Value, v) then Exit;
-  if IO.Write(phys, Value) then Exit;
+  if (N = 4) and IO.FdcEnabled and (phys >= $FC0000) then
+  begin
+    if IO.Write(phys, Value shr 16) then
+    begin
+      IO.Write(phys + 2, Value and $FFFF);
+      Exit;
+    end;
+  end
+  else if IO.Write(phys, Value) then Exit;
   if (phys >= RamBytes) and (phys < $200000) then Exit;
   { ROM: each 16 KB mirror from $FE0000 is write-protected as a whole. }
   if (phys >= ROM_BASE) and ((phys and $3FFF) + LongWord(N) - 1 <= $3FFF) then Exit;

@@ -36,7 +36,11 @@ type
   public
     Bus: TLisaBus;
     Cpu: TM68000;
-    Disk: TSonyImage;
+    Disk: TSonyImage;                  { the disk last inserted }
+    { Every image inserted, kept with its in-memory writes so that a disk
+      put back in the drive reads as the OS left it. }
+    Disks: array of TSonyImage;
+    DiskPaths: array of string;
     Trace: Boolean;
     TraceFrom: QWord;                  { first step to trace }
     TraceLines: QWord;
@@ -81,10 +85,11 @@ begin
 end;
 
 destructor TLisaMachine.Destroy;
+var i: Integer;
 begin
   Cpu.Free;
   Bus.Free;
-  Disk.Free;
+  for i := 0 to High(Disks) do Disks[i].Free;
   inherited Destroy;
 end;
 
@@ -104,9 +109,19 @@ begin
 end;
 
 procedure TLisaMachine.InsertDisk(const Path: string);
+var i: Integer;
 begin
-  FreeAndNil(Disk);
-  Disk := TSonyImage.LoadFromFile(Path);
+  Disk := nil;
+  for i := 0 to High(Disks) do
+    if DiskPaths[i] = Path then Disk := Disks[i];
+  if Disk = nil then
+  begin
+    Disk := TSonyImage.LoadFromFile(Path);
+    SetLength(Disks, Length(Disks) + 1);
+    SetLength(DiskPaths, Length(DiskPaths) + 1);
+    Disks[High(Disks)] := Disk;
+    DiskPaths[High(DiskPaths)] := Path;
+  end;
   Bus.IO.Fdc.InsertDisk(Disk);
 end;
 

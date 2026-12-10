@@ -49,6 +49,8 @@ type
     FBus: TM68kBus;
     FOpPC: LongWord;            { address of the current instruction }
     FOp: Word;
+    FPrevOpPC: LongWord;        { address of the instruction before it }
+    FOpFetch: Boolean;          { fetching an opcode (for bus errors) }
     procedure Illegal;
     procedure Privilege;
     procedure LineA;
@@ -66,6 +68,9 @@ type
     Halted: Boolean;
     Steps: QWord;
     LastException: Integer;          { vector taken by the last Step, or 0 }
+    { Print each exception taken (except interrupts and TRAPs) on stderr:
+      step, vector, the instruction's PC, the new PC and the SR. }
+    ExcLog: Boolean;
     Hook: TM68kHook;
     constructor Create(ABus: TM68kBus);
     function Sup: Boolean; inline;
@@ -274,6 +279,10 @@ var old: Word;
 begin
   LastException := Vec;
   old := GetSR;
+  if ExcLog and not ((Vec >= 24) and (Vec <= 47)) then
+    WriteLn(StdErr, 'exception: step ', Steps, ' vector ', Vec, ' at ',
+      HexStr(FOpPC and $FFFFFF, 6), ' pushed PC ', HexStr(PushPC and $FFFFFF, 6),
+      ' SR ', HexStr(old, 4));
   SetSR((old or $2000) and not $8000);   { supervisor, trace off }
   A[7] := A[7] - 4;
   FBus.Write32(A[7], PushPC, True);
@@ -286,16 +295,42 @@ end;
 procedure TM68000.BusError(Addr: LongWord; IsWrite: Boolean);
 { Group 0 frame (68000): PC, SR, instruction register, access address,
   special status word (R/W, I/N, function code). The pushed PC is an
-  approximation of the 68000's (it varies with the instruction); [S]. }
-var old, ssw, fcode: Word;
+  approximation of the 68000's (it varies with the instruction); [S].
+
+  A fault fetching the first word at the target of a jump is the one the
+  Lisa OS recovers from: that is how it loads absent code segments. Its
+  handler (OS/SOURCE-EXCEPASM.TEXT, BUS_ERR) reads the instruction register,
+  which still holds the jump, and backs the pushed PC up to re-run the
+  jump: by 2 for RTS, JMP abs.L, JMP (An) and JSR (An), 4 for JSR d16(An)
+  and 6 for JSR abs.L; for RTE it uses the access address; after RTS it
+  also moves USP back by 4. So on the 68000 the jump has not pushed its
+  return address and the pushed PC is these distances past the jump [C,
+  from the OS handler]. Here the jump has run in full, so a JSR's push is
+  undone and the PC is set to match. }
+var old, ssw, fcode: Word; ret: LongWord;
 begin
+  ret := PC;
+  if FOpFetch then
+  begin
+    FOpFetch := False;
+    ret := FOpPC + 2;                   { [S] other transfers }
+    case FOp of
+      $4E75, $4E73, $4EF9, $4ED0..$4ED7: ret := FPrevOpPC + 2;
+      $4E90..$4E97: begin ret := FPrevOpPC + 2; A[7] := A[7] + 4; end;
+      $4EA8..$4EAF: begin ret := FPrevOpPC + 4; A[7] := A[7] + 4; end;
+      $4EB9: begin ret := FPrevOpPC + 6; A[7] := A[7] + 4; end;
+    end;
+  end;
   old := GetSR;
+  if ExcLog then
+    WriteLn(StdErr, 'bus error: step ', Steps, ' at ', HexStr(FOpPC and $FFFFFF, 6),
+      ' address ', HexStr(Addr and $FFFFFF, 6), ' write ', IsWrite, ' SR ', HexStr(old, 4));
   SetSR((old or $2000) and not $8000);
   if (old and $2000) <> 0 then fcode := 5 else fcode := 1;
   ssw := fcode;
   if not IsWrite then ssw := ssw or $10;
   A[7] := A[7] - 4;
-  FBus.Write32(A[7], PC, True);
+  FBus.Write32(A[7], ret, True);
   A[7] := A[7] - 2;
   FBus.Write16(A[7], old, True);
   A[7] := A[7] - 2;
@@ -1425,8 +1460,11 @@ begin
     end;
   if Stopped then Exit;
   LastException := 0;
+  FPrevOpPC := FOpPC;
   FOpPC := PC;
+  FOpFetch := True;
   op := Fetch16;
+  FOpFetch := False;
   FOp := op;
   Inc(Steps);
   case op shr 12 of
