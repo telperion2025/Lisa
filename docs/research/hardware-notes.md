@@ -75,7 +75,10 @@ DTC/IA; RM248.M.TEXT equates match):
     confirms at least R/W-memory, I/O, special-I/O, invalid-page encodings.
 - SETUP/context: `SETUPON=$00FCE010` / `SETUP off=$00FCE012`; contexts 4 sets,
   selected by `SEG1ON/OFF $00FCE00A/$00FCE008`, `SEG2ON/OFF $00FCE00E/$00FCE00C`;
-  supervisor defaults to context 0. [C, manual + RM248]
+  supervisor accesses always translate through context 0; SEG1/SEG2 select the
+  context for user-mode accesses and for setup-mode register access. [C, patent
+  4,926,316 "Context 0 is selected by the CPU during the supervisory mode";
+  Hardware Manual Sep82; ROM H MMUTST2 and the Workshop loader depend on it]
 - Faults/errors: limit failure generates a **bus error** (68000 vector 2,
   `BUSVCTR=$0008` in RM248). Hard/soft memory errors assert NMI (`NMIVCT=$007C`)
   and latch the physical error address; memory error address latch

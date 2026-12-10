@@ -26,7 +26,8 @@ Model (verified [C/S], see docs/research/hardware-notes.md):
 - Setup mode [C, hardware-notes]: addresses with A14 clear are "map off" (A15
   set = MMU registers, A15 clear = 16 KB boot ROM); addresses with A14 set are
   still translated through the current context.
-- Context selected by SEG1/SEG2 bits (supervisor defaults to context 0 per manual).
+- Context selected by SEG1/SEG2 bits for user accesses and register access;
+  supervisor accesses always translate through context 0 (patent, manual).
 
 This is an initial M1 implementation; access-control bit semantics and
 fault-status behavior are still being refined against ROM/OS evidence.
@@ -98,8 +99,9 @@ class LisaMMU:
     bringup: bool = False
 
     def current_context(self) -> int:
-        # Manual: supervisor mode defaults to context 0; setting context bits
-        # can select requested context. We model an explicit context value.
+        # Context selected by SEG1/SEG2: used for user-mode translation and
+        # for setup-mode register access. translate() uses context 0 for
+        # supervisor accesses regardless.
         return self.context & 3
 
     def get_regs(self, context: int, segment: int) -> tuple[int, int]:
@@ -145,9 +147,13 @@ class LisaMMU:
             return SPECIAL_SPACE_BASE + (logical_addr & BOOT_ROM_MASK)
         # Otherwise (setup off, or setup on with A14 set) translate normally.
 
-        # Manual: supervisor defaults to context 0 on reset, but context bits
-        # can select requested context. We honor explicit context selection.
-        ctx = self.current_context()
+        # Supervisor accesses always translate through context 0 [C: patent
+        # 4,926,316 "Context 0 is selected by the CPU during the supervisory
+        # mode"; Hardware Manual Sep82]. SEG1/SEG2 pick the context used for
+        # user-mode accesses and for setup-mode register access (read_reg/
+        # write_reg), so the OS can program context 1-3 while its own code
+        # keeps running through context 0 (the Workshop loader relies on it).
+        ctx = 0 if supervisor else self.current_context()
         segno = (logical_addr >> SEG_SHIFT) & SEG_MASK
         offset = logical_addr & OFFSET_MASK
         page = (offset >> PAGE_SHIFT) & 0xFF

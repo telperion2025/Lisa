@@ -18,6 +18,9 @@ class VIA6522:
         # Optional input byte queue (used to model COPS->VIA2 serial/parallel byte delivery).
         # When non-empty, the next byte is surfaced in IRA and IFR bit 1 (CA1) is asserted.
         self.input_queue: list[int] = []
+        # Opt-in bring-up shim (see read reg 0). Off by default.
+        self.cops_ready_stub = False
+        self._cops_polls = 0
 
     def _refresh_input_queue(self) -> None:
         # [TBD] Real COPS uses SIO/handshake lines (lisacop.txt says "so goes to ca1").
@@ -29,6 +32,12 @@ class VIA6522:
     def read(self, reg: int) -> int:
         reg &= 0xF
         if reg == 0:  # ORB/IRB
+            if self.cops_ready_stub:
+                # [TBD] bring-up: COPS ready line (PB6) toggles every 3 reads
+                # so ROM H's COPS command handshake (FE0956: wait low, wait
+                # low, drive, wait high) completes. Replace with a COPS model.
+                self._cops_polls += 1
+                self.irb_in = (self.irb_in & ~0x40) | (0x40 if (self._cops_polls // 3) % 2 else 0)
             v = (self.orb & self.ddr_b) | (self.irb_in & (~self.ddr_b & 0xFF))
             # Reading port B clears CB1/CB2 flags in real 6522 (TBD: PCR modes).
             self.ifr &= ~0x18

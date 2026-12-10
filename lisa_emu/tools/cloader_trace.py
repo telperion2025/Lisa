@@ -230,9 +230,8 @@ def run_cloader_trace(
 
     m.install_profile_boot_stub()
     m.install_floppy_boot_stub()
-    m.install_rom_memtest_skip()
-    m.install_rom_lowmem_write_guard()
-    m.install_boot_globals_sanity_stub()
+    m.install_loader_iwm_poll_stub()
+    m.io.via2.cops_ready_stub = True  # [TBD] until COPS is modeled
 
     hooks = m.cpu.pc_hooks if m.cpu.pc_hooks is not None else {}
     m.cpu.pc_hooks = hooks

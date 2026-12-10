@@ -35,6 +35,7 @@ CPU_HZ = 5_000_000         # [C] 5 MHz 68000
 # docs/hardware-notes.md).  Sizes are placeholders until then; the
 # constants exist so tests can fail loudly on change.
 RAM_MIN_BYTES = 512 * 1024    # [C] 512 KB minimum configuration
+PHYS_MEM_SIZE = 0x200000      # [C] 21-bit main-memory physical bus (2 MB)
 RAM_MAX_BYTES = 2 * 1024 * 1024   # [C] 2 MB maximum
 VIDEO_BUFFER_BYTES = 32 * 1024    # [S] ~32 KB frame buffer; exact
                                   # packing (90 visible bytes of 104?)
@@ -170,6 +171,9 @@ class Machine:
         # bringup=True keeps the [TBD] boot shims in LisaMMU.translate active.
         self.mmu = LisaMMU(bringup=True) if use_mmu else None
         self.cpu = Emu68k(self.bus, model="68000", lisa_mmu=self.mmu)
+        # Main memory is 2 MB of sockets [C, hardware-notes]; only ram_bytes of
+        # it (from physical 0) is populated. The rest stores nothing.
+        self.cpu.unpopulated_ram = (ram_bytes, PHYS_MEM_SIZE)
         self.video = Video()
         self.io = LisaIO()
         self.cpu.io = self.io
@@ -354,71 +358,9 @@ class Machine:
             self.cpu.pc_hooks = {}
         self.cpu.pc_hooks[0xFE1F70] = hook_fe1f70
 
-    def install_boot_globals_sanity_stub(self) -> None:
-        """Bring-up hack [TBD]: ensure minimal ROM zero-page globals are sane.
-
-        ROM H initializes memory globals around FE0680-FE06A0:
-          0x2A4=A2, 0x294=A3, 0x2A8=A3-A2 (RAM size), 0x0110=(A3-A2)-0x80000.
-        FE152E compares 0x2A8 to 0x00080000. Memtest-skip/incomplete POST can
-        leave these unset/garbage (observed 0x2A8=0x780060da), causing loaded
-        boot code to fail environment checks. Force coherent 1MB defaults.
-        """
-        def _set_long(cpu, addr, value):
-            for i, b in enumerate(int(value).to_bytes(4, 'big')):
-                phys = cpu._translate((addr + i) & 0xFFFFFF, True, False)
-                cpu.mem[phys & 0xFFFFFF] = b
-                for start, bm in cpu.rom_overlay_dirty.items():
-                    p = phys & 0xFFFFFF
-                    if start <= p < start + len(bm):
-                        bm[p - start] = 1
-
-        def _get_long(cpu, addr):
-            phys = cpu._translate(addr, False, False)
-            return (cpu.mem[phys] << 24) | (cpu.mem[phys+1] << 16) | (cpu.mem[phys+2] << 8) | cpu.mem[phys+3]
-
-        def fixup(cpu, pc, op, d, a, f):
-            cur = _get_long(cpu, 0x02A8)
-            if cur < 0x00080000 or cur > 0x00F00000:
-                _set_long(cpu, 0x02A8, 0x00100000)  # 1MB RAM [TBD]
-                _set_long(cpu, 0x0110, 0x00080000)  # size - 512KB
-            return None  # execute original instruction
-
-        def fixup_boot_entry(cpu, pc, op, d, a, f):
-            # Also apply at floppy-boot entry when ROM POST didn't initialize.
-            cur = _get_long(cpu, 0x02A8)
-            if cur < 0x00080000 or cur > 0x00F00000:
-                _set_long(cpu, 0x02A4, 0x00002000)
-                _set_long(cpu, 0x0294, 0x00100000)
-                _set_long(cpu, 0x02A8, 0x000FE000)
-                _set_long(cpu, 0x0110, 0x0007E000)
-                _set_long(cpu, 0x0260, 0x000002B0)
-            return None
-
-        def fixup_vectors_init(cpu, pc, op, d, a, f):
-            # FE06AC vector-init runs on observed POST path, but FE0680-06A6
-            # (which sets 2A4/294/2A8/0110/1B0/260) may not. [TBD]
-            cur = _get_long(cpu, 0x02A8)
-            if cur < 0x00080000 or cur > 0x00F00000:
-                _set_long(cpu, 0x02A4, 0x00002000)
-                _set_long(cpu, 0x0294, 0x00100000)
-                _set_long(cpu, 0x02A8, 0x000FE000)
-                _set_long(cpu, 0x0110, 0x0007E000)
-                _set_long(cpu, 0x0260, 0x000002B0)
-            return None
-
-        if not hasattr(self.cpu, "pc_hooks") or self.cpu.pc_hooks is None:
-            self.cpu.pc_hooks = {}
-        # Hook after globals are stored (FE069A stores 0x1B0; FE069E stores 0x260)
-        self.cpu.pc_hooks[0xFE069E] = fixup
-        # Also guard at the comparison point
-        self.cpu.pc_hooks[0xFE152E] = fixup
-        # Observed POST path calls FE06AC without FE0680 globals init.
-        self.cpu.pc_hooks.setdefault(0xFE06AC, fixup_vectors_init)
-        # FE0886 uses 0x110/0x2A8 before FE06AC on observed path.
-        self.cpu.pc_hooks.setdefault(0xFE0886, fixup_vectors_init)
-        # Boot-entry fallback (ROM POST path may not have run). [TBD]
-        self.cpu.pc_hooks.setdefault(0xFE1B9A, fixup_boot_entry)
-
+    def install_loader_iwm_poll_stub(self) -> None:
+        """Bring-up hook [TBD]: skip the Workshop loader's IWM handshake poll
+        (7F0B8) until the IWM/6504 floppy controller is modeled."""
         def hook_iwm_handshake_poll(cpu2, pc2, op2, d2, a2, f2):
             # [TBD] Workshop bootloader IWM/VIA handshake poll body (7F0B8).
             # Routine: TST.B 1(A0); BEQ done; read FCD901 wait bit6; loop.
@@ -429,7 +371,6 @@ class Machine:
         if not hasattr(self.cpu, "pc_hooks") or self.cpu.pc_hooks is None:
             self.cpu.pc_hooks = {}
         # Hook poll-test instruction, not routine entry (entry may be fallen into).
-        # Only 7F0B8: A84000 logical maps to a different module at phys 0x2800.
         self.cpu.pc_hooks.setdefault(0x07F0B8, hook_iwm_handshake_poll)
 
         # Removed: seeding $A84000 with ROM bytes and snapshotting/restoring
@@ -437,81 +378,6 @@ class Machine:
         # SORG and the 2 MB wrap, the loader's own mappings are correct (its
         # handler at logical $A84000 is physical $2800), and restoring the MMU
         # undid them (seg $29 went back to invalid -> jump into zeros).
-
-    def install_rom_lowmem_write_guard(self) -> None:
-        """Bring-up guard [TBD]: prevent ROM memory-pattern loops from wrapping
-        24-bit addresses into the low stack/vector page (0x0000-0x0FFF).
-
-        FE325A/FE326A write bit patterns using (A1 + D0.w) addressing; when A1 is
-        near top of 24-bit space this wraps into low RAM and corrupts the stack.
-        Real hardware also wraps on 24-bit bus, so this indicates a stack/context
-        mismatch in bring-up; guard preserves control flow for debugging.
-        """
-        def _guard(cpu, d, a, beq_target, loop_pc):
-            a1 = a[1] & 0xFFFFFFFF
-            d0 = d[0] & 0xFFFFFFFF
-            addr24 = (a1 + (d0 & 0xFFFF)) & 0xFFFFFF
-            if addr24 < 0x1000:
-                d[1] = (d[1] & 0xFFFF0000) | ((d[1] - 1) & 0xFFFF)
-                if (d[1] & 0xFFFF) == 0:
-                    return beq_target
-                d[0] = (d[0] + 0x5A) & 0xFFFFFFFF
-                return loop_pc
-            return None
-        if not hasattr(self.cpu, "pc_hooks") or self.cpu.pc_hooks is None:
-            self.cpu.pc_hooks = {}
-        self.cpu.pc_hooks[0xFE325A] = lambda cpu,pc,op,d,a,f: _guard(cpu,d,a,0xFE3268,0xFE325A)
-        self.cpu.pc_hooks[0xFE326A] = lambda cpu,pc,op,d,a,f: _guard(cpu,d,a,0xFE3278,0xFE326A)
-
-    def install_rom_memtest_skip(self) -> None:
-        """Bring-up hook [TBD]: fast-skip ROM H memory test/fill routine.
-
-        Entries: FE3128 (write+add $0110), FE312E (EOR+add $0110), FE3136 (no add).
-        The real routine fills/tests memory in 0x5A-byte strides and can walk the
-        full 24-bit address space (destructive wrap). Bootloader/ROM uses it for
-        memory sizing; we preserve register side effects but skip memory writes.
-        """
-        def _rts(cpu):
-            sp = cpu.a[7] & 0xFFFFFF
-            ret = cpu._read(sp, 4) & 0xFFFFFFFF
-            cpu.a[7] = (cpu.a[7] + 4) & 0xFFFFFFFF
-            return ret
-
-        def _read_long_phys(cpu, addr):
-            a = addr & 0xFFFFFF
-            return (cpu.mem[a] << 24) | (cpu.mem[(a+1)&0xFFFFFF] << 16) | (cpu.mem[(a+2)&0xFFFFFF] << 8) | cpu.mem[(a+3)&0xFFFFFF]
-
-        def _skip(cpu, d, a, f, add_0110: bool):
-            a1 = a[1] & 0xFFFFFFFF
-            d0 = d[0] & 0xFFFFFFFF
-            d1_count = d[1] & 0xFFFF  # DEC.W / DB-style count
-            step = 0x5A
-            if add_0110:
-                a1 = (a1 + _read_long_phys(cpu, 0x0110)) & 0xFFFFFFFF
-            d0w = d0 & 0xFFFF
-            d3 = (step - d0w) & 0xFFFFFFFF
-            total = (d1_count * step) & 0xFFFFFFFF
-            a1_end = (a1 + total) & 0xFFFFFFFF
-            # A2 is saved/restored by the real routine; preserve it.
-            a[1] = a1_end
-            d[1] = d[1] & 0xFFFF0000  # D1.w = 0
-            d[3] = d3
-            # Z set (D1.w became 0), others cleared (approx)
-            f[0] = 0; f[1] = 1; f[2] = 0; f[3] = 0
-            return _rts(cpu)
-
-        def hook_3128(cpu, pc, op, d, a, f):  # write + add $0110
-            return _skip(cpu, d, a, f, True)
-        def hook_312e(cpu, pc, op, d, a, f):  # eor + add $0110
-            return _skip(cpu, d, a, f, True)
-        def hook_3136(cpu, pc, op, d, a, f):  # no add $0110 (enters after ADDA.L)
-            return _skip(cpu, d, a, f, False)
-
-        if not hasattr(self.cpu, "pc_hooks") or self.cpu.pc_hooks is None:
-            self.cpu.pc_hooks = {}
-        self.cpu.pc_hooks[0xFE3128] = hook_3128
-        self.cpu.pc_hooks[0xFE312E] = hook_312e
-        self.cpu.pc_hooks[0xFE3136] = hook_3136
 
     def install_floppy_boot_stub(self) -> None:
         """Bring-up hook [TBD]: satisfy ROM H floppy boot read (FE1D70/FE1D76)
@@ -656,18 +522,6 @@ class Machine:
             # FE18F8 device scan can continue normally. The old bring-up shortcut
             # (jump to FE1C6C) derailed clean FE18F8 scan callers.
             # Boot-block load is deferred to FE1C82 one-shot hook (below).
-            try:
-                phys_2a8 = cpu._translate(0x02A8, False, False)
-                cur = (cpu.mem[phys_2a8] << 24) | (cpu.mem[phys_2a8+1] << 16) | (cpu.mem[phys_2a8+2] << 8) | cpu.mem[phys_2a8+3]
-                if cur < 0x00080000 or cur > 0x00F00000:
-                    for addr, val in ((0x02A4,0x00002000),(0x0294,0x00100000),(0x02A8,0x000FE000),(0x0110,0x0007E000),(0x0260,0x000002B0)):
-                        for i,b in enumerate(int(val).to_bytes(4,'big')):
-                            phys = cpu._translate((addr+i)&0xFFFFFF, True, False); cpu.mem[phys&0xFFFFFF]=b
-                            for start,bm in cpu.rom_overlay_dirty.items():
-                                p=phys&0xFFFFFF
-                                if start<=p<start+len(bm): bm[p-start]=1
-            except Exception:
-                pass
             disk = _floppy_disk()
             if disk is None:
                 f[0] = 0; f[1] = 0; f[2] = 0; f[3] = 1  # C=1 fail
@@ -704,18 +558,8 @@ class Machine:
 
         def hook_fe1c82(cpu2, pc2, op2, d2, a2, f2):
             # [TBD] One-shot boot-block load just before ROM JMP (A2).
-            # Reseed minimal globals; ROM/boot path may have corrupted them.
-            # Always reseed here (bring-up): observed 0x2A8=0x200000 causes
-            # relocation to 0x100000 and later runaway; 0xFE000 -> 0x7F000 works.
-            try:
-                for addr, val in ((0x02A4,0x00002000),(0x0294,0x00100000),(0x02A8,0x000FE000),(0x0110,0x0007E000),(0x0260,0x000002B0)):
-                    for i,b in enumerate(int(val).to_bytes(4,'big')):
-                        phys = cpu2._translate((addr+i)&0xFFFFFF, True, False); cpu2.mem[phys&0xFFFFFF]=b
-                        for start,bm in cpu2.rom_overlay_dirty.items():
-                            p=phys&0xFFFFFF
-                            if start<=p<start+len(bm): bm[p-start]=1
-            except Exception:
-                pass
+            # (No globals reseed: the ROM's own memory sizing now sets
+            # MINMEM/MAXMEM/TOTLMEM/SCRNBASE correctly.)
             disk = _floppy_disk()
             if disk is None:
                 return None

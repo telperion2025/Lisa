@@ -5,15 +5,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from lisa_emu import Asm68k, Emu68k, LisaMMU, LisaBusError
 
 class TestMMUSupervisorContext(unittest.TestCase):
-    def test_context_selected_by_context_bits(self):
+    def test_user_uses_selected_context_supervisor_uses_context_0(self):
         mmu = LisaMMU(setup=False, context=3)
         # context 3 maps seg0 to 0x400, context 0 maps seg0 to 0x800
         mmu.set_regs(context=3, segment=0, sorg=0x002, slim=0x0700)
         mmu.set_regs(context=0, segment=0, sorg=0x004, slim=0x0700)
-        # selected context (3) is used
-        self.assertEqual(mmu.translate(0x000100, supervisor=True), 0x000400 + 0x100)
+        # user accesses use the selected context (3)
         self.assertEqual(mmu.translate(0x000100, supervisor=False), 0x000400 + 0x100)
-        # switching context changes mapping
+        # supervisor accesses always use context 0 (patent 4,926,316)
+        self.assertEqual(mmu.translate(0x000100, supervisor=True), 0x000800 + 0x100)
+        # switching context changes the user mapping
         mmu.context = 0
         self.assertEqual(mmu.translate(0x000100), 0x000800 + 0x100)
 

@@ -34,6 +34,11 @@ class Emu68k:
         self.rom_write_protect: list[tuple[int, int]] = []  # (start, end) inclusive
         self.rom_overlays: list[tuple[int, int, bytes]] = []  # (start, end, data) read-overlay
         self.rom_overlay_dirty: dict[int, bytearray] = {}  # start -> dirty bitmap
+        # Lisa main-memory sockets with no RAM installed: (start, end) physical,
+        # end exclusive. Writes there are lost and reads return all ones, so
+        # the boot ROM's memory sizing (MEMSIZ, write/readback at 128 KB steps)
+        # finds the real amount. None = flat bus (non-Lisa use).
+        self.unpopulated_ram: tuple[int, int] | None = None
         self._mmu: dict[str, int] = {name: 0 for name in _M68K_MMU_REGS}
         self._ctrl: dict[int, int] = {}
         self._atc: dict[tuple[object, ...], tuple[int, bool, bool, bool]] = {}
@@ -99,6 +104,9 @@ class Emu68k:
             v = io.read(phys, n)
             if v is not None:
                 return v & ((1 << (8 * n)) - 1)
+        hole = self.unpopulated_ram
+        if hole is not None and hole[0] <= phys < hole[1]:
+            return (1 << (8 * n)) - 1  # no RAM here: nothing stored
         # ROM read overlay (e.g. boot ROM mirrored at 0 for MMU-off alias).
         # Reads return RAM when the byte was written (stack/variables/loaded code),
         # else ROM (constants/vectors/ROM data). [TBD] refine with real hardware
@@ -124,6 +132,9 @@ class Emu68k:
         io = self.io
         if io is not None and io.write(phys, n, masked):
             return
+        hole = self.unpopulated_ram
+        if hole is not None and hole[0] <= phys < hole[1]:
+            return  # no RAM installed here: the write is lost
         # ROM ranges are read-only (writes ignored).
         for start, end in getattr(self, 'rom_write_protect', ()):
             if start <= phys and (phys + n - 1) <= end:
@@ -2071,8 +2082,11 @@ class Emu68k:
                     opn = op & 0xF1C0
                     dn = (op >> 9) & 7
                     c, pc = self._ea(d, a, (op >> 3) & 7, op & 7, 0, pc)
-                    bit = d[dn] & (31 if c[0] in ("d", "a") else 7)
-                    value = self._get(c, 0, d, a)
+                    # Data register: long operand, bit number mod 32.
+                    # Memory: byte operand, bit number mod 8.
+                    bsz = 2 if c[0] in ("d", "a") else 0
+                    bit = d[dn] & (31 if bsz else 7)
+                    value = self._get(c, bsz, d, a)
                     test = (value >> bit) & 1
                     f[1] = int(test == 0)
                     if opn != 0x0100:
@@ -2082,15 +2096,16 @@ class Emu68k:
                             value &= ~(1 << bit)
                         else:
                             value |= 1 << bit
-                        self._set(c, 0, value, d, a)
+                        self._set(c, bsz, value, d, a)
                     continue
                 if (op & 0xFFC0) in (0x0800, 0x0840, 0x0880, 0x08C0):
                     opn = op & 0xFFC0
                     bit = self._read(pc, 2) & 0xFFFF
                     pc = (pc + 2) & _68_MAX
                     c, pc = self._ea(d, a, (op >> 3) & 7, op & 7, 0, pc)
-                    bit &= 31 if c[0] in ("d", "a") else 7
-                    value = self._get(c, 0, d, a)
+                    bsz = 2 if c[0] in ("d", "a") else 0  # Dn: long, memory: byte
+                    bit &= 31 if bsz else 7
+                    value = self._get(c, bsz, d, a)
                     test = (value >> bit) & 1
                     f[1] = int(test == 0)
                     if opn != 0x0800:
@@ -2100,7 +2115,7 @@ class Emu68k:
                             value &= ~(1 << bit)
                         else:
                             value |= 1 << bit
-                        self._set(c, 0, value, d, a)
+                        self._set(c, bsz, value, d, a)
                     continue
                 if (op & 0xF0C0) == 0x50C0 and (op & 0xF0F8) != 0x50C8:
                     cc = (op >> 8) & 0xF
