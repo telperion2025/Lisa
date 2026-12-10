@@ -90,6 +90,25 @@ DTC/IA; RM248.M.TEXT equates match):
     ROM names bit 6 INVIDBIT — revision/name discrepancy to resolve.) [S/TBD]
 - This is Apple's own MMU design, *not* a Motorola 68851-style paged MMU.
 
+**Interrupts, VIAs and status register (2026-12-10).**
+- Levels [C, manual Jul81 "Fixed priority interrupts"]: 7 NMI, 6 RS-232,
+  5-3 expansion slots, 2 keyboard, 1 all other internal (floppy
+  controller, hard disk interface, video). Internal devices autovector.
+- VIA wiring [S, MAME lisa.cpp]: the VIA at $FCDD81 (stride 2) is the
+  keyboard/COPS VIA on level 2; the VIA at $FCD901 (stride 8) is the
+  parallel-port VIA, its IRQ merged into level 1 with the floppy
+  controller's FDIR and video retrace. FDIR also appears on $FCDD81 PB4,
+  which the Workshop's level 1 handler tests [S, MAME; consistent with the
+  OS code at $5208E0].
+- VIA clock [S, MAME]: the 68000 E clock, CPU/10 (509 kHz on a Lisa 2;
+  faster on the 2/10 and Mac XL).
+- Status register $FCF801 is active low [C, manual]: bit 0 soft error,
+  1 hard error, 2 vertical retrace (0 = retrace interrupt pending),
+  3 bus timeout, 4 video bit, 5 horizontal sync. The OS level 1 handler
+  tests bit 2 and, in its retrace routine, accesses $FCE018 and waits for
+  bit 2 to read 1 [C, OS code at $520952]. Vertical retrace: 60 Hz;
+  $FCE01A enables, $FCE018 disables (and clears); off at reset [C].
+
 **Stack segments [C, 2026-12-10].** For a stack segment (SLIM type $6) of
 L pages, the OS loader (`OS/source-LDASM.TEXT`, "if access = stack") stores
 L-1 in the SLIM length byte and moves the origin to origin + L - $100. The

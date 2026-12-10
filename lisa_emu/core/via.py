@@ -1,4 +1,9 @@
-"""Minimal VIA6522 stub (M2/M3 scaffold)."""
+"""VIA 6522 model (ports, interrupt flags, timers) and Lisa I/O dispatch.
+
+Kept step-for-step identical to pascal/src/lisaio.pas for lockstep checks.
+Devices advance one E clock per CPU instruction [TBD: real 68000 cycle
+counts]; see LisaIO.tick_irq.
+"""
 from __future__ import annotations
 
 
@@ -21,6 +26,40 @@ class VIA6522:
         # Opt-in bring-up shim (see read reg 0). Off by default.
         self.cops_ready_stub = False
         self._cops_polls = 0
+        # Timers (6522 data sheet). T1: counter + latch, IFR bit 6, one-shot
+        # or free-running (ACR bit 6). T2: one-shot, IFR bit 5 (pulse
+        # counting, ACR bit 5, is not modelled).
+        self.t1_counter = 0xFFFF
+        self.t1_latch = 0xFFFF
+        self.t1_armed = False
+        self.t2_counter = 0xFFFF
+        self.t2_latch_lo = 0
+        self.t2_armed = False
+        self.acr = 0
+
+    def tick(self) -> None:
+        """One E-clock tick."""
+        if self.t1_counter == 0:
+            if self.t1_armed:
+                self.ifr |= 0x40
+            if self.acr & 0x40:
+                self.t1_counter = self.t1_latch      # free-running
+            else:
+                self.t1_armed = False                 # one-shot
+                self.t1_counter = 0xFFFF
+        else:
+            self.t1_counter -= 1
+        if not self.acr & 0x20:
+            if self.t2_counter == 0:
+                if self.t2_armed:
+                    self.ifr |= 0x20
+                self.t2_armed = False
+                self.t2_counter = 0xFFFF
+            else:
+                self.t2_counter -= 1
+
+    def irq(self) -> bool:
+        return bool(self.ifr & self.ier & 0x7F)
 
     def _refresh_input_queue(self) -> None:
         # [TBD] Real COPS uses SIO/handshake lines (lisacop.txt says "so goes to ca1").
@@ -64,6 +103,22 @@ class VIA6522:
             return self.ddr_b
         if reg == 3:
             return self.ddr_a
+        if reg == 4:
+            self.ifr &= ~0x40
+            return self.t1_counter & 0xFF
+        if reg == 5:
+            return self.t1_counter >> 8
+        if reg == 6:
+            return self.t1_latch & 0xFF
+        if reg == 7:
+            return self.t1_latch >> 8
+        if reg == 8:
+            self.ifr &= ~0x20
+            return self.t2_counter & 0xFF
+        if reg == 9:
+            return self.t2_counter >> 8
+        if reg == 11:
+            return self.acr
         if reg == 13:  # IFR
             self._refresh_input_queue()
             v = self.ifr & 0x7F
@@ -88,6 +143,24 @@ class VIA6522:
             self.ddr_b = value
         elif reg == 3:
             self.ddr_a = value
+        elif reg in (4, 6):
+            self.t1_latch = (self.t1_latch & 0xFF00) | value
+        elif reg == 5:
+            self.t1_latch = (self.t1_latch & 0x00FF) | (value << 8)
+            self.t1_counter = self.t1_latch
+            self.ifr &= ~0x40
+            self.t1_armed = True
+        elif reg == 7:
+            self.t1_latch = (self.t1_latch & 0x00FF) | (value << 8)
+            self.ifr &= ~0x40
+        elif reg == 8:
+            self.t2_latch_lo = value
+        elif reg == 9:
+            self.t2_counter = (value << 8) | self.t2_latch_lo
+            self.ifr &= ~0x20
+            self.t2_armed = True
+        elif reg == 11:
+            self.acr = value
         elif reg == 13:  # IFR write clears bits written as 1
             self.ifr &= ~(value & 0x7F)
         elif reg == 14:  # IER set/clear
@@ -110,9 +183,53 @@ class LisaIO:
         # phases, but FE20FC waits for bit 1 to clear. Use bit 6 only by default;
         # specific boot paths may need dynamic status.
         self.via1.irb_in = 0x40
-        self.via2.irb_in = 0x10
+        # VIA2 PB4 is the floppy controller's interrupt line FDIR [S, MAME];
+        # it reads 0 (no floppy interrupt) until the controller is modelled.
+        self.via2.irb_in = 0x00
+        # Vertical retrace interrupt [C, manual]: enabled by any access to
+        # $FCE01A, disabled and cleared by any access to $FCE018, off at
+        # reset; pending reads as status bit 2 = 0 and drives level 1.
+        self.vr_enabled = False
+        self.vr_pending = False
+        self.frame_ticks = 0
         self.log = []
         self.log_limit = 500
+
+    VR_PERIOD = 8490  # 60 Hz [C] in E-clock ticks (5.09376 MHz / 10 / 60)
+
+    def tick_irq(self) -> int:
+        """Advance every device one E clock; return the highest 68000
+        interrupt level asserted [S, MAME lisa.cpp; levels C, manual]: the
+        keyboard/COPS VIA ($FCDD81) on 2, the parallel VIA ($FCD901) and
+        vertical retrace on 1."""
+        self.via1.tick()
+        self.via2.tick()
+        self.frame_ticks += 1
+        if self.frame_ticks >= self.VR_PERIOD:
+            self.frame_ticks = 0
+            if self.vr_enabled:
+                self.vr_pending = True
+        if self.via2.irq():
+            return 2
+        if self.via1.irq() or self.vr_pending:
+            return 1
+        return 0
+
+    def status_reg(self) -> int:
+        """System status register $FCF801, active low [C, manual]: bit 0
+        soft error, 1 hard error, 2 vertical retrace, 3 bus timeout; bits
+        4-7 read 0 [TBD]."""
+        return 0x0B | (0 if self.vr_pending else 0x04)
+
+    def _video_ctrl(self, phys: int) -> bool:
+        if phys == 0x00FCE018:
+            self.vr_enabled = False
+            self.vr_pending = False
+            return True
+        if phys == 0x00FCE01A:
+            self.vr_enabled = True
+            return True
+        return False
 
     def push_cops_byte(self, value: int) -> None:
         """Queue a byte as if delivered by COPS to VIA2 IRA (CA1 asserted). [TBD]"""
@@ -153,6 +270,10 @@ class LisaIO:
                 self.log.append(("R", hex(phys), via.name, reg, hex(v)))
             return v
         if self._is_io_space(phys):
+            if self._video_ctrl(phys):
+                return 0
+            if phys == 0x00FCF801:
+                return self.status_reg()
             # [TBD] Minimal IWM/FDC bring-up stub: Workshop 3.0 bootloader polls
             # $FCC000 and fails on 0x00.
             # Return 0x5F (0x1F + bit6) as permissive "ready/no-error" placeholder
@@ -192,6 +313,7 @@ class LisaIO:
                 self.log.append(("W", hex(phys), via.name, reg, hex(value & 0xFF)))
             return True
         if self._is_io_space(phys):
+            self._video_ctrl(phys)
             if len(self.log) < self.log_limit:
                 self.log.append(("W", hex(phys), "IO", None, hex(value & 0xFF)))
             return True

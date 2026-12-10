@@ -44,6 +44,7 @@ type
     Profile: Boolean;
     PCCount: array of LongWord;
     VecCount: array[0..255] of QWord;
+    IrqCount: array[0..7] of QWord;    { interrupts taken per level }
     constructor Create(RamBytes: LongWord = DEFAULT_RAM);
     destructor Destroy; override;
     procedure LoadRomPair(const LoPath, HiPath: string);
@@ -189,8 +190,19 @@ begin
 end;
 
 function TLisaMachine.CpuHook(C: TM68000): Boolean;
-var k, pc: LongWord; i: Integer;
+var k, pc: LongWord; i, lvl: Integer;
 begin
+  { Devices advance one E clock per instruction [TBD: real 68000 cycle
+    counts; E = CPU clock / 10 and a typical instruction takes about 10
+    cycles]. An asserted level above the mask is taken before the step. }
+  Bus.IO.Tick;
+  lvl := Bus.IO.IrqLevel;
+  if (lvl > 0) and (lvl > ((C.SRHigh shr 8) and 7)) then
+  begin
+    C.Interrupt(lvl);
+    Inc(IrqCount[lvl]);
+  end;
+  if C.Stopped then Exit(True);     { STOP: wait, no trace line }
   if Trace and (C.Steps >= TraceFrom) then WriteTrace;
   if Profile then
   begin

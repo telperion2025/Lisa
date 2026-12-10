@@ -24,7 +24,17 @@ type
     { [TBD] bring-up: COPS ready line (PB6) toggles every 3 reads of port B. }
     CopsReadyStub: Boolean;
     CopsPolls: Integer;
+    { Timers (6522 data sheet). T1: 16-bit counter and latch, IFR bit 6,
+      one-shot or free-running (ACR bit 6). T2: one-shot interval timer,
+      IFR bit 5 (pulse counting, ACR bit 5, is not modelled). }
+    T1Counter, T1Latch, T2Counter: Word;
+    T2LatchLo, Acr: Byte;
+    T1Armed, T2Armed: Boolean;
     constructor Create(const AName: string);
+    { One E-clock tick. }
+    procedure Tick;
+    { IRQ output: an enabled flag is set. }
+    function Irq: Boolean; inline;
     function Read(Reg: Integer): Byte;
     procedure Write(Reg: Integer; Value: Byte);
     procedure Push(Value: Byte);
@@ -33,12 +43,34 @@ type
     procedure RefreshInputQueue;
   end;
 
+const
+  { Vertical retrace: 60 Hz [C, manual] in E-clock ticks (5.09376 MHz CPU
+    clock / 10 / 60). }
+  VR_PERIOD = 8490;
+
+type
   TLisaIO = class
   public
     Via1, Via2: TVIA6522;
     Cdd81Polls: Integer;
+    { Vertical retrace interrupt [C, manual]: enabled by any access to
+      $FCE01A, disabled and cleared by any access to $FCE018, disabled at
+      reset; pending shows as status register bit 2 = 0 and drives level 1. }
+    VrEnabled, VrPending: Boolean;
+    FrameTicks: Integer;
+    { System status register $FCF801, active low [C, manual]: bit 0 soft
+      error, 1 hard error, 2 vertical retrace, 3 bus timeout. Bits 4-7
+      (video bit, sync, serial number) read 0 [TBD]. }
+    function StatusReg: Byte;
     constructor Create;
     destructor Destroy; override;
+    { One E-clock tick of every device. }
+    procedure Tick;
+    { Highest 68000 interrupt level asserted [S, MAME lisa.cpp; levels C,
+      manual]: the keyboard/COPS VIA ($FCDD81) on level 2, the parallel
+      VIA ($FCD901) on level 1 (shared with the floppy controller's FDIR
+      and video retrace, not yet modelled). }
+    function IrqLevel: Integer;
     { Returns the value read, or -1 when the address is not I/O space. }
     function Read(Phys: LongWord): Integer;
     { Returns True when the address is I/O space (the write is consumed). }
@@ -53,6 +85,37 @@ constructor TVIA6522.Create(const AName: string);
 begin
   inherited Create;
   Name := AName;
+  T1Counter := $FFFF; T1Latch := $FFFF; T2Counter := $FFFF;
+end;
+
+procedure TVIA6522.Tick;
+begin
+  if T1Counter = 0 then
+  begin
+    if T1Armed then Ifr := Ifr or $40;
+    if (Acr and $40) <> 0 then T1Counter := T1Latch   { free-running }
+    else
+    begin
+      T1Armed := False;                                 { one-shot }
+      T1Counter := $FFFF;
+    end;
+  end
+  else Dec(T1Counter);
+  if (Acr and $20) = 0 then
+  begin
+    if T2Counter = 0 then
+    begin
+      if T2Armed then Ifr := Ifr or $20;
+      T2Armed := False;
+      T2Counter := $FFFF;
+    end
+    else Dec(T2Counter);
+  end;
+end;
+
+function TVIA6522.Irq: Boolean;
+begin
+  Result := (Ifr and Ier and $7F) <> 0;
 end;
 
 procedure TVIA6522.Push(Value: Byte);
@@ -107,6 +170,13 @@ begin
       end;
     2: Result := DdrB;
     3: Result := DdrA;
+    4: begin Result := Byte(T1Counter); Ifr := Ifr and not $40; end;
+    5: Result := T1Counter shr 8;
+    6: Result := Byte(T1Latch);
+    7: Result := T1Latch shr 8;
+    8: begin Result := Byte(T2Counter); Ifr := Ifr and not $20; end;
+    9: Result := T2Counter shr 8;
+    11: Result := Acr;
     13:
       begin
         RefreshInputQueue;
@@ -129,6 +199,27 @@ begin
     1: begin Ora := Value; Ifr := Ifr and not $03; end;
     2: DdrB := Value;
     3: DdrA := Value;
+    4, 6: T1Latch := (T1Latch and $FF00) or Value;
+    5:
+      begin
+        T1Latch := (T1Latch and $00FF) or (Word(Value) shl 8);
+        T1Counter := T1Latch;
+        Ifr := Ifr and not $40;
+        T1Armed := True;
+      end;
+    7:
+      begin
+        T1Latch := (T1Latch and $00FF) or (Word(Value) shl 8);
+        Ifr := Ifr and not $40;
+      end;
+    8: T2LatchLo := Value;
+    9:
+      begin
+        T2Counter := (Word(Value) shl 8) or T2LatchLo;
+        Ifr := Ifr and not $20;
+        T2Armed := True;
+      end;
+    11: Acr := Value;
     13: Ifr := Ifr and not (Value and $7F);
     14: if (Value and $80) <> 0 then Ier := Ier or (Value and $7F)
         else Ier := Ier and not (Value and $7F);
@@ -142,7 +233,7 @@ begin
   Via2 := TVIA6522.Create('VIA2');
   { [TBD] provisional input defaults so ROM POST passes its wait loops. }
   Via1.IrbIn := $40;
-  Via2.IrbIn := $10;
+  Via2.IrbIn := $00;
 end;
 
 destructor TLisaIO.Destroy;
@@ -150,6 +241,31 @@ begin
   Via1.Free;
   Via2.Free;
   inherited Destroy;
+end;
+
+procedure TLisaIO.Tick;
+begin
+  Via1.Tick;
+  Via2.Tick;
+  Inc(FrameTicks);
+  if FrameTicks >= VR_PERIOD then
+  begin
+    FrameTicks := 0;
+    if VrEnabled then VrPending := True;
+  end;
+end;
+
+function TLisaIO.IrqLevel: Integer;
+begin
+  if Via2.Irq then Result := 2
+  else if Via1.Irq or VrPending then Result := 1
+  else Result := 0;
+end;
+
+function TLisaIO.StatusReg: Byte;
+begin
+  Result := $0B;
+  if not VrPending then Result := Result or $04;
 end;
 
 function TLisaIO.DecodeVia(Phys: LongWord; out Via: TVIA6522): Integer;
@@ -177,6 +293,11 @@ begin
   reg := DecodeVia(Phys, via);
   if via <> nil then Exit(via.Read(reg));
   if (Phys < $FC0000) or (Phys > $FDFFFF) then Exit(-1);
+  case Phys of
+    $FCE018: begin VrEnabled := False; VrPending := False; Exit(0); end;
+    $FCE01A: begin VrEnabled := True; Exit(0); end;
+    $FCF801: Exit(StatusReg);
+  end;
   { [TBD] IWM/FDC placeholder: $FCD000-$FCDFFF reads "ready". }
   if (Phys >= $FCD000) and (Phys <= $FCDFFF) then
   begin
@@ -202,6 +323,10 @@ begin
   begin
     via.Write(reg, Byte(Value));
     Exit(True);
+  end;
+  case Phys of
+    $FCE018: begin VrEnabled := False; VrPending := False; end;
+    $FCE01A: VrEnabled := True;
   end;
   Result := (Phys >= $FC0000) and (Phys <= $FDFFFF);
 end;

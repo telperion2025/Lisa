@@ -1415,13 +1415,15 @@ var
   end;
 
 begin
-  if Stopped or Halted then Exit;
+  if Halted then Exit;
+  { The hook runs even after STOP, so the machine can deliver an interrupt. }
   if Assigned(Hook) then
     if Hook(Self) then
     begin
       Inc(Steps);
       Exit;
     end;
+  if Stopped then Exit;
   LastException := 0;
   FOpPC := PC;
   op := Fetch16;

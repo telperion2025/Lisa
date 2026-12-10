@@ -22,7 +22,7 @@ unit lisabus;
 
 interface
 
-uses m68k, lisammu, lisaio;
+uses SysUtils, m68k, lisammu, lisaio;
 
 const
   PHYS_SIZE = $1000000;
@@ -37,6 +37,9 @@ type
     RamBytes: LongWord;
     Rom: array of Byte;          { boot ROM image, also the overlay at 0 }
     OverlayDirty: array of Boolean;
+    { --watch: report writes to logical addresses WatchLo..WatchHi }
+    WatchLo, WatchHi: LongWord;
+    WatchCpu: TM68000;
     constructor Create(ARamBytes: LongWord);
     destructor Destroy; override;
     procedure LoadRom(const Image: array of Byte);
@@ -157,6 +160,10 @@ end;
 procedure TLisaBus.WriteN(Addr: LongWord; N: Integer; Value: LongWord; Sup: Boolean);
 var phys, v: LongWord; i: Integer;
 begin
+  if (WatchCpu <> nil) and ((Addr and $FFFFFF) <= WatchHi) and
+     ((Addr and $FFFFFF) + LongWord(N) - 1 >= WatchLo) then
+    WriteLn(StdErr, Format('watch: step %d pc %.6x write.%d %.6x := %x',
+      [WatchCpu.Steps, WatchCpu.OpPC and $FFFFFF, N, Addr and $FFFFFF, Value]));
   phys := Mmu.Translate(Addr, True, Sup);
   if N < 4 then Value := Value and ((LongWord(1) shl (8 * N)) - 1);
   if Ctrl(phys, True, Value, v) then Exit;

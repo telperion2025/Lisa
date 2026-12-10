@@ -105,6 +105,11 @@ Registers as 8 hex digits. Step counts from 1.
   The bus-error frame still differs (Python stacks 6 bytes, Pascal the
   68000's 14); no bus error occurs in the first 8M steps.
 
+- 2026-12-10: VIA timers and interrupts, vertical retrace and the status
+  register added to both sides; `lisarun --watch` added. Lockstep still
+  matches for 8M steps (566 interrupts). See
+  `docs/worklog/2026-12-10-boot-waits-for-interrupt.md`.
+
 ## Order of work
 
 1. Build skeleton, Musashi vector generator, TM68000 passing vectors.

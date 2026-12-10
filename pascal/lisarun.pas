@@ -1,11 +1,13 @@
 { lisarun - boot a Lisa 2 from ROM H and a floppy image.
 
     lisarun [--disk PATH] [--steps N] [--trace] [--trace-from N] [--profile]
-            [--dump ADDR:LEN] [--mmu] [--rom-dir DIR] [--no-forcing]
+            [--dump ADDR:LEN] [--watch ADDR:LEN] [--mmu] [--rom-dir DIR]
+            [--no-forcing]
 
   --profile prints the 40 busiest PCs and the exceptions taken; --dump prints
   logical memory (hex ADDR:LEN, supervisor view) after the run; --mmu prints
-  every segment that is not invalid.
+  every segment that is not invalid; --watch reports each write to a logical
+  range (hex ADDR:LEN) with the step and PC.
 
   --trace writes one line per step to standard output (the lockstep format,
   see machine.pas); the summary goes to standard error.
@@ -81,6 +83,9 @@ begin
   WriteLn('top PCs (steps):');
   for i := 0 to 39 do
     if counts[i] > 0 then WriteLn(Format('  %.6x %d', [pcs[i], counts[i]]));
+  WriteLn('interrupts taken (level: count):');
+  for j := 1 to 7 do
+    if M.IrqCount[j] > 0 then WriteLn(Format('  %d: %d', [j, M.IrqCount[j]]));
   WriteLn('exceptions taken (vector: count):');
   for j := 0 to 255 do
     if M.VecCount[j] > 0 then WriteLn(Format('  %d: %d', [j, M.VecCount[j]]));
@@ -102,13 +107,20 @@ begin
     else if ParamStr(i) = '--profile' then begin M.Profile := True; SetLength(M.PCCount, $1000000); end
     else if (ParamStr(i) = '--dump') and (i < ParamCount) then begin Inc(i); SetLength(dumps, Length(dumps) + 1); dumps[High(dumps)] := ParamStr(i); end
     else if ParamStr(i) = '--mmu' then showMmu := True
+    else if (ParamStr(i) = '--watch') and (i < ParamCount) then
+    begin
+      Inc(i);
+      M.Bus.WatchLo := StrToInt('$' + Copy(ParamStr(i), 1, Pos(':', ParamStr(i)) - 1));
+      M.Bus.WatchHi := M.Bus.WatchLo + LongWord(StrToInt('$' + Copy(ParamStr(i), Pos(':', ParamStr(i)) + 1, 255))) - 1;
+      M.Bus.WatchCpu := M.Cpu;
+    end
     else if ParamStr(i) = '--no-forcing' then forcing := False
     else if (ParamStr(i) = '--steps') and (i < ParamCount) then begin Inc(i); steps := StrToQWord(ParamStr(i)); end
     else if (ParamStr(i) = '--disk') and (i < ParamCount) then begin Inc(i); disk := ParamStr(i); end
     else if (ParamStr(i) = '--rom-dir') and (i < ParamCount) then begin Inc(i); romDir := ParamStr(i); end
     else
     begin
-      WriteLn(StdErr, 'usage: lisarun [--disk PATH] [--steps N] [--trace] [--trace-from N] [--profile] [--dump ADDR:LEN] [--mmu] [--rom-dir DIR] [--no-forcing]');
+      WriteLn(StdErr, 'usage: lisarun [--disk PATH] [--steps N] [--trace] [--trace-from N] [--profile] [--dump ADDR:LEN] [--watch ADDR:LEN] [--mmu] [--rom-dir DIR] [--no-forcing]');
       Halt(2);
     end;
     Inc(i);

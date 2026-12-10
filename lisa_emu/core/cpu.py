@@ -39,6 +39,11 @@ class Emu68k:
         # the boot ROM's memory sizing (MEMSIZ, write/readback at 128 KB steps)
         # finds the real amount. None = flat bus (non-Lisa use).
         self.unpopulated_ram: tuple[int, int] | None = None
+        # Optional interrupt source: called once per step before the
+        # instruction; advances the devices and returns the 68000 interrupt
+        # level asserted (0 = none). With one attached, STOP waits for an
+        # interrupt instead of returning.
+        self.irq_source = None
         self._mmu: dict[str, int] = {name: 0 for name in _M68K_MMU_REGS}
         self._ctrl: dict[int, int] = {}
         self._atc: dict[tuple[object, ...], tuple[int, bool, bool, bool]] = {}
@@ -885,11 +890,28 @@ class Emu68k:
             pc = (pc + n) & _68_MAX
             return v
 
+        irq_source = self.irq_source
+        stopped = False
         for _ in range(max_steps):
             try:
                 if pc == 0xFFFFFFF0:
                     self.pc, self.d, self.a = pc, d, a
                     return d[0]
+                if irq_source is not None:
+                    level = irq_source()
+                    if level and level > (self._sr >> 8) & 7:
+                        # Autovectored interrupt (68000 PRM): S set, T clear,
+                        # mask := level; PC and the old SR pushed.
+                        old_sr = get_sr()
+                        set_sr(((old_sr | 0x2000) & ~0x8700) | (level << 8))
+                        a[7] = (a[7] - 4) & _68_MAX
+                        self._write(a[7], 4, pc)
+                        a[7] = (a[7] - 2) & _68_MAX
+                        self._write(a[7], 2, old_sr)
+                        pc = self._read((24 + level) * 4, 4) & _68_MAX
+                        stopped = False
+                    if stopped:
+                        continue
                 op = self._read(pc, 2, fetch=True)
                 self.pc, self.d, self.a, self.f, self.xf = pc, d, a, f, xf
                 self.sr = get_sr()
@@ -2186,7 +2208,10 @@ class Emu68k:
                     continue
                 if op == 0x4E72:                          # STOP
                     set_sr(imm(2))
-                    return d[0]
+                    if irq_source is None:
+                        return d[0]  # test harness: STOP ends the run
+                    stopped = True
+                    continue
                 if (op & 0xF1F0) in (0xC100, 0x8100) and not (op & 0x08):
                     opn = op & 0xF1F0
                     dx = (op >> 9) & 7

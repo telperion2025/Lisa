@@ -83,7 +83,13 @@ class TestMachine(unittest.TestCase):
             ["MOVE.L #$DEADBEEF, D0", "STOP #$2700"], 0x1000)
         m = Machine("lisa2")
         m.bus[0x1000:0x1000 + len(code)] = code
-        self.assertEqual(m.cpu.run(0x1000), 0xDEADBEEF)
+        # On a machine STOP waits for an interrupt (none is enabled at
+        # SR $2700), so the run ends at the step limit with the CPU stopped.
+        from lisa_emu.defs import AsmError
+        with self.assertRaises(AsmError):
+            m.cpu.run(0x1000, max_steps=50)
+        self.assertEqual(m.cpu.d[0], 0xDEADBEEF)
+        self.assertEqual(m.cpu.pc, 0x1006)
 
 
 if __name__ == "__main__":

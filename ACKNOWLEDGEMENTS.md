@@ -48,8 +48,9 @@ Olivier Galibert) and the rest of the MAME source were cloned on 2026-12-10
 and searched by keyword in the same search for the Workshop loader
 (`docs/research/progress-log.md`). On 2026-12-10 its MMU
 (`src/mame/apple/lisammu.cpp`) was read for the stack-segment limit rule,
-which the Lisa OS loader source then confirmed (see
-`docs/research/hardware-notes.md`). No MAME code has been copied into this
+which the Lisa OS loader source then confirmed, and its `lisa.cpp` and
+`lisavideo.cpp` were read for the VIA addresses, interrupt levels, VIA clock
+and status register bits (see `docs/research/hardware-notes.md`). No MAME code has been copied into this
 repository.
 
 ### Musashi

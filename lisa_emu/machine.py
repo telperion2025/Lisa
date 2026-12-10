@@ -177,6 +177,7 @@ class Machine:
         self.video = Video()
         self.io = LisaIO()
         self.cpu.io = self.io
+        self.cpu.irq_source = self.io.tick_irq
         self.scheduler = Scheduler(CPU_HZ)
         self.rom_base: int | None = None
         self.rom_size: int = 0

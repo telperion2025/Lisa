@@ -45,3 +45,28 @@ request faked by the 8800CE shim) is not yet known.
 Model the 6522 timers and interrupt flags and wire the VIA IRQ outputs to the
 68000 interrupt levels (levels from the hardware manual, [C] before use).
 Then find which handler writes $CC5FE0 to see what this code waits for.
+
+## Update: timers and interrupts modelled
+
+Added (Pascal and Python, still matching for the first 8M steps, which now
+include 566 level 1 interrupts): 6522 timers T1/T2 with IFR/IER and an IRQ
+output; VIA IRQs on levels 2 ($FCDD81) and 1 ($FCD901); the 60 Hz vertical
+retrace interrupt with its enable/disable addresses; the status register at
+$FCF801; STOP that waits for an interrupt. Devices tick one E clock per
+instruction [TBD: real cycle counts].
+
+Two more placeholders went: $FCF801 read 0 (every error bit and a retrace
+interrupt that could never be cleared, so the OS looped in its retrace
+routine), and VIA2 port B read $10, i.e. the floppy interrupt FDIR always
+asserted (the OS's floppy interrupt routine is still a bare RTS at $4601DC,
+so it called that forever). PB4 now reads 0 and ROM H still boots.
+
+The boot now handles a level 1 interrupt at every retrace (9,597 in 100M steps)
+and returns to the same poll of $CC5FE0. A write watch (`--watch`) shows the
+record at $CC5FCC is set up at step 2.4M by code at $46046A in the module
+that writes commands to the floppy controller's shared RAM ($FCC180, via
+MOVEP). Nothing in $460000-$4609FF stores the completed state 2. The record is
+most likely a disk request that only the 6504 floppy controller can
+complete: modelling that controller is the next step.
+
+Side finding: the Python disassembler prints MOVEQ as `.word $7xxx`.
