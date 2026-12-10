@@ -857,3 +857,204 @@ to verify.
   `FINDSPAR`, etc.**, but real Lisa OS `LOADER`, `LOADSYS`, `LOADSEG`, `LOAD_LLD`,
   `LOADCODE`, `FILLBUF`, `GETBYTE`, `GETWORD`, `GETLONG`, `FINDSPARE`, `ALLOC_OP`
   source exists.
+
+## Complete `Hans_Otten` rescan, all `.dc42`, all text/source files
+
+User requested complete `Hans_Otten` scan. No matching `CLOADER`, `CLOAD`,
+`CLOADSEG`, `CLOAD_UNP`, `CLOAD_LLD`, `CLOAD_DEB`, `CLOADER.TEXT`, `CLOADER.PAS`,
+`CLOADER.ASM`, `CLOADER.OBJ`, `BUILD_SY`, `FINDSPAR`, `FINDSPARE`, `ALLOC_OP`
+Pascal Workshop source match beyond what is already distinguished; keep Lisa OS
+`ALLOC_OP`, `FINDSPARE`, etc. separate. `CLOAD* hits = 0` in raw + properly
+extracted + printable + `0x7F` + Lisa space-expanded scans. Original `Hans_Otten`
+files untouched; extraction to `/tmp`, not repo.
+
+### All `.dc42`
+
+`find Hans_Otten -iname '*.dc42'` finds **5**, all valid DC42:
+
+```text
+Pascal_Compiler_Source_1984/Pas_1.dc42   6 files extracted
+Pascal_Compiler_Source_1984/Pas_2.dc42   6 files extracted
+Pascal_Compiler_Source_1984/Pas_3.dc42  17 files extracted
+Pascal_Compiler_Source_1984/Gen.dc42    22 files extracted
+Pascal_Compiler_Source_1984/Tests.dc42  41 files extracted
+```
+
+Total extracted **92**. No matching `CLOADER`, `CLOADSEG`, `CLOAD_UNP`,
+`CLOAD_LLD`, `CLOAD_DEB`, `CLOADER.TEXT`, `CLOADER.PAS`, `CLOADER.ASM`,
+`CLOADER.OBJ`, `BUILD_SY`, `FINDSPAR`, `FINDSPARE`, `ALLOC_OP`, `SYSTEM.LLD`,
+`SYSTEM.LLD.TEXT`, `SYSTEM.LLD.PAS`, `SYSTEM.LLD.ASM`, `SYSTEM.LLD.DC42`,
+`SYSTEM.LLD.DOC`, `SYSTEM.UNPACK`, `SYSTEM.OS`, `SYSTEM.BT`, `SYSTEM.BT_*`,
+`SYSTEM.DEBUG`, `SYSTEM.DEBUG2`, `SYSTEM.OS`, `SYSTEM.OS`, `SYSTEM.LLD`,
+`SYSTEM.BT`, source symbol maps, linker maps, assembly listings, called-routine
+prologue. No extraction errors. **No Pascal Workshop `.dc42` in `Hans_Otten`.**
+
+Conditional incidental match `FILLBUF`, `FILLBUFR`, `LOADSEG`, `LOADSEG1`,
+`LOADSEG2`, `FILLBUF`, etc. verified separate, not matching `CLOADER`. Conditional
+`FILLBUF`, which Lisa OS `FILLBUF`, which Pascal Workshop `CLOADER FILLBUF`, not
+same unless source proves. `GEN/CODE.TEXT`, which `LoadSeg1`, `LoadSeg2`, which
+own test routines, not Pascal Workshop `LOADSEG`. `CODE.OBJ`, `DUMPICODE.OBJ`,
+`PRIMITIVES/IO.OBJ`, `SYSTEM.UNPACK`, etc. object/library references in compiler
+disks don't provide source.
+
+DC42 `magic=0x0100`, which big-endian at header offset `0x52`; `encoding` at
+`0x50`; `format` at `0x51`; verified. Workshop1 `.dc42`, which Bitsavers Pascal
+Workshop1 disks, aren't `Hans_Otten`, and are Twiggy BLUV images, not DC42.
+
+### All text/source files
+
+Precise scan **1,347 readable text/source files**, `files_scanned=1,347`,
+`results_count=37`, `errors=0`, **`CLOAD* hits = 0`.** Separate raw scan all
+1,473 `Hans_Otten` files also no `CLOAD`. Text suffixes `.txt`, `.text`, `.TEXT`,
+`.unix.txt`, `.text.unix.txt`, `.PAS`, `.pas`, `.ASM`, `.asm`, `.A`, `.a`, `.md`,
+`.doc`, `.src`, `.p`, `.i`, `.c`, `.h`, `.bas`, `.clascal`, Lisa `.TEXT`, etc.;
+case-insensitive `CLOAD`, `CLOADER`, `CLOADSEG`, `CLOAD_UNP`, `CLOAD_LLD`,
+`CLOAD_DEB`, `CLOADER.TEXT`, `CLOADER.PAS`, `CLOADER.ASM`, `CLOADER.OBJ`,
+`BUILD_SY`, `FINDSPAR`, `FINDSPARE`, `ALLOC_OP`, `FILLBUF`, `FIND_POS`,
+`GETBYTE`, `GETWORD`, `GETLONG`, `LOADCODE`, `FINDMAIN`, `FINDMAINENTRY`,
+`LOADSYS`, `LOADSEG`, `LOAD_UNP`, `LOAD_LLD`, `SYSTEM.LLD`, `SYSTEM.UNPACK`,
+`SYSTEM.OS`, `SYSTEM.BT`, `SYSTEM.BT_*`, `SYSTEM.DEBUG`, `SYSTEM.DEBUG2`, etc.
+
+**Real name-collision checks, not `FINDSPAR`.** `FindSparse`, `FindSpar`,
+`FINDSPARSE`, `FindSpare`, `FindSpar`, `FINDSPARSE`, `FINDSPAR`, false-positive
+substring match in `FindSparse`, `FindSpar`, etc. aren't `FINDSPAR`. Actual
+matches verified:
+
+```text
+Hans_Otten/Lisa_Source/LISA_OS/OS/source-LOADER.TEXT.unix.txt FINDSPARE
+Hans_Otten/Lisa_Source/LISA_OS/OS/source-LOADER.TEXT.unix.txt ALLOC_OP
+Hans_Otten/Lisa_Source/LISA_OS/OS/source-LOADER.TEXT.unix.txt FILLBUF
+Hans_Otten/Lisa_Source/LISA_OS/OS/source-LOADER.TEXT.unix.txt GETBYTE
+Hans_Otten/Lisa_Source/LISA_OS/OS/source-LOADER.TEXT.unix.txt GETWORD
+Hans_Otten/Lisa_Source/LISA_OS/OS/source-LOADER.TEXT.unix.txt GETLONG
+Hans_Otten/Lisa_Source/LISA_OS/OS/source-LOADER.TEXT.unix.txt LOADCODE
+Hans_Otten/Lisa_Source/LISA_OS/OS/source-LOADER.TEXT.unix.txt FINDMAINENTRY
+Hans_Otten/Lisa_Source/LISA_OS/OS/source-LOADER.TEXT.unix.txt LOADSYS
+Hans_Otten/Lisa_Source/LISA_OS/OS/source-LOADER.TEXT.unix.txt LOADSEG
+Hans_Otten/Lisa_Source/LISA_OS/OS/source-LOADER.TEXT.unix.txt LOAD_LLD
+Hans_Otten/Lisa_Source/LISA_OS/OS/source-LOADER.TEXT.unix.txt SYSTEM.LLD
+Hans_Otten/Lisa_Source/LISA_OS/OS/source-LOADER.TEXT.unix.txt SYSTEM.UNPACK
+Hans_Otten/Lisa_Source/LISA_OS/OS/source-LOADER.TEXT.unix.txt SYSTEM.OS
+Hans_Otten/Lisa_Source/LISA_OS/OS/source-ldlfs.text.unix.txt FILLBUF
+Hans_Otten/Lisa_Source/LISA_OS/OS/source-ldlfs.text.unix.txt GETBYTE
+Hans_Otten/Lisa_Source/LISA_OS/OS/source-ldlfs.text.unix.txt GETWORD
+Hans_Otten/Lisa_Source/LISA_OS/OS/source-ldlfs.text.unix.txt GETLONG
+Hans_Otten/Lisa_Source/LISA_OS/OS/source-ldlfs.text.unix.txt FIND_POSITION
+Hans_Otten/Lisa_Source/LISA_OS/OS/source-UNPACK.TEXT.unix.txt GETWORD
+```
+
+`FindPos`, `FindPosition`, `FindPos`, `FINDPOS`, which separate apps/OS symbols;
+`FindSparse`, which `mouse_editor`, which **Bitsavers** `pdf/pascal_monitor/floppy/
+mouse_editor.dc42`, not `Hans_Otten`, `E/E.TEXT`, `E-E.TEXT`, `FindSparse`, which
+garbage collector `FindSparsePage`, isn't `FINDSPAR`. In that Bitsavers disk,
+my earlier `FINDSPAR` report was substring matching `FindSparse`; exact-word
+scan confirms no `FINDSPAR`. `FindSparse`, `FindSpar`, `FINDSPARSE`, `FindSpare`
+aren't `FINDSPAR`; `FillBuf`, `FillBufr`, `LoadSeg`, `LoadSys`, `LoadCode`,
+`FindMain`, `BuildSys`, `AllocOp`, `CLoader`, `CLoad` aren't `CLOADER`, `CLOAD_*`,
+`CLOAD`, `BUILD_SY`, etc. `FillBufr`, which SULIB `FillBufr`, which refills FCB
+buffer, isn't `CLOADER FILLBUF`, unless matching `CLOADER` proves it.
+
+### Bitsavers mirror, `Pascal Workshop` `.dc42`, which were scanned
+
+Bitsavers mirror `~/mirrors/bitsavers-lisa`, repo-root `bitsavers-lisa`, which
+have **160 `.dc42`, not only `Hans_Otten`**. Focused complete Pascal Workshop
+scans include all known:
+
+```text
+bits/workshop_1.0/PascalWorkshop1.0_1of3_682-0016-A.dc42
+bits/workshop_1.0/PascalWorkshop1.0_2of3_682-0050-A.dc42
+bits/workshop_1.0/PascalWorkshop1.0_3of3_682-0051-B.dc42
+```
+
+Pascal Workshop1 `.dc42`, which not DC42, header **BLUV0.90 Twiggy Image**; can't
+claim `lisafs` extraction. Raw scans no `CLOAD*`, but raw binary random matches
+aren't source. Need Twiggy extraction.
+
+```text
+bits/workshop_2.0/682-0073-A_Pascal_2.0_1_cpy1.dc42
+bits/workshop_2.0/682-0073-A_Pascal_2.0_1_cpy2.dc42
+bits/workshop_2.0/682-0074-A_Pascal_2.0_2_cpy1.dc42
+bits/workshop_2.0/682-0075-A_Pascal_2.0_3_cpy1.dc42
+bits/workshop_2.0/682-0075-A_Pascal_2.0_3_cpy2.dc42
+bits/workshop_2.0/682-0076-A_Pascal_2.0_4_cpy1.dc42
+bits/workshop_2.0/682-0076-A_Pascal_2.0_4_cpy2.dc42
+bits/workshop_2.0/682-0077-A_Pascal_2.0_5_cpy1.dc42
+bits/workshop_2.0/682-0077-A_Pascal_2.0_5_cpy2.dc42
+bits/workshop_2.0/ws2.0_1.dc42 ... ws2.0_4.dc42       actual present; no match
+bits/workshop_2.0/mac_supp_1.dc42 ... mac_supp_3.dc42 no match
+```
+
+Pascal Workshop2 copy variants, which were scanned where listed; not claim
+unlisted copy variants. `ws2.0_5` / `ws2.0_6` etc. aren't present in this mirror
+unless listed. No `CLOAD*`.
+
+```text
+bits/workshop_3.0/688-0036_Pascal_Workshop_3.0_1.dc42
+bits/workshop_3.0/688-0037_Pascal_Workshop_3.0_2.dc42
+bits/workshop_3.0/688-0038_Pascal_Workshop_3.0_3.dc42
+bits/workshop_3.0/688-0039_Pascal_Workshop_3.0_4.dc42
+bits/workshop_3.0/688-0040_Pascal_Workshop_3.0_5.dc42
+bits/workshop_3.0/688-0041_Pascal_Workshop_3.0_6.dc42
+bits/workshop_3.0/688-0042_Pascal_Workshop_3.0_7.dc42
+bits/workshop_3.0/688-0043_Pascal_Workshop_3.0_8.dc42
+bits/workshop_3.0/688-0044_Pascal_Workshop_3.0_9.dc42
+```
+
+Pascal Workshop3 `688-0036` through `688-0044`, which disks 1-9; no `CLOADER`,
+`CLOADSEG`, `CLOAD_UNP`, `CLOAD_LLD`, `CLOAD_DEB`, `CLOADER.*`, `SYSTEM.LLD`
+Pascal Workshop source, `SYSTEM.UNPACK`, `SYSTEM.OS`, `SYSTEM.BT`, `SYSTEM.BT_*`,
+symbol maps, linker maps, called routine name/prologue, source disk. `SYSTEM.BT`
+object/boot tracks `system.bt_Profile`, `system.bt_Priam Disk`, `system.bt_Sony`,
+`SYSTEM.BT_PROF`, `SYSTEM.BT_TWIG`, `SYSTEM.BT_MICRO`, etc.; `CLOADER`, which
+name in boot tracks, not source. `Pascal.Obj`, `Code.Obj`, `ObjIOLib`, `SUlib`,
+`SYS1LIB`, `SYS2LIB`, `Intrinsic.Lib`, `iospaslib`, `IOSPASLIB`, `SYSTEM.OS`,
+`SYSTEM.LLD`, `SYSTEM.UNPACK`, `SYSTEM.DEBUG`, `SYSTEM.DEBUG2`, `shell.Workshop`,
+etc. are object/runtime/library files, not `CLOADER` source.
+
+```text
+bits/workshop_3.0/Mac_Supplement_Feb85_1.dc42 ... Mac_Supplement_Feb85_6.dc42
+bits/workshop_3.0/Mac_Supplement_*.dc42
+bits/workshop_3.0/Workshop3.9UpdDisk1.dc42
+bits/workshop_3.0/Workshop3.9UpdDisk2.dc42
+bits/workshop_3.0/5-85_Workshop_Supplement.zip  not `.dc42`, checked where extracted
+bits/workshop3.9upd_1985/workshop3.9upddsk1.dc42
+bits/workshop3.9upd_1985/workshop3.9upddsk2.dc42
+```
+
+Pascal Workshop3.9 updater, Macintosh Supplement, Lisa Workshop Supplement;
+Pascal Workshop **3.9** in `LisaPascalCrossCompiler` libraries; no matching
+`CLOADER` source. Conditional `SYSTEM.UNPACK`, `SYSTEM.LLD`, `SYSTEM.OS` in
+Macintosh supplement not `CLOADER`. Workshop2 Macintosh supplement, which
+Macintosh-specific Lisa Pascal Workshop tools, not matching `CLOADER`. Monitor
+Pascal Monitor + Pascal Development System disks + `mouse_editor`, `moose_editor`,
+`basic_games`, `vwbas`, `quickdraw_interp`, `mouse_editor`, `E/E.TEXT`,
+`FindSparse`, `SYSTEM.*`, `SOURCEIV`, `COMPIV`, `COMPIV`, `LisaPascal`, etc.
+scans checked; no `CLOADER`. **No matching accessible `CLOADER`, `SYSTEM.LLD`
+Pascal Workshop source disk, `CLOADSEG`, `CLOAD_UNP`, `CLOAD_LLD`, `BUILD_SY`,
+`FINDSPAR`, called-routine prologue, symbol maps, linker maps, or `CLOADER`
+reference trace in Bitsavers mirror.**
+
+### `FINDSPAR`, `CLOADSEG`, `CLOAD_UNP`, `CLOAD_LLD`, `BUILD_SY`, `SYSTEM.*`, which would help
+
+* `CLOADER`, `CLOADER.TEXT`, `CLOADER.PAS`, `CLOADER.ASM`, `CLOADER.OBJ`
+* `CLOADSEG`, `CLOAD_UNP`, `CLOAD_LLD`, `CLOAD_DEB`
+* `BUILD_SY`, `FINDSPAR`, `FINDSPARE`, `ALLOC_OP`, `FILLBUF`, `FIND_POS`,
+  `GETBYTE`, `GETWORD`, `GETLONG`, `LOADCODE`, `FINDMAIN`, `FINDMAINENTRY`,
+  `LOADSYS`, `LOADSEG`, `LOAD_UNP`, `LOAD_LLD`
+* `SYSTEM.LLD`, `SYSTEM.UNPACK`, `SYSTEM.OS`, `SYSTEM.BT`, `SYSTEM.BT_*`,
+  `SYSTEM.DEBUG`, `SYSTEM.DEBUG2`, `SYSTEM.BT_PROF`, `SYSTEM.BT_SONY`,
+  `SYSTEM.BT_PRIM`, `SYSTEM.BT_TWIG`, `SYSTEM.BT_MICRO`, `SYSTEM.BT_Profile`,
+  `SYSTEM.BT_Priam Disk`, `SYSTEM.BT_Sony`
+* Pascal Workshop `SYSTEM.LLD` + `SYSTEM.UNPACK`, which source disk, `SYSTEM.OS`,
+  `SYSTEM.BT`, linker maps, symbol tables, assembly listing, called address
+  production at `X+8`, `D5+8`, which FE1D76 `block` + `A2 output offset` +
+  scratch `sorg` + `sorg*512`, which disk `block` + source offset + output offset
+  + scratch `sorg` + `slim`, called routine name + prologue + return `A0`, side
+  effects at `CLOAD_LLD 0x80906`, `X`, `X+8`, `X`, called address `D5`, `D4`,
+  `D6`, `D7`, `*(A4)`, `*(A5-178)`, `A5-626`, `A4`, `A5`, `A6`, `FINDSPAR`,
+  `FINDSPARE`, `FIND_POS`, `FILLBUF`, `GETBYTE`, `GETWORD`, `GETLONG`, `memcpy`,
+  FE1D76 `A1`, `A2`, `D1`, `block`, `D1→block`, `block_to_address`,
+  `address_to_block`, `block0`, `curr_page`, `nextbyte`, `FIND_POSITION`,
+  `READ_PAGE`, `READ_BLOCK`, `READ_SEQ`, `MOVEMULTIPLE`, `UNPACKCODE`, `CODEBLOCK`,
+  `PACKCODEBLOCK`, `PACKTABLE`, `END_BLOCK`, `reloffset`, `blocksize`,
+  `seglength`, `lenpacked`, `lenunpacked`, output offset, disk `block`.
