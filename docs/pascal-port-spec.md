@@ -146,6 +146,11 @@ Registers as 8 hex digits. Step counts from 1.
   the ROM starts up from the ProFile on its own. The COPS clock runs from
   the host's time. See `docs/worklog/2026-12-10-rom-self-tests-clock.md`.
 
+- 2026-12-10: the Lisa Office System 3.0 installs onto the ProFile from
+  its five diskettes, and the ROM starts it up to the desktop with no
+  shortcuts. No emulator code changed. `scripts/install-office.sh` does
+  both. See `docs/worklog/2026-12-10-office-system.md`.
+
 ## Order of work
 
 1. Build skeleton, Musashi vector generator, TM68000 passing vectors.
