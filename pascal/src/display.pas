@@ -84,6 +84,9 @@ type
     { Scale of the window at start (1 = 720x546). }
     Scale: Integer;
     Frames: QWord;
+    { The boot ROM's cursor location is known (ROM H only); otherwise the
+      pointer's motion is passed on while the ROM runs. }
+    RomMouse: Boolean;
     { Play the speaker (M.Bus.IO.Speaker) through the host's sound. }
     Sound: Boolean;
     { Sound queued beyond this is dropped: the emulation is running faster
@@ -177,6 +180,7 @@ constructor TLisaWindow.Create;
 begin
   inherited Create;
   Scale := 1;
+  RomMouse := True;
   MaxQueueMs := 150;
   FMouse := TOsMouse.Create;
   FTitle := 'Lisa';
@@ -324,7 +328,7 @@ begin
     FLastFind := GetTickCount64;
     FMouseFound := FMouse.Find(M);
   end;
-  FTracking := FMouse.RomXY(M, x, y);
+  FTracking := RomMouse and FMouse.RomXY(M, x, y);
   if not FTracking and FMouseFound then FTracking := FMouse.XY(M, x, y);
   if not FTracking then Exit;
   FRelX := 0; FRelY := 0;
