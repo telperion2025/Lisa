@@ -39,6 +39,9 @@ type
     function ReadBlock(Block: Integer; out Buf: array of Byte): Boolean;
     { Zeros when the image has no tags. }
     function ReadTag(Block: Integer; out Buf: array of Byte): Boolean;
+    { Changes the image in memory only (the file is not rewritten). The
+      tag is dropped when the image has no tags. }
+    function WriteBlock(Block: Integer; const Buf, Tag: array of Byte): Boolean;
   end;
 
 function SectorsPerTrack(Track: Integer): Integer;
@@ -139,6 +142,14 @@ begin
   if Length(Tags) = 0 then Exit(True);
   Result := (Block >= 0) and (Block < BlockCount);
   if Result then Move(Tags[Block * TAG_BYTES], Buf[0], TAG_BYTES);
+end;
+
+function TSonyImage.WriteBlock(Block: Integer; const Buf, Tag: array of Byte): Boolean;
+begin
+  Result := (Block >= 0) and (Block < BlockCount);
+  if not Result then Exit;
+  Move(Buf[0], Data[Block * BYTES_PER_SECTOR], BYTES_PER_SECTOR);
+  if Length(Tags) > 0 then Move(Tag[0], Tags[Block * TAG_BYTES], TAG_BYTES);
 end;
 
 end.

@@ -1,0 +1,412 @@
+{ floppyctl.pas - the Lisa 2 floppy disk controller, modelled at the level of
+  its shared-RAM command interface.
+
+  On the Lisa the 3.5" Sony drive is run by a 6504 on the I/O board. The
+  68000 never touches the drive: it writes a command block into the 6504's
+  RAM, which it sees as the odd bytes of $FCC000-$FCC7FF (6504 address A at
+  $FCC001 + 2A), and waits for the 6504 to clear the go byte and, for disk
+  commands, to raise FDIR.
+
+  This unit does what the 6504 firmware does with those commands but does
+  not run the firmware: there is no 6504 core, IWM or GCR bit stream, and a
+  sector is copied straight from the disk image. The behaviour follows the
+  ROM 88 source (the Sony controller ROM, images/roms/lisa_rom_collection/
+  Lisa_IO_ROM_88_Sources.zip: VAR, CMD, LOOP, TABLES) [C], and the way the
+  Lisa OS uses it (LISA_OS/OS/SOURCE-SONYASM.TEXT, source-ldmicro.text,
+  i.e. LDSONY) [C]. Timings are placeholders [TBD].
+
+  6504 zero page as the 68000 sees it (offset from $FCC000 in brackets):
+    $00 [01] go byte        $01 [03] command / mask  $02 [05] drive
+    $03 [07] side           $04 [09] sector          $05 [0B] track
+    $06 [0D] speed          $07 [0F] format confirm  $08 [11] error status
+    $09 [13] disk id        $0A [15] number of sides $0B [17] drive error
+    $0C [19] seeking (FF)   $0D [1B] seek error
+    $10-$1C [21-39] shared parameters, set from the ROM at reset; $18
+                    [31] is the ROM id ($88, negative = Lisa 2 I/O board)
+    $20 [41] clamped (FF)   $21 [43] motor on        $22 [45] current track
+    $24 [49] drive present  $28 [51] alive counter
+    $2C [59] IMSK           $2E [5D] OKTOGO          $2F [5F] IST
+    $1F4-$1FF [3E9-3FF] 12-byte sector tag, $200-$3FF [401-7FF] 512 data
+    bytes.
+
+  Go bytes: $80 handshake, $81 disk (RWTS) command, $83 seek, $84 call,
+  $85 clear IST bits, $86 set IMSK bits, $87 clear IMSK bits, $88 wait in
+  ROM, $89 loop forever. RWTS commands: 0 read, 1 write, 2 unclamp,
+  3 format, 4 verify, 5 format track, 6 verify track, 7 read without
+  checksum, 8 write without checksum, 9 clamp.
+
+  IST bits for the lower drive ($80, the only drive on a Lisa 2): 4 disk
+  inserted, 5 button pressed, 6 disk command done, 7 any of 4-6. FDIR is
+  IST bit 7 AND IMSK bit 7. It drives 68000 interrupt level 1 and reads on
+  VIA2 ($FCDD81) PB4 [S, MAME; the OS LDSONY shutdown polls that bit]. The
+  controller's busy line DSKDIAG (high = listening) reads on VIA1 PB6
+  [S, OS LDSONY wait_drv].
+
+  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+unit floppyctl;
+
+{$mode objfpc}{$H+}{$R-}{$Q-}
+
+interface
+
+uses SysUtils, sonydisk;
+
+const
+  FDC_BASE = $FCC000;
+  FDC_LAST = $FCC7FF;
+  FDC_RAM_SIZE = $400;
+
+  { 6504 RAM addresses (VAR.text) }
+  IOB_GOBYTE = $00;  IOB_COMMAND = $01;  IOB_DRIVE = $02;  IOB_SIDE = $03;
+  IOB_SECTOR = $04;  IOB_TRACK = $05;    IOB_CONFIRM = $07;
+  IOB_ERRSTAT = $08; IOB_DISKID = $09;   IOB_NOSIDES = $0A;
+  SHARE_RAM = $10;   ROM_ID = $18;
+  ST_CLAMPED = $20;  ST_MOTORON = $21;   ST_CURTRACK = $22; ST_CURCLASS = $23;
+  ST_DRVCONN = $24;  ST_FMTTYPE = $25;   ST_ALIVE = $28;
+  ST_IMSK = $2C;     ST_OKTOGO = $2E;    ST_IST = $2F;
+  BUF_TAG = $1F4;    BUF_DATA = $200;
+
+  { error codes (VAR.text) }
+  GERR_CMD = 1; GERR_DRV = 2; GERR_SIDE = 3; GERR_SECTOR = 4; GERR_TRACK = 5;
+  GERR_CLAMP = 7; GERR_ENABLE = 8; GERR_INTR = 9; GERR_FMTPARM = 10;
+  SERR_READ = 23; SERR_WRITE = 24;
+
+  { [TBD] delays in E-clock ticks (about 2 us each): the 6504 polls its go
+    byte in a short loop, so a command is taken almost at once; a sector
+    read or write takes a disk revolution or so on real hardware. Kept
+    short so boots stay fast; the OS waits on FDIR, not on time. }
+  FDC_ACCEPT_TICKS = 16;
+  FDC_DISK_TICKS = 2000;
+
+type
+  TFdcState = (fsIdle, fsAccepting, fsBusy, fsWaitRom, fsWaitRom69, fsDead);
+
+  TFloppyController = class
+  public
+    Ram: array[0..FDC_RAM_SIZE - 1] of Byte;
+    Disk: TSonyImage;               { not owned; nil = no disk in the drive }
+    State: TFdcState;
+    Countdown: Integer;
+    { Statistics for the runner. }
+    Commands, DiskReads, DiskWrites: LongWord;
+    Ticks: QWord;                   { E clocks since power-on }
+    Log: Boolean;                   { print each command on stderr }
+    constructor Create;
+    { Cold start of the 6504 (LOOP.Text Restart), then a DIP check. }
+    procedure Reset;
+    procedure InsertDisk(ADisk: TSonyImage);
+    procedure Tick;
+    { 68000 side: Offset is Phys - FDC_BASE. Even bytes are not connected. }
+    function Read(Offset: LongWord): Byte;
+    procedure Write(Offset: LongWord; Value: Byte);
+    function Fdir: Boolean; inline;
+    { DSKDIAG: high when the controller is listening, low while busy. }
+    function DiskDiag: Boolean; inline;
+  private
+    Iiob: array[0..7] of Byte;      { internal copy of the IOB }
+    procedure UpdInt;
+    procedure CheckDip;
+    procedure StartCommand;
+    procedure FinishDiskCommand;
+    function Validate(Tests: Byte): Integer;
+    function CurrentBlock: Integer;
+  end;
+
+implementation
+
+const
+  { shared parameter defaults (TABLES.Text, ShareRom) }
+  ShareRom: array[0..12] of Byte =
+    ($D5, $C0, $A7, $89, $64, $1E, $04, $09, $88, $64, $02, 130, $4F);
+
+  { Validate bits (TABLES.Text TestTbl/TestGoB) }
+  TT_DRIVE = $01; TT_SIDE = $02; TT_SECTOR = $04; TT_TRACK = $08;
+  TT_MASK = $10;  TT_CONFIRM = $20; TT_WPROT = $40; TT_FMTVFY = $80;
+
+  RwtsTests: array[0..9] of Byte = (
+    TT_DRIVE or TT_SIDE or TT_SECTOR or TT_TRACK,                       { read }
+    TT_DRIVE or TT_SIDE or TT_SECTOR or TT_TRACK or TT_WPROT,           { write }
+    TT_DRIVE,                                                           { unclamp }
+    TT_DRIVE or TT_SIDE or TT_TRACK or TT_CONFIRM or TT_WPROT or TT_FMTVFY, { format }
+    TT_DRIVE or TT_SIDE or TT_TRACK or TT_FMTVFY,                       { verify }
+    TT_DRIVE or TT_SIDE or TT_TRACK or TT_FMTVFY or TT_WPROT,           { format track }
+    TT_DRIVE or TT_SIDE or TT_TRACK,                                    { verify track }
+    TT_DRIVE or TT_SIDE or TT_SECTOR or TT_TRACK,                       { read, no checksum }
+    TT_DRIVE or TT_SIDE or TT_SECTOR or TT_TRACK or TT_WPROT,           { write, no checksum }
+    0);                                                                 { clamp }
+
+  MAX_TRACK = 79;
+
+function TrackClass(Track: Integer): Integer;
+begin
+  if Track > MAX_TRACK then Track := MAX_TRACK;
+  Result := Track div 16;
+end;
+
+constructor TFloppyController.Create;
+begin
+  inherited Create;
+  Reset;
+end;
+
+procedure TFloppyController.Reset;
+var i: Integer;
+begin
+  FillChar(Ram, SizeOf(Ram), 0);
+  FillChar(Iiob, SizeOf(Iiob), 0);
+  for i := 0 to High(ShareRom) do Ram[SHARE_RAM + i] := ShareRom[i];
+  { [S] Lisa 2/5 drive: a single-sided 400K Sony (ChkDrv). }
+  Ram[IOB_NOSIDES] := 1;
+  Ram[ST_DRVCONN] := $FF;
+  State := fsIdle;
+  Countdown := 0;
+  CheckDip;
+end;
+
+procedure TFloppyController.InsertDisk(ADisk: TSonyImage);
+begin
+  Disk := ADisk;
+  CheckDip;
+end;
+
+{ GetDIP (LOOP.Text): a disk in place that is not yet clamped is clamped,
+  and if the drive is enabled for interrupts IST bit 4 is set. A drive
+  with no disk reads unclamped. }
+procedure TFloppyController.CheckDip;
+begin
+  if Disk = nil then Ram[ST_CLAMPED] := 0
+  else if Ram[ST_CLAMPED] = 0 then
+  begin
+    Ram[ST_CLAMPED] := $FF;
+    Ram[ST_CURTRACK] := 0;
+    if (Ram[ST_IMSK] and $80) <> 0 then Ram[ST_IST] := Ram[ST_IST] or $10;
+  end;
+  UpdInt;
+end;
+
+{ UpdInt (LOOP.Text): IST bit 7 is the OR of bits 4-6; FDIR is IST AND
+  IMSK, remembered in OKTOGO. }
+procedure TFloppyController.UpdInt;
+begin
+  if (Ram[ST_IST] and $70) <> 0 then Ram[ST_IST] := Ram[ST_IST] or $80;
+  Ram[ST_OKTOGO] := Ram[ST_IST] and Ram[ST_IMSK];
+end;
+
+function TFloppyController.Fdir: Boolean;
+begin
+  Result := (Ram[ST_OKTOGO] and $80) <> 0;
+end;
+
+function TFloppyController.DiskDiag: Boolean;
+begin
+  Result := State <> fsBusy;
+end;
+
+function TFloppyController.Read(Offset: LongWord): Byte;
+begin
+  if (Offset and 1) = 0 then Exit(0);     { [S] even bytes: not connected }
+  Result := Ram[(Offset shr 1) and (FDC_RAM_SIZE - 1)];
+end;
+
+procedure TFloppyController.Write(Offset: LongWord; Value: Byte);
+begin
+  if (Offset and 1) = 0 then Exit;
+  Ram[(Offset shr 1) and (FDC_RAM_SIZE - 1)] := Value;
+end;
+
+procedure TFloppyController.Tick;
+begin
+  Inc(Ticks);
+  case State of
+    fsIdle:
+      if Ram[IOB_GOBYTE] >= $80 then
+      begin
+        State := fsAccepting;
+        Countdown := FDC_ACCEPT_TICKS;
+      end
+      else Inc(Ram[ST_ALIVE]);
+    fsAccepting:
+      begin
+        Dec(Countdown);
+        if Countdown <= 0 then StartCommand;
+      end;
+    fsBusy:
+      begin
+        Dec(Countdown);
+        if Countdown <= 0 then FinishDiskCommand;
+      end;
+    { WaitRom (WAITROM.Text): wait for $69 then $96 in the go byte, then
+      restart. }
+    fsWaitRom: if Ram[IOB_GOBYTE] = $69 then State := fsWaitRom69;
+    fsWaitRom69:
+      if Ram[IOB_GOBYTE] = $96 then Reset
+      else if Ram[IOB_GOBYTE] <> $69 then State := fsWaitRom;
+    fsDead: ;
+  end;
+end;
+
+{ Validate (CMD.Text), tests in the ROM's order: drive, side, sector,
+  track, mask, confirmation, write protection, format parameters. Returns
+  0 or an error code. }
+function TFloppyController.Validate(Tests: Byte): Integer;
+var spt: Integer;
+begin
+  if (Tests and TT_DRIVE) <> 0 then
+  begin
+    if (Iiob[IOB_DRIVE] <> $80) or (Ram[ST_CLAMPED] = 0) then Exit(GERR_CLAMP);
+    if (Ram[ST_IMSK] and $80) = 0 then Exit(GERR_ENABLE);
+  end;
+  if (Tests and TT_SIDE) <> 0 then
+    if (Iiob[IOB_SIDE] <> 0) and
+       ((Iiob[IOB_SIDE] <> 1) or (Ram[IOB_NOSIDES] <> 2)) then Exit(GERR_SIDE);
+  if (Tests and TT_SECTOR) <> 0 then
+  begin
+    spt := 12 - TrackClass(Iiob[IOB_TRACK]);
+    if Iiob[IOB_SECTOR] >= spt then Exit(GERR_SECTOR);
+  end;
+  if (Tests and TT_TRACK) <> 0 then
+    if Iiob[IOB_TRACK] > MAX_TRACK then Exit(GERR_TRACK);
+  if (Tests and TT_CONFIRM) <> 0 then
+  begin
+    { ValidCF increments the IOB byte: $FF becomes 0 }
+    Ram[IOB_CONFIRM] := Byte(Ram[IOB_CONFIRM] + 1);
+    if Ram[IOB_CONFIRM] <> 0 then Exit(GERR_FMTPARM);
+  end;
+  { TT_WPROT: images are never write-protected here. }
+  if (Tests and TT_FMTVFY) <> 0 then
+    if (Iiob[IOB_TRACK] or Iiob[IOB_SIDE]) <> 0 then Exit(GERR_FMTPARM);
+  Result := 0;
+end;
+
+{ Cmd and Rwts (CMD.Text). The IOB is copied to the internal IOB and the go
+  byte cleared when the command is taken; disk commands then keep the
+  controller busy and end with IST bit 6 (Rwts5). }
+procedure TFloppyController.StartCommand;
+var go, cmd: Byte; err: Integer;
+begin
+  Move(Ram[0], Iiob[0], SizeOf(Iiob));
+  go := Iiob[IOB_GOBYTE];
+  Inc(Commands);
+  if Log then
+    WriteLn(StdErr, Format('fdc: tick %d go %.2x cmd %.2x drive %.2x side %d sector %d track %d',
+      [Ticks, go, Iiob[1], Iiob[2], Iiob[3], Iiob[4], Iiob[5]]));
+  State := fsIdle;
+  err := 0;
+  case go of
+    $80: ;                                            { handshake }
+    $81:
+      begin
+        cmd := Iiob[IOB_COMMAND];
+        if Ram[ST_OKTOGO] <> 0 then err := GERR_INTR
+        else if cmd > 9 then err := GERR_CMD
+        else err := Validate(RwtsTests[cmd]);
+        Ram[IOB_ERRSTAT] := err;
+        Ram[IOB_GOBYTE] := 0;
+        if err <> 0 then
+        begin
+          Ram[ST_IST] := Ram[ST_IST] or $40;
+          UpdInt;
+        end
+        else
+        begin
+          State := fsBusy;
+          Countdown := FDC_DISK_TICKS;
+        end;
+        Exit;
+      end;
+    $83:                                              { seek }
+      begin
+        err := Validate(TT_DRIVE or TT_SIDE or TT_TRACK);
+        if err = 0 then
+        begin
+          Ram[ST_CURTRACK] := Iiob[IOB_TRACK];
+          Ram[ST_CURCLASS] := TrackClass(Iiob[IOB_TRACK]);
+        end;
+      end;
+    $84:                                              { call }
+      begin
+        Ram[IOB_ERRSTAT] := 0;
+        Ram[IOB_GOBYTE] := 0;
+        { $1FFB is the 6504 reset vector's target; any other address would
+          run 6504 code, which is not modelled [TBD]. }
+        if (Iiob[1] or (Word(Iiob[2]) shl 8)) = $1FFB then Reset;
+        Exit;
+      end;
+    $85: begin Ram[ST_IST] := Ram[ST_IST] and not Iiob[IOB_COMMAND]; UpdInt; end;
+    $86: begin Ram[ST_IMSK] := Ram[ST_IMSK] or Iiob[IOB_COMMAND]; CheckDip; end;
+    $87: begin Ram[ST_IMSK] := Ram[ST_IMSK] and not Iiob[IOB_COMMAND]; UpdInt; end;
+    $88, $89:                    { wait in ROM; drop dead (loops forever) }
+      begin
+        Ram[IOB_ERRSTAT] := 0;
+        Ram[IOB_GOBYTE] := 0;
+        if go = $88 then State := fsWaitRom else State := fsDead;
+        Exit;
+      end;
+  else
+    err := GERR_CMD;
+  end;
+  Ram[IOB_ERRSTAT] := err;
+  Ram[IOB_GOBYTE] := 0;
+end;
+
+function TFloppyController.CurrentBlock: Integer;
+begin
+  if Disk = nil then Exit(-1);
+  Result := AddressToBlock(Iiob[IOB_SIDE], Iiob[IOB_TRACK], Iiob[IOB_SECTOR], Disk.Sides);
+end;
+
+procedure TFloppyController.FinishDiskCommand;
+var block, i, t: Integer; buf: array[0..BYTES_PER_SECTOR - 1] of Byte;
+    tag: array[0..TAG_BYTES - 1] of Byte; err: Integer;
+begin
+  err := 0;
+  case Iiob[IOB_COMMAND] of
+    0, 7:                                             { read }
+      begin
+        block := CurrentBlock;
+        if (block < 0) or not Disk.ReadBlock(block, buf) then err := SERR_READ
+        else
+        begin
+          Disk.ReadTag(block, tag);
+          Move(tag[0], Ram[BUF_TAG], TAG_BYTES);
+          Move(buf[0], Ram[BUF_DATA], BYTES_PER_SECTOR);
+          Ram[IOB_DISKID] := 1;                       { a Lisa disk }
+          Inc(DiskReads);
+        end;
+      end;
+    1, 8:                                             { write }
+      begin
+        block := CurrentBlock;
+        Move(Ram[BUF_TAG], tag[0], TAG_BYTES);
+        Move(Ram[BUF_DATA], buf[0], BYTES_PER_SECTOR);
+        if (block < 0) or not Disk.WriteBlock(block, buf, tag) then err := SERR_WRITE
+        else Inc(DiskWrites);
+      end;
+    2: begin Ram[ST_CLAMPED] := 0; Disk := nil; end;  { unclamp: disk ejected }
+    3, 5:                                             { format, format track }
+      if Disk <> nil then
+      begin
+        FillChar(buf, SizeOf(buf), 0);
+        FillChar(tag, SizeOf(tag), 0);
+        for t := 0 to MAX_TRACK do
+          if (Iiob[IOB_COMMAND] = 3) or (t = Iiob[IOB_TRACK]) then
+            for i := 0 to 11 - TrackClass(t) do
+              Disk.WriteBlock(AddressToBlock(Iiob[IOB_SIDE], t, i, Disk.Sides), buf, tag);
+      end;
+    4, 6: ;                                           { verify: always good }
+    9: if Disk <> nil then Ram[ST_CLAMPED] := $FF;    { clamp }
+  end;
+  if Iiob[IOB_COMMAND] in [0, 1, 7, 8] then
+  begin
+    Ram[ST_CURTRACK] := Iiob[IOB_TRACK];
+    Ram[ST_CURCLASS] := TrackClass(Iiob[IOB_TRACK]);
+  end;
+  if err <> 0 then Ram[IOB_ERRSTAT] := err;
+  if Log then
+    WriteLn(StdErr, Format('fdc: tick %d done cmd %.2x error %d', [Ticks, Iiob[IOB_COMMAND], err]));
+  State := fsIdle;
+  Ram[ST_IST] := Ram[ST_IST] or $40;
+  UpdInt;
+end;
+
+end.

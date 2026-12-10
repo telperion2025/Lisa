@@ -176,6 +176,32 @@ scheduler. No host shortcuts inside memory access (spec §5).
 - Software-controlled power on/off and floppy eject are done through
   this board (LisaFAQ 3.3.1) [C].
 
+**Floppy controller interface** [C, ROM 88 source and Lisa OS source;
+2026-12-10]. The Sony controller ROM's source (`images/roms/
+lisa_rom_collection/Lisa_IO_ROM_88_Sources.zip`: `VAR`, `CMD`, `LOOP`,
+`TABLES`, `SEEK`, `WAITROM`) and the OS's Sony code (`OS/SOURCE-SONYASM`,
+`OS/source-ldmicro` = LDSONY) agree on the interface:
+- The 68000 sees the 6504's RAM as the odd bytes of $FCC000-$FCC7FF: 6504
+  address A is at $FCC001 + 2A. Command block: $FCC001 go byte, $03
+  command (or mask), $05 drive ($80 = the Lisa 2's one drive), $07 side,
+  $09 sector, $0B track, $0F format confirmation ($FF), $11 error status.
+  $FCC031 is the ROM id ($88 on ROM 88; the OS reads a negative id as a
+  Lisa 2 I/O board). $FCC041 clamped ($FF), $FCC059 IMSK, $FCC05F IST.
+  Sector buffer: 12-byte tag at $FCC3E9, 512 data bytes at $FCC401.
+- Go bytes: $80 handshake, $81 disk command (0 read, 1 write, 2 unclamp,
+  3 format, 4 verify, 5/6 format/verify track, 7/8 read/write without
+  checksum, 9 clamp), $83 seek, $84 call 6504 code, $85 clear IST bits,
+  $86/$87 set/clear IMSK bits, $88 wait in ROM ($69 then $96 restarts),
+  $89 drop dead (the OS sends it before powering off). The 6504 clears
+  the go byte when it takes a command; disk commands then end with IST
+  bit 6 and FDIR = IST bit 7 AND IMSK bit 7.
+- (The source's `RwtsCmd .Equ 091` is a transcription slip: its own
+  comments and the OS use $81.)
+- FDIR reads on VIA2 PB4 (LDSONY's shutdown polls it) and drives level 1;
+  DSKDIAG (controller listening) reads on VIA1 PB6 [S, LDSONY wait_drv].
+- Modelled in `pascal/src/floppyctl.pas` at this level (no 6504 core,
+  IWM or GCR); see `docs/worklog/2026-12-10-floppy-controller.md`.
+
 **Emulation impact:** `io_board.py` = 6504 interpreter + I/O ROM + VIA +
 SCC + parallel-port glue, coordinated by the master scheduler. The 6504
 needs its own tiny core (a 6502-family core is small); the I/O ROM image

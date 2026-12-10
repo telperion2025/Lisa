@@ -7,6 +7,11 @@
   each goes when the hardware it fakes (COPS, IWM/6504 floppy controller,
   ProFile handshake) is modelled.
 
+  The floppy stubs (InstallFloppyBootStubs) are no longer needed with the
+  floppy controller (floppyctl.pas): the boot ROM and the Workshop loader
+  read the disk through it. lisarun installs them only with --no-fdc, the
+  mode that matches the Python reference for lockstep runs.
+
   Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
 unit bringup;
 

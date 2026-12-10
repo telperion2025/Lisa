@@ -28,7 +28,7 @@ def main() -> int:
     env = dict(os.environ, PYTHONPATH=".")
     py = subprocess.Popen([sys.executable, "-m", "lisa_emu.tools.lockstep_trace", "--steps", str(args.steps)],
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, text=True, bufsize=1 << 20)
-    pas = subprocess.Popen([args.lisarun, "--trace", "--steps", str(args.steps)],
+    pas = subprocess.Popen([args.lisarun, "--trace", "--no-fdc", "--steps", str(args.steps)],
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1 << 20)
     recent: collections.deque[str] = collections.deque(maxlen=args.context)
     n = 0

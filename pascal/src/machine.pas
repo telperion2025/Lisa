@@ -107,6 +107,7 @@ procedure TLisaMachine.InsertDisk(const Path: string);
 begin
   FreeAndNil(Disk);
   Disk := TSonyImage.LoadFromFile(Path);
+  Bus.IO.Fdc.InsertDisk(Disk);
 end;
 
 procedure TLisaMachine.RebuildFilter;

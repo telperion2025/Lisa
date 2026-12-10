@@ -2,12 +2,15 @@
 
     lisarun [--disk PATH] [--steps N] [--trace] [--trace-from N] [--profile]
             [--dump ADDR:LEN] [--watch ADDR:LEN] [--mmu] [--rom-dir DIR]
-            [--no-forcing]
+            [--no-forcing] [--no-fdc] [--fdc-log] [--screen FILE.pbm]
 
   --profile prints the 40 busiest PCs and the exceptions taken; --dump prints
   logical memory (hex ADDR:LEN, supervisor view) after the run; --mmu prints
   every segment that is not invalid; --watch reports each write to a logical
-  range (hex ADDR:LEN) with the step and PC.
+  range (hex ADDR:LEN) with the step and PC; --fdc-log prints each floppy
+  controller command; --no-fdc leaves the floppy controller out, as the
+  Python reference does (lockstep uses it); --screen saves the frame buffer the video latch
+  points at as a 720x364 PBM image.
 
   --trace writes one line per step to standard output (the lockstep format,
   see machine.pas); the summary goes to standard error.
@@ -17,12 +20,12 @@ program lisarun;
 
 {$mode objfpc}{$H+}{$R-}{$Q-}
 
-uses SysUtils, DateUtils, Math, m68k, lisammu, machine, bringup;
+uses SysUtils, DateUtils, Math, m68k, lisammu, machine, bringup, floppyctl;
 
 var
   M: TLisaMachine;
   steps, done: QWord;
-  disk, romDir: string;
+  disk, romDir, screenFile: string;
   forcing: Boolean;
   i: Integer;
   t0: TDateTime;
@@ -30,6 +33,22 @@ var
   outBuf: array[0..1 shl 20 - 1] of Char;
   dumps: array of string;
   showMmu: Boolean;
+
+{ The frame buffer, read from physical memory, as a binary PBM (1 = black,
+  as on the Lisa [S]). }
+procedure SaveScreen(const Path: string);
+var f: File; hdr: string; base: LongWord;
+begin
+  base := LongWord(M.Bus.IO.VideoLatch and $3F) shl 15;
+  hdr := 'P4' + #10 + '720 364' + #10;
+  AssignFile(f, Path);
+  Rewrite(f, 1);
+  BlockWrite(f, hdr[1], Length(hdr));
+  BlockWrite(f, M.Bus.Mem[base], 90 * 364);
+  CloseFile(f);
+  WriteLn(StdErr, Format('screen: latch %.2x, frame buffer at %.6x, saved to %s',
+    [M.Bus.IO.VideoLatch, base, Path]));
+end;
 
 procedure DumpMemory(const Spec: string);
 { ADDR:LEN in hex, logical (supervisor, current MMU state); 16 bytes a line }
@@ -107,6 +126,9 @@ begin
     else if ParamStr(i) = '--profile' then begin M.Profile := True; SetLength(M.PCCount, $1000000); end
     else if (ParamStr(i) = '--dump') and (i < ParamCount) then begin Inc(i); SetLength(dumps, Length(dumps) + 1); dumps[High(dumps)] := ParamStr(i); end
     else if ParamStr(i) = '--mmu' then showMmu := True
+    else if (ParamStr(i) = '--screen') and (i < ParamCount) then begin Inc(i); screenFile := ParamStr(i); end
+    else if ParamStr(i) = '--no-fdc' then M.Bus.IO.FdcEnabled := False
+    else if ParamStr(i) = '--fdc-log' then M.Bus.IO.Fdc.Log := True
     else if (ParamStr(i) = '--watch') and (i < ParamCount) then
     begin
       Inc(i);
@@ -120,7 +142,7 @@ begin
     else if (ParamStr(i) = '--rom-dir') and (i < ParamCount) then begin Inc(i); romDir := ParamStr(i); end
     else
     begin
-      WriteLn(StdErr, 'usage: lisarun [--disk PATH] [--steps N] [--trace] [--trace-from N] [--profile] [--dump ADDR:LEN] [--watch ADDR:LEN] [--mmu] [--rom-dir DIR] [--no-forcing]');
+      WriteLn(StdErr, 'usage: lisarun [--disk PATH] [--steps N] [--trace] [--trace-from N] [--profile] [--dump ADDR:LEN] [--watch ADDR:LEN] [--mmu] [--rom-dir DIR] [--no-forcing] [--no-fdc] [--fdc-log] [--screen FILE.pbm]');
       Halt(2);
     end;
     Inc(i);
@@ -130,7 +152,9 @@ begin
   M.LoadRomPair(IncludeTrailingPathDelimiter(romDir) + 'lisa2_boot_lo_H.bin',
                 IncludeTrailingPathDelimiter(romDir) + 'lisa2_boot_hi_H.bin');
   if disk <> '' then M.InsertDisk(disk);
-  InstallFloppyBootStubs(M);
+  { The floppy stubs stand in for the controller; with it they are not
+    needed. They stay for --no-fdc, which matches the Python reference. }
+  if not M.Bus.IO.FdcEnabled then InstallFloppyBootStubs(M);
   if forcing then InstallBootForcing(M);
   M.PowerOn;
 
@@ -143,6 +167,10 @@ begin
      Ord(M.Bus.Mmu.Setup), M.Bus.Mmu.Context]));
   if M.Cpu.Halted then WriteLn(StdErr, 'halted: double bus fault')
   else if M.Cpu.Stopped then WriteLn(StdErr, 'stopped (STOP instruction)');
+  with M.Bus.IO.Fdc do
+    WriteLn(StdErr, Format('floppy controller: %d commands, %d sectors read, %d written; IST %.2x IMSK %.2x',
+      [Commands, DiskReads, DiskWrites, Ram[ST_IST], Ram[ST_IMSK]]));
+  if screenFile <> '' then SaveScreen(screenFile);
   if M.Profile then DumpProfile;
   for i := 0 to High(dumps) do DumpMemory(dumps[i]);
   if showMmu then DumpMmu;

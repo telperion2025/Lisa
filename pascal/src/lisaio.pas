@@ -3,7 +3,9 @@
   Port of lisa_emu/core/via.py, kept behaviour-for-behaviour identical so the
   Pascal and Python boots can be compared step by step. Everything marked
   [TBD] there is a bring-up placeholder here too, to be replaced by real
-  VIA, COPS and IWM/6504 models.
+  VIA, COPS and IWM/6504 models. The floppy controller's shared RAM
+  ($FCC000-$FCC7FF) is TFloppyController (floppyctl.pas), which has no
+  Python counterpart.
 
   Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
 unit lisaio;
@@ -11,6 +13,8 @@ unit lisaio;
 {$mode objfpc}{$H+}{$R-}{$Q-}
 
 interface
+
+uses floppyctl;
 
 type
   TVIA6522 = class
@@ -52,11 +56,19 @@ type
   TLisaIO = class
   public
     Via1, Via2: TVIA6522;
+    Fdc: TFloppyController;
+    { False: the floppy controller is left out and its window reads as the
+      old placeholders did (0, and $FF at $FCC100-$FCC1FF), as in the
+      Python reference; for lockstep comparisons (lisarun --no-fdc). }
+    FdcEnabled: Boolean;
     Cdd81Polls: Integer;
     { Vertical retrace interrupt [C, manual]: enabled by any access to
       $FCE01A, disabled and cleared by any access to $FCE018, disabled at
       reset; pending shows as status register bit 2 = 0 and drives level 1. }
     VrEnabled, VrPending: Boolean;
+    { Video address latch $FCE800 [C, RM248/LDEQU]: D5-D0 are physical
+      address bits 20-15 of the frame buffer (90 bytes a line, 720x364). }
+    VideoLatch: Byte;
     FrameTicks: Integer;
     { System status register $FCF801, active low [C, manual]: bit 0 soft
       error, 1 hard error, 2 vertical retrace, 3 bus timeout. Bits 4-7
@@ -68,8 +80,8 @@ type
     procedure Tick;
     { Highest 68000 interrupt level asserted [S, MAME lisa.cpp; levels C,
       manual]: the keyboard/COPS VIA ($FCDD81) on level 2, the parallel
-      VIA ($FCD901) on level 1 (shared with the floppy controller's FDIR
-      and video retrace, not yet modelled). }
+      VIA ($FCD901), the floppy controller's FDIR and the vertical
+      retrace on level 1. }
     function IrqLevel: Integer;
     { Returns the value read, or -1 when the address is not I/O space. }
     function Read(Phys: LongWord): Integer;
@@ -231,6 +243,8 @@ begin
   inherited Create;
   Via1 := TVIA6522.Create('VIA1');
   Via2 := TVIA6522.Create('VIA2');
+  Fdc := TFloppyController.Create;
+  FdcEnabled := True;
   { [TBD] provisional input defaults so ROM POST passes its wait loops. }
   Via1.IrbIn := $40;
   Via2.IrbIn := $00;
@@ -240,6 +254,7 @@ destructor TLisaIO.Destroy;
 begin
   Via1.Free;
   Via2.Free;
+  Fdc.Free;
   inherited Destroy;
 end;
 
@@ -247,6 +262,15 @@ procedure TLisaIO.Tick;
 begin
   Via1.Tick;
   Via2.Tick;
+  if FdcEnabled then
+  begin
+    Fdc.Tick;
+    { FDIR on VIA2 PB4 and DSKDIAG on VIA1 PB6 (see floppyctl). }
+  if Fdc.Fdir then Via2.IrbIn := Via2.IrbIn or $10
+  else Via2.IrbIn := Via2.IrbIn and not $10;
+  if Fdc.DiskDiag then Via1.IrbIn := Via1.IrbIn or $40
+  else Via1.IrbIn := Via1.IrbIn and not $40;
+  end;
   Inc(FrameTicks);
   if FrameTicks >= VR_PERIOD then
   begin
@@ -258,7 +282,7 @@ end;
 function TLisaIO.IrqLevel: Integer;
 begin
   if Via2.Irq then Result := 2
-  else if Via1.Irq or VrPending then Result := 1
+  else if Via1.Irq or VrPending or (FdcEnabled and Fdc.Fdir) then Result := 1
   else Result := 0;
 end;
 
@@ -298,6 +322,12 @@ begin
     $FCE01A: begin VrEnabled := True; Exit(0); end;
     $FCF801: Exit(StatusReg);
   end;
+  if (Phys >= FDC_BASE) and (Phys <= FDC_LAST) then
+  begin
+    if FdcEnabled then Exit(Fdc.Read(Phys - FDC_BASE));
+    if (Phys >= $FCC100) and (Phys <= $FCC1FF) then Exit($FF);
+    Exit(0);
+  end;
   { [TBD] IWM/FDC placeholder: $FCD000-$FCDFFF reads "ready". }
   if (Phys >= $FCD000) and (Phys <= $FCDFFF) then
   begin
@@ -310,8 +340,7 @@ begin
     end;
     Exit($5F);
   end;
-  { [TBD] other I/O reads 0; the slot signature space reads $FF (no card). }
-  if (Phys >= $FCC100) and (Phys <= $FCC1FF) then Exit($FF);
+  { [TBD] other I/O reads 0. }
   Result := 0;
 end;
 
@@ -327,7 +356,9 @@ begin
   case Phys of
     $FCE018: begin VrEnabled := False; VrPending := False; end;
     $FCE01A: VrEnabled := True;
+    $FCE800: VideoLatch := Byte(Value);
   end;
+  if FdcEnabled and (Phys >= FDC_BASE) and (Phys <= FDC_LAST) then Fdc.Write(Phys - FDC_BASE, Byte(Value));
   Result := (Phys >= $FC0000) and (Phys <= $FDFFFF);
 end;
 

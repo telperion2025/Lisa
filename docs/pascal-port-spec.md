@@ -27,6 +27,7 @@ pascal/
     via6522.pas     6522 VIA
     lisaio.pas      I/O space decode (VIAs, placeholders) as in core/via.py
     sonydisk.pas    DC42 floppy image reader
+    floppyctl.pas   floppy controller (6504) at its shared-RAM interface
     machine.pas     TLisaMachine: models, RAM size, ROM loading, reset
     bringup.pas     bring-up hooks (PC hooks) ported from machine.py and the
                     trace tools, each marked [TBD] as in Python
@@ -36,6 +37,7 @@ pascal/
                     Musashi's results
     cpuvec.pas      runs those vectors through TM68000 and compares
     cpubench.pas    CPU speed on a flat RAM bus
+    fdctest.pas     floppy controller commands against a test image
     unit tests      MMU, bus, VIA (plain assert programs)
 Makefile            make / make cputest / make bench / make test
 ```
@@ -109,6 +111,15 @@ Registers as 8 hex digits. Step counts from 1.
   register added to both sides; `lisarun --watch` added. Lockstep still
   matches for 8M steps (566 interrupts). See
   `docs/worklog/2026-12-10-boot-waits-for-interrupt.md`.
+
+- 2026-12-10: floppy controller (`floppyctl.pas`) modelled at its
+  shared-RAM command interface, from the controller ROM's source. The boot
+  ROM and the Workshop loader now read the disk through it, so the floppy
+  bring-up stubs are no longer installed (they stay for `--no-fdc`, which
+  lockstep uses, since Python has no controller). The Workshop 3.0 boot
+  passes the old wait, reads 376 sectors, writes 33, and the OS runs until
+  it shuts down and resets the machine at about 9.5M steps. See
+  `docs/worklog/2026-12-10-floppy-controller.md`.
 
 ## Order of work
 
