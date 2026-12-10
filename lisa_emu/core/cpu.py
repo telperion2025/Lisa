@@ -54,11 +54,10 @@ class Emu68k:
         if mmu is None:
             return None
         addr = phys & 0xFFFFFF
-        # Control ports (any access triggers; reads also trigger per TST.B usage)
-        # Accept both identity-mapped (0xFCE0xx) and SORG=0 seg126-mapped (0x0E0xx).
+        # Control ports (any access triggers; reads also trigger per TST.B usage).
+        # They live in I/O space at $FCE0xx (setup passthrough, or an I/O
+        # segment); physical RAM at $E0xx must not alias them.
         ctrl_addr = addr
-        if 0x000E000 <= addr <= 0x000E0FF:
-            ctrl_addr = 0x00FCE000 | (addr & 0xFF)
         if ctrl_addr == 0x00FCE010:  # SETUP set
             mmu.setup = True
             return 0

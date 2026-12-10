@@ -354,39 +354,6 @@ class Machine:
             self.cpu.pc_hooks = {}
         self.cpu.pc_hooks[0xFE1F70] = hook_fe1f70
 
-    def install_io_segment_map_stub(self) -> None:
-        """Bring-up hack [TBD]: map IO logical segments to physical IO window.
-
-        ROM/boot paths observed running with MMU setup=False and only segs
-        0/0x7E/0x7F mapped, leaving 0xFCxxxx (IWM/VIA/IO) unmapped and causing
-        bus faults. With SORG=0, logical 0xFCxxxx maps to physical 0x0Cxxxx
-        (Lisa I/O window used by ROM/VIA decode). Real mapping should come
-        from ROM MMU init.
-        """
-        if self.mmu is None:
-            return
-        for ctx in range(4):
-            # Identity-map RAM segments for bring-up (ROM POST may not have
-            # initialized them in this flow). [TBD] Wide range prevents logical
-            # 0x80000+ bootloader buffers from aliasing to low physical memory.
-            # Do NOT map 0x700-0x7FF: those are ROM/IO/MMIO window segments.
-            for seg in range(0, 0x700):
-                # Keep legacy SORG=0 for low segs (bring-up compat) [TBD]; use
-                # identity SORG=seg for higher segs to avoid low-mem aliasing.
-                sorg = 0x0000 if seg < 0x8 else seg
-                self.mmu.set_regs(ctx, seg, sorg=sorg, slim=0x0700)
-            # Map logical 0xFC0000-0xFFFFFF (IO/MMIO window) to physical
-            # 0x0C0000-0x0FFFFF so LisaIO/VIA/IWM decode sees expected phys addrs.
-            # segno = logical >> 9; phys = (sorg<<9)+off => sorg = segno-0x7800.
-            # [TBD] real ROM MMU init should establish this.
-            for seg in range(0x7E00, 0x8000):
-                self.mmu.set_regs(ctx, seg, sorg=seg - 0x7800, slim=0x0700)
-            # [TBD] Correct A84000-range mapping in 128KB-segment MMU model:
-            # logical seg 0x54 (0xA80000-0xA9FFFF) must identity-map so the
-            # bootloader-placed MMU-setup module and its data slots share the
-            # same physical backing (no 0x2800 mirror / no hard override).
-            self.mmu.set_regs(ctx, 0x54, sorg=0x5400, slim=0x0700)
-
     def install_boot_globals_sanity_stub(self) -> None:
         """Bring-up hack [TBD]: ensure minimal ROM zero-page globals are sane.
 
@@ -465,58 +432,11 @@ class Machine:
         # Only 7F0B8: A84000 logical maps to a different module at phys 0x2800.
         self.cpu.pc_hooks.setdefault(0x07F0B8, hook_iwm_handshake_poll)
 
-        # [TBD] A84000 MMU-setup module: seed physical backing with the 0x2800
-        # boot-module image observed in ROM/boot context. The bootloader may
-        # overwrite/extend it; keep it writable (no hard MMU override).
-        if self.mmu is not None:
-            src = self.cpu.mem[0x2800:0x2800 + 0x4000]
-            self.cpu.mem[0x44000:0x44000 + 0x4000] = src
-            self.cpu.mem[0xA84000:0xA84000 + 0x4000] = src
-            # Correct 128KB-seg mapping is set in install_io_segment_map_stub
-            # (seg 0x54 identity). Avoid old 512B-page SORG loop (model mismatch).
-
-        def _snap_mmu():
-            if self.mmu is None: return None
-            return (self.mmu.setup, self.mmu.context, [[(s.sorg, s.slim) for s in ctx] for ctx in self.mmu.contexts])
-
-        def _restore_mmu(snap):
-            if self.mmu is None or snap is None: return
-            setup, ctx, regs = snap
-            for ci, cregs in enumerate(regs):
-                for si, (sorg, slim) in enumerate(cregs):
-                    s = self.mmu.contexts[ci][si]
-                    s.sorg, s.slim = sorg, slim
-            self.mmu.setup = setup
-            self.mmu.context = ctx
-
-
-        def hook_a84000_pre(cpu2, pc2, op2, d2, a2, f2):
-            # [TBD] Snapshot MMU seg regs before A84000 handler; handler
-            # progressively rewrites seg mappings (breaks stack/low mem).
-            self._a84000_mmu_snap = _snap_mmu()
-            return None
-
-        def hook_a84000_rte(cpu2, pc2, op2, d2, a2, f2):
-            # [TBD] Preserve RTE frame across MMU restore. Also capture the
-            # handler-programmed MMU state ("desired") before restoring, so it can
-            # be applied later at boot-runtime handoff.
-            snap = getattr(self, '_a84000_mmu_snap', None)
-            if snap is not None:
-                sp = cpu2.a[7] & 0xFFFFFF
-                # Capture programmed MMU state before restore.
-                self._a84000_mmu_desired = _snap_mmu()
-                frame_cur = bytes(cpu2._read(sp + i, 1) for i in range(8))
-                frame_phys = bytes(self.cpu.mem[(sp + i) & 0xFFFFFF] for i in range(8))
-                frame = frame_phys if (frame_cur[:6] == b'\x00'*6 and frame_phys[:6] != b'\x00'*6) else frame_cur
-                _restore_mmu(snap)
-                for i, b in enumerate(frame):
-                    cpu2._write(sp + i, 1, b)
-            return None  # execute RTE
-
-        # Snapshot on TRAP#6 entry (07F418) before handler runs.
-        # Keep existing hook? none now. Also hook vector entry A84000.
-        self.cpu.pc_hooks.setdefault(0x07F418, hook_a84000_pre)
-        self.cpu.pc_hooks.setdefault(0xA840DA, hook_a84000_rte)
+        # Removed: seeding $A84000 with ROM bytes and snapshotting/restoring
+        # the MMU around the Workshop loader's TRAP #6 handler. With 12-bit
+        # SORG and the 2 MB wrap, the loader's own mappings are correct (its
+        # handler at logical $A84000 is physical $2800), and restoring the MMU
+        # undid them (seg $29 went back to invalid -> jump into zeros).
 
     def install_rom_lowmem_write_guard(self) -> None:
         """Bring-up guard [TBD]: prevent ROM memory-pattern loops from wrapping

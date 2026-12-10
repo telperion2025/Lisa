@@ -9,9 +9,23 @@ from lisa_emu import AsmError
 
 
 class TestLisaMMU(unittest.TestCase):
-    def test_setup_passthrough(self):
+    def test_setup_a14_clear_reaches_boot_rom(self):
         mmu = LisaMMU()  # setup=True by default
-        self.assertEqual(mmu.translate(0x012345), 0x012345)
+        # A14 and A15 clear: map off, 16 KB boot ROM at $FE0000.
+        self.assertEqual(mmu.translate(0x000008), 0xFE0008)
+        self.assertEqual(mmu.translate(0xFE00F6), 0xFE00F6)
+        self.assertEqual(mmu.translate(0x7A3FFF), 0xFE3FFF)
+
+    def test_setup_a15_selects_mmu_registers(self):
+        mmu = LisaMMU()
+        # A14 clear, A15 set: MMU register window, left untranslated for the CPU.
+        self.assertEqual(mmu.translate(0x028008), 0x028008)
+
+    def test_setup_a14_set_is_translated(self):
+        mmu = LisaMMU()
+        mmu.set_regs(0, 0x54, sorg=0xFFF4, slim=0x0700)
+        # A14 set: normal translation even in setup mode.
+        self.assertEqual(mmu.translate(0xA84000), 0x002800)
 
     def test_origin_example_from_manual(self):
         # Manual: origin $000200 has SORG11..SORG0 = $001.
@@ -112,8 +126,11 @@ class TestLisaMMUCPUIntegration(unittest.TestCase):
         # Start in setup mode (passthrough). Code disables setup, then reads
         # from a mapped location.
         mmu = LisaMMU(setup=True, context=0)
-        # Identity map segment 0 for when setup turns off.
+        # Like ROM H before it touches I/O: seg0 = memory (identity) and
+        # seg126 = I/O space (SORG 0). In setup mode only A14-set addresses
+        # are translated, so code runs at 0x5000 (A14 set).
         mmu.set_regs(context=0, segment=0, sorg=0x000, slim=0x0700)
+        mmu.set_regs(context=0, segment=126, sorg=0x000, slim=0x0900)
         mem = bytearray(0x10000)
         mem[0x0200] = 0xCA
         mem[0x0201] = 0xFE
@@ -125,16 +142,21 @@ class TestLisaMMUCPUIntegration(unittest.TestCase):
             "TST.B $00FCE012",   # setup off
             "MOVE.L $0200, D0",
             "STOP #$2700",
-        ], 0x1000)
-        mem[0x1000:0x1000+len(code)] = code
+        ], 0x5000)
+        mem[0x5000:0x5000+len(code)] = code
         emu = Emu68k(mem, lisa_mmu=mmu)
-        result = emu.run(0x1000)
+        result = emu.run(0x5000)
         self.assertFalse(mmu.setup)
         self.assertEqual(result, 0xCAFEBABE)
 
     def test_cpu_writes_mmu_registers_in_setup_mode(self):
         # Use CPU to program SORG/SLIM like ROM/OS does.
         mmu = LisaMMU(setup=True, context=0)
+        # Like ROM H before it touches I/O: seg0 = memory (identity) and
+        # seg126 = I/O space (SORG 0). In setup mode only A14-set addresses
+        # are translated, so code runs at 0x5000 (A14 set).
+        mmu.set_regs(context=0, segment=0, sorg=0x000, slim=0x0700)
+        mmu.set_regs(context=0, segment=126, sorg=0x000, slim=0x0900)
         mem = bytearray(0x20000)
         # Program segment 0: SLIM=0x0700, SORG=0x0002 (map to phys 0x400)
         # Then turn setup off and read through translation.
@@ -156,13 +178,14 @@ class TestLisaMMUCPUIntegration(unittest.TestCase):
             # now logical 0x0000 should map to physical 0x0400
             "MOVE.L $0000, D0",
             "STOP #$2700",
-        ], 0x1000)
-        # Code runs at physical 0x1000 while setup is on. After setup off,
-        # same logical PC is translated via SORG=2 => physical 0x1400.
-        mem[0x1000:0x1000+len(code)] = code
-        mem[0x1400:0x1400+len(code)] = code
+        ], 0x5000)
+        # Code at logical 0x5000 (A14 set) is translated through seg0 even in
+        # setup mode: identity at first, then SORG=2 => physical 0x5400 as
+        # soon as the SORG write lands.
+        mem[0x5000:0x5000+len(code)] = code
+        mem[0x5400:0x5400+len(code)] = code
         emu = Emu68k(mem, lisa_mmu=mmu)
-        result = emu.run(0x1000)
+        result = emu.run(0x5000)
         sorg, slim = mmu.get_regs(0, 0)
         self.assertEqual(slim, 0x0700)
         self.assertEqual(sorg, 0x0002)

@@ -10,14 +10,22 @@ Model (verified [C/S], see docs/research/hardware-notes.md):
 - 24-bit logical address: segment = A23..A17 (7 bits, 128 segments),
   offset = A16..A0 (17 bits). Offset = page(8 bits) + displacement(9 bits).
 - 4 contexts. Each segment register set has SORG (origin) and SLIM (limit/access).
-- SORG: physical base page number (units of 512 bytes). Stored as 16-bit word.
-  physical = ((SORG & 0xFFFF) << 9) | (logical_offset & 0x1FF).
-  (HW manual summarizes 12 significant bits; 16-bit storage is needed for
-  24-bit physical I/O mappings and matches word-sized MMU register writes.)
+- SORG: physical base page number (units of 512 bytes). Written as a 16-bit
+  word, but only the low 12 bits are significant [C, hardware-notes Q1].
+- Address spaces after translation (SLIM access type):
+  - memory types: physical = ((SORG & 0xFFF) << 9) + offset, wrapped to the
+    21-bit (2 MB) main-memory bus [C, hardware-notes]. So a "negative" origin
+    such as SORG $FF4 wraps to low memory (seg $54 with SORG $FF4 maps logical
+    $A84000 to physical $002800, as the Workshop loader relies on).
+  - I/O ($0900): I/O space, returned as IO_SPACE_BASE + (SORG << 9) + offset,
+    i.e. $FCxxxx, the same addresses setup mode passes through.
+  - special I/O ($0F00): ROM/special space at $FE0000 + (SORG << 9) + offset.
 - SLIM: bits 0-7 length in two's complement pages; bits 8-11 access/control;
   bits 12-15 don't care.
   Length $00 => full segment (any access allowed). $FF => 1 page (512 bytes).
-- Setup bit disables normal translation and exposes special I/O/MMU register space.
+- Setup mode [C, hardware-notes]: addresses with A14 clear are "map off" (A15
+  set = MMU registers, A15 clear = 16 KB boot ROM); addresses with A14 set are
+  still translated through the current context.
 - Context selected by SEG1/SEG2 bits (supervisor defaults to context 0 per manual).
 
 This is an initial M1 implementation; access-control bit semantics and
@@ -33,7 +41,16 @@ SEG_MASK = 0x7F
 OFFSET_MASK = 0x1FFFF
 PAGE_SHIFT = 9
 DISP_MASK = 0x1FF
-SORG_MASK = 0xFFFF  # 16-bit register; effective bits depend on physical bus width
+SORG_MASK = 0xFFFF  # register storage (word writes read back unchanged)
+SORG_SIGNIFICANT = 0x0FFF  # bits the hardware uses for translation [C]
+PHYS_MEM_MASK = 0x1FFFFF   # 21-bit (2 MB) main-memory physical bus [C]
+IO_SPACE_BASE = 0xFC0000   # where I/O-space accesses appear on the emulated bus
+IO_SPACE_MASK = 0x03FFFF
+SPECIAL_SPACE_BASE = 0xFE0000
+# Setup mode decode [C, hardware-notes "MMU register address map"]:
+SETUP_MAPPED_BIT = 0x4000   # A14 set: normal translation even in setup mode
+SETUP_MMU_REG_BIT = 0x8000  # A14 clear + A15 set: MMU SORG/SLIM registers
+BOOT_ROM_MASK = 0x3FFF      # A14/A15 clear: 16 KB boot ROM
 SLIM_LEN_MASK = 0x00FF
 SLIM_TYPE_MASK = 0x0F00
 SLIM_TYPE_SHIFT = 8
@@ -74,9 +91,10 @@ class LisaMMU:
     setup: bool = True  # power-on: setup set (map disabled)
     context: int = 0
     supervisor: bool = True
-    # [TBD] Bring-up shims (see translate): non-hardware mappings that let the
-    # boot path run before MMU setup is fully modeled. Off by default so the
-    # MMU behaves like real hardware; Machine turns them on for booting.
+    # [TBD] Bring-up fallback (see translate): pass invalid segments through
+    # instead of raising a bus error, until the CPU's bus-error stack frame is
+    # complete. Off by default so the MMU behaves like real hardware; Machine
+    # turns it on for booting.
     bringup: bool = False
 
     def current_context(self) -> int:
@@ -117,28 +135,15 @@ class LisaMMU:
         Raises LisaBusError on limit/access faults.
         """
         logical_addr &= ADDR_MASK_24
-        # [TBD] Bring-up: keep A84000 boot-module range stable while the handler
-        # remaps its own seg 0x54 during MMU setup. Identity-map logical->physical
-        # A84000. The module is seeded in RAM by machine setup; bootloader may
-        # patch it. Data slots in this range are module-owned (not handler code
-        # corruption per se), but unresolved A5/global init can still trash it.
-        if self.bringup and 0xA84000 <= logical_addr <= 0xA87FFF:
-            return 0xA84000 + (logical_addr & 0x3FFF)
-        # [TBD] Bring-up: Workshop boot runtime is loaded at physical 0x880000
-        # (image base) and v38/entry points expect logical 0x881A0C etc.
-        # Bootloader MMU setup leaves seg 0x440+ mapped to SORG=0 (phys low RAM),
-        # so force identity mapping for this loaded range when MMU is active.
-        if self.bringup and not self.setup and 0x00880000 <= logical_addr <= 0x008BFFFF:
-            return logical_addr
-        # [TBD] Bring-up: force IWM/FDC logical window mapping when MMU is active.
-        # Snapshot-restore clobbers IO seg map, leaving logical 0xFCD901 mapped to
-        # RAM. Narrowly map FCD000-FCDFFF only (IWM/FDC range) to avoid breaking
-        # MMU control/VIA/other IO.
-        if self.bringup and not self.setup and 0x00FCD000 <= logical_addr <= 0x00FCDFFF:
-            return 0x000C0000 + (logical_addr - 0x00FC0000)
-        if self.setup:
-            # Setup mode: special decode handled by bus; pass-through for now.
-            return logical_addr
+        if self.setup and not logical_addr & SETUP_MAPPED_BIT:
+            # Setup mode, A14 clear: map off [C, hardware-notes]. A15 set
+            # selects the MMU registers (seg in A23-A17, A3 = SORG/SLIM),
+            # decoded by the CPU from this untranslated address; A15 clear
+            # reaches the 16 KB boot ROM.
+            if logical_addr & SETUP_MMU_REG_BIT:
+                return logical_addr
+            return SPECIAL_SPACE_BASE + (logical_addr & BOOT_ROM_MASK)
+        # Otherwise (setup off, or setup on with A14 set) translate normally.
 
         # Manual: supervisor defaults to context 0 on reset, but context bits
         # can select requested context. We honor explicit context selection.
@@ -180,16 +185,14 @@ class LisaMMU:
             phys = (base + offset) & 0xFFFFFF
             return phys
 
-        # SORG provides the base page number (units of 512 bytes). The
-        # physical address is (SORG*512 + offset). Lisa physical bus is 24-bit.
-        # We keep the full 16-bit SORG value.
-        #
-        # [TBD] ROM H sets seg127 (type 0xF, SPLMT) SORG=0 and expects code at
-        # logical 0xFE00F6 to execute from ROM. Lisa ROM is physically at 0xFE0000.
-        # Mapping type 0xF with SORG=0 to 0xFE0000+offset fits observed behavior.
-        # This also avoids aliasing ROM onto physical 0 RAM (which broke stack/mem).
-        base = ((sorg & 0xFFFF) << PAGE_SHIFT)
+        # SORG gives the base page number (units of 512 bytes); only its low
+        # 12 bits are wired [C]. Where the result lands depends on the space.
+        base = (sorg & SORG_SIGNIFICANT) << PAGE_SHIFT
+        if type_field == SLIM_TYPE_IO:
+            # I/O space: SORG=0 on seg $7E puts logical $FCD901 at $FCD901.
+            return IO_SPACE_BASE + ((base + offset) & IO_SPACE_MASK)
         if type_field == SLIM_TYPE_SPECIAL_IO:
-            base = (base + 0xFE0000) & 0xFFFFFF
-        phys = (base + offset) & 0xFFFFFF
-        return phys
+            # ROM H maps seg $7F (SPLMT) with SORG=0 and runs from $FE00F6.
+            return (SPECIAL_SPACE_BASE + base + offset) & ADDR_MASK_24
+        # Main memory: 21-bit physical bus, so origins wrap within 2 MB.
+        return (base + offset) & PHYS_MEM_MASK

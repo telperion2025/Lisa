@@ -114,16 +114,16 @@ class LisaIO:
             self.push_cops_byte(v)
 
     def _decode_via(self, phys: int):
-        # ROM-observed VIA1 access: logical 0xFCD901 -> phys 0xD901 with SORG=0, stride 8.
-        # ROM-observed VIA2 access: logical 0xFCDD81 -> phys 0xDD81 with SORG=0, stride 2
-        # (FE2DC6: MOVE.B 26(A0),D0 reads IFR reg13 as base+26 = base+13*2).
-        # OS source names: VIA1=IOSpace+0x0DC01, VIA2=0xFCD801 (logical); physical mapping
-        # depends on SORG/window. Support observed windows; [TBD] confirm full decode.
+        # I/O space appears at $FC0000+ (setup-mode passthrough, or an I/O
+        # segment with SORG=0 on seg $7E; see lisa_mmu.IO_SPACE_BASE).
+        # ROM-observed VIA1: $FCD901, stride 8. VIA2: $FCDD81, stride 2
+        # (FE2DC6: MOVE.B 26(A0),D0 reads IFR reg13 as base+13*2).
+        # OS source names: VIA1=IOSpace+$0DC01, VIA2=$FCD801 (logical). [TBD]
         for base, via, stride in (
-            (0x000D901, self.via1, 8), (0x00FCD901, self.via1, 8),
-            (0x000DD01, self.via1, 8), (0x00FCDD01, self.via1, 8),
-            (0x000DD81, self.via2, 2), (0x00FCDD81, self.via2, 2),
-            (0x000D981, self.via2, 2), (0x00FCD981, self.via2, 2),  # [TBD] alt base
+            (0x00FCD901, self.via1, 8),
+            (0x00FCDD01, self.via1, 8),
+            (0x00FCDD81, self.via2, 2),
+            (0x00FCD981, self.via2, 2),  # [TBD] alt base
         ):
             delta = phys - base
             if 0 <= delta <= 15 * stride and delta % stride == 0:
@@ -131,13 +131,10 @@ class LisaIO:
         return None, None
 
     def _is_io_space(self, phys: int) -> bool:
-        # [TBD] With seg126 SORG=0, logical 0xFCxxxx maps to physical 0x0Cxxxx.
-        # Treat 0x0C000-0x0FFFF as Lisa I/O window to avoid RAM aliasing.
-        # Also include 0xCC000-0xCFFFF for IWM/FDC access (logical FCC000 with
-        # SORG=0 maps to phys CC000). [TBD confirm real decode/window]
-        # Do NOT blanket-catch 0xFC0000-0xFFFFFF: that range includes ROM
-        # (0xFE0000) and control-port/MMU decode handled elsewhere.
-        return (0x000C000 <= phys <= 0x000FFFF) or (0x0CC000 <= phys <= 0x0CFFFF)
+        # I/O space only: $FC0000-$FDFFFF. Main memory is below $200000 and
+        # must never be claimed here. $FE0000+ is ROM/special space, and the
+        # MMU control ports ($FCE0xx) are decoded by the CPU before this.
+        return 0x00FC0000 <= phys <= 0x00FDFFFF
 
     def read(self, phys: int, n: int):
         via, reg = self._decode_via(phys)
@@ -148,17 +145,18 @@ class LisaIO:
             return v
         if self._is_io_space(phys):
             # [TBD] Minimal IWM/FDC bring-up stub: Workshop 3.0 bootloader polls
-            # logical 0xFCC000 (phys 0x0CC000 with SORG=0) and fails on 0x00.
+            # $FCC000 and fails on 0x00.
             # Return 0x5F (0x1F + bit6) as permissive "ready/no-error" placeholder
-            # until a real IWM/6504 state machine is modeled. Covers 0xCC000-0xCDFFF
-            # (observed bootloader polls FCD901 bit 6 via logical FCCxxx window).
-            # FCD902 returns 0x00 (no pending command) so 0x8800AE-style polls exit.
-            # [TBD] CDD81 polled by 8800CE path; return bit7-set after a few reads
-            # to simulate completion. Crude.
-            if 0x0CC000 <= phys <= 0x0CDFFF:
-                if phys == 0x0CD902:
+            # until a real IWM/6504 state machine is modeled. Covers $FCD000-$FCDFFF
+            # only: $FCCxxx (6504 shared RAM, e.g. status byte $FCC05F that the
+            # Workshop loader tests against $22) must read the 0x00 default.
+            # $FCD902 returns 0x00 (no pending command).
+            # [TBD] $FCDD81: return bit7-set after a few reads to simulate
+            # completion. Crude.
+            if 0x00FCD000 <= phys <= 0x00FCDFFF:
+                if phys == 0x00FCD902:
                     v = 0x00
-                elif phys == 0x0CDD81:
+                elif phys == 0x00FCDD81:
                     n = getattr(self, '_cdd81_polls', 0)
                     self._cdd81_polls = n + 1
                     v = 0x5F if (n % 8) < 4 else 0xDF
@@ -169,9 +167,9 @@ class LisaIO:
                 return v
             # [TBD] Unknown IO reads default to 0x00; specific device models
             # must replace this (0xFF caused false-positive ROM poll loops).
-            # Exception: slot/card signature scan space (0xC100-0xC1FF) returns 0xFF
-            # as open-bus/no-card so all-zero checksum false-positives are avoided.
-            v = 0xFF if 0x000C100 <= phys <= 0x000C1FF else 0x00
+            # Exception: slot/card signature scan space ($FCC100-$FCC1FF) returns
+            # 0xFF as open-bus/no-card so all-zero checksum false-positives are avoided.
+            v = 0xFF if 0x00FCC100 <= phys <= 0x00FCC1FF else 0x00
             if len(self.log) < self.log_limit:
                 self.log.append(("R", hex(phys), "IO", None, hex(v)))
             return v

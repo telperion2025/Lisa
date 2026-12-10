@@ -232,7 +232,6 @@ def run_cloader_trace(
     m.install_floppy_boot_stub()
     m.install_rom_memtest_skip()
     m.install_rom_lowmem_write_guard()
-    m.install_io_segment_map_stub()
     m.install_boot_globals_sanity_stub()
 
     hooks = m.cpu.pc_hooks if m.cpu.pc_hooks is not None else {}
@@ -323,7 +322,7 @@ def run_cloader_trace(
     def h_rte(cpu, pc_, op, d, a, f):
         result = existing_rte(cpu, pc_, op, d, a, f) if existing_rte else None
         if fsp.get("for_cload_llD"):
-            diffs = mmu_diff(fsp.get("snap_before"), getattr(m, "_a84000_mmu_desired", None))
+            diffs = mmu_diff(fsp.get("snap_before"), mmu_tuple(m.mmu))
             findspar_diffs.extend(diffs)
             emit("FINDSPAR.mmu_diff", diffs=diffs)
             fsp["for_cload_llD"] = False
