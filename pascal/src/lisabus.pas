@@ -7,7 +7,12 @@
     1. the MMU control ports $FCE008-$FCE012 (any access triggers them);
     2. in setup mode, the SORG/SLIM register window (offset $8000/$8008
        within a 128 KB segment);
-    3. I/O space $FC0000-$FDFFFF (VIAs and placeholders, lisaio.pas);
+    3. I/O space $FC0000-$FDFFFF (VIAs and placeholders, lisaio.pas); the
+       three expansion slots, $FC0000-$FCBFFF, are empty: with the full I/O
+       model an access there is a bus error, as on the hardware, where no
+       card answers [C: the boot ROM's RDSLOTS (RM248.S) finds an empty
+       slot by its bus error; Office System 1.0 probes slot 1 the same way];
+       with --no-fdc it reads 0 as in the Python reference;
     4. the unpopulated RAM sockets from RamBytes to 2 MB: reads all ones,
        writes lost (lets ROM H size memory itself);
     5. the ROM at $FE0000-$FFFFFF (16 KB, mirrored; writes ignored);
@@ -128,6 +133,7 @@ begin
   if phys >= $FC0000 then
   begin
     if Ctrl(phys, False, 0, v) then Exit(v and mask);
+    if IO.FdcEnabled and (phys < $FCC000) then raise EM68kBusError.Create(Addr, False);
     if not Fetch then
     begin
       { A long access is two word cycles on the 68000: both addresses are
@@ -190,6 +196,8 @@ begin
   phys := Mmu.Translate(Addr, True, Sup);
   if N < 4 then Value := Value and ((LongWord(1) shl (8 * N)) - 1);
   if Ctrl(phys, True, Value, v) then Exit;
+  if IO.FdcEnabled and (phys >= $FC0000) and (phys < $FCC000) then
+    raise EM68kBusError.Create(Addr, True);
   if (N = 4) and IO.FdcEnabled and (phys >= $FC0000) then
   begin
     if IO.Write(phys, Value shr 16) then

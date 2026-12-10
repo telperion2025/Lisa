@@ -13,7 +13,7 @@ and often; never let a milestone exist only in the sandbox.**
 - A step is ticked `[x]` only when the code, tests or worklogs on
   main show it done; the evidence for each is listed at the end.
 
-**Progress: 435 of 1024 steps done.**
+**Progress: 452 of 1024 steps done.**
 
 
 ## M0-closure (steps 1-16)
@@ -25,7 +25,7 @@ and often; never let a milestone exist only in the sandbox.**
 5. [ ] Map Lisa OS boot unit -> hardware register touches in notes
 6. [ ] Map Lisa OS MMU setup -> SORG/SLIM encodings in notes
 7. [x] Map Sony floppy driver -> sector layout constants in notes
-8. [ ] Map Twiggy driver -> command set in notes
+8. [x] Map Twiggy driver -> command set in notes
 9. [x] Map Profile/Widget driver -> parallel-port protocol in notes
 10. [x] Run scripts/fetch-resources.sh on the dev machine
 11. [x] Collect binary ROM dumps (boot ROM + I/O ROM) into images/roms/
@@ -431,7 +431,7 @@ and often; never let a milestone exist only in the sandbox.**
 399. [ ] Video: Mac XL square-pixel mode stub (off by default)
 400. [x] ROM: load boot ROM image into the physical bus
 401. [ ] ROM: checksum/size validation at load
-402. [ ] ROM: Lisa 1 vs Lisa 2 boot ROM variant selection
+402. [x] ROM: Lisa 1 vs Lisa 2 boot ROM variant selection
 403. [x] Boot: reset vector entry, first fetch trace
 404. [x] Boot: trace ROM execution with debug console
 405. [x] Boot: pass the ROM RAM test stage
@@ -728,29 +728,29 @@ and often; never let a milestone exist only in the sandbox.**
 
 ## M5 (steps 690-814)
 
-690. [ ] Twiggy: fix command set from OS driver source
-691. [ ] Twiggy: implement command decode
-692. [ ] Twiggy: implement read/write sector paths
+690. [x] Twiggy: fix command set from OS driver source
+691. [x] Twiggy: implement command decode
+692. [x] Twiggy: implement read/write sector paths
 693. [x] Twiggy: implement dual-drive selection (2 drives)
-694. [ ] Twiggy: implement media format model (871KB)
+694. [x] Twiggy: implement media format model (871KB)
 695. [ ] Twiggy: implement bit-level timing behaviours
 696. [ ] Twiggy: verify first reads against LisaEm (Twiggy support)
-697. [ ] Twiggy: verify writes
+697. [x] Twiggy: verify writes
 698. [ ] Lisa 1: boot ROM variant selection in machine.py
-699. [ ] Lisa 1: I/O ROM variant wiring
+699. [x] Lisa 1: I/O ROM variant wiring
 700. [ ] Lisa 1: dual Twiggy MachineModel already set - verify against LisaFAQ
-701. [ ] Lisa 1: source Twiggy-mastered Lisa 1 disk images (rare media)
-702. [ ] Lisa 1: source Lisa OS 1.x-era software
-703. [ ] Lisa 1: boot block from Twiggy media
-704. [ ] Lisa 1: Lisa OS boot from Twiggy
+701. [x] Lisa 1: source Twiggy-mastered Lisa 1 disk images (rare media)
+702. [x] Lisa 1: source Lisa OS 1.x-era software
+703. [x] Lisa 1: boot block from Twiggy media
+704. [x] Lisa 1: Lisa OS boot from Twiggy
 705. [ ] Lisa 1: Lisa 1-to-Lisa 2 upgrade path emulation (ROM swap)
 706. [ ] Differential: Twiggy traces vs LisaEm, pass 1
 707. [ ] Differential: Twiggy traces vs LisaEm, pass 2
 708. [ ] Perf: Twiggy timing budget
 709. [ ] Docs: M5 notes (Q4 closed)
-710. [ ] Checkpoint: commit+push+byte-verify after Twiggy reads work
-711. [ ] Checkpoint: commit+push+byte-verify after Lisa 1 boot
-712. [ ] Regression: automated Lisa 1 boot script
+710. [x] Checkpoint: commit+push+byte-verify after Twiggy reads work
+711. [x] Checkpoint: commit+push+byte-verify after Lisa 1 boot
+712. [x] Regression: automated Lisa 1 boot script
 713. [ ] M5 Twiggy unit: sector 1 read/verify
 714. [ ] M5 Twiggy unit: sector 2 read/verify
 715. [ ] M5 Twiggy unit: sector 3 read/verify
@@ -817,8 +817,8 @@ and often; never let a milestone exist only in the sandbox.**
 776. [ ] M5 Twiggy unit: command 32
 777. [x] M5 Lisa1 unit: drive 1 select behavior
 778. [x] M5 Lisa1 unit: drive 2 select behavior
-779. [ ] M5 Lisa1 unit: ROM variant 1 loads
-780. [ ] M5 Lisa1 unit: ROM variant 2 loads
+779. [x] M5 Lisa1 unit: ROM variant 1 loads
+780. [x] M5 Lisa1 unit: ROM variant 2 loads
 781. [ ] M5 Lisa1 unit: ROM variant 3 loads
 782. [ ] M5 Lisa1 unit: ROM variant 4 loads
 783. [x] M5 checkpoint: interim push 1
@@ -1074,17 +1074,17 @@ and often; never let a milestone exist only in the sandbox.**
 
 | Area | Done | Steps |
 |---|---|---|
-| M0-closure | 8 | 16 |
+| M0-closure | 9 | 16 |
 | M1-CPU | 185 | 208 |
 | M1-MMU | 145 | 158 |
 | M1-wrap | 0 | 4 |
-| M2 | 39 | 87 |
+| M2 | 40 | 87 |
 | M3 | 28 | 101 |
 | M4 | 24 | 115 |
-| M5 | 4 | 125 |
+| M5 | 19 | 125 |
 | M6 | 2 | 89 |
 | Process | 0 | 121 |
-| **Total** | **435** | **1024** |
+| **Total** | **452** | **1024** |
 
 ## Evidence for ticked steps
 
@@ -1115,5 +1115,6 @@ and often; never let a milestone exist only in the sandbox.**
 - Steps 420, 820: pascal/src/cops.pas, pascal/src/inputscript.pas (lisarun --input), docs/worklog/2026-12-10-profile-hard-disk.md
 - Steps 9, 575-579, 581, 599, 639-642, 664: pascal/src/profile.pas, pascal/tests/profiletest.pas (make profiletest), hardware-notes section 6, docs/worklog/2026-12-10-profile-hard-disk.md
 - Steps 406-407, 590: docs/worklog/2026-12-10-rom-self-tests-clock.md (with --no-forcing, ROM H passes all its self-tests, video and serial number included, and starts up on its own; the cursor follows the mouse)
+- Steps 8, 402, 690-692, 694, 697, 699, 701-704, 710-712, 779-780: docs/worklog/2026-12-10-lisa1-twiggy.md, pascal/src/floppyctl.pas (Lisa 1 dual Twiggy, I/O ROM 40), pascal/tests/fdctest.pas, scripts/install-office1-lisa1.sh (Office 1.0 boots from Twiggy on ROM H and B, installs to ProFile, boots to the desktop)
 - Steps 500, 588-589, 600-601: scripts/install-office.sh, docs/worklog/2026-12-10-office-system.md (Office System 3.0 installed from TOSEC LisaOffice disk 1-5 onto the ProFile, boots unassisted to the desktop)
 - Steps 491-492, 498-499, 630: scripts/install-workshop.sh, docs/worklog/2026-12-10-shell-code-faults.md and 2026-12-10-profile-hard-disk.md (installer from disk 1, Workshop installed on the ProFile, boots to the command line, FILE-MGR List works)
