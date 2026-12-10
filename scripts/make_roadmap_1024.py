@@ -441,6 +441,7 @@ EVIDENCE = {
     "office": "scripts/install-office.sh, docs/worklog/2026-12-10-office-system.md (Office System 3.0 installed from TOSEC LisaOffice disk 1-5 onto the ProFile, boots unassisted to the desktop)",
     "apps": "scripts/install-office-apps.sh, docs/worklog/2026-12-10-office-apps.md (seven apps installed from TOSEC disks, each opens a new document via Tear Off Stationery; power off via COPS saves the ProFile cleanly)",
     "window": "pascal/src/display.pas, pascal/src/sdl2lib.pas (lisarun --window), docs/worklog/2026-12-10-live-window.md (the ROM's self-test and startup menu shown live in an SDL2 window at the Lisa's 4:3 shape; the cursor follows the host pointer)",
+    "timing": "pascal/src/cycles68k.inc, docs/worklog/2026-12-10-timing-sound.md (Musashi cycle counts, 420,000 vectors match on cycles; devices get one E clock per 10 CPU cycles, held to the wall clock with --speed lisa), pascal/src/display.pas (frame buffer drawn to the window 60 times a second)",
     "workshop": "scripts/install-workshop.sh, docs/worklog/2026-12-10-shell-code-faults.md and 2026-12-10-profile-hard-disk.md (installer from disk 1, Workshop installed on the ProFile, boots to the command line, FILE-MGR List works)",
 }
 DONE = {
@@ -513,8 +514,8 @@ DONE = {
         "Checkpoint: commit+push+byte-verify after first boot block read",
     ] + ["M2 checkpoint: interim push %d" % i for i in range(1, 7)]
       + ["M3 checkpoint: interim push %d" % i for i in range(1, 5)]
-      + ["M4 checkpoint: interim push %d" % i for i in (1, 2, 3, 4, 5)]
-      + ["M5 checkpoint: interim push 1"],
+      + ["M4 checkpoint: interim push %d" % i for i in (1, 2, 3, 4, 5, 6)]
+      + ["M5 checkpoint: interim push %d" % i for i in (1, 2)],
     "via": [
         "IO: 6522 VIA model (timers, ports, control lines)",
         "Scheduler: peripheral tick framework",
@@ -621,8 +622,6 @@ DONE = {
         "M4 Workshop: disk 1 boots",
     ],
     "lisa1": [
-    ],
-    "lisa1": [
         "Map Twiggy driver -> command set in notes",
         "Twiggy: fix command set from OS driver source",
         "Twiggy: implement command decode",
@@ -640,6 +639,13 @@ DONE = {
         "Regression: automated Lisa 1 boot script",
         "M5 Lisa1 unit: ROM variant 1 loads",
         "M5 Lisa1 unit: ROM variant 2 loads",
+        "Lisa 1: boot ROM variant selection in machine.py",
+        "Acceptance: Lisa 1 boot acceptance",
+    ] + ["M5 Twiggy unit: sector %d read/verify" % i for i in (1, 2, 3)]
+      + ["M5 Twiggy unit: command %d" % i for i in (1, 2, 3)],
+    "timing": [
+        "Scheduler: CPU timeslice budget wiring",
+        "Video: 1bpp -> host pixels fast path",
     ],
 }
 DONE_BY_TEXT = {}

@@ -13,7 +13,7 @@ and often; never let a milestone exist only in the sandbox.**
 - A step is ticked `[x]` only when the code, tests or worklogs on
   main show it done; the evidence for each is listed at the end.
 
-**Progress: 466 of 1024 steps done.**
+**Progress: 478 of 1024 steps done.**
 
 
 ## M0-closure (steps 1-16)
@@ -417,7 +417,7 @@ and often; never let a milestone exist only in the sandbox.**
 ## M2 (steps 387-473)
 
 387. [x] Scheduler: design the 5 MHz master cycle counter API
-388. [ ] Scheduler: CPU timeslice budget wiring
+388. [x] Scheduler: CPU timeslice budget wiring
 389. [ ] Scheduler: video refresh event at line rate
 390. [x] Scheduler: peripheral tick framework
 391. [x] Video: model the frame buffer region in the physical bus
@@ -425,7 +425,7 @@ and often; never let a milestone exist only in the sandbox.**
 393. [x] Video: implement the video page register
 394. [x] Video: implement the video latch
 395. [x] Video: renderer to host window (SDL or tkinter blit)
-396. [ ] Video: 1bpp -> host pixels fast path
+396. [x] Video: 1bpp -> host pixels fast path
 397. [ ] Video: palette/inverse video handling
 398. [x] Video: timing: 60Hz refresh driven from scheduler
 399. [ ] Video: Mac XL square-pixel mode stub (off by default)
@@ -718,7 +718,7 @@ and often; never let a milestone exist only in the sandbox.**
 680. [x] M4 checkpoint: interim push 3
 681. [x] M4 checkpoint: interim push 4
 682. [x] M4 checkpoint: interim push 5
-683. [ ] M4 checkpoint: interim push 6
+683. [x] M4 checkpoint: interim push 6
 684. [ ] M4 checkpoint: interim push 7
 685. [ ] M4 checkpoint: interim push 8
 686. [ ] M4 checkpoint: interim push 9
@@ -736,7 +736,7 @@ and often; never let a milestone exist only in the sandbox.**
 695. [ ] Twiggy: implement bit-level timing behaviours
 696. [ ] Twiggy: verify first reads against LisaEm (Twiggy support)
 697. [x] Twiggy: verify writes
-698. [ ] Lisa 1: boot ROM variant selection in machine.py
+698. [x] Lisa 1: boot ROM variant selection in machine.py
 699. [x] Lisa 1: I/O ROM variant wiring
 700. [ ] Lisa 1: dual Twiggy MachineModel already set - verify against LisaFAQ
 701. [x] Lisa 1: source Twiggy-mastered Lisa 1 disk images (rare media)
@@ -751,9 +751,9 @@ and often; never let a milestone exist only in the sandbox.**
 710. [x] Checkpoint: commit+push+byte-verify after Twiggy reads work
 711. [x] Checkpoint: commit+push+byte-verify after Lisa 1 boot
 712. [x] Regression: automated Lisa 1 boot script
-713. [ ] M5 Twiggy unit: sector 1 read/verify
-714. [ ] M5 Twiggy unit: sector 2 read/verify
-715. [ ] M5 Twiggy unit: sector 3 read/verify
+713. [x] M5 Twiggy unit: sector 1 read/verify
+714. [x] M5 Twiggy unit: sector 2 read/verify
+715. [x] M5 Twiggy unit: sector 3 read/verify
 716. [ ] M5 Twiggy unit: sector 4 read/verify
 717. [ ] M5 Twiggy unit: sector 5 read/verify
 718. [ ] M5 Twiggy unit: sector 6 read/verify
@@ -783,9 +783,9 @@ and often; never let a milestone exist only in the sandbox.**
 742. [ ] M5 Twiggy unit: sector 30 read/verify
 743. [ ] M5 Twiggy unit: sector 31 read/verify
 744. [ ] M5 Twiggy unit: sector 32 read/verify
-745. [ ] M5 Twiggy unit: command 1
-746. [ ] M5 Twiggy unit: command 2
-747. [ ] M5 Twiggy unit: command 3
+745. [x] M5 Twiggy unit: command 1
+746. [x] M5 Twiggy unit: command 2
+747. [x] M5 Twiggy unit: command 3
 748. [ ] M5 Twiggy unit: command 4
 749. [ ] M5 Twiggy unit: command 5
 750. [ ] M5 Twiggy unit: command 6
@@ -822,7 +822,7 @@ and often; never let a milestone exist only in the sandbox.**
 781. [ ] M5 Lisa1 unit: ROM variant 3 loads
 782. [ ] M5 Lisa1 unit: ROM variant 4 loads
 783. [x] M5 checkpoint: interim push 1
-784. [ ] M5 checkpoint: interim push 2
+784. [x] M5 checkpoint: interim push 2
 785. [ ] M5 checkpoint: interim push 3
 786. [ ] M5 checkpoint: interim push 4
 787. [ ] M5 checkpoint: interim push 5
@@ -882,7 +882,7 @@ and often; never let a milestone exist only in the sandbox.**
 838. [ ] Acceptance: full Lisa Office System session: boot, LisaWrite doc,
 839. [ ] Acceptance: ...save to Profile image, reboot, reopen recorded
 840. [ ] Acceptance: acceptance script committed as regression
-841. [ ] Acceptance: Lisa 1 boot acceptance
+841. [x] Acceptance: Lisa 1 boot acceptance
 842. [ ] Acceptance: Mac XL boot acceptance
 843. [ ] Release: tag v0.1.0
 844. [ ] Release: announcement notes
@@ -1078,13 +1078,13 @@ and often; never let a milestone exist only in the sandbox.**
 | M1-CPU | 185 | 208 |
 | M1-MMU | 145 | 158 |
 | M1-wrap | 0 | 4 |
-| M2 | 43 | 87 |
+| M2 | 45 | 87 |
 | M3 | 28 | 101 |
-| M4 | 35 | 115 |
-| M5 | 19 | 125 |
-| M6 | 2 | 89 |
+| M4 | 36 | 115 |
+| M5 | 27 | 125 |
+| M6 | 3 | 89 |
 | Process | 0 | 121 |
-| **Total** | **466** | **1024** |
+| **Total** | **478** | **1024** |
 
 ## Evidence for ticked steps
 
@@ -1098,7 +1098,7 @@ and often; never let a milestone exist only in the sandbox.**
 - Steps 225-232, 234, 242-244, 246-247, 251: lisa_emu/lisa_mmu.py, pascal/src/lisammu.pas, tests/test_m1_mmu*.py, docs/worklog/2026-12-10-mmu-hardware-rules.md
 - Steps 238, 405: docs/worklog/2026-12-10-rom-memory-sizing.md (ROM H MEMSIZ/RSTMMU per RM248.K run unpatched)
 - Steps 256-382: tests/test_m1_mmu_kat.py (all 128 segments map; segments 1-127 fault), tests/test_m1_mmu2.py
-- Steps 222, 254, 427, 468-473, 497, 567-570, 678-682, 783: work landed on GitHub main
+- Steps 222, 254, 427, 468-473, 497, 567-570, 678-683, 783-784: work landed on GitHub main
 - Steps 390, 398, 418: pascal/src/lisaio.pas, lisa_emu/core/via.py, docs/worklog/2026-12-10-boot-waits-for-interrupt.md (6522 T1/T2, IFR/IER, IRQ to levels 1/2, 60 Hz retrace)
 - Steps 391-394, 455: lisarun --screen (frame buffer at the video latch $FCE800, 90-byte rows), lisa_emu/core/video.py, tests/test_m2_video.py
 - Steps 400, 408-409, 422, 429, 486-490: docs/worklog/2026-12-10-floppy-controller.md (ROM H POST and boot from the Workshop 3.0 disk, OS mounts it)
@@ -1115,8 +1115,9 @@ and often; never let a milestone exist only in the sandbox.**
 - Steps 420, 820: pascal/src/cops.pas, pascal/src/inputscript.pas (lisarun --input), docs/worklog/2026-12-10-profile-hard-disk.md
 - Steps 9, 575-579, 581, 599, 639-642, 664: pascal/src/profile.pas, pascal/tests/profiletest.pas (make profiletest), hardware-notes section 6, docs/worklog/2026-12-10-profile-hard-disk.md
 - Steps 406-407, 590: docs/worklog/2026-12-10-rom-self-tests-clock.md (with --no-forcing, ROM H passes all its self-tests, video and serial number included, and starts up on its own; the cursor follows the mouse)
-- Steps 8, 402, 690-692, 694, 697, 699, 701-704, 710-712, 779-780: docs/worklog/2026-12-10-lisa1-twiggy.md, pascal/src/floppyctl.pas (Lisa 1 dual Twiggy, I/O ROM 40), pascal/tests/fdctest.pas, scripts/install-office1-lisa1.sh (Office 1.0 boots from Twiggy on ROM H and B, installs to ProFile, boots to the desktop)
+- Steps 8, 402, 690-692, 694, 697-699, 701-704, 710-715, 745-747, 779-780, 841: docs/worklog/2026-12-10-lisa1-twiggy.md, pascal/src/floppyctl.pas (Lisa 1 dual Twiggy, I/O ROM 40), pascal/tests/fdctest.pas, scripts/install-office1-lisa1.sh (Office 1.0 boots from Twiggy on ROM H and B, installs to ProFile, boots to the desktop)
 - Steps 500, 588-589, 600-601: scripts/install-office.sh, docs/worklog/2026-12-10-office-system.md (Office System 3.0 installed from TOSEC LisaOffice disk 1-5 onto the ProFile, boots unassisted to the desktop)
 - Steps 421, 591-592, 594, 602-608: scripts/install-office-apps.sh, docs/worklog/2026-12-10-office-apps.md (seven apps installed from TOSEC disks, each opens a new document via Tear Off Stationery; power off via COPS saves the ProFile cleanly)
 - Steps 395, 423: pascal/src/display.pas, pascal/src/sdl2lib.pas (lisarun --window), docs/worklog/2026-12-10-live-window.md (the ROM's self-test and startup menu shown live in an SDL2 window at the Lisa's 4:3 shape; the cursor follows the host pointer)
+- Steps 388, 396: pascal/src/cycles68k.inc, docs/worklog/2026-12-10-timing-sound.md (Musashi cycle counts, 420,000 vectors match on cycles; devices get one E clock per 10 CPU cycles, held to the wall clock with --speed lisa), pascal/src/display.pas (frame buffer drawn to the window 60 times a second)
 - Steps 491-492, 498-499, 630: scripts/install-workshop.sh, docs/worklog/2026-12-10-shell-code-faults.md and 2026-12-10-profile-hard-disk.md (installer from disk 1, Workshop installed on the ProFile, boots to the command line, FILE-MGR List works)
