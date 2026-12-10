@@ -38,7 +38,12 @@ type
     Cpu: TM68000;
     Disk: TSonyImage;
     Trace: Boolean;
+    TraceFrom: QWord;                  { first step to trace }
     TraceLines: QWord;
+    { --profile: steps per PC (24-bit) and exceptions taken per vector }
+    Profile: Boolean;
+    PCCount: array of LongWord;
+    VecCount: array[0..255] of QWord;
     constructor Create(RamBytes: LongWord = DEFAULT_RAM);
     destructor Destroy; override;
     procedure LoadRomPair(const LoPath, HiPath: string);
@@ -186,7 +191,12 @@ end;
 function TLisaMachine.CpuHook(C: TM68000): Boolean;
 var k, pc: LongWord; i: Integer;
 begin
-  if Trace then WriteTrace;
+  if Trace and (C.Steps >= TraceFrom) then WriteTrace;
+  if Profile then
+  begin
+    Inc(PCCount[C.PC and $FFFFFF]);
+    if C.LastException <> 0 then Inc(VecCount[C.LastException and $FF]);
+  end;
   pc := C.PC and $FFFFFF;
   k := pc and $FFFF;
   if (FFilter[k shr 3] and (1 shl (k and 7))) = 0 then Exit(False);
