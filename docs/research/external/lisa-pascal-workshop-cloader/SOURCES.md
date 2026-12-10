@@ -110,6 +110,40 @@ Pascal Workshop 3.0 runtime `CLOADER` in `SYSTEM.LLD` uses names
 `ALLOC_SC`; these are runtime name markers read from loaded RAM. No matching
 source has yet been located in checked UCSD or Lisa Pascal source packages.
 
+## Additional repo + source-path checks
+
+- **`TorZidan/LisaPascalCrossCompiler`**, retrieved + checked current + full git
+  history: byte-for-byte Lisa Pascal Workshop tools reimplementation in Python;
+  `Pascal.Obj` source passes + `Code.Obj`, `lisalinker`, `SYSTEM.UNPACK`, libs
+  for Workshop **1.0/2.0/3.0/3.9**, `SYSTEM.LLD` physical-link notes. No
+  `CLOADER`, `CLOADSEG`, `CLOAD_UNP`, `CLOAD_LLD`, `BUILD_SY`, `FINDSPAR`,
+  `ALLOC_OP`, `FILLBUF`, `FIND_POS`, `CLOADER.TEXT`, `SYSTEM.LLD` source;
+  git log `-S` checks no match. Its linker can create `SYSTEM.LLD`, but doesn't
+  provide `CLOADER` applet source.
+- **`alexthecat123/LisaSourceCompilation`** checked references + repo contents.
+  `SYSTEM.LLD` in LOS is physically linked LIBHW low-level driver + `iospaslib`;
+  `LibHW-BUILDLLD.TEXT` builds `system.lld` (not `CLOADER`); `SYSTEM.BT_*`
+  boot tracks referenced for boot process; `SYSTEM.UNPACK`, `SYSTEM.OS`,
+  `SYSTEM.CD_*`, `SYSTEM.CONFIG`, `SYSTEM.DEBUG`, `SYSTEM.DEBUG2`, `SYSTEM.LLD`,
+  `SYSTEM.SHELL`, `SYSTEM.IUDirectory`, `INTRINSIC.LIB` listed. No `CLOADER`.
+- **`images/source/Lisa_Source/LISA_OS/LIBS/LIBHW/LibHW-BUILDLLD.TEXT`**
+  `$EXEC` script checked; builds `SYSTEM.LLD`, not `CLOADER`; uses
+  `LibHW/DrvrMain`, `LibHW/drivers`, `iospaslib`, `LibHW/drvrmain`.
+- In repo Lisa OS source, `SYSTEM.BT`, `SYSTEM.BT_`, `SYSTEM.BT_*`, `LIBHW`,
+  `SYSTEM.LLD`, `SOURCE/LOADER`, `SOURCE-LOADER`, `SOURCE-UNPACK`,
+  `SOURCE-CD*`, `SOURCE-FSINIT`, `SOURCE-CDCONFIG`, `SOURCE-CDCHAR` checked;
+  separate Lisa OS `FINDSPARE`, `LOAD_LLD`, `BUILD_SYSGLOBAL`, `ALLOC_OP`,
+  `INITMEDIA`, `FILLBUF` name collisions aren't Pascal Workshop `CLOADER`.
+- **Who to ask:** `TorZidan/LisaPascalCrossCompiler` maintainer, `eschaton`
+  (`lisafs`), `stepleton`, **LisaList / LisaList2**, **Computer History Museum
+  Apple Lisa source curators**, original **Silicon Valley Software** Pascal
+  Workshop developers (**Ira Rubin**, **Al Hoffman**, **Barry Haynes**,
+  **Yu-Ying Chow**, etc. names appear in retrospectives; verify current contact
+  before outreach), Apple Lisa Pascal Workshop distributors; specifically ask
+  for `CLOADER.TEXT`, `SYSTEM.LLD.TEXT`, `SYSTEM.BT`, Pascal Workshop source
+  disk, linker maps, `CLOAD_DEB`, `system.debug`, `system.debug2`, release
+  **1.0/2.0/3.0/3.9**. No contact address verified.
+
 ## Full Pascal Workshop disk extraction
 
 Using `eschaton/lisafs` (read-only Lisa filesystem tool retrieved for reference,
