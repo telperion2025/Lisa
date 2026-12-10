@@ -70,10 +70,17 @@ Key documents (with archive.org full-text mirrors):
 | CS460 Lisa hardware course notes | DTC item `LCP Lisa Hardware/LisaHardwareInfoCS460.pdf`; extract in `docs/manuals/` |
 | Lisa patents | DTC item `LCP Lisa Hardware/Lisa Patents/`; bitsavers `_patent.pdf` |
 
-## 4. Reference emulators (differential runners, not dependencies) [C]
+## 4. Reference emulators (read, run and compare; not dependencies) [C]
 
-- **LisaEm** — https://github.com/rayarachelian/lisaem (GPL; wxWidgets;
-  the canonical Lisa emulator; use for trace comparison only)
+Local clones (outside the repo): `~/mirrors/emulators/` holds `lisaem`
+(and the identical `lisaem-ref`), `lisaem-1.2.x` (identical to
+`lisaem-1.2.6.2`) and `mame`. Rules: house rule 3 in
+`docs/handoff-opencode.md`.
+
+- **LisaEm** — https://github.com/rayarachelian/lisaem (GPL v3; wxWidgets;
+  the canonical Lisa emulator; read and compare, never copy code: this project is MIT)
+- **MAME** — https://github.com/mamedev/mame, `src/mame/apple/lisa*`
+  (BSD-3-Clause; may be adapted with its notice kept)
 - **granny-smith** — https://github.com/pappadf/granny-smith (browser
   Lisa 2 → PowerMac emulator; boots Lisa OS)
 

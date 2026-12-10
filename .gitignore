@@ -13,3 +13,8 @@ __MACOSX/
 /docs/research/external/lisa-pascal-workshop-cloader/incoming/
 /images/disks/
 
+
+# Free Pascal build output
+/build/
+*.ppu
+*.o

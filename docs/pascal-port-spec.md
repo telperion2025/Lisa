@@ -1,0 +1,100 @@
+# Free Pascal port: spec
+
+Decided 2026-12-10 by the project owner: the emulator moves to Free Pascal
+for speed (the Python core runs at about 85,000 instructions per second,
+roughly one fifth of a real Lisa; see
+`docs/worklog/2026-12-10-speed-baseline.md`). Pascal is also the Lisa's own
+language. The Python implementation stays in the repository as the
+reference until the Pascal version matches it.
+
+## Toolchain
+
+- Free Pascal 3.2.2 (`fpc`), `{$mode objfpc}`, no Lazarus, no packages
+  beyond the RTL (SysUtils, Classes).
+- Targets: macOS (x86_64 and arm64) and Linux.
+- Build: `make` at the repo root, output in `build/` (ignored by git).
+  Release flags `-O3 -CX -XX`; debug flags `-g -Cr -Co -Ct -gl`.
+
+## Layout
+
+```
+pascal/
+  src/
+    m68k.pas        68000 core (TM68000): registers, decode, exceptions
+    lisammu.pas     Lisa MMU: 4 contexts x 128 segments, setup mode
+    lisabus.pas     physical bus: RAM (populated size), boot ROM, I/O dispatch,
+                    MMU control ports; implements the core's bus interface
+    via6522.pas     6522 VIA
+    lisaio.pas      I/O space decode (VIAs, placeholders) as in core/via.py
+    sonydisk.pas    DC42 floppy image reader
+    machine.pas     TLisaMachine: models, RAM size, ROM loading, reset
+    bringup.pas     bring-up hooks (PC hooks) ported from machine.py and the
+                    trace tools, each marked [TBD] as in Python
+  lisarun.pas       command-line runner: boot ROM + disk, step limit, trace
+  tests/
+    musashi_vectors.c  random single-instruction test vectors, with
+                    Musashi's results
+    cpuvec.pas      runs those vectors through TM68000 and compares
+    cpubench.pas    CPU speed on a flat RAM bus
+    unit tests      MMU, bus, VIA (plain assert programs)
+Makefile            make / make cputest / make bench / make test
+```
+
+The 68020-68060, FPU and 68851/030/040 MMU code in the Python core is not
+ported: the Lisa has a 68000.
+
+## Correctness strategy
+
+Two oracles, used for different things:
+
+1. **CPU: Musashi.** The Pascal 68000 core aims to be correct per the
+   Motorola M68000 Programmer's Reference Manual, not to copy the Python
+   core. Random single-instruction vectors (all opcodes, random registers
+   and SR, deterministic pseudo-random memory) run through Musashi and
+   TM68000; registers, SR (defined flags only) and the final value of every
+   written byte must match. Flags the manual calls undefined are masked.
+2. **Machine: Python.** `lisarun --trace` and a Python tracer emit the same
+   per-instruction trace (step, PC, opcode, D0-D7, A0-A7, SR, MMU context
+   and setup bit). A comparator reports the first divergence. When they
+   differ, Musashi decides whether the CPU is at fault; if Python is wrong,
+   Python is fixed (it remains the reference while the port runs).
+
+Known Python core bugs found while writing this spec (to be fixed in Python
+and covered by tests, so the reference stays honest):
+
+- Exceptions set the S bit before pushing SR, so the pushed SR has S set;
+  there is no separate user and supervisor stack (USP/SSP swap).
+- DIVS treats the dividend as unsigned; DIVU checks overflow as signed.
+- ROL/ROR modify the X flag; a register shift by a count of 0 leaves
+  the flags unchanged (C must clear, N/Z set).
+- No address error on odd word/long accesses (Musashi's harness has address
+  errors off too; enable in both later).
+- Bus error stack frame not built (TODO in cpu.py).
+
+## Trace format
+
+Text, one line per instruction, before it executes:
+
+```
+<step> <pc:06x> <op:04x> <d0>..<d7> <a0>..<a7> <sr:04x> <ctx> <setup>
+```
+
+Registers as 8 hex digits. Step counts from 1.
+
+## Status
+
+- 2026-12-10: `m68k.pas` done. 500,000 random vectors (all opcodes, plus
+  20,000 per instruction line) match Musashi with no failures; skipped
+  cases are Musashi's own deviations (MOVE16 accepted in 68000 mode, DIVS
+  $80000000/-1, flags on divide by zero). 35.5M instructions/s on a flat
+  RAM bus (Python: 85,000).
+
+## Order of work
+
+1. Build skeleton, Musashi vector generator, TM68000 passing vectors.
+2. Lisa MMU and bus, with the unit tests ported from tests/test_m1_mmu*.
+3. VIAs and I/O placeholders, DC42 reader, bring-up hooks.
+4. `lisarun` boots ROM H; trace matches Python to the floppy error point.
+5. Speed check: at least 10x a real Lisa (about 5M instructions/s).
+6. Python retired from the runtime path; new work (floppy controller) in
+   Pascal.

@@ -25,13 +25,24 @@ spec/roadmap phase. Read this file, then `docs/design-spec.md`, then
 
 1. **Spec before code.** No milestone work starts before its spec section
    and roadmap steps exist.
-2. **Python first.** Go/C fallback only if speed provably binds, and only
-   after profiling.
-3. **Own code, no copying.** No LisaEm/MAME wrappers and no code copied from
-   other emulators. Use them as differential references (compare behavior).
-   This is not a clean-room project: other emulators' source has been
-   consulted, and every such reference is recorded in `ACKNOWLEDGEMENTS.md`.
-   Add any new reference to another emulator's work there.
+2. **Free Pascal.** The emulator is being ported to Free Pascal for speed
+   (Python measured at one fifth of a real Lisa). The Python version stays
+   as the reference until the port matches it. See `docs/pascal-port-spec.md`.
+3. **Other emulators are references.** LisaEm, MAME and Musashi may be read,
+   run and compared against (local clones in `~/mirrors/emulators/`). Goal:
+   be better than them, so treat what they do as a lead to verify, not as
+   truth. Rules:
+   - No wrappers: the emulator never links or calls them at run time.
+   - Behaviour learned only from another emulator is [S], cited as
+     `[S, LisaEm src/lisa/io_board/cops.c]` (or the MAME/Musashi file).
+     It becomes [C] only with Apple documentation, the OS/ROM source, a
+     ROM disassembly or real hardware.
+   - Code: MAME's Lisa driver (BSD-3-Clause) and Musashi (MIT-style) may be
+     adapted, with the original copyright notice kept in the file header.
+     This project is MIT-licensed. LisaEm is GPL v3, so never copy or
+     translate LisaEm code; read it for behaviour only.
+   - Record every use in `ACKNOWLEDGEMENTS.md`. This is not a clean-room
+     project.
 4. **Confidence marks.** Facts about the real machine carry [C] (confirmed),
    [S] (suspected), or [TBD] in docs. Never silently upgrade a [TBD].
 5. **Commit early, commit often.** Each roadmap step ≈ one meaningful commit.

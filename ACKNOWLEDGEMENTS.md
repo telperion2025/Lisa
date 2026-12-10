@@ -11,9 +11,13 @@ this repository as a test reference.
 
 ## Other emulators
 
-The project's rule is that no code is copied from other emulators and that
-they serve mainly as differential references (run them and compare
-behaviour). Their source has nonetheless been read, as recorded here.
+Other emulators are used openly as references: their source is read and
+their behaviour compared against this project's, with the aim of doing
+better than them. The rules are in `docs/handoff-opencode.md` (house rule 3):
+no wrappers, behaviour learned only from them is marked suspected until
+confirmed from Apple sources or hardware, and any adapted code keeps its
+original copyright notice. No LisaEm code is copied: it is GPL v3 and this project is MIT-licensed.
+Every use is recorded here.
 
 ### LisaEm
 
@@ -52,8 +56,9 @@ Musashi, the 68000 CPU core by Karl Stenerud (MIT-style licence; copyright
 with its licence. It is built into a small test harness
 (`third_party/musashi/harness.c`) and used by
 `tests/test_m1_differential_musashi.py` to compare this project's CPU core
-against it instruction by instruction. It is a test reference only; the
-emulator itself does not use it.
+against it instruction by instruction, and `pascal/tests/musashi_vectors.c`
+links it to generate the random test vectors that check the Free Pascal
+68000 core. It is a test reference only; the emulator itself does not use it.
 
 ## Documentation and preservation
 

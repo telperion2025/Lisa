@@ -51,6 +51,10 @@ Follows the Pre-1990 Emulation Campaign doctrine: spec before code, Python first
 
 This project builds on the work of LisaEm, MAME, Musashi, Apple, the Computer History Museum, bitsavers and others. [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md) credits them and records where this project has referred to other emulators' source. Because their source has been consulted, this is not a clean-room implementation.
 
+## Licence
+
+The project's own code and documentation are under the [MIT licence](LICENSE). Third-party material kept in the repository (Musashi, Apple ROMs, Lisa OS source, disk images, captured manuals) is not covered and keeps its own terms; see `LICENSE` for the list.
+
 ## Software assets and licensing
 
 - Lisa OS 3.1 source (CHM release, January 2023) is stored in this repo per project owner direction (`images/source/lisa-source/` when fetched). Original CHM distribution was under the Apple Academic License Agreement; project owner has directed that it be treated as public domain and committed.
