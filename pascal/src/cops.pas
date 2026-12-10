@@ -64,16 +64,95 @@ type
     procedure MouseMove(Dx, Dy: Integer);
     procedure MouseButton(Down: Boolean);
     procedure SoftPower;
+    { Clock/calendar [C, manual pp.35-36; LibHW TIMERS: year 1980 + y]:
+      y 0-15, day of year 1-366, hour, minute, second, tenth; it runs on
+      emulated time. }
+    procedure SetClock(Y, Day, Hour, Minute, Second: Integer);
+    { Sets the clock from the host's local time. The calendar only spans
+      1980-1995, so a later year shows as the year in that span with the
+      same calendar (same leap status and weekday of 1 January), the
+      latest such: 2026 shows as 1987. }
+    procedure SetClockFromHost;
+    { Sets the clock to a date and time (1980-1995). }
+    procedure SetClockDate(T: TDateTime);
+  private
+    ClkY, ClkDay, ClkH, ClkM, ClkS, ClkT, ClkTicks: Integer;
+    SetMode: Boolean;
+    SetNibbles: array[0..15] of Byte;
+    SetCount: Integer;
+    procedure ClockNibbles(var N: array of Byte);
+    procedure ApplyNibbles(const N: array of Byte);
   end;
 
 implementation
 
 uses SysUtils;
 
+const
+  { E clocks per tenth of a second (5.09376 MHz / 10 / 10). }
+  TENTH_TICKS = 50938;
+
 constructor TCops.Create;
 begin
   inherited Create;
   PortOn := True;
+  SetClock(4, 1, 0, 0, 0);
+end;
+
+procedure TCops.SetClock(Y, Day, Hour, Minute, Second: Integer);
+begin
+  ClkY := Y and 15; ClkDay := Day; ClkH := Hour; ClkM := Minute;
+  ClkS := Second; ClkT := 0; ClkTicks := 0;
+end;
+
+procedure TCops.SetClockFromHost;
+var yy, mm, dd, h, m, sec, ms: Word; t: TDateTime; y, dow: Integer;
+begin
+  t := Now;
+  DecodeDate(t, yy, mm, dd);
+  DecodeTime(t, h, m, sec, ms);
+  dow := DayOfWeek(EncodeDate(yy, 1, 1));
+  { The latest matching year: the Workshop takes a date before its own
+    release (1981 also matches 2026) as invalid. Every leap status and
+    weekday pair occurs in 1980-1995, but not always after 1983. }
+  y := yy;
+  if (y < 1980) or (y > 1995) then
+  begin
+    y := 1995;
+    while (y > 1980) and not ((IsLeapYear(y) = IsLeapYear(yy)) and
+          (DayOfWeek(EncodeDate(y, 1, 1)) = dow)) do Dec(y);
+  end;
+  SetClock(y - 1980, Trunc(t - EncodeDate(yy, 1, 1)) + 1, h, m, sec);
+end;
+
+procedure TCops.SetClockDate(T: TDateTime);
+var yy, mm, dd, h, m, sec, ms: Word;
+begin
+  DecodeDate(T, yy, mm, dd);
+  DecodeTime(T, h, m, sec, ms);
+  SetClock(yy - 1980, Trunc(T - EncodeDate(yy, 1, 1)) + 1, h, m, sec);
+end;
+
+procedure TCops.ClockNibbles(var N: array of Byte);
+begin
+  N[0] := 0; N[1] := 0; N[2] := 0; N[3] := 0; N[4] := 0;   { alarm [TBD] }
+  N[5] := ClkY;
+  N[6] := ClkDay div 100; N[7] := (ClkDay div 10) mod 10; N[8] := ClkDay mod 10;
+  N[9] := ClkH div 10; N[10] := ClkH mod 10;
+  N[11] := ClkM div 10; N[12] := ClkM mod 10;
+  N[13] := ClkS div 10; N[14] := ClkS mod 10;
+  N[15] := ClkT;
+end;
+
+procedure TCops.ApplyNibbles(const N: array of Byte);
+begin
+  ClkY := N[5] and 15;
+  ClkDay := N[6] * 100 + N[7] * 10 + N[8];
+  ClkH := N[9] * 10 + N[10];
+  ClkM := N[11] * 10 + N[12];
+  ClkS := N[13] * 10 + N[14];
+  ClkT := N[15];
+  ClkTicks := 0;
 end;
 
 procedure TCops.PowerOn;
@@ -92,6 +171,24 @@ begin
   Inc(CrdyCount);
   if CrdyCount >= CRDY_PERIOD then CrdyCount := 0;
   if Gap > 0 then Dec(Gap);
+  if SetMode then Exit;               { stopped while being set }
+  Inc(ClkTicks);
+  if ClkTicks < TENTH_TICKS then Exit;
+  ClkTicks := 0;
+  Inc(ClkT);
+  if ClkT < 10 then Exit;
+  ClkT := 0; Inc(ClkS);
+  if ClkS < 60 then Exit;
+  ClkS := 0; Inc(ClkM);
+  if ClkM < 60 then Exit;
+  ClkM := 0; Inc(ClkH);
+  if ClkH < 24 then Exit;
+  ClkH := 0; Inc(ClkDay);
+  if (ClkDay > 366) or ((ClkDay = 366) and ((ClkY mod 4) <> 0)) then
+  begin
+    ClkDay := 1;
+    ClkY := (ClkY + 1) and 15;
+  end;
 end;
 
 procedure TCops.Send(Value: Byte);
@@ -113,9 +210,13 @@ begin
   Gap := BYTE_GAP;
 end;
 
-{ Clock data [TBD]: a fixed time, 1984 day 1 00:00:00.0. The format is
-  $80 $Ey dd dh hm ms st with BCD digits (manual p.31). }
+{ Clock data: $80 $Ey dd dh hm ms st, decimal digits (manual p.31, LibHW
+  COPS state 3). Setting (manual p.36): $2x with the s bit (bit 3) set
+  starts set mode, each $1n enters the next nibble in the order aaaaa y
+  ddd hh mm ss t, and $2x with s clear ends it; only the nibbles entered
+  change. }
 procedure TCops.Command(Value: Byte);
+var n: array[0..15] of Byte; i: Integer;
 begin
   Inc(Commands);
   LastCommand := Value;
@@ -127,10 +228,28 @@ begin
         $01: PortOn := False;
         $02:
           begin
-            Send($80); Send($E4);       { year 4 since 1980 [TBD] }
-            Send($00); Send($10);       { day 001 }
-            Send($00); Send($00); Send($00);
+            ClockNibbles(n);
+            Send($80); Send($E0 or n[5]);
+            for i := 0 to 4 do Send((n[6 + 2 * i] shl 4) or n[7 + 2 * i]);
           end;
+      end;
+    1:
+      if SetMode and (SetCount < 16) then
+      begin
+        SetNibbles[SetCount] := Value and 15;
+        Inc(SetCount);
+      end;
+    2:
+      if (Value and 8) <> 0 then
+      begin
+        if not SetMode then begin SetMode := True; SetCount := 0; end;
+      end
+      else if SetMode then
+      begin
+        SetMode := False;
+        ClockNibbles(n);
+        for i := 0 to SetCount - 1 do n[i] := SetNibbles[i];
+        ApplyNibbles(n);
       end;
     7:
       begin
@@ -138,8 +257,8 @@ begin
         MouseInterval := Value and 7;
       end;
   end;
-  { 1nnn: write clock, 2: clock modes, 3/4: keyboard LEDs, 5/6: NMI key,
-    8-F: null; none has a visible effect here. }
+  { 2 (p bit, timer modes), 3/4 keyboard LEDs, 5/6 NMI key, 8-F null:
+    no visible effect here [TBD: power off, alarm]. }
 end;
 
 procedure TCops.Key(Code: Byte; Down: Boolean);

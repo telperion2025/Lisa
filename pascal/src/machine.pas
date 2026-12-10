@@ -212,9 +212,16 @@ begin
     counts; E = CPU clock / 10 and a typical instruction takes about 10
     cycles]. An asserted level above the mask is taken before the step. }
   Bus.IO.Tick;
-  lvl := Bus.IO.IrqLevel;
-  if (lvl > 0) and (lvl > ((C.SRHigh shr 8) and 7)) then
+  while Bus.IO.PendingTicks > 0 do
   begin
+    Dec(Bus.IO.PendingTicks);
+    Bus.IO.Tick;
+  end;
+  lvl := Bus.IO.IrqLevel;
+  { Level 7 (NMI) is taken whatever the mask, once per request. }
+  if (lvl > 0) and ((lvl > ((C.SRHigh shr 8) and 7)) or (lvl = 7)) then
+  begin
+    if lvl = 7 then Bus.IO.NmiPending := False;
     C.Interrupt(lvl);
     Inc(IrqCount[lvl]);
   end;

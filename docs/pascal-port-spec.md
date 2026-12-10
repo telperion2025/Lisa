@@ -30,6 +30,8 @@ pascal/
     floppyctl.pas   floppy controller (6504) at its shared-RAM interface
     cops.pas        keyboard/mouse/clock COPS at the keyboard VIA's port A
     profile.pas     ProFile hard disk on the parallel VIA
+    scc.pas         Z8530 serial controller (the ROM's register test and
+                    loopback)
     inputscript.pas scripted keyboard, mouse, disk swaps and screen saves
     machine.pas     TLisaMachine: models, RAM size, ROM loading, reset
     bringup.pas     bring-up hooks (PC hooks) ported from machine.py and the
@@ -138,6 +140,11 @@ Registers as 8 hex digits. Step counts from 1.
   about 1G steps); booting from the ProFile reaches the Workshop command
   line, and typed keys run the File Manager. `scripts/install-workshop.sh`
   does both. See `docs/worklog/2026-12-10-profile-hard-disk.md`.
+
+- 2026-12-10: the boot ROM's self-tests pass without the boot-forcing hooks
+  (I/O wait states, the serial number PROM, parity and NMI, a Z8530), and
+  the ROM starts up from the ProFile on its own. The COPS clock runs from
+  the host's time. See `docs/worklog/2026-12-10-rom-self-tests-clock.md`.
 
 ## Order of work
 
