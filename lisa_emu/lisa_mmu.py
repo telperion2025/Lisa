@@ -74,6 +74,10 @@ class LisaMMU:
     setup: bool = True  # power-on: setup set (map disabled)
     context: int = 0
     supervisor: bool = True
+    # [TBD] Bring-up shims (see translate): non-hardware mappings that let the
+    # boot path run before MMU setup is fully modeled. Off by default so the
+    # MMU behaves like real hardware; Machine turns them on for booting.
+    bringup: bool = False
 
     def current_context(self) -> int:
         # Manual: supervisor mode defaults to context 0; setting context bits
@@ -118,19 +122,19 @@ class LisaMMU:
         # A84000. The module is seeded in RAM by machine setup; bootloader may
         # patch it. Data slots in this range are module-owned (not handler code
         # corruption per se), but unresolved A5/global init can still trash it.
-        if 0xA84000 <= logical_addr <= 0xA87FFF:
+        if self.bringup and 0xA84000 <= logical_addr <= 0xA87FFF:
             return 0xA84000 + (logical_addr & 0x3FFF)
         # [TBD] Bring-up: Workshop boot runtime is loaded at physical 0x880000
         # (image base) and v38/entry points expect logical 0x881A0C etc.
         # Bootloader MMU setup leaves seg 0x440+ mapped to SORG=0 (phys low RAM),
         # so force identity mapping for this loaded range when MMU is active.
-        if not self.setup and 0x00880000 <= logical_addr <= 0x008BFFFF:
+        if self.bringup and not self.setup and 0x00880000 <= logical_addr <= 0x008BFFFF:
             return logical_addr
         # [TBD] Bring-up: force IWM/FDC logical window mapping when MMU is active.
         # Snapshot-restore clobbers IO seg map, leaving logical 0xFCD901 mapped to
         # RAM. Narrowly map FCD000-FCDFFF only (IWM/FDC range) to avoid breaking
         # MMU control/VIA/other IO.
-        if not self.setup and 0x00FCD000 <= logical_addr <= 0x00FCDFFF:
+        if self.bringup and not self.setup and 0x00FCD000 <= logical_addr <= 0x00FCDFFF:
             return 0x000C0000 + (logical_addr - 0x00FC0000)
         if self.setup:
             # Setup mode: special decode handled by bus; pass-through for now.
@@ -166,8 +170,12 @@ class LisaMMU:
                         f"MMU limit fault: ctx={ctx} seg={segno:#x} page={page:#x} limit={limit:#x} addr={logical_addr:#x}")
 
         if type_field == SLIM_TYPE_INVALID:
+            if not self.bringup:
+                # Real hardware: access to an invalid segment is a bus error.
+                raise LisaBusError(
+                    f"MMU invalid segment: ctx={ctx} seg={segno:#x} addr={logical_addr:#x}")
             # [TBD] Bring-up fallback: identity-map invalid segments so boot/OS
-            # code can run before full MMU init is modeled. Real hardware faults.
+            # code can run before full MMU init is modeled.
             base = ((segno & 0xFFF) << PAGE_SHIFT)
             phys = (base + offset) & 0xFFFFFF
             return phys

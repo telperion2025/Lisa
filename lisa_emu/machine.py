@@ -167,7 +167,8 @@ class Machine:
         # per Lisa physical map as M2/M3 evidence lands.
         self.phys_size = 0x1000000
         self.bus = bytearray(self.phys_size)
-        self.mmu = LisaMMU() if use_mmu else None
+        # bringup=True keeps the [TBD] boot shims in LisaMMU.translate active.
+        self.mmu = LisaMMU(bringup=True) if use_mmu else None
         self.cpu = Emu68k(self.bus, model="68000", lisa_mmu=self.mmu)
         self.video = Video()
         self.io = LisaIO()
