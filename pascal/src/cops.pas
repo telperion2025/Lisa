@@ -48,6 +48,9 @@ type
     Commands: LongWord;
     LastCommand: Byte;
     Log: Boolean;
+    { The OS has sent the power-off command: $2x with the set (bit 3) and
+      p (bit 2, 1 = stay on) bits clear [C, LibHW MACHINE PowerDown]. }
+    PoweredOff: Boolean;
     constructor Create;
     { Power-on: keyboard id reset code and the mouse plug. }
     procedure PowerOn;
@@ -240,7 +243,8 @@ begin
         Inc(SetCount);
       end;
     2:
-      if (Value and 8) <> 0 then
+      if (Value and $C) = 0 then PoweredOff := True
+      else if (Value and 8) <> 0 then
       begin
         if not SetMode then begin SetMode := True; SetCount := 0; end;
       end
@@ -257,8 +261,8 @@ begin
         MouseInterval := Value and 7;
       end;
   end;
-  { 2 (p bit, timer modes), 3/4 keyboard LEDs, 5/6 NMI key, 8-F null:
-    no visible effect here [TBD: power off, alarm]. }
+  { 2 (timer modes, the alarm), 3/4 keyboard LEDs, 5/6 NMI key, 8-F null:
+    no visible effect here [TBD: alarm]. }
 end;
 
 procedure TCops.Key(Code: Byte; Down: Boolean);

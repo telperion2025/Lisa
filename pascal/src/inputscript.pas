@@ -13,6 +13,9 @@
     <step> button down|up              mouse button
     <step> click                       button down, and up 100,000 steps
                                         later
+    <step> power                       press the soft power button (the
+                                        run ends when the OS turns the
+                                        power off)
     <step> screen <file.pbm>           save the screen
     <step> insert <disk image>         put a floppy in the drive, once the
                                         OS has ejected the last one and
@@ -120,7 +123,7 @@ begin
       end
       else if e.Kind = 'button' then e.B := Ord(LowerCase(parts[2]) = 'down')
       else if (e.Kind = 'screen') or (e.Kind = 'insert') then e.Arg := parts[2]
-      else if e.Kind <> 'click' then
+      else if (e.Kind <> 'click') and (e.Kind <> 'power') then
         raise Exception.CreateFmt('input line %d: unknown event %s', [i + 1, parts[1]]);
       SetLength(Events, Length(Events) + 1);
       Events[High(Events)] := e;
@@ -184,7 +187,8 @@ begin
   with M.Bus.IO.Cops do
     if E.Kind = 'key' then Key(E.A, E.B <> 0)
     else if E.Kind = 'move' then MouseMove(E.A, E.B)
-    else if E.Kind = 'button' then MouseButton(E.B <> 0);
+    else if E.Kind = 'button' then MouseButton(E.B <> 0)
+    else if E.Kind = 'power' then SoftPower;
   if E.Kind = 'screen' then SaveScreen(M, E.Arg)
   else if E.Kind = 'insert' then M.InsertDisk(E.Arg);
 end;
@@ -202,7 +206,7 @@ begin
   Result := 0;
   last := 0;
   k := 0;
-  while not M.Cpu.Halted do
+  while not M.Cpu.Halted and not M.Bus.IO.Cops.PoweredOff do
   begin
     if k > High(Events) then next := High(QWord)
     else if Events[k].Rel then next := last + Events[k].Step

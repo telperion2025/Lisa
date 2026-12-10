@@ -320,7 +320,15 @@ begin
       $4EA8..$4EAF: begin ret := FPrevOpPC + 4; A[7] := A[7] + 4; end;
       $4EB9: begin ret := FPrevOpPC + 6; A[7] := A[7] + 4; end;
     end;
-  end;
+  end
+  else if (FOp shr 8) = $4A then
+    { A data fault in a TST: the OS grows the stack on a fault in the
+      probe TST.W d16(A7) that Lisa Pascal puts at procedure entry, and
+      re-runs the probe after backing the pushed PC up by 2 (BUS_ERR in
+      OS/SOURCE-EXCEPASM.TEXT). So the 68000 pushes the address of the
+      word after the opcode here, whatever the addressing mode [C, from
+      the OS handler]. }
+    ret := FOpPC + 2;
   old := GetSR;
   if ExcLog then
     WriteLn(StdErr, 'bus error: step ', Steps, ' at ', HexStr(FOpPC and $FFFFFF, 6),
