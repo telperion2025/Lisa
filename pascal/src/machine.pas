@@ -12,10 +12,11 @@ unit machine;
 
 interface
 
-uses SysUtils, Classes, m68k, lisammu, lisaio, lisabus, sonydisk;
+uses SysUtils, Classes, Math, m68k, lisammu, lisaio, lisabus, sonydisk;
 
 const
   DEFAULT_RAM = 1024 * 1024;     { Lisa 2 default [C] }
+  RUN_CHUNK = 100000;            { steps between power-off checks }
 
 type
   TLisaMachine = class;
@@ -254,8 +255,16 @@ begin
 end;
 
 function TLisaMachine.Run(N: QWord): QWord;
+{ Stops early once the OS has turned the power off. }
+var done: QWord;
 begin
-  Result := Cpu.Run(N);
+  Result := 0;
+  while (Result < N) and not Bus.IO.Cops.PoweredOff and not Cpu.Halted do
+  begin
+    done := Cpu.Run(Min(N - Result, QWord(RUN_CHUNK)));
+    Inc(Result, done);
+    if done = 0 then Break;
+  end;
 end;
 
 end.

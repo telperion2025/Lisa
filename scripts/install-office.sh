@@ -53,5 +53,7 @@ SCRIPT=build/install-office.input
 rm -f "$HD"
 build/lisarun --disk "$OUT/office-1.image" --hd "$HD" --input "$SCRIPT" --steps 1000000000 2>&1 | grep -v '^input:'
 echo "installed onto $HD; starting up from it (boot ROM, no shortcuts):"
-printf '60000000 screen build/office-desktop.pbm\n' > build/boot-office.input
-build/lisarun --disk '' --hd "$HD" --no-forcing --input build/boot-office.input --steps 60000000 2>&1 | grep -v '^input:'
+# Then press the power button, so that the OS shuts down and leaves the
+# ProFile clean (otherwise the next start-up offers to check the disk).
+printf '60000000 screen build/office-desktop.pbm\n+1 power\n' > build/boot-office.input
+build/lisarun --disk '' --hd "$HD" --no-forcing --input build/boot-office.input --steps 200000000 2>&1 | grep -v '^input:'

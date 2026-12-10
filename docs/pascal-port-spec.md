@@ -151,6 +151,13 @@ Registers as 8 hex digits. Step counts from 1.
   shortcuts. No emulator code changed. `scripts/install-office.sh` does
   both. See `docs/worklog/2026-12-10-office-system.md`.
 
+- 2026-12-10: LisaWrite, LisaCalc, LisaDraw, LisaGraph, LisaList,
+  LisaTerminal and LisaProject install onto the Office System ProFile and
+  open new documents. Fixed the PC pushed for a bus error in a TST (the
+  OS's stack-growth probe), and the COPS power-off command now ends the
+  run. `scripts/install-office-apps.sh` does the install. See
+  `docs/worklog/2026-12-10-office-apps.md`.
+
 ## Order of work
 
 1. Build skeleton, Musashi vector generator, TM68000 passing vectors.
