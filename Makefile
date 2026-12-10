@@ -5,12 +5,15 @@ MUSASHI  := third_party/musashi
 SRC      := pascal/src
 PASCAL   := $(FPC) $(FPCFLAGS) -FUbuild -FEbuild -Fu$(SRC)
 
-.PHONY: all test cputest bench clean
+.PHONY: all test cputest bench lockstep clean
 
-all: build/cpuvec build/cpubench build/musashi_vectors
+all: build/lisarun build/cpuvec build/cpubench build/musashi_vectors
 
 build:
 	mkdir -p build
+
+build/lisarun: pascal/lisarun.pas $(wildcard $(SRC)/*.pas) | build
+	$(PASCAL) $<
 
 build/cpuvec: pascal/tests/cpuvec.pas $(SRC)/m68k.pas | build
 	$(PASCAL) $<
@@ -32,6 +35,12 @@ cputest: build/cpuvec build/musashi_vectors
 
 test: cputest
 	python3 -m pytest tests -q -p no:cacheprovider
+
+# Boot trace compared step by step with the Python reference
+# (make lockstep STEPS=8000000 for the full run, about 2.5 minutes).
+STEPS ?= 3000000
+lockstep: build/lisarun
+	python3 pascal/tests/lockstep.py --steps $(STEPS)
 
 bench: build/cpubench
 	build/cpubench

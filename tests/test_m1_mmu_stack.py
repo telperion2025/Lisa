@@ -5,17 +5,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from lisa_emu import LisaMMU, LisaBusError
 
 class TestStackLimit(unittest.TestCase):
-    def test_stack_linear_limit(self):
+    def test_stack_top_pages_valid(self):
+        """A 4-page stack as OS LDASM programs it: SLIM length = pages - 1,
+        origin moved to origin + pages - $100, so pages $FC-$FF are valid and
+        page $FC lands on the intended physical base."""
         mmu = LisaMMU(setup=False, context=0)
-        # type $6 (stack), limit byte 0x03 means pages 0..3 valid (4 pages)
-        mmu.set_regs(0, 0, sorg=0x0000, slim=0x0603)
-        # page 0 offset 0
-        self.assertEqual(mmu.translate(0x000000), 0x000000)
-        # page 3 last byte
-        self.assertEqual(mmu.translate(0x0007FF), 0x0007FF)
-        # page 4 should fault
+        base_page = 0x80                          # physical $10000
+        sorg = (base_page + 4 - 0x100) & 0xFFF    # $F84
+        mmu.set_regs(0, 0, sorg=sorg, slim=0x0603)
+        self.assertEqual(mmu.translate(0x01F800), 0x010000)  # page $FC, first byte
+        self.assertEqual(mmu.translate(0x01FFFF), 0x0107FF)  # page $FF, last byte
         with self.assertRaises(LisaBusError):
-            mmu.translate(0x000800)
+            mmu.translate(0x01F7FF)                          # page $FB
+        with self.assertRaises(LisaBusError):
+            mmu.translate(0x000000)                          # page 0
 
     def test_stack_full_segment(self):
         mmu = LisaMMU(setup=False, context=0)

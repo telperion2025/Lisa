@@ -1,0 +1,216 @@
+{ machine.pas - a Lisa 2: CPU, bus, MMU, I/O, ROM, floppy image, PC hooks.
+
+  Port of lisa_emu/machine.py (Machine) for the parts the boot uses.
+  PC hooks run before the instruction at their address, after the trace line
+  is written, as in the Python run loop. A hook returns True when it has set
+  PC itself and the instruction must not run (it still counts as a step).
+
+  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+unit machine;
+
+{$mode objfpc}{$H+}{$R-}{$Q-}
+
+interface
+
+uses SysUtils, Classes, m68k, lisammu, lisaio, lisabus, sonydisk;
+
+const
+  DEFAULT_RAM = 1024 * 1024;     { Lisa 2 default [C] }
+
+type
+  TLisaMachine = class;
+  TPCHook = function(M: TLisaMachine): Boolean;
+
+  THookEntry = record
+    Addr: LongWord;
+    Fn: TPCHook;
+  end;
+
+  TLisaMachine = class
+  private
+    FHooks: array of THookEntry;
+    FFilter: array[0..8191] of Byte;   { one bit per value of PC and $FFFF }
+    procedure RebuildFilter;
+    function CpuHook(C: TM68000): Boolean;
+    procedure WriteTrace;
+  public
+    Bus: TLisaBus;
+    Cpu: TM68000;
+    Disk: TSonyImage;
+    Trace: Boolean;
+    TraceLines: QWord;
+    constructor Create(RamBytes: LongWord = DEFAULT_RAM);
+    destructor Destroy; override;
+    procedure LoadRomPair(const LoPath, HiPath: string);
+    procedure InsertDisk(const Path: string);
+    procedure SetHook(Addr: LongWord; Fn: TPCHook);
+    procedure RemoveHook(Addr: LongWord);
+    { Reset: SSP and PC from the ROM at physical 0, SR $2700. }
+    procedure PowerOn;
+    function Run(N: QWord): QWord;
+  end;
+
+implementation
+
+function ReadFileBytes(const Path: string): TBytes;
+var f: TFileStream;
+begin
+  f := TFileStream.Create(Path, fmOpenRead or fmShareDenyNone);
+  try
+    SetLength(Result, f.Size);
+    if f.Size > 0 then f.ReadBuffer(Result[0], f.Size);
+  finally
+    f.Free;
+  end;
+end;
+
+constructor TLisaMachine.Create(RamBytes: LongWord);
+begin
+  inherited Create;
+  Bus := TLisaBus.Create(RamBytes);
+  Bus.Mmu.Setup := True;
+  Bus.Mmu.Bringup := True;      { [TBD] as Machine(use_mmu=True) in Python }
+  Cpu := TM68000.Create(Bus);
+  Cpu.Hook := @CpuHook;
+end;
+
+destructor TLisaMachine.Destroy;
+begin
+  Cpu.Free;
+  Bus.Free;
+  Disk.Free;
+  inherited Destroy;
+end;
+
+procedure TLisaMachine.LoadRomPair(const LoPath, HiPath: string);
+var lo, hi, img: TBytes; i: Integer;
+begin
+  lo := ReadFileBytes(LoPath);
+  hi := ReadFileBytes(HiPath);
+  if Length(lo) <> Length(hi) then raise Exception.Create('ROM pair size mismatch');
+  SetLength(img, 2 * Length(lo));
+  for i := 0 to High(lo) do
+  begin
+    img[2 * i] := hi[i];
+    img[2 * i + 1] := lo[i];
+  end;
+  Bus.LoadRom(img);
+end;
+
+procedure TLisaMachine.InsertDisk(const Path: string);
+begin
+  FreeAndNil(Disk);
+  Disk := TSonyImage.LoadFromFile(Path);
+end;
+
+procedure TLisaMachine.RebuildFilter;
+var i: Integer; k: LongWord;
+begin
+  FillChar(FFilter, SizeOf(FFilter), 0);
+  for i := 0 to High(FHooks) do
+  begin
+    k := FHooks[i].Addr and $FFFF;
+    FFilter[k shr 3] := FFilter[k shr 3] or (1 shl (k and 7));
+  end;
+end;
+
+procedure TLisaMachine.SetHook(Addr: LongWord; Fn: TPCHook);
+var i: Integer;
+begin
+  Addr := Addr and $FFFFFF;
+  for i := 0 to High(FHooks) do
+    if FHooks[i].Addr = Addr then
+    begin
+      FHooks[i].Fn := Fn;
+      Exit;
+    end;
+  SetLength(FHooks, Length(FHooks) + 1);
+  FHooks[High(FHooks)].Addr := Addr;
+  FHooks[High(FHooks)].Fn := Fn;
+  RebuildFilter;
+end;
+
+procedure TLisaMachine.RemoveHook(Addr: LongWord);
+var i, j: Integer;
+begin
+  Addr := Addr and $FFFFFF;
+  for i := 0 to High(FHooks) do
+    if FHooks[i].Addr = Addr then
+    begin
+      for j := i to High(FHooks) - 1 do FHooks[j] := FHooks[j + 1];
+      SetLength(FHooks, Length(FHooks) - 1);
+      RebuildFilter;
+      Exit;
+    end;
+end;
+
+const HexDigits: array[0..15] of Char = '0123456789ABCDEF';
+
+procedure TLisaMachine.WriteTrace;
+{ <pc:6> <op:4> d0..d7 a0..a7 (8 each) <sr:4> <ctx> <setup>, upper-case hex;
+  the same line lisa_emu/tools/lockstep_trace.py prints. }
+var s: string[200]; n: Integer; op: Word;
+
+  procedure Put(V: LongWord; Digits: Integer);
+  var i: Integer;
+  begin
+    for i := Digits - 1 downto 0 do
+    begin
+      Inc(n);
+      s[n] := HexDigits[(V shr (4 * i)) and $F];
+    end;
+    Inc(n);
+    s[n] := ' ';
+  end;
+
+var i: Integer;
+begin
+  try
+    op := Bus.Fetch16(Cpu.PC, Cpu.Sup);
+  except
+    on EM68kBusError do Exit;    { Python takes the bus error before tracing }
+  end;
+  n := 0;
+  Put(Cpu.PC and $FFFFFF, 6);
+  Put(op, 4);
+  for i := 0 to 7 do Put(Cpu.D[i], 8);
+  for i := 0 to 7 do Put(Cpu.A[i], 8);
+  Put(Cpu.GetSR, 4);
+  Put(Bus.Mmu.Context and 3, 1);
+  Put(Ord(Bus.Mmu.Setup), 1);
+  SetLength(s, n - 1);
+  WriteLn(s);
+  Inc(TraceLines);
+end;
+
+function TLisaMachine.CpuHook(C: TM68000): Boolean;
+var k, pc: LongWord; i: Integer;
+begin
+  if Trace then WriteTrace;
+  pc := C.PC and $FFFFFF;
+  k := pc and $FFFF;
+  if (FFilter[k shr 3] and (1 shl (k and 7))) = 0 then Exit(False);
+  for i := 0 to High(FHooks) do
+    if FHooks[i].Addr = pc then Exit(FHooks[i].Fn(Self));
+  Result := False;
+end;
+
+procedure TLisaMachine.PowerOn;
+var ssp, pc: LongWord;
+begin
+  { Python reads the vectors from the RAM copy seeded with the ROM. }
+  ssp := (LongWord(Bus.Mem[0]) shl 24) or (LongWord(Bus.Mem[1]) shl 16) or
+         (LongWord(Bus.Mem[2]) shl 8) or Bus.Mem[3];
+  pc := (LongWord(Bus.Mem[4]) shl 24) or (LongWord(Bus.Mem[5]) shl 16) or
+        (LongWord(Bus.Mem[6]) shl 8) or Bus.Mem[7];
+  Cpu.SetSR($2700);
+  Cpu.A[7] := ssp;
+  Cpu.PC := pc;
+end;
+
+function TLisaMachine.Run(N: QWord): QWord;
+begin
+  Result := Cpu.Run(N);
+end;
+
+end.

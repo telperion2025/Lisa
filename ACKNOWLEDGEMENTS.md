@@ -46,7 +46,10 @@ MAME's Apple Lisa driver (https://github.com/mamedev/mame,
 `src/mame/apple/lisa*`; BSD-3-Clause; copyright holders Raphael Nabet and
 Olivier Galibert) and the rest of the MAME source were cloned on 2026-12-10
 and searched by keyword in the same search for the Workshop loader
-(`docs/research/progress-log.md`). No MAME code has been copied into this
+(`docs/research/progress-log.md`). On 2026-12-10 its MMU
+(`src/mame/apple/lisammu.cpp`) was read for the stack-segment limit rule,
+which the Lisa OS loader source then confirmed (see
+`docs/research/hardware-notes.md`). No MAME code has been copied into this
 repository.
 
 ### Musashi

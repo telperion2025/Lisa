@@ -1,0 +1,205 @@
+{ lisabus.pas - the Lisa's physical bus as the CPU sees it.
+
+  Port of the memory path in lisa_emu/core/cpu.py (_read, _write,
+  _lisa_ctrl) and lisa_emu/machine.py (ROM loading and the ROM overlay at 0).
+  Each access is translated once at its start address and then reaches,
+  in order:
+    1. the MMU control ports $FCE008-$FCE012 (any access triggers them);
+    2. in setup mode, the SORG/SLIM register window (offset $8000/$8008
+       within a 128 KB segment);
+    3. I/O space $FC0000-$FDFFFF (VIAs and placeholders, lisaio.pas);
+    4. the unpopulated RAM sockets from RamBytes to 2 MB: reads all ones,
+       writes lost (lets ROM H size memory itself);
+    5. the ROM at $FE0000-$FFFFFF (16 KB, mirrored; writes ignored);
+    6. [TBD] the boot-ROM overlay at physical 0: reads return ROM bytes
+       until the byte has been written;
+    7. RAM.
+
+  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+unit lisabus;
+
+{$mode objfpc}{$H+}{$R-}{$Q-}{$inline on}
+
+interface
+
+uses m68k, lisammu, lisaio;
+
+const
+  PHYS_SIZE = $1000000;
+  ROM_BASE = $FE0000;
+
+type
+  TLisaBus = class(TM68kBus)
+  public
+    Mem: array of Byte;          { 16 MB, indexed by physical address }
+    Mmu: TLisaMMU;
+    IO: TLisaIO;
+    RamBytes: LongWord;
+    Rom: array of Byte;          { boot ROM image, also the overlay at 0 }
+    OverlayDirty: array of Boolean;
+    constructor Create(ARamBytes: LongWord);
+    destructor Destroy; override;
+    procedure LoadRom(const Image: array of Byte);
+    function ReadN(Addr: LongWord; N: Integer; Sup: Boolean; Fetch: Boolean): LongWord;
+    procedure WriteN(Addr: LongWord; N: Integer; Value: LongWord; Sup: Boolean);
+    { Hook writes: translate, then store to RAM directly (no I/O, ROM or
+      hole checks), marking overlay bytes written, as the Python hooks do. }
+    procedure PokeLogical(Addr: LongWord; Value: Byte; Sup: Boolean);
+    function Read8(Addr: LongWord; Sup: Boolean): Byte; override;
+    function Read16(Addr: LongWord; Sup: Boolean): Word; override;
+    function Read32(Addr: LongWord; Sup: Boolean): LongWord; override;
+    function Fetch16(Addr: LongWord; Sup: Boolean): Word; override;
+    procedure Write8(Addr: LongWord; Value: Byte; Sup: Boolean); override;
+    procedure Write16(Addr: LongWord; Value: Word; Sup: Boolean); override;
+    procedure Write32(Addr: LongWord; Value: LongWord; Sup: Boolean); override;
+  private
+    function Ctrl(Phys: LongWord; IsWrite: Boolean; Value: LongWord; out V: LongWord): Boolean;
+  end;
+
+implementation
+
+constructor TLisaBus.Create(ARamBytes: LongWord);
+begin
+  inherited Create;
+  SetLength(Mem, PHYS_SIZE);
+  RamBytes := ARamBytes;
+  Mmu := TLisaMMU.Create;
+  IO := TLisaIO.Create;
+end;
+
+destructor TLisaBus.Destroy;
+begin
+  Mmu.Free;
+  IO.Free;
+  inherited Destroy;
+end;
+
+procedure TLisaBus.LoadRom(const Image: array of Byte);
+var off: LongWord;
+begin
+  SetLength(Rom, Length(Image));
+  Move(Image[0], Rom[0], Length(Image));
+  SetLength(OverlayDirty, Length(Image));
+  FillChar(OverlayDirty[0], Length(Image), 0);
+  off := ROM_BASE;
+  while off + LongWord(Length(Image)) <= PHYS_SIZE do
+  begin
+    Move(Image[0], Mem[off], Length(Image));
+    off := off + LongWord(Length(Image));
+  end;
+  Move(Image[0], Mem[0], Length(Image));   { seed RAM under the overlay }
+end;
+
+function TLisaBus.Ctrl(Phys: LongWord; IsWrite: Boolean; Value: LongWord; out V: LongWord): Boolean;
+var off: LongWord;
+begin
+  V := 0;
+  Result := True;
+  case Phys of
+    $FCE010: Mmu.Setup := True;
+    $FCE012: Mmu.Setup := False;
+    $FCE008: Mmu.Context := Mmu.Context and not 1;
+    $FCE00A: Mmu.Context := Mmu.Context or 1;
+    $FCE00C: Mmu.Context := Mmu.Context and not 2;
+    $FCE00E: Mmu.Context := Mmu.Context or 2;
+  else
+    if Mmu.Setup then
+    begin
+      off := Phys and $1FFFF;
+      if (off = $8000) or (off = $8008) then
+      begin
+        if IsWrite then Mmu.WriteReg(Phys, Word(Value))
+        else V := Mmu.ReadReg(Phys);
+        Exit;
+      end;
+    end;
+    Result := False;
+  end;
+end;
+
+function TLisaBus.ReadN(Addr: LongWord; N: Integer; Sup: Boolean; Fetch: Boolean): LongWord;
+var phys, mask, v: LongWord; i: Integer; iov: Integer; dirty: Boolean;
+begin
+  phys := Mmu.Translate(Addr, False, Sup);
+  if N = 4 then mask := $FFFFFFFF else mask := (LongWord(1) shl (8 * N)) - 1;
+  if phys >= $FC0000 then
+  begin
+    if Ctrl(phys, False, 0, v) then Exit(v and mask);
+    if not Fetch then
+    begin
+      iov := IO.Read(phys);
+      if iov >= 0 then Exit(LongWord(iov) and mask);
+    end;
+  end
+  else if Mmu.Setup and (((phys and $1FFFF) = $8000) or ((phys and $1FFFF) = $8008)) then
+  begin
+    Ctrl(phys, False, 0, v);
+    Exit(v and mask);
+  end;
+  if (phys >= RamBytes) and (phys < $200000) then Exit(mask);
+  if (phys + LongWord(N) - 1 < LongWord(Length(Rom))) then
+  begin
+    dirty := False;
+    for i := 0 to N - 1 do
+      if OverlayDirty[phys + LongWord(i)] then dirty := True;
+    if not dirty then
+    begin
+      v := 0;
+      for i := 0 to N - 1 do v := (v shl 8) or Rom[phys + LongWord(i)];
+      Exit(v);
+    end;
+  end;
+  v := 0;
+  for i := 0 to N - 1 do v := (v shl 8) or Mem[(phys + LongWord(i)) and $FFFFFF];
+  Result := v;
+end;
+
+procedure TLisaBus.WriteN(Addr: LongWord; N: Integer; Value: LongWord; Sup: Boolean);
+var phys, v: LongWord; i: Integer;
+begin
+  phys := Mmu.Translate(Addr, True, Sup);
+  if N < 4 then Value := Value and ((LongWord(1) shl (8 * N)) - 1);
+  if Ctrl(phys, True, Value, v) then Exit;
+  if IO.Write(phys, Value) then Exit;
+  if (phys >= RamBytes) and (phys < $200000) then Exit;
+  { ROM: each 16 KB mirror from $FE0000 is write-protected as a whole. }
+  if (phys >= ROM_BASE) and ((phys and $3FFF) + LongWord(N) - 1 <= $3FFF) then Exit;
+  if phys + LongWord(N) - 1 < LongWord(Length(Rom)) then
+    for i := 0 to N - 1 do OverlayDirty[phys + LongWord(i)] := True;
+  for i := N - 1 downto 0 do
+  begin
+    Mem[(phys + LongWord(i)) and $FFFFFF] := Byte(Value);
+    Value := Value shr 8;
+  end;
+end;
+
+procedure TLisaBus.PokeLogical(Addr: LongWord; Value: Byte; Sup: Boolean);
+var phys: LongWord;
+begin
+  phys := Mmu.Translate(Addr and $FFFFFF, True, Sup) and $FFFFFF;
+  Mem[phys] := Value;
+  if phys < LongWord(Length(Rom)) then OverlayDirty[phys] := True;
+end;
+
+function TLisaBus.Read8(Addr: LongWord; Sup: Boolean): Byte;
+begin Result := Byte(ReadN(Addr, 1, Sup, False)); end;
+
+function TLisaBus.Read16(Addr: LongWord; Sup: Boolean): Word;
+begin Result := Word(ReadN(Addr, 2, Sup, False)); end;
+
+function TLisaBus.Read32(Addr: LongWord; Sup: Boolean): LongWord;
+begin Result := ReadN(Addr, 4, Sup, False); end;
+
+function TLisaBus.Fetch16(Addr: LongWord; Sup: Boolean): Word;
+begin Result := Word(ReadN(Addr, 2, Sup, True)); end;
+
+procedure TLisaBus.Write8(Addr: LongWord; Value: Byte; Sup: Boolean);
+begin WriteN(Addr, 1, Value, Sup); end;
+
+procedure TLisaBus.Write16(Addr: LongWord; Value: Word; Sup: Boolean);
+begin WriteN(Addr, 2, Value, Sup); end;
+
+procedure TLisaBus.Write32(Addr: LongWord; Value: LongWord; Sup: Boolean);
+begin WriteN(Addr, 4, Value, Sup); end;
+
+end.

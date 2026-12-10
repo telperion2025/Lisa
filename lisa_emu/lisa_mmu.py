@@ -165,11 +165,12 @@ class LisaMMU:
         # Limit check.
         # OS LDASM (source-LDASM.TEXT.unix.txt): for non-stack segments the
         # limit byte is 2's complement of page count ($00 = full segment,
-        # $FF = 1 page). For stack segments (type $600) the limit is stored
-        # as linear (page_count-1) and the origin is pre-adjusted by the OS.
+        # $FF = 1 page). For a stack segment (type $600) of L pages the OS
+        # stores L-1 and moves the origin to origin + L - $100, so the valid
+        # pages are the top L of the segment: page >= $FF - limit [C]
+        # (MAME lisammu.cpp agrees [S]). Stacks grow down from the top.
         if type_field == SLIM_TYPE_STACK:
-            # Stack: linear limit (pages-1). Valid when page <= limit.
-            if page > limit:
+            if page < 0xFF - limit:
                 raise LisaBusError(
                     f"MMU stack limit fault: ctx={ctx} seg={segno:#x} page={page:#x} limit={limit:#x} addr={logical_addr:#x}")
         else:

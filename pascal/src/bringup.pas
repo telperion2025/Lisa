@@ -1,0 +1,278 @@
+{ bringup.pas - [TBD] bring-up PC hooks that stand in for unmodelled hardware.
+
+  Ports of the hooks in lisa_emu/machine.py (install_floppy_boot_stub,
+  install_loader_iwm_poll_stub) and the three boot-forcing hooks in
+  lisa_emu/tools/cloader_trace.py, kept identical so the Pascal and Python
+  boots can be compared step by step. Every one of them is a placeholder:
+  each goes when the hardware it fakes (COPS, IWM/6504 floppy controller,
+  ProFile handshake) is modelled.
+
+  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+unit bringup;
+
+{$mode objfpc}{$H+}{$R-}{$Q-}
+
+interface
+
+uses machine;
+
+{ Floppy boot stubs and the Workshop loader shims (machine.py). }
+procedure InstallFloppyBootStubs(M: TLisaMachine);
+{ The cloader_trace boot path: force the floppy boot and skip the COPS
+  keyboard/boot-device checks, and turn on the COPS ready-line shim. }
+procedure InstallBootForcing(M: TLisaMachine);
+
+implementation
+
+uses m68k, sonydisk;
+
+var
+  ForcedBoot: Boolean;
+
+{ --- helpers ------------------------------------------------------------ }
+
+function Rts(M: TLisaMachine): LongWord;
+begin
+  Result := M.Bus.Read32(M.Cpu.A[7], M.Cpu.Sup);
+  M.Cpu.A[7] := M.Cpu.A[7] + 4;
+end;
+
+procedure Flags(M: TLisaMachine; N, Z, V, C: Boolean);
+begin
+  M.Cpu.FN := N; M.Cpu.FZ := Z; M.Cpu.FV := V; M.Cpu.FC := C;
+end;
+
+procedure Poke(M: TLisaMachine; Addr: LongWord; const Buf: array of Byte; Count: Integer);
+var i: Integer;
+begin
+  for i := 0 to Count - 1 do
+    M.Bus.PokeLogical(Addr + LongWord(i), Buf[i], M.Cpu.Sup);
+end;
+
+{ Success return used by several handshake stubs: D0 = 0, Z set, RTS. }
+function ReturnOK(M: TLisaMachine): Boolean;
+begin
+  M.Cpu.D[0] := 0;
+  Flags(M, False, True, False, False);
+  M.Cpu.PC := Rts(M);
+  Result := True;
+end;
+
+{ --- ROM H floppy boot path --------------------------------------------- }
+
+{ FE1D70/FE1D76: read a sector. D1 = $xxxxSSTT (sector, track), side 0;
+  12-byte tag to (A1), 512 bytes to (A2). }
+function HookReadSector(M: TLisaMachine): Boolean;
+var tag: array[0..11] of Byte; data: array[0..511] of Byte;
+    bufA1, bufA2, d1: LongWord; block: Integer;
+begin
+  if M.Disk = nil then Exit(False);
+  bufA1 := M.Cpu.A[1] and $FFFFFF;
+  bufA2 := M.Cpu.A[2] and $FFFFFF;
+  d1 := M.Cpu.D[1];
+  block := AddressToBlock(0, d1 and $FF, (d1 shr 8) and $FF, M.Disk.Sides);
+  if block >= 0 then
+  begin
+    M.Disk.ReadBlock(block, data);
+    M.Disk.ReadTag(block, tag);
+  end
+  else
+  begin
+    { fallback: linear block number in D0; no tag }
+    block := M.Cpu.D[0] and $FFFF;
+    FillChar(tag, SizeOf(tag), 0);
+    if not M.Disk.ReadBlock(block, data) then
+    begin
+      Flags(M, False, False, False, True);
+      M.Cpu.D[0] := $FFFFFFFF;
+      M.Cpu.PC := Rts(M);
+      Exit(True);
+    end;
+  end;
+  Poke(M, bufA1, tag, 12);
+  Poke(M, bufA2, data, 512);
+  Result := ReturnOK(M);
+end;
+
+function HookHandshakeOK(M: TLisaMachine): Boolean;
+begin
+  Result := ReturnOK(M);
+end;
+
+{ FE1B9A: floppy probe. Succeeds (C clear, D3 low byte 1) when block 0's
+  tag carries the $AAAA boot signature. }
+function HookFloppyProbe(M: TLisaMachine): Boolean;
+var tag: array[0..11] of Byte; ok: Boolean;
+begin
+  ok := M.Disk <> nil;
+  if ok then
+  begin
+    M.Disk.ReadTag(0, tag);
+    ok := ((tag[4] shl 8) or tag[5]) = $AAAA;
+  end;
+  if not ok then
+  begin
+    Flags(M, False, False, False, True);
+    M.Cpu.D[0] := 0;
+  end
+  else
+  begin
+    M.Cpu.D[3] := (M.Cpu.D[3] and $FFFFFF00) or 1;
+    Flags(M, False, False, False, False);
+  end;
+  M.Cpu.PC := Rts(M);
+  Result := True;
+end;
+
+{ FE1C82 (one shot): load block 0's tag at $1FFF4 and the first 400 blocks
+  at $20000 and $7F000 (logical) and physical $880000, then jump to the
+  ROM's JMP (A2) at FE1C96. }
+function HookBootLoad(M: TLisaMachine): Boolean;
+var tag: array[0..11] of Byte; data: array[0..511] of Byte; i, n: Integer;
+begin
+  if M.Disk = nil then Exit(False);
+  M.Disk.ReadTag(0, tag);
+  Poke(M, $01FFF4, tag, 12);
+  n := M.Disk.BlockCount;
+  if n > 400 then n := 400;
+  for i := 0 to n - 1 do
+  begin
+    M.Disk.ReadBlock(i, data);
+    Poke(M, $020000 + LongWord(i) * 512, data, 512);
+    Poke(M, $07F000 + LongWord(i) * 512, data, 512);
+    Move(data[0], M.Bus.Mem[$880000 + i * 512], 512);
+  end;
+  M.RemoveHook($FE1C82);
+  M.Cpu.PC := $FE1C96;
+  Result := True;
+end;
+
+{ --- Workshop boot-runtime shims ------------------------------------------ }
+
+function HookPlainRts(M: TLisaMachine): Boolean;          { 8800AE }
+begin
+  M.Cpu.PC := Rts(M);
+  Result := True;
+end;
+
+function HookIOWrapper(M: TLisaMachine): Boolean;         { 8800CE }
+var a6, ret: LongWord; z: array[0..0] of Byte; one: array[0..0] of Byte;
+begin
+  a6 := M.Cpu.A[6] and $FFFFFF;
+  z[0] := 0; one[0] := 1;
+  Poke(M, a6 + 5, z, 1);         { error = 0 }
+  Poke(M, a6 + 8, one, 1);       { done = 1 }
+  ret := M.Bus.Read32(M.Cpu.A[7], M.Cpu.Sup);
+  M.Cpu.A[7] := M.Cpu.A[7] + 6;
+  M.Cpu.PC := ret;
+  Result := True;
+end;
+
+function HookSkipFatal(M: TLisaMachine): Boolean;         { 880CF8 }
+var ret: LongWord;
+begin
+  ret := M.Bus.Read32(M.Cpu.A[7], M.Cpu.Sup);
+  M.Cpu.A[7] := M.Cpu.A[7] + 6;
+  M.Cpu.PC := ret;
+  Result := True;
+end;
+
+function HookPatchDB56(M: TLisaMachine): Boolean;         { 882544 }
+const one: array[0..3] of Byte = (0, 0, 0, 1);
+begin
+  Poke(M, M.Cpu.A[7] and $FFFFFF, one, 4);
+  Result := False;
+end;
+
+function HookGuardStore(M: TLisaMachine): Boolean;        { 881360 }
+var a0: LongWord;
+begin
+  a0 := M.Cpu.A[0] and $FFFFFF;
+  if (a0 >= $900000) or (a0 < $2000) then
+  begin
+    M.Cpu.PC := (M.Cpu.PC + 2) and $FFFFFF;
+    Exit(True);
+  end;
+  Result := False;
+end;
+
+function HookCopyLoopGuard(M: TLisaMachine): Boolean;     { 20581A }
+begin
+  if (M.Cpu.A[2] > $FFFFFF) or (M.Cpu.D[0] > $FFFFFF) then
+    M.Cpu.A[2] := M.Cpu.D[0] + 4;
+  Result := False;
+end;
+
+function HookDivisorGuard(M: TLisaMachine): Boolean;      { 882926 }
+begin
+  if M.Cpu.D[1] = 0 then M.Cpu.D[1] := $200;
+  Result := False;
+end;
+
+function HookLoaderIWMPoll(M: TLisaMachine): Boolean;     { 7F0B8 }
+begin
+  M.Cpu.PC := (M.Cpu.PC + $10) and $FFFFFFFF;
+  Result := True;
+end;
+
+{ --- cloader_trace boot forcing ------------------------------------------- }
+
+function HookFE0AE2(M: TLisaMachine): Boolean;
+begin
+  M.Cpu.D[0] := 1;
+  Result := False;
+end;
+
+function HookForceBoot(M: TLisaMachine): Boolean;         { FE2DC6, once }
+begin
+  if ForcedBoot then Exit(False);
+  ForcedBoot := True;
+  M.Cpu.PC := $FE16E6;
+  Result := True;
+end;
+
+function HookForceFloppySel(M: TLisaMachine): Boolean;    { FE1754 }
+begin
+  M.Cpu.D[0] := (M.Cpu.D[0] and $FFFFFF00) or 1;
+  M.Bus.Mem[$01B3] := 1;   { raw RAM write, as in Python (no overlay mark) }
+  Result := False;
+end;
+
+procedure InstallFloppyBootStubs(M: TLisaMachine);
+begin
+  M.SetHook($FE1D70, @HookReadSector);
+  M.SetHook($FE1D76, @HookReadSector);
+  M.SetHook($FE2132, @HookHandshakeOK);
+  M.SetHook($FE2122, @HookHandshakeOK);
+  M.SetHook($FE211A, @HookHandshakeOK);
+  M.SetHook($FE1A36, @HookHandshakeOK);
+  M.SetHook($FE1B9A, @HookFloppyProbe);
+  M.SetHook($FE1E04, @HookHandshakeOK);
+  M.SetHook($FE1E72, @HookHandshakeOK);
+  M.SetHook($FE1C82, @HookBootLoad);
+  M.SetHook($8800AE, @HookPlainRts);
+  M.SetHook($7F00AE, @HookPlainRts);
+  M.SetHook($8800CE, @HookIOWrapper);
+  M.SetHook($7F00CE, @HookIOWrapper);
+  M.SetHook($880CF8, @HookSkipFatal);
+  M.SetHook($7F0CF8, @HookSkipFatal);
+  M.SetHook($882544, @HookPatchDB56);
+  M.SetHook($7F2544, @HookPatchDB56);
+  M.SetHook($881360, @HookGuardStore);
+  M.SetHook($7F1360, @HookGuardStore);
+  M.SetHook($20581A, @HookCopyLoopGuard);
+  M.SetHook($882926, @HookDivisorGuard);
+  M.SetHook($7F2926, @HookDivisorGuard);
+  M.SetHook($07F0B8, @HookLoaderIWMPoll);
+end;
+
+procedure InstallBootForcing(M: TLisaMachine);
+begin
+  ForcedBoot := False;
+  M.Bus.IO.Via2.CopsReadyStub := True;
+  M.SetHook($FE0AE2, @HookFE0AE2);
+  M.SetHook($FE2DC6, @HookForceBoot);
+  M.SetHook($FE1754, @HookForceFloppySel);
+end;
+
+end.

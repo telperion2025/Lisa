@@ -90,6 +90,14 @@ DTC/IA; RM248.M.TEXT equates match):
     ROM names bit 6 INVIDBIT — revision/name discrepancy to resolve.) [S/TBD]
 - This is Apple's own MMU design, *not* a Motorola 68851-style paged MMU.
 
+**Stack segments [C, 2026-12-10].** For a stack segment (SLIM type $6) of
+L pages, the OS loader (`OS/source-LDASM.TEXT`, "if access = stack") stores
+L-1 in the SLIM length byte and moves the origin to origin + L - $100. The
+valid pages are therefore the top L of the segment: page >= $FF - limit,
+and the stack grows down from the top. MAME's `lisammu.cpp` uses the same
+rule [S]. The emulator previously allowed pages 0..limit, which made the
+Workshop loader's switch to user mode end in a double bus fault.
+
 [TBD] Exact SLIM access-control bit semantics for read-only/stack cases (clean
 manual table or more RM248 evidence); “page invalid / not allowed” exception
 vector confirmation beyond bus error; confirm status-bit polarity (manual text

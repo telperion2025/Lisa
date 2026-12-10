@@ -122,7 +122,7 @@ class TestSwapExt(unittest.TestCase):
 
     def test_ext_w(self):
         _, _, d0 = run(["MOVE.L #$000000FF, D0", "EXT.W D0", "STOP #$2700"])
-        self.assertEqual(d0, 0xFFFFFFFF)
+        self.assertEqual(d0, 0x0000FFFF)  # EXT.W keeps the high word
 
     def test_ext_l(self):
         _, _, d0 = run(["MOVE.L #$00008000, D0", "EXT.L D0", "STOP #$2700"])

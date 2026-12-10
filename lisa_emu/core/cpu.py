@@ -863,7 +863,19 @@ class Emu68k:
             f[2] = (v >> 1) & 1
             f[3] = v & 1
 
+        ssp_saved = 0
+
         def set_sr(v: int) -> None:
+            # Changing S swaps the active stack pointer: A7 is the SSP in
+            # supervisor mode and the USP in user mode (68000 PRM).
+            nonlocal usp, ssp_saved
+            if (v ^ self._sr) & 0x2000:
+                if v & 0x2000:
+                    usp = a[7]
+                    a[7] = ssp_saved
+                else:
+                    ssp_saved = a[7]
+                    a[7] = usp
             self._sr = v & 0xFFFF
             set_ccr(v & 0x1F)
 
@@ -1400,11 +1412,12 @@ class Emu68k:
                     xf = (cc >> 4) & 1
                     continue
                 if op == 0x4AFC:                          # ILLEGAL
-                    set_sr(get_sr() | 0x2000)
+                    old_sr = get_sr()  # push the SR from before the exception
+                    set_sr(old_sr | 0x2000)
                     a[7] = (a[7] - 4) & _68_MAX
                     self._write(a[7], 4, pc)
                     a[7] = (a[7] - 2) & _68_MAX
-                    self._write(a[7], 2, get_sr())
+                    self._write(a[7], 2, old_sr)
                     pc = self._read(4 * 4, 4) & _68_MAX
                     continue
                 if op in (0x4E7A, 0x4E7B):                # MOVEC
@@ -1582,11 +1595,12 @@ class Emu68k:
                         continue
                     if md_src == 0:
                         # Divide by zero exception (vector 5)
-                        set_sr(get_sr() | 0x2000)
+                        old_sr = get_sr()  # push the SR from before the exception
+                        set_sr(old_sr | 0x2000)
                         a[7] = (a[7] - 4) & _68_MAX
                         self._write(a[7], 4, pc)
                         a[7] = (a[7] - 2) & _68_MAX
-                        self._write(a[7], 2, get_sr())
+                        self._write(a[7], 2, old_sr)
                         pc = self._read(5 * 4, 4) & _68_MAX
                         continue
                     if md_wide:
@@ -1660,11 +1674,12 @@ class Emu68k:
                     continue
                 if (op & 0xFFF0) == 0x4E40:               # TRAP
                     vec = 32 + (op & 0xF)
-                    set_sr(get_sr() | 0x2000)
+                    old_sr = get_sr()  # push the SR from before the exception
+                    set_sr(old_sr | 0x2000)
                     a[7] = (a[7] - 4) & _68_MAX
                     self._write(a[7], 4, pc)
                     a[7] = (a[7] - 2) & _68_MAX
-                    self._write(a[7], 2, get_sr())
+                    self._write(a[7], 2, old_sr)
                     pc = self._read(vec * 4, 4) & _68_MAX
                     continue
                 if (op & 0xFFC0) == 0x4EC0:
@@ -1761,11 +1776,12 @@ class Emu68k:
                     f[2] = f[3] = 0
                     if value < 0 or value > bound:
                         # CHK exception (vector 6)
-                        set_sr(get_sr() | 0x2000)
+                        old_sr = get_sr()  # push the SR from before the exception
+                        set_sr(old_sr | 0x2000)
                         a[7] = (a[7] - 4) & _68_MAX
                         self._write(a[7], 4, pc)
                         a[7] = (a[7] - 2) & _68_MAX
-                        self._write(a[7], 2, get_sr())
+                        self._write(a[7], 2, old_sr)
                         pc = self._read(6 * 4, 4) & _68_MAX
                     continue
                 if (op & 0xFFF8) == 0x4848:               # BKPT
@@ -1828,11 +1844,12 @@ class Emu68k:
                     size = (op >> 6) & 3
                     if size == 3:
                         raise AsmError("bad 68000 immediate size")
-                    c, pc = self._ea(d, a, (op >> 3) & 7, op & 7, size, pc)
+                    # The immediate comes before the EA's extension words.
                     width = 4 if size == 2 else 2
-                    ival = self._read(pc, width)
-                    pc = (pc + width) & _68_MAX
                     mask = (1 << self._bits(size)) - 1
+                    ival = self._read(pc, width) & mask
+                    pc = (pc + width) & _68_MAX
+                    c, pc = self._ea(d, a, (op >> 3) & 7, op & 7, size, pc)
                     bv = self._get(c, size, d, a)
                     if opn == 0x0C00:
                         r = (bv - ival) & mask
@@ -1929,8 +1946,9 @@ class Emu68k:
                 if (op & 0xFFF8) in (0x4880, 0x48C0):
                     dn = op & 7
                     if (op & 0xFFF8) == 0x4880:
+                        # EXT.W: byte to word; the high word is kept (68000 PRM).
                         v = d[dn] & 0xFF
-                        r = v | (0xFFFFFF00 if v & 0x80 else 0)
+                        r = (d[dn] & 0xFFFF0000) | v | (0xFF00 if v & 0x80 else 0)
                     else:
                         v = d[dn] & 0xFFFF
                         r = v | (0xFFFF0000 if v & 0x8000 else 0)
@@ -1958,11 +1976,12 @@ class Emu68k:
                         if opn == 0x81C0:
                             divisor = self._signed16(v)
                             if divisor == 0:
-                                set_sr(get_sr() | 0x2000)
+                                old_sr = get_sr()  # push the SR from before the exception
+                                set_sr(old_sr | 0x2000)
                                 a[7] = (a[7] - 4) & _68_MAX
                                 self._write(a[7], 4, pc)
                                 a[7] = (a[7] - 2) & _68_MAX
-                                self._write(a[7], 2, get_sr())
+                                self._write(a[7], 2, old_sr)
                                 pc = self._read(5 * 4, 4) & _68_MAX
                                 continue
                             quot = int(dividend / divisor)
@@ -1970,11 +1989,12 @@ class Emu68k:
                         else:
                             divisor = v
                             if divisor == 0:
-                                set_sr(get_sr() | 0x2000)
+                                old_sr = get_sr()  # push the SR from before the exception
+                                set_sr(old_sr | 0x2000)
                                 a[7] = (a[7] - 4) & _68_MAX
                                 self._write(a[7], 4, pc)
                                 a[7] = (a[7] - 2) & _68_MAX
-                                self._write(a[7], 2, get_sr())
+                                self._write(a[7], 2, old_sr)
                                 pc = self._read(5 * 4, 4) & _68_MAX
                                 continue
                             quot = dividend // divisor
@@ -2012,9 +2032,9 @@ class Emu68k:
                     if (op & 0x00C0) == 0x00C0:
                         shift_ea, pc = self._ea(d, a, (op >> 3) & 7, op & 7, 1, pc)
                         v = self._get(shift_ea, 1, d, a)
-                        index = (op >> 9) & 7
-                        typ = index >> 1
-                        direction = index & 1
+                        # Memory form: bits 10-9 type, bit 8 direction (68000 PRM).
+                        typ = (op >> 9) & 3
+                        direction = (op >> 8) & 1
                         count = 1
                         width = 1
                     else:
@@ -2070,13 +2090,18 @@ class Emu68k:
                                     carry = value & 1
                                     new = (value >> 1) | (carry << (bits - 1))
                             value = new
-                        if typ != 2:
-                            xf = carry
+                        if typ in (0, 1):
+                            xf = carry  # shifts set X; rotates leave it (ROXL/ROXR set it above)
                         self._flags(f, value, width, carry, over)
                         if shift_ea is None:
                             d[dn] = (d[dn] & ~mask) | value
                         else:
                             self._set(shift_ea, width, value, d, a)
+                    else:
+                        # Count 0: N and Z from the operand, V cleared, C cleared
+                        # (ROXL/ROXR: C = X), X unchanged (68000 PRM).
+                        bits = self._bits(width)
+                        self._flags(f, v & ((1 << bits) - 1), width, xf if typ == 2 else 0, 0)
                     continue
                 if (op & 0xF1C0) in (0x0100, 0x0140, 0x0180, 0x01C0):
                     opn = op & 0xF1C0
@@ -2133,28 +2158,30 @@ class Emu68k:
                     continue
                 if op == 0x4E76:                          # TRAPV
                     if f[2]:
-                        set_sr(get_sr() | 0x2000)
+                        old_sr = get_sr()  # push the SR from before the exception
+                        set_sr(old_sr | 0x2000)
                         a[7] = (a[7] - 4) & _68_MAX
                         self._write(a[7], 4, pc)
                         a[7] = (a[7] - 2) & _68_MAX
-                        self._write(a[7], 2, get_sr())
+                        self._write(a[7], 2, old_sr)
                         pc = self._read(7 * 4, 4) & _68_MAX
                     continue
                 if op == 0x4E70:                          # RESET
                     continue
                 if op == 0x4E73:                          # RTE
+                    # Pop SR and PC from the supervisor stack, then switch.
                     sr = self._read(a[7], 2)
-                    a[7] = (a[7] + 2) & _68_MAX
+                    pc = self._read((a[7] + 2) & _68_MAX, 4) & _68_MAX
+                    a[7] = (a[7] + 6) & _68_MAX
                     set_sr(sr)
-                    pc = self._read(a[7], 4) & _68_MAX
-                    a[7] = (a[7] + 4) & _68_MAX
                     continue
                 if op == 0x4AFC:                          # ILLEGAL
-                    set_sr(get_sr() | 0x2000)
+                    old_sr = get_sr()  # push the SR from before the exception
+                    set_sr(old_sr | 0x2000)
                     a[7] = (a[7] - 4) & _68_MAX
                     self._write(a[7], 4, pc)
                     a[7] = (a[7] - 2) & _68_MAX
-                    self._write(a[7], 2, get_sr())
+                    self._write(a[7], 2, old_sr)
                     pc = self._read(4 * 4, 4) & _68_MAX
                     continue
                 if op == 0x4E72:                          # STOP
@@ -2394,7 +2421,8 @@ class Emu68k:
                         if dst[0] in ("d", "a"):
                             v = (v | 0xFFFF0000) & _68_MAX
                     self._set(dst, size, v, d, a)
-                    self._flags(f, v, size, 0, 0)
+                    if dst[0] != "a":  # MOVEA leaves the flags (68000 PRM)
+                        self._flags(f, v, size, 0, 0)
                     continue
                 # ABCD
                 if (op & 0xF1F0) == 0xC100:
@@ -2493,6 +2521,7 @@ class Emu68k:
                         over = int(((bv ^ av) & (bv ^ r) & sign) != 0)
                     self._set(dst, size, r, d, a)
                     self._flags(f, r, size, carry, over)
+                    xf = carry  # ADD and SUB set X as C (68000 PRM)
                     continue
                 if (op & 0xFF00) in (0x4200, 0x4A00):
                     baseop = op & 0xFF00
@@ -2504,7 +2533,8 @@ class Emu68k:
                     mask = (1 << bits) - 1
                     if baseop == 0x4200:
                         self._set(c, size, 0, d, a)
-                        f[0] = f[1] = f[2] = f[3] = 0
+                        f[0] = f[2] = f[3] = 0
+                        f[1] = 1  # CLR sets Z (68000 PRM)
                     elif baseop == 0x4A00:
                         v = self._get(c, size, d, a)
                         f[0] = (v >> (bits - 1)) & 1
@@ -2546,8 +2576,10 @@ class Emu68k:
                     disp = self._signed16(imm(2))
                     base = (pc - 2) & _68_MAX  # displacement relative to extension word
                     if not self._cond(cc, f[0], f[1], f[2], f[3]):
-                        d[dn] = (d[dn] - 1) & 0xFFFF
-                        if d[dn] != 0xFFFF:
+                        # Only the low word counts; the high word is kept (68000 PRM).
+                        cnt = (d[dn] - 1) & 0xFFFF
+                        d[dn] = (d[dn] & 0xFFFF0000) | cnt
+                        if cnt != 0xFFFF:
                             pc = (base + disp) & _68_MAX
                     continue
                 if (op & 0xF000) == 0x5000:
@@ -2585,6 +2617,7 @@ class Emu68k:
                         over = int((~(v ^ data) & (v ^ r) & sign) != 0)
                     self._set(c, size, r, d, a)
                     self._flags(f, r, size, carry, over)
+                    xf = carry  # ADDQ/SUBQ set X as C (68000 PRM)
                     continue
                 # 68000 A-line / F-line traps (vectors 10 / 11) for unimplemented
                 # opcodes. Real 68000 takes exception; Lisa/Mac ROMs use A-line.

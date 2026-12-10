@@ -88,6 +88,22 @@ Registers as 8 hex digits. Step counts from 1.
   cases are Musashi's own deviations (MOVE16 accepted in 68000 mode, DIVS
   $80000000/-1, flags on divide by zero). 35.5M instructions/s on a flat
   RAM bus (Python: 85,000).
+- 2026-12-10: `lisammu`, `lisabus`, `lisaio`, `sonydisk`, `machine`,
+  `bringup` and `lisarun` ported. `make lockstep` runs the Python and Pascal
+  boots side by side through pipes: the first 8,000,000 steps match
+  register for register. Getting there exposed Python CPU bugs (fixed in
+  Python, as this spec planned): CLR left Z clear; ADD, SUB, ADDQ and SUBQ
+  did not set X; ROL/ROR changed X; zero-count shifts left the flags;
+  memory shifts decoded type and direction from the wrong bits; MOVEA set
+  flags; DBcc cleared the high word; EXT.W extended into the high word;
+  ORI/ANDI/SUBI/ADDI/EORI/CMPI read the EA before the immediate; there was
+  one stack pointer; exceptions pushed an SR with S already set; RTE popped
+  the PC after switching stacks. Both MMUs also had the stack-segment limit
+  inverted (see hardware-notes). With these fixed, the boot no longer stops
+  at loader error 10730: the Workshop loader switches to user mode and runs
+  on (100M steps in 7.8 s in Pascal, about 13M steps/s with MMU and I/O).
+  The bus-error frame still differs (Python stacks 6 bytes, Pascal the
+  68000's 14); no bus error occurs in the first 8M steps.
 
 ## Order of work
 

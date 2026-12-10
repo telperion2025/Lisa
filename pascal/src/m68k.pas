@@ -61,6 +61,9 @@ type
     SRHigh: Word;
     FX, FN, FZ, FV, FC: Boolean;
     Stopped: Boolean;
+    { Double bus fault: a bus error while stacking a bus-error frame halts
+      the 68000 until reset. }
+    Halted: Boolean;
     Steps: QWord;
     LastException: Integer;          { vector taken by the last Step, or 0 }
     Hook: TM68kHook;
@@ -261,6 +264,7 @@ begin
   SRHigh := $2700;
   FX := False; FN := False; FZ := False; FV := False; FC := False;
   Stopped := False;
+  Halted := False;
   A[7] := FBus.Read32(0, True);
   PC := FBus.Read32(4, True);
 end;
@@ -348,8 +352,17 @@ begin
     except
       on E: EM68kBusError do
       begin
-        BusError(E.Address, E.IsWrite);
         Inc(done);
+        try
+          BusError(E.Address, E.IsWrite);
+        except
+          on EM68kBusError do
+          begin
+            Halted := True;
+            Stopped := True;
+          end;
+        end;
+        if Halted then Break;
       end;
     end;
   end;
@@ -1402,7 +1415,7 @@ var
   end;
 
 begin
-  if Stopped then Exit;
+  if Stopped or Halted then Exit;
   if Assigned(Hook) then
     if Hook(Self) then
     begin
