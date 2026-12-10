@@ -13,7 +13,7 @@ and often; never let a milestone exist only in the sandbox.**
 - A step is ticked `[x]` only when the code, tests or worklogs on
   main show it done; the evidence for each is listed at the end.
 
-**Progress: 425 of 1024 steps done.**
+**Progress: 435 of 1024 steps done.**
 
 
 ## M0-closure (steps 1-16)
@@ -435,8 +435,8 @@ and often; never let a milestone exist only in the sandbox.**
 403. [x] Boot: reset vector entry, first fetch trace
 404. [x] Boot: trace ROM execution with debug console
 405. [x] Boot: pass the ROM RAM test stage
-406. [ ] Boot: pass the RAM address uniqueness test
-407. [ ] Boot: pass the video circuitry test
+406. [x] Boot: pass the RAM address uniqueness test
+407. [x] Boot: pass the video circuitry test
 408. [x] Boot: reach the first screen writes
 409. [x] Boot: reach the device bootstrap stage
 410. [x] Debug: trace console MVP wrapping disassemble_68k
@@ -532,7 +532,7 @@ and often; never let a milestone exist only in the sandbox.**
 497. [x] Checkpoint: commit+push+byte-verify after first boot block read
 498. [x] Checkpoint: commit+push+byte-verify after Workshop prompt reached
 499. [x] Regression: automated boot-to-Workshop script
-500. [ ] M3 boot test: Lisa Office System (1984) Disk 1 of 5
+500. [x] M3 boot test: Lisa Office System (1984) Disk 1 of 5
 501. [ ] M3 boot test: Lisa Office System (1984) Disk 2 of 5
 502. [ ] M3 boot test: Lisa Office System (1984) Disk 3 of 5
 503. [ ] M3 boot test: Lisa Office System (1984) Disk 4 of 5
@@ -623,9 +623,9 @@ and often; never let a milestone exist only in the sandbox.**
 585. [ ] Widget: error 84 path modelled (known failure mode)
 586. [ ] Harddisk: cold-format path study from OS source
 587. [ ] Harddisk: DC42 hard-disk images accepted
-588. [ ] Boot: Office System 1 boots with Profile mounted
-589. [ ] Boot: Office System reaches the desktop
-590. [ ] Desktop: mouse moves pointer
+588. [x] Boot: Office System 1 boots with Profile mounted
+589. [x] Boot: Office System reaches the desktop
+590. [x] Desktop: mouse moves pointer
 591. [ ] Desktop: menus open and select
 592. [ ] Desktop: document create via menu
 593. [ ] Desktop: environment switch window
@@ -635,8 +635,8 @@ and often; never let a milestone exist only in the sandbox.**
 597. [ ] Perf: desktop interactivity budget
 598. [ ] Docs: M4 notes (Q5 closed)
 599. [x] Checkpoint: commit+push+byte-verify after Profile read works
-600. [ ] Checkpoint: commit+push+byte-verify after desktop reached
-601. [ ] Regression: automated boot-to-desktop script
+600. [x] Checkpoint: commit+push+byte-verify after desktop reached
+601. [x] Regression: automated boot-to-desktop script
 602. [ ] M4 app launch: LisaWrite
 603. [ ] M4 app launch: LisaCalc
 604. [ ] M4 app launch: LisaDraw
@@ -715,8 +715,8 @@ and often; never let a milestone exist only in the sandbox.**
 677. [ ] M4 differential: desktop session trace vs LisaEm, pass 3
 678. [x] M4 checkpoint: interim push 1
 679. [x] M4 checkpoint: interim push 2
-680. [ ] M4 checkpoint: interim push 3
-681. [ ] M4 checkpoint: interim push 4
+680. [x] M4 checkpoint: interim push 3
+681. [x] M4 checkpoint: interim push 4
 682. [ ] M4 checkpoint: interim push 5
 683. [ ] M4 checkpoint: interim push 6
 684. [ ] M4 checkpoint: interim push 7
@@ -1078,13 +1078,13 @@ and often; never let a milestone exist only in the sandbox.**
 | M1-CPU | 185 | 208 |
 | M1-MMU | 145 | 158 |
 | M1-wrap | 0 | 4 |
-| M2 | 37 | 87 |
-| M3 | 27 | 101 |
-| M4 | 17 | 115 |
+| M2 | 39 | 87 |
+| M3 | 28 | 101 |
+| M4 | 24 | 115 |
 | M5 | 4 | 125 |
 | M6 | 2 | 89 |
 | Process | 0 | 121 |
-| **Total** | **425** | **1024** |
+| **Total** | **435** | **1024** |
 
 ## Evidence for ticked steps
 
@@ -1098,7 +1098,7 @@ and often; never let a milestone exist only in the sandbox.**
 - Steps 225-232, 234, 242-244, 246-247, 251: lisa_emu/lisa_mmu.py, pascal/src/lisammu.pas, tests/test_m1_mmu*.py, docs/worklog/2026-12-10-mmu-hardware-rules.md
 - Steps 238, 405: docs/worklog/2026-12-10-rom-memory-sizing.md (ROM H MEMSIZ/RSTMMU per RM248.K run unpatched)
 - Steps 256-382: tests/test_m1_mmu_kat.py (all 128 segments map; segments 1-127 fault), tests/test_m1_mmu2.py
-- Steps 222, 254, 427, 468-473, 497, 567-570, 678-679, 783: work landed on GitHub main
+- Steps 222, 254, 427, 468-473, 497, 567-570, 678-681, 783: work landed on GitHub main
 - Steps 390, 398, 418: pascal/src/lisaio.pas, lisa_emu/core/via.py, docs/worklog/2026-12-10-boot-waits-for-interrupt.md (6522 T1/T2, IFR/IER, IRQ to levels 1/2, 60 Hz retrace)
 - Steps 391-394, 455: lisarun --screen (frame buffer at the video latch $FCE800, 90-byte rows), lisa_emu/core/video.py, tests/test_m2_video.py
 - Steps 400, 408-409, 422, 429, 486-490: docs/worklog/2026-12-10-floppy-controller.md (ROM H POST and boot from the Workshop 3.0 disk, OS mounts it)
@@ -1114,4 +1114,6 @@ and often; never let a milestone exist only in the sandbox.**
 - Step 819: pascal/lisarun.pas runs without a display
 - Steps 420, 820: pascal/src/cops.pas, pascal/src/inputscript.pas (lisarun --input), docs/worklog/2026-12-10-profile-hard-disk.md
 - Steps 9, 575-579, 581, 599, 639-642, 664: pascal/src/profile.pas, pascal/tests/profiletest.pas (make profiletest), hardware-notes section 6, docs/worklog/2026-12-10-profile-hard-disk.md
+- Steps 406-407, 590: docs/worklog/2026-12-10-rom-self-tests-clock.md (with --no-forcing, ROM H passes all its self-tests, video and serial number included, and starts up on its own; the cursor follows the mouse)
+- Steps 500, 588-589, 600-601: scripts/install-office.sh, docs/worklog/2026-12-10-office-system.md (Office System 3.0 installed from TOSEC LisaOffice disk 1-5 onto the ProFile, boots unassisted to the desktop)
 - Steps 491-492, 498-499, 630: scripts/install-workshop.sh, docs/worklog/2026-12-10-shell-code-faults.md and 2026-12-10-profile-hard-disk.md (installer from disk 1, Workshop installed on the ProFile, boots to the command line, FILE-MGR List works)
