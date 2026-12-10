@@ -51,6 +51,7 @@ type
     FOp: Word;
     FPrevOpPC: LongWord;        { address of the instruction before it }
     FOpFetch: Boolean;          { fetching an opcode (for bus errors) }
+    FCyc: Integer;              { clock cycles of the current step }
     procedure Illegal;
     procedure Privilege;
     procedure LineA;
@@ -67,6 +68,12 @@ type
       the 68000 until reset. }
     Halted: Boolean;
     Steps: QWord;
+    { 68000 clock cycles: the total, and those of the last step (its
+      instruction, plus any exception or interrupt taken). Counted as
+      Musashi counts them (cycles68k.inc and the data-dependent parts in
+      Step). A step spent stopped counts STOP_CYCLES. }
+    Cycles: QWord;
+    LastCycles: Integer;
     LastException: Integer;          { vector taken by the last Step, or 0 }
     { Print each exception taken (except interrupts and TRAPs) on stderr:
       step, vector, the instruction's PC, the new PC and the SR. }
@@ -99,6 +106,11 @@ const
   VEC_TRAP_BASE = 32; VEC_AUTOVECTOR_BASE = 24;
 
 implementation
+
+{$I cycles68k.inc}
+
+const
+  STOP_CYCLES = 4;
 
 type
   TEAClass = (ecDn, ecAn, ecInd, ecPost, ecPre, ecDisp, ecIdx, ecAbsW, ecAbsL,
@@ -183,6 +195,25 @@ end;
 function SignExt8(V: LongWord): LongWord; inline;
 begin
   Result := LongWord(LongInt(ShortInt(Byte(V))));
+end;
+
+{ MULU adds 2 cycles per 1 bit of the source, MULS 2 per change between
+  adjacent bits (with a 0 below bit 0), as Musashi counts them. }
+function MulCycles(Src: Word; Signed: Boolean): Integer;
+var f, y: Integer;
+begin
+  Result := 0;
+  y := Src;
+  f := 0;
+  while y <> 0 do
+  begin
+    if Signed then
+    begin
+      if (y and 1) <> f then begin Inc(Result, 2); f := 1 - f; end;
+    end
+    else if (y and 1) <> 0 then Inc(Result, 2);
+    y := y shr 1;
+  end;
 end;
 
 function SignExt16(V: LongWord): LongWord; inline;
@@ -278,6 +309,11 @@ procedure TM68000.Exception_(Vec: Integer; PushPC: LongWord);
 var old: Word;
 begin
   LastException := Vec;
+  { An interrupt (or address error) adds its cycles to the step; an
+    exception raised by the instruction replaces the instruction's (as
+    Musashi does). }
+  if ((Vec >= 24) and (Vec <= 31)) or (Vec = 3) then Inc(FCyc, EXC_CYCLES[Vec])
+  else FCyc := EXC_CYCLES[Vec and $FF];
   old := GetSR;
   if ExcLog and not ((Vec >= 24) and (Vec <= 47)) then
     WriteLn(StdErr, 'exception: step ', Steps, ' vector ', Vec, ' at ',
@@ -329,6 +365,7 @@ begin
       word after the opcode here, whatever the addressing mode [C, from
       the OS handler]. }
     ret := FOpPC + 2;
+  FCyc := EXC_CYCLES[2];
   old := GetSR;
   if ExcLog then
     WriteLn(StdErr, 'bus error: step ', Steps, ' at ', HexStr(FOpPC and $FFFFFF, 6),
@@ -391,6 +428,8 @@ begin
       begin
         Step;
         Inc(done);
+        Inc(Cycles, FCyc);
+        LastCycles := FCyc;
       end;
     except
       on E: EM68kBusError do
@@ -398,6 +437,8 @@ begin
         Inc(done);
         try
           BusError(E.Address, E.IsWrite);
+          Inc(Cycles, FCyc);
+          LastCycles := FCyc;
         except
           on EM68kBusError do
           begin
@@ -1169,6 +1210,7 @@ var
           v := GetEA(e, 1);
           if IsAnd then
           begin
+            Inc(FCyc, MulCycles(Word(v), opm = 7));
             if opm = 3 then r := (D[dn] and $FFFF) * v
             else
             begin
@@ -1457,16 +1499,61 @@ var
     else D[reg] := (D[reg] and not mask) or v;
   end;
 
+  { The data-dependent cycles Musashi adds to its table, for the 68000,
+    worked out before the instruction runs (MULU/MULS add theirs). }
+  function ExtraCycles: Integer;
+  var n, m: Integer; w: Word;
+  begin
+    Result := 0;
+    case op shr 12 of
+      $4:
+        if op = $4E70 then
+        begin
+          if Sup then Result := 132                { RESET }
+        end
+        else if ((op and $FB80) = $4880) and ((op and $38) >= $10) then  { MOVEM }
+        begin
+          w := FBus.Fetch16(PC, Sup);
+          m := 0;
+          for n := 0 to 15 do if ((w shr n) and 1) <> 0 then Inc(m);
+          if (op and $40) <> 0 then Result := 8 * m else Result := 4 * m;
+        end;
+      $5:
+        if (op and $C0) = $C0 then
+        begin
+          if (op and $38) = $08 then               { DBcc }
+          begin
+            if not Cond((op shr 8) and $F) then
+              if (D[op and 7] and $FFFF) = 0 then Result := 2 else Result := -2;
+          end
+          else if ((op and $38) = 0) and (((op shr 8) and $F) >= 2) and
+            Cond((op shr 8) and $F) then Result := 2;   { Scc Dn, true }
+        end;
+      $6:
+        if (((op shr 8) and $F) >= 2) and not Cond((op shr 8) and $F) then
+          if (op and $FF) = 0 then Result := 2 else Result := -2;  { Bcc not taken }
+      $E:
+        if (op and $C0) <> $C0 then                { shift/rotate register }
+        begin
+          if (op and $20) <> 0 then n := D[(op shr 9) and 7] and 63
+          else n := (((op shr 9) - 1) and 7) + 1;
+          Result := 2 * n;
+        end;
+    end;
+  end;
+
 begin
+  FCyc := 0;
   if Halted then Exit;
   { The hook runs even after STOP, so the machine can deliver an interrupt. }
   if Assigned(Hook) then
     if Hook(Self) then
     begin
       Inc(Steps);
+      Inc(FCyc, STOP_CYCLES);
       Exit;
     end;
-  if Stopped then Exit;
+  if Stopped then begin Inc(FCyc, STOP_CYCLES); Exit; end;
   LastException := 0;
   FPrevOpPC := FOpPC;
   FOpPC := PC;
@@ -1475,6 +1562,7 @@ begin
   FOpFetch := False;
   FOp := op;
   Inc(Steps);
+  Inc(FCyc, OP_CYCLES[op] + ExtraCycles);
   case op shr 12 of
     $0: Line0;
     $1, $2, $3: LineMove;

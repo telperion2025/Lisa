@@ -14,7 +14,7 @@ unit lisaio;
 
 interface
 
-uses floppyctl, cops, profile, scc;
+uses floppyctl, cops, profile, scc, speaker;
 
 type
   TVIA6522 = class
@@ -34,6 +34,16 @@ type
     T1Counter, T1Latch, T2Counter: Word;
     T2LatchLo, Acr: Byte;
     T1Armed, T2Armed: Boolean;
+    { Shift register, only the mode the speaker uses (ACR bits 4-2 = 100,
+      shift out free-running at the T2 rate): the low byte of T2 counts
+      down from its latch, CB1 toggles at each time-out (every N+2 E
+      clocks) and a bit is shifted out to CB2 on each CB1 cycle [S, 6522
+      data sheet]. }
+    Sr: Byte;
+    SrCount: Integer;
+    SrPhase: Boolean;
+    Cb2: Boolean;
+    function ShiftingOut: Boolean; inline;
     constructor Create(const AName: string);
     { One E-clock tick. }
     procedure Tick;
@@ -76,6 +86,12 @@ type
       address bits 20-15 of the frame buffer (90 bytes a line, 720x364). }
     VideoLatch: Byte;
     FrameTicks: Integer;
+    { COPS reset line, keyboard VIA PB0 (low = reset), as last seen. }
+    CopsResetHigh: Boolean;
+    { E clocks run since power on: the emulated time. }
+    Ticks: QWord;
+    { The speaker, recorded when lisarun --sound is given; else nil. }
+    Speaker: TSpeaker;
     { E clocks owed for I/O accesses: the 68000 waits for the E clock on a
       VIA (VPA) cycle and the board adds wait states elsewhere, so each I/O
       access costs about one more E clock [S, 6522/68000 data sheets; the
@@ -136,8 +152,27 @@ begin
   T1Counter := $FFFF; T1Latch := $FFFF; T2Counter := $FFFF;
 end;
 
+function TVIA6522.ShiftingOut: Boolean;
+begin
+  Result := (Acr and $1C) = $10;
+end;
+
 procedure TVIA6522.Tick;
 begin
+  if ShiftingOut then
+  begin
+    if SrCount <= 0 then
+    begin
+      SrCount := T2LatchLo + 1;
+      SrPhase := not SrPhase;
+      if not SrPhase then
+      begin
+        Cb2 := (Sr and $80) <> 0;
+        Sr := Byte((Sr shl 1) or (Sr shr 7));     { free-running: recirculates }
+      end;
+    end
+    else Dec(SrCount);
+  end;
   if T1Counter = 0 then
   begin
     if T1Armed then Ifr := Ifr or $40;
@@ -224,6 +259,7 @@ begin
     7: Result := T1Latch shr 8;
     8: begin Result := Byte(T2Counter); Ifr := Ifr and not $20; end;
     9: Result := T2Counter shr 8;
+    10: begin Result := Sr; Ifr := Ifr and not $04; end;
     11: Result := Acr;
     13:
       begin
@@ -267,6 +303,7 @@ begin
         Ifr := Ifr and not $20;
         T2Armed := True;
       end;
+    10: begin Sr := Value; Ifr := Ifr and not $04; SrCount := T2LatchLo + 1; end;
     11: Acr := Value;
     13: Ifr := Ifr and not (Value and $7F);
     14: if (Value and $80) <> 0 then Ier := Ier or (Value and $7F)
@@ -356,6 +393,7 @@ begin
   Cops := TCops.Create;
   Scc := TScc.Create;
   FdcEnabled := True;
+  CopsResetHigh := True;
   { [TBD] provisional input defaults so ROM POST passes its wait loops. }
   Via1.IrbIn := $40;
   Via2.IrbIn := $00;
@@ -406,13 +444,18 @@ begin
   Via2.Free;
   Fdc.Free;
   Cops.Free;
+  Speaker.Free;
   inherited Destroy;
 end;
 
 procedure TLisaIO.Tick;
 begin
+  Inc(Ticks);
   Via1.Tick;
   Via2.Tick;
+  if Speaker <> nil then
+    Speaker.Tick(Via2.ShiftingOut, Via2.Cb2,
+      (((Via2.Orb and Via2.DdrB) or (Via2.IrbIn and not Via2.DdrB)) shr 1) and 7);
   if FdcEnabled then
   begin
     Fdc.Tick;
@@ -421,7 +464,14 @@ begin
     else Via2.IrbIn := Via2.IrbIn and not $10;
     if Fdc.DiskDiag then Via1.IrbIn := Via1.IrbIn or $40
     else Via1.IrbIn := Via1.IrbIn and not $40;
-    { COPS: CRDY on VIA2 PB6; its next byte latched into port A with CA1. }
+    { COPS: reset on VIA2 PB0 (pulled up when an input), CRDY on VIA2
+      PB6; its next byte latched into port A with CA1. }
+    if ((Via2.DdrB and 1) = 0) or ((Via2.Orb and 1) <> 0) then
+    begin
+      if not CopsResetHigh then Cops.ResetReleased;
+      CopsResetHigh := True;
+    end
+    else CopsResetHigh := False;
     Cops.Tick;
     if Cops.Crdy then Via2.IrbIn := Via2.IrbIn or $40
     else Via2.IrbIn := Via2.IrbIn and not $40;

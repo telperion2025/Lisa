@@ -13,7 +13,7 @@ and often; never let a milestone exist only in the sandbox.**
 - A step is ticked `[x]` only when the code, tests or worklogs on
   main show it done; the evidence for each is listed at the end.
 
-**Progress: 452 of 1024 steps done.**
+**Progress: 464 of 1024 steps done.**
 
 
 ## M0-closure (steps 1-16)
@@ -450,7 +450,7 @@ and often; never let a milestone exist only in the sandbox.**
 418. [x] IO: 6522 VIA model (timers, ports, control lines)
 419. [x] IO: keyboard stub feeding the VIA
 420. [x] IO: mouse stub feeding the VIA
-421. [ ] IO: software power-on/off and floppy-eject lines stubbed
+421. [x] IO: software power-on/off and floppy-eject lines stubbed
 422. [x] Integration: ROM POST completes against stubbed IO board
 423. [ ] Integration: video RAM visible on host display during POST
 424. [ ] Differential: ROM POST traces vs LisaEm
@@ -626,10 +626,10 @@ and often; never let a milestone exist only in the sandbox.**
 588. [x] Boot: Office System 1 boots with Profile mounted
 589. [x] Boot: Office System reaches the desktop
 590. [x] Desktop: mouse moves pointer
-591. [ ] Desktop: menus open and select
-592. [ ] Desktop: document create via menu
+591. [x] Desktop: menus open and select
+592. [x] Desktop: document create via menu
 593. [ ] Desktop: environment switch window
-594. [ ] Desktop: shutdown/reboot cycle works
+594. [x] Desktop: shutdown/reboot cycle works
 595. [ ] Kernel: task-switching behaviour sanity (two apps)
 596. [ ] Kernel: memory-relocation sanity under MMU (with maps observed)
 597. [ ] Perf: desktop interactivity budget
@@ -637,13 +637,13 @@ and often; never let a milestone exist only in the sandbox.**
 599. [x] Checkpoint: commit+push+byte-verify after Profile read works
 600. [x] Checkpoint: commit+push+byte-verify after desktop reached
 601. [x] Regression: automated boot-to-desktop script
-602. [ ] M4 app launch: LisaWrite
-603. [ ] M4 app launch: LisaCalc
-604. [ ] M4 app launch: LisaDraw
-605. [ ] M4 app launch: LisaGraph
-606. [ ] M4 app launch: LisaProject
-607. [ ] M4 app launch: LisaList
-608. [ ] M4 app launch: LisaTerminal
+602. [x] M4 app launch: LisaWrite
+603. [x] M4 app launch: LisaCalc
+604. [x] M4 app launch: LisaDraw
+605. [x] M4 app launch: LisaGraph
+606. [x] M4 app launch: LisaProject
+607. [x] M4 app launch: LisaList
+608. [x] M4 app launch: LisaTerminal
 609. [ ] M4 app exercise: LisaWrite - create and save document
 610. [ ] M4 app exercise: LisaCalc - create and save document
 611. [ ] M4 app exercise: LisaDraw - create and save document
@@ -717,7 +717,7 @@ and often; never let a milestone exist only in the sandbox.**
 679. [x] M4 checkpoint: interim push 2
 680. [x] M4 checkpoint: interim push 3
 681. [x] M4 checkpoint: interim push 4
-682. [ ] M4 checkpoint: interim push 5
+682. [x] M4 checkpoint: interim push 5
 683. [ ] M4 checkpoint: interim push 6
 684. [ ] M4 checkpoint: interim push 7
 685. [ ] M4 checkpoint: interim push 8
@@ -1078,13 +1078,13 @@ and often; never let a milestone exist only in the sandbox.**
 | M1-CPU | 185 | 208 |
 | M1-MMU | 145 | 158 |
 | M1-wrap | 0 | 4 |
-| M2 | 40 | 87 |
+| M2 | 41 | 87 |
 | M3 | 28 | 101 |
-| M4 | 24 | 115 |
+| M4 | 35 | 115 |
 | M5 | 19 | 125 |
 | M6 | 2 | 89 |
 | Process | 0 | 121 |
-| **Total** | **452** | **1024** |
+| **Total** | **464** | **1024** |
 
 ## Evidence for ticked steps
 
@@ -1098,7 +1098,7 @@ and often; never let a milestone exist only in the sandbox.**
 - Steps 225-232, 234, 242-244, 246-247, 251: lisa_emu/lisa_mmu.py, pascal/src/lisammu.pas, tests/test_m1_mmu*.py, docs/worklog/2026-12-10-mmu-hardware-rules.md
 - Steps 238, 405: docs/worklog/2026-12-10-rom-memory-sizing.md (ROM H MEMSIZ/RSTMMU per RM248.K run unpatched)
 - Steps 256-382: tests/test_m1_mmu_kat.py (all 128 segments map; segments 1-127 fault), tests/test_m1_mmu2.py
-- Steps 222, 254, 427, 468-473, 497, 567-570, 678-681, 783: work landed on GitHub main
+- Steps 222, 254, 427, 468-473, 497, 567-570, 678-682, 783: work landed on GitHub main
 - Steps 390, 398, 418: pascal/src/lisaio.pas, lisa_emu/core/via.py, docs/worklog/2026-12-10-boot-waits-for-interrupt.md (6522 T1/T2, IFR/IER, IRQ to levels 1/2, 60 Hz retrace)
 - Steps 391-394, 455: lisarun --screen (frame buffer at the video latch $FCE800, 90-byte rows), lisa_emu/core/video.py, tests/test_m2_video.py
 - Steps 400, 408-409, 422, 429, 486-490: docs/worklog/2026-12-10-floppy-controller.md (ROM H POST and boot from the Workshop 3.0 disk, OS mounts it)
@@ -1117,4 +1117,5 @@ and often; never let a milestone exist only in the sandbox.**
 - Steps 406-407, 590: docs/worklog/2026-12-10-rom-self-tests-clock.md (with --no-forcing, ROM H passes all its self-tests, video and serial number included, and starts up on its own; the cursor follows the mouse)
 - Steps 8, 402, 690-692, 694, 697, 699, 701-704, 710-712, 779-780: docs/worklog/2026-12-10-lisa1-twiggy.md, pascal/src/floppyctl.pas (Lisa 1 dual Twiggy, I/O ROM 40), pascal/tests/fdctest.pas, scripts/install-office1-lisa1.sh (Office 1.0 boots from Twiggy on ROM H and B, installs to ProFile, boots to the desktop)
 - Steps 500, 588-589, 600-601: scripts/install-office.sh, docs/worklog/2026-12-10-office-system.md (Office System 3.0 installed from TOSEC LisaOffice disk 1-5 onto the ProFile, boots unassisted to the desktop)
+- Steps 421, 591-592, 594, 602-608: scripts/install-office-apps.sh, docs/worklog/2026-12-10-office-apps.md (seven apps installed from TOSEC disks, each opens a new document via Tear Off Stationery; power off via COPS saves the ProFile cleanly)
 - Steps 491-492, 498-499, 630: scripts/install-workshop.sh, docs/worklog/2026-12-10-shell-code-faults.md and 2026-12-10-profile-hard-disk.md (installer from disk 1, Workshop installed on the ProFile, boots to the command line, FILE-MGR List works)

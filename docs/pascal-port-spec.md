@@ -158,6 +158,12 @@ Registers as 8 hex digits. Step counts from 1.
   run. `scripts/install-office-apps.sh` does the install. See
   `docs/worklog/2026-12-10-office-apps.md`.
 
+- 2026-12-10: 68000 cycle counts (they match Musashi on every test
+  vector), `--speed turbo|lisa|cycles` (turbo stays the default; lisa
+  runs at a real Lisa's speed), the speaker recorded with `--sound`, and
+  the COPS reset line, which removes the boot ROM's keyboard error tones.
+  See `docs/worklog/2026-12-10-timing-sound.md`.
+
 ## Order of work
 
 1. Build skeleton, Musashi vector generator, TM68000 passing vectors.
