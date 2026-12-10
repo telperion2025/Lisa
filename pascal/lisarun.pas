@@ -3,7 +3,8 @@
     lisarun [--disk PATH] [--steps N] [--trace] [--trace-from N] [--profile]
             [--dump ADDR:LEN] [--watch ADDR:LEN] [--mmu] [--rom-dir DIR]
             [--no-forcing] [--no-fdc] [--fdc-log] [--cops-log] [--exceptions]
-            [--screen FILE.pbm] [--input FILE]
+            [--screen FILE.pbm] [--input FILE] [--hd FILE] [--hd-log]
+            [--boot-hd]
 
   --profile prints the 40 busiest PCs and the exceptions taken; --dump prints
   logical memory (hex ADDR:LEN, supervisor view) after the run; --mmu prints
@@ -11,6 +12,10 @@
   range (hex ADDR:LEN) with the step and PC; --fdc-log prints each floppy
   controller command; --cops-log each COPS command; --input runs a script
   of keyboard and mouse events and screen captures (see inputscript.pas);
+  --hd attaches a 5 MB ProFile on the parallel port, its image in FILE
+  (532-byte blocks; created blank if missing, saved after the run when
+  written); --hd-log prints each ProFile handshake and block; --boot-hd
+  makes the boot forcing start up from the hard disk, not the floppy.
   --exceptions prints each bus error and each exception
   other than interrupts and TRAPs; --screen saves the frame buffer the
   video latch points at as a 720x364 PBM image. --no-fdc leaves the floppy
@@ -30,7 +35,8 @@ uses SysUtils, DateUtils, Math, m68k, lisammu, machine, bringup, floppyctl, inpu
 var
   M: TLisaMachine;
   steps, done: QWord;
-  disk, romDir, screenFile, inputFile: string;
+  disk, romDir, screenFile, inputFile, hdFile: string;
+  hdLog: Boolean;
   script: TInputScript;
   forcing: Boolean;
   i: Integer;
@@ -120,6 +126,9 @@ begin
     else if ParamStr(i) = '--no-fdc' then M.Bus.IO.FdcEnabled := False
     else if ParamStr(i) = '--exceptions' then M.Cpu.ExcLog := True
     else if (ParamStr(i) = '--input') and (i < ParamCount) then begin Inc(i); inputFile := ParamStr(i); end
+    else if (ParamStr(i) = '--hd') and (i < ParamCount) then begin Inc(i); hdFile := ParamStr(i); end
+    else if ParamStr(i) = '--hd-log' then hdLog := True
+    else if ParamStr(i) = '--boot-hd' then BootFromHardDisk := True
     else if ParamStr(i) = '--cops-log' then M.Bus.IO.Cops.Log := True
     else if ParamStr(i) = '--fdc-log' then M.Bus.IO.Fdc.Log := True
     else if (ParamStr(i) = '--watch') and (i < ParamCount) then
@@ -135,7 +144,7 @@ begin
     else if (ParamStr(i) = '--rom-dir') and (i < ParamCount) then begin Inc(i); romDir := ParamStr(i); end
     else
     begin
-      WriteLn(StdErr, 'usage: lisarun [--disk PATH] [--steps N] [--trace] [--trace-from N] [--profile] [--dump ADDR:LEN] [--watch ADDR:LEN] [--mmu] [--rom-dir DIR] [--no-forcing] [--no-fdc] [--fdc-log] [--cops-log] [--exceptions] [--screen FILE.pbm] [--input FILE]');
+      WriteLn(StdErr, 'usage: lisarun [--disk PATH] [--steps N] [--trace] [--trace-from N] [--profile] [--dump ADDR:LEN] [--watch ADDR:LEN] [--mmu] [--rom-dir DIR] [--no-forcing] [--no-fdc] [--fdc-log] [--cops-log] [--exceptions] [--screen FILE.pbm] [--input FILE] [--hd FILE] [--hd-log] [--boot-hd]');
       Halt(2);
     end;
     Inc(i);
@@ -158,6 +167,11 @@ begin
     { The COPS model replaces the ready-line stub. }
     M.Bus.IO.Via2.CopsReadyStub := False;
     M.Bus.IO.Cops.PowerOn;
+    if hdFile <> '' then
+    begin
+      M.Bus.IO.AttachHardDisk(hdFile);
+      M.Bus.IO.HardDisk.Log := hdLog;
+    end;
   end;
   M.PowerOn;
 
@@ -186,5 +200,10 @@ begin
   for i := 0 to High(dumps) do DumpMemory(dumps[i]);
   if showMmu then DumpMmu;
   Flush(Output);
+  if M.Bus.IO.HardDisk <> nil then
+  begin
+    WriteLn(StdErr, Format('profile: %d blocks read, %d written', [M.Bus.IO.HardDisk.Reads, M.Bus.IO.HardDisk.Writes]));
+    M.Bus.IO.HardDisk.Save;
+  end;
   M.Free;
 end.

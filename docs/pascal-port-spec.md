@@ -28,6 +28,9 @@ pascal/
     lisaio.pas      I/O space decode (VIAs, placeholders) as in core/via.py
     sonydisk.pas    DC42 floppy image reader
     floppyctl.pas   floppy controller (6504) at its shared-RAM interface
+    cops.pas        keyboard/mouse/clock COPS at the keyboard VIA's port A
+    profile.pas     ProFile hard disk on the parallel VIA
+    inputscript.pas scripted keyboard, mouse, disk swaps and screen saves
     machine.pas     TLisaMachine: models, RAM size, ROM loading, reset
     bringup.pas     bring-up hooks (PC hooks) ported from machine.py and the
                     trace tools, each marked [TBD] as in Python
@@ -38,6 +41,7 @@ pascal/
     cpuvec.pas      runs those vectors through TM68000 and compares
     cpubench.pas    CPU speed on a flat RAM bus
     fdctest.pas     floppy controller commands against a test image
+    profiletest.pas ProFile handshake, read, write and status block
     unit tests      MMU, bus, VIA (plain assert programs)
 Makefile            make / make cputest / make bench / make test
 ```
@@ -127,6 +131,13 @@ Registers as 8 hex digits. Step counts from 1.
   shell's code segments on those faults, and the Workshop 3.0 boot reaches
   the installer dialog by 15M steps. See
   `docs/worklog/2026-12-10-shell-code-faults.md`.
+
+- 2026-12-10: the COPS (keyboard, mouse, clock) and a 5 MB ProFile on the
+  parallel port. With scripted clicks and disk swaps the Workshop 3.0
+  installer initializes the ProFile and installs onto it (6 diskettes,
+  about 1G steps); booting from the ProFile reaches the Workshop command
+  line, and typed keys run the File Manager. `scripts/install-workshop.sh`
+  does both. See `docs/worklog/2026-12-10-profile-hard-disk.md`.
 
 ## Order of work
 

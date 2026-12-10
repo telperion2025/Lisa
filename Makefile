@@ -6,9 +6,9 @@ MUSASHI  := third_party/musashi
 SRC      := pascal/src
 PASCAL   := $(FPC) $(FPCFLAGS) -FUbuild -FEbuild -Fu$(SRC)
 
-.PHONY: all test cputest fdctest bench lockstep clean
+.PHONY: all test cputest fdctest profiletest bench lockstep clean
 
-all: build/lisarun build/cpuvec build/cpubench build/fdctest build/musashi_vectors
+all: build/lisarun build/cpuvec build/cpubench build/fdctest build/profiletest build/musashi_vectors
 
 build:
 	mkdir -p build
@@ -20,6 +20,9 @@ build/cpuvec: pascal/tests/cpuvec.pas $(SRC)/m68k.pas | build
 	$(PASCAL) $<
 
 build/fdctest: pascal/tests/fdctest.pas $(SRC)/floppyctl.pas $(SRC)/sonydisk.pas | build
+	$(PASCAL) $<
+
+build/profiletest: pascal/tests/profiletest.pas $(wildcard $(SRC)/*.pas) | build
 	$(PASCAL) $<
 
 build/cpubench: pascal/tests/cpubench.pas $(SRC)/m68k.pas | build
@@ -41,7 +44,10 @@ cputest: build/cpuvec build/musashi_vectors
 fdctest: build/fdctest
 	build/fdctest
 
-test: cputest fdctest
+profiletest: build/profiletest
+	build/profiletest
+
+test: cputest fdctest profiletest
 	python3 -m pytest tests -q -p no:cacheprovider
 
 # Boot trace compared step by step with the Python reference

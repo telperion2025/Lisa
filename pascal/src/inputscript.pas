@@ -14,7 +14,12 @@
     <step> click                       button down, and up 100,000 steps
                                         later
     <step> screen <file.pbm>           save the screen
+    <step> insert <disk image>         put a floppy in the drive, once the
+                                        OS has ejected the last one and
+                                        INSERT_SETTLE more steps have run
 
+  A step written +N counts from the previous event (from when it finished,
+  for mouseto and insert, which wait).
   mouseto reads the OS's own mouse location (LibHW MousX/MousY, found by
   looking for the code of LibHW's MouseLocation routine,
   LISA_OS/LIBHW/libhw-MOUSE.TEXT) and sends small moves every
@@ -35,6 +40,7 @@ uses SysUtils, Classes, Math, machine;
 type
   TInputEvent = record
     Step: QWord;
+    Rel: Boolean;     { Step counts from the previous event }
     Kind: string;
     A, B: Integer;
     Arg: string;
@@ -63,7 +69,10 @@ implementation
 const
   MOVE_INTERVAL = 8000;   { steps between mouseto moves (about 16 ms) }
   MOVE_STEP = 16;         { largest mouseto move, in mouse units }
-  MOUSETO_LIMIT = 400;    { moves before mouseto gives up }
+  MOUSETO_LIMIT = 400;
+  INSERT_POLL = 100000;   { steps between checks for an empty drive }
+  INSERT_SETTLE = 5000000; { steps after the eject before the insert, so the
+                             OS has put up its prompt first }    { moves before mouseto gives up }
 
 procedure SaveScreen(M: TLisaMachine; const Path: string);
 var f: File; hdr: string; base: LongWord;
@@ -95,7 +104,9 @@ begin
       parts.DelimitedText := s;
       if parts.Count < 2 then raise Exception.CreateFmt('input line %d: %s', [i + 1, s]);
       e := Default(TInputEvent);
-      e.Step := StrToQWord(parts[0]);
+      e.Rel := parts[0][1] = '+';
+      if e.Rel then e.Step := StrToQWord(Copy(parts[0], 2, 255))
+      else e.Step := StrToQWord(parts[0]);
       e.Kind := LowerCase(parts[1]);
       if e.Kind = 'key' then
       begin
@@ -108,7 +119,7 @@ begin
         e.B := StrToInt(parts[3]);
       end
       else if e.Kind = 'button' then e.B := Ord(LowerCase(parts[2]) = 'down')
-      else if e.Kind = 'screen' then e.Arg := parts[2]
+      else if (e.Kind = 'screen') or (e.Kind = 'insert') then e.Arg := parts[2]
       else if e.Kind <> 'click' then
         raise Exception.CreateFmt('input line %d: unknown event %s', [i + 1, parts[1]]);
       SetLength(Events, Length(Events) + 1);
@@ -174,7 +185,8 @@ begin
     if E.Kind = 'key' then Key(E.A, E.B <> 0)
     else if E.Kind = 'move' then MouseMove(E.A, E.B)
     else if E.Kind = 'button' then MouseButton(E.B <> 0);
-  if E.Kind = 'screen' then SaveScreen(M, E.Arg);
+  if E.Kind = 'screen' then SaveScreen(M, E.Arg)
+  else if E.Kind = 'insert' then M.InsertDisk(E.Arg);
 end;
 
 function Clamp(V, Lim: Integer): Integer;
@@ -185,13 +197,16 @@ begin
 end;
 
 function TInputScript.Run(M: TLisaMachine; N: QWord): QWord;
-var next, target, chunk: QWord; k, x, y, tries: Integer; e: TInputEvent;
+var next, target, chunk, last: QWord; k, x, y, tries: Integer; e: TInputEvent;
 begin
   Result := 0;
+  last := 0;
   k := 0;
   while not M.Cpu.Halted do
   begin
-    if k <= High(Events) then next := Events[k].Step else next := High(QWord);
+    if k > High(Events) then next := High(QWord)
+    else if Events[k].Rel then next := last + Events[k].Step
+    else next := Events[k].Step;
     if (next > Result) and (Result >= N) then Break;
     if next <= Result then
     begin
@@ -218,7 +233,18 @@ begin
           WriteLn(StdErr, Format('input: step %d mouse at %d,%d', [Result, x, y]));
         end;
       end
+      else if e.Kind = 'insert' then
+      begin
+        while (Result < N) and (M.Bus.IO.Fdc.Disk <> nil) and not M.Cpu.Halted do
+          Inc(Result, M.Run(Min(QWord(INSERT_POLL), N - Result)));
+        if M.Bus.IO.Fdc.Disk = nil then
+        begin
+          Inc(Result, M.Run(Min(QWord(INSERT_SETTLE), N - Result)));
+          Fire(M, e);
+        end;
+      end
       else Fire(M, e);
+      last := Result;
       Continue;
     end;
     target := next - Result;

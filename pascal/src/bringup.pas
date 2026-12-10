@@ -27,6 +27,12 @@ procedure InstallFloppyBootStubs(M: TLisaMachine);
   keyboard/boot-device checks, and turn on the COPS ready-line shim. }
 procedure InstallBootForcing(M: TLisaMachine);
 
+var
+  { Forced boot device: False = the floppy (boot id 1, TWIG2), True = the
+    hard disk on the parallel port (boot id 0, PROBOOT on a Lisa 2) [C,
+    RM248.B DVCECHK]. }
+  BootFromHardDisk: Boolean = False;
+
 implementation
 
 uses m68k, sonydisk;
@@ -233,13 +239,30 @@ begin
   if ForcedBoot then Exit(False);
   ForcedBoot := True;
   M.Cpu.PC := $FE16E6;
+  { The OS loader enters LisaBug when the word at $10000 is not -1 (debug
+    mode "via boot prom", source-LOADER adr_debugmode); the skipped memory
+    tests would leave -1 there [TBD: the tests' last pattern]. Not for
+    --no-fdc, to keep the Python reference's memory. }
+  if M.Bus.IO.FdcEnabled then
+  begin
+    M.Bus.Mem[$10000] := $FF;
+    M.Bus.Mem[$10001] := $FF;
+  end;
   Result := True;
 end;
 
 function HookForceFloppySel(M: TLisaMachine): Boolean;    { FE1754 }
 begin
-  M.Cpu.D[0] := (M.Cpu.D[0] and $FFFFFF00) or 1;
-  M.Bus.Mem[$01B3] := 1;   { raw RAM write, as in Python (no overlay mark) }
+  if BootFromHardDisk then
+  begin
+    M.Cpu.D[0] := M.Cpu.D[0] and $FFFFFF00;
+    M.Bus.Mem[$01B3] := 0;
+  end
+  else
+  begin
+    M.Cpu.D[0] := (M.Cpu.D[0] and $FFFFFF00) or 1;
+    M.Bus.Mem[$01B3] := 1;   { raw RAM write, as in Python (no overlay mark) }
+  end;
   Result := False;
 end;
 

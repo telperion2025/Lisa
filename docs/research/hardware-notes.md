@@ -217,6 +217,35 @@ is part of the required ROM set in the catalog.
   driver].
 - **ProFile:** external 5 MB, parallel-port interface, also sold as 10 MB
   variants [C].
+
+**ProFile interface** [C, boot ROM RM248.B (PROINIT, STAT01, FINDD2,
+SENDRSP, WFBSY/WFNBSY, DOCRES) and the OS driver (OS/SOURCE-PROFILEASM,
+OS/source-PROFILE, OS/source-LDPROF); 2026-12-10]:
+- The parallel VIA: the ROM addresses it at $FCD901, the OS at $FCD801,
+  registers 8 bytes apart (the board decodes the two VIAs on A10; the
+  keyboard VIA is $FCDD81 to the ROM and $FCDC01 to the OS, 2 apart).
+- Port B: PB0 OCD (0 = cable connected), PB1 BSY (0 = busy; also on CA1,
+  the OS waiting for its edge by interrupt), PB2 ENBL (0), PB3 DIR (1 =
+  drive to host), PB4 CMD (0 = asserted). Keyboard VIA PB7 low resets the
+  drive, PB5 resets the parity latch.
+- Handshake: host asserts CMD; the drive puts a response on port A and
+  asserts BSY; the host reads it without handshake (register 15), writes
+  $55 there and releases CMD; the drive does the work and releases BSY.
+  Responses: $01 to start, command + 2 after the six command bytes, $06
+  after a write's data.
+- Command bytes, written to register 1: command (0 read, 1 write, 2
+  write-verify), block (3 bytes), retry count, sparing threshold. A read
+  returns 4 status bytes and 532 bytes; a write takes 532 bytes, then the
+  host does the $06 handshake and reads 4 status bytes.
+- Block $FFFFFF is the status (spare table) block: "PROFILE" and spaces
+  (13 bytes), device number (3; the OS takes its middle byte as the drive
+  type, 0 = ProFile), firmware (2), block count (3; 9728 on a 5 MB
+  drive), bytes per block (2).
+- The OS remaps the low 4 bits of the block number (9:1 on top of the
+  drive's 5:1) and checks its own header checksum; the drive just stores
+  532 bytes per block.
+- Modelled in `pascal/src/profile.pas`; see
+  `docs/worklog/2026-12-10-profile-hard-disk.md`.
 - **Widget:** internal 10 MB (2/10, Mac XL); error 84 boot faults are a
   known Widget failure mode (LisaFAQ 3.7) [C].
 - Lisa OS device model treats devices as files with named pipes; the OS
