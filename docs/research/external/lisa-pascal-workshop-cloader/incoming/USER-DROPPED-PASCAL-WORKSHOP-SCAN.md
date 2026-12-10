@@ -28,15 +28,25 @@ winworldpc.com.txt
 **Result:** three 892,928-byte `.dc42`, which aren’t DC42 despite archive title.
 Actual header `-not a Macintosh disk- BLUV0.90 Twiggy Image`; volume `-not a
 Macintosh disk`; `BLUV`; Twiggy. `lisafs` `Cannot allocate memory`, no `lisafs`
-extraction. They match disks already in Bitsavers `workshop_1.0`. Raw + printable
-+ high-bit-cleared + case-insensitive scan no `CLOAD`, `CLOADER`, `CLOADSEG`,
-`CLOAD_UNP`, `CLOAD_LLD`, `CLOAD_DEB`, `BUILD_SY`, `FINDSPAR`, `FINDSPARE`,
-`ALLOC_OP`, `SYSTEM.LLD`, `SYSTEM.UNPACK`, `SYSTEM.OS`, `SYSTEM.BT`, `X+8`,
-`D5+8`, `CLOADER.*`, `SYSTEM.LLD.*`, called address + called routine + `X+8`
-production. Other raw binary hits aren’t extracted source proof. **No matching
-`CLOAD*`, but no properly extracted source scan because Twiggy conversion isn’t
-available.** `SOURCEIV`, `COMPIV`, Pascal Workshop1 `PascalWorkshop1.0`, etc.
-not proven `CLOADER`.
+extraction. They match disks already in Bitsavers `workshop_1.0`. Independent raw +
+printable + case-insensitive rescan no `CLOAD`, `CLOADER`, `CLOADSEG`, `CLOAD_UNP`,
+`CLOAD_LLD`, `CLOAD_DEB`, `BUILD_SY`, `FINDSPAR`, `FINDSPARE`, `ALLOC_OP`,
+`X+8`, `D5+8`, `CLOADER.*`, `SYSTEM.LLD.*`, called address + called routine +
+`X+8` production. Raw/printable `SYSTEM.LLD`, `SYSTEM.UNPACK`, `SYSTEM.OS`,
+`SYSTEM.BT`, `SYSTEM.BT_*`, `SYSTEM.DEBUG`, `SYSTEM.DEBUG2`, `FILLBUF`,
+`FIND_POS`, `GETBYTE`, `GETWORD`, `GETLONG`, `LOADSYS`, `LOADSEG`, `LOADCODE`,
+`FINDMAIN`, etc. can occur in directory entries / packed boot tracks; they aren’t
+matching `CLOADER` source. A separate high-bit-cleared diagnostic scan can produce
+accidental `BUILD_SY`, `FINDSPAR`, `SYSTEM.*`, `FILLBUF`, `FIND_POS`, `GETBYTE`,
+`GETWORD`, `GETLONG`, `LOADSYS`, `LOADSEG`, `LOADCODE`, `FINDMAIN`, `PACKTABLE`,
+etc. substrings; accidental hits aren’t extracted source proof. **No matching
+`CLOAD*`, `X+8`, `D5+8`, `X`, `X+8`, `D4`, `D5`, `D6`, `D7`, called address +
+called routine + `X+8`, called address `X`, `X+8`, called address `X`, `X+8`,
+called address `X`, `X+8`, called address `X`, `X+8`, called address `X`, `X+8`,
+`X`, `X+8`, `X`, `X+8`, `X`, `X+8`, `X`, `X+8`, `X`, `X+8`, `X`, `X+8`, `X`,
+`X+8`, `X`, `X+8`, source/symbol/linker/assembly evidence, but no properly
+extracted source scan because Twiggy conversion isn’t available.** `SOURCEIV`,
+`COMPIV`, Pascal Workshop1 `PascalWorkshop1.0`, etc. not proven `CLOADER`.
 
 ### `Lisa Pascal Workshop 2/`
 
