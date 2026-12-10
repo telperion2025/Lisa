@@ -438,6 +438,7 @@ EVIDENCE = {
     "prof": "pascal/src/profile.pas, pascal/tests/profiletest.pas (make profiletest), hardware-notes section 6, docs/worklog/2026-12-10-profile-hard-disk.md",
     "selftest": "docs/worklog/2026-12-10-rom-self-tests-clock.md (with --no-forcing, ROM H passes all its self-tests, video and serial number included, and starts up on its own; the cursor follows the mouse)",
     "office": "scripts/install-office.sh, docs/worklog/2026-12-10-office-system.md (Office System 3.0 installed from TOSEC LisaOffice disk 1-5 onto the ProFile, boots unassisted to the desktop)",
+    "apps": "scripts/install-office-apps.sh, docs/worklog/2026-12-10-office-apps.md (seven apps installed from TOSEC disks, each opens a new document via Tear Off Stationery; power off via COPS saves the ProFile cleanly)",
     "workshop": "scripts/install-workshop.sh, docs/worklog/2026-12-10-shell-code-faults.md and 2026-12-10-profile-hard-disk.md (installer from disk 1, Workshop installed on the ProFile, boots to the command line, FILE-MGR List works)",
 }
 DONE = {
@@ -510,7 +511,7 @@ DONE = {
         "Checkpoint: commit+push+byte-verify after first boot block read",
     ] + ["M2 checkpoint: interim push %d" % i for i in range(1, 7)]
       + ["M3 checkpoint: interim push %d" % i for i in range(1, 5)]
-      + ["M4 checkpoint: interim push %d" % i for i in (1, 2, 3, 4)]
+      + ["M4 checkpoint: interim push %d" % i for i in (1, 2, 3, 4, 5)]
       + ["M5 checkpoint: interim push 1"],
     "via": [
         "IO: 6522 VIA model (timers, ports, control lines)",
@@ -600,6 +601,12 @@ DONE = {
         "Checkpoint: commit+push+byte-verify after desktop reached",
         "Regression: automated boot-to-desktop script",
     ],
+    "apps": [
+        "Desktop: menus open and select",
+        "Desktop: document create via menu",
+        "Desktop: shutdown/reboot cycle works",
+        "IO: software power-on/off and floppy-eject lines stubbed",
+    ] + ["M4 app launch: %s" % a for a in apps],
     "workshop": [
         "Boot: reach Workshop boot prompt",
         "Boot: Workshop accepts a command",
