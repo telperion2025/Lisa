@@ -28,7 +28,11 @@ type
     FSum: Int64;          { level summed over the E clocks of this sample }
     FCount: Integer;
     FPeak: Integer;
+    FLive: Int64;         { first byte not yet taken by TakeLive }
   public
+    { False when nothing is recorded to a file: samples are then kept only
+      until the live window has taken them. }
+    Keep: Boolean;
     Samples: QWord;
     { E clocks with the speaker sounding. }
     SoundTicks: QWord;
@@ -38,6 +42,11 @@ type
       the CB2 output, Volume 0-7. }
     procedure Tick(Active, Level: Boolean; Volume: Integer);
     procedure SaveWav(const Path: string);
+    { The samples made since the last call (16-bit mono, SAMPLE_RATE), for
+      live playback: Bytes of them at the result, valid until the next
+      Tick. Call LiveTaken once they have been copied. }
+    function TakeLive(out Bytes: Integer): Pointer;
+    procedure LiveTaken;
     property Peak: Integer read FPeak;
   end;
 
@@ -47,6 +56,23 @@ constructor TSpeaker.Create;
 begin
   inherited Create;
   FData := TMemoryStream.Create;
+  Keep := True;
+end;
+
+function TSpeaker.TakeLive(out Bytes: Integer): Pointer;
+begin
+  Bytes := FData.Size - FLive;
+  Result := PByte(FData.Memory) + FLive;
+end;
+
+procedure TSpeaker.LiveTaken;
+begin
+  if Keep then FLive := FData.Size
+  else
+  begin
+    FData.Clear;
+    FLive := 0;
+  end;
 end;
 
 destructor TSpeaker.Destroy;

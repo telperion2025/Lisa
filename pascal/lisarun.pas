@@ -8,6 +8,7 @@
             [--screen FILE.pbm] [--input FILE] [--hd FILE] [--hd-log]
             [--boot-hd] [--fixed-clock] [--clock YYYY-MM-DD[THH:MM]]
             [--speed turbo|lisa|cycles] [--sound FILE.wav]
+            [--window] [--scale N] [--no-audio]
 
   --profile prints the 40 busiest PCs and the exceptions taken; --dump prints
   logical memory (hex ADDR:LEN, supervisor view) after the run; --mmu prints
@@ -38,6 +39,17 @@
   records the speaker to a WAV file (22050 Hz, 16-bit mono, in emulated
   time).
 
+  --window shows the screen live in a window (SDL2, loaded at run time;
+  see display.pas) and takes the host's keyboard and mouse. The run then
+  goes on until the window is closed or the OS turns the power off, unless
+  --steps is given; the speed is lisa unless --speed says otherwise, and
+  the speaker plays through the host's sound (--no-audio to keep quiet).
+  Closing the window presses the Lisa's power button; closing it again
+  quits at once. F12 is the power button too. --scale sets the window's
+  size (1 = 720x546, the Lisa's 4:3 shape). With --input, the script
+  plays in the window first (host input is ignored until its last event),
+  then the window stays live. Without --window, nothing needs SDL2.
+
   --trace writes one line per step to standard output (the lockstep format,
   see machine.pas); the summary goes to standard error.
 
@@ -55,7 +67,8 @@ program lisarun;
 
 {$mode objfpc}{$H+}{$R-}{$Q-}
 
-uses SysUtils, DateUtils, Math, m68k, lisammu, machine, bringup, floppyctl, inputscript, speaker;
+uses SysUtils, DateUtils, Math, m68k, lisammu, machine, bringup, floppyctl, inputscript, speaker,
+  display;
 
 var
   M: TLisaMachine;
@@ -63,6 +76,10 @@ var
   disk, disk2, romDir, screenFile, inputFile, hdFile, clockArg, bootRom, romLo, romHi, soundFile, speed: string;
   lisa1, diskGiven: Boolean;
   hdLog, fixedClock: Boolean;
+  useWindow, noAudio, stepsGiven: Boolean;
+  scale: Integer;
+  win: TLisaWindow;
+  winErr: string;
   script: TInputScript;
   forcing: Boolean;
   i: Integer;
@@ -168,6 +185,9 @@ begin
     else if ParamStr(i) = '--boot-hd' then BootFromHardDisk := True
     else if (ParamStr(i) = '--speed') and (i < ParamCount) then begin Inc(i); speed := ParamStr(i); end
     else if (ParamStr(i) = '--sound') and (i < ParamCount) then begin Inc(i); soundFile := ParamStr(i); end
+    else if ParamStr(i) = '--window' then useWindow := True
+    else if (ParamStr(i) = '--scale') and (i < ParamCount) then begin Inc(i); scale := StrToInt(ParamStr(i)); end
+    else if ParamStr(i) = '--no-audio' then noAudio := True
     else if ParamStr(i) = '--cops-log' then M.Bus.IO.Cops.Log := True
     else if ParamStr(i) = '--fdc-log' then M.Bus.IO.Fdc.Log := True
     else if (ParamStr(i) = '--watch') and (i < ParamCount) then
@@ -178,17 +198,22 @@ begin
       M.Bus.WatchCpu := M.Cpu;
     end
     else if ParamStr(i) = '--no-forcing' then forcing := False
-    else if (ParamStr(i) = '--steps') and (i < ParamCount) then begin Inc(i); steps := StrToQWord(ParamStr(i)); end
+    else if (ParamStr(i) = '--steps') and (i < ParamCount) then begin Inc(i); steps := StrToQWord(ParamStr(i)); stepsGiven := True; end
     else if (ParamStr(i) = '--disk') and (i < ParamCount) then begin Inc(i); disk := ParamStr(i); diskGiven := True; end
     else if (ParamStr(i) = '--rom-dir') and (i < ParamCount) then begin Inc(i); romDir := ParamStr(i); end
     else
     begin
-      WriteLn(StdErr, 'usage: lisarun [--lisa1] [--boot-rom REV] [--io-rom REV] [--disk PATH] [--disk2 PATH] [--steps N] [--trace] [--trace-from N] [--profile] [--dump ADDR:LEN] [--watch ADDR:LEN] [--mmu] [--rom-dir DIR] [--no-forcing] [--no-fdc] [--fdc-log] [--cops-log] [--exceptions] [--screen FILE.pbm] [--input FILE] [--hd FILE] [--hd-log] [--boot-hd] [--fixed-clock] [--clock YYYY-MM-DD[THH:MM]] [--speed turbo|lisa|cycles] [--sound FILE.wav]');
+      WriteLn(StdErr, 'usage: lisarun [--lisa1] [--boot-rom REV] [--io-rom REV] [--disk PATH] [--disk2 PATH] [--steps N] [--trace] [--trace-from N] [--profile] [--dump ADDR:LEN] [--watch ADDR:LEN] [--mmu] [--rom-dir DIR] [--no-forcing] [--no-fdc] [--fdc-log] [--cops-log] [--exceptions] [--screen FILE.pbm] [--input FILE] [--hd FILE] [--hd-log] [--boot-hd] [--fixed-clock] [--clock YYYY-MM-DD[THH:MM]] [--speed turbo|lisa|cycles] [--sound FILE.wav] [--window] [--scale N] [--no-audio]');
       Halt(2);
     end;
     Inc(i);
   end;
   SetTextBuf(Output, outBuf, SizeOf(outBuf));
+  if useWindow then
+  begin
+    if speed = '' then speed := 'lisa';
+    if not stepsGiven then steps := High(QWord);
+  end;
   if speed = 'lisa' then begin M.CycleTiming := True; M.RealTime := True; end
   else if speed = 'cycles' then M.CycleTiming := True
   else if (speed <> '') and (speed <> 'turbo') then
@@ -196,7 +221,23 @@ begin
     WriteLn(StdErr, 'lisarun: --speed is turbo, lisa or cycles');
     Halt(2);
   end;
-  if soundFile <> '' then M.Bus.IO.Speaker := TSpeaker.Create;
+  if (soundFile <> '') or (useWindow and not noAudio) then
+  begin
+    M.Bus.IO.Speaker := TSpeaker.Create;
+    M.Bus.IO.Speaker.Keep := soundFile <> '';
+  end;
+  if useWindow then
+  begin
+    win := TLisaWindow.Create;
+    if scale > 0 then win.Scale := scale;
+    win.Sound := not noAudio;
+    win.RomMouse := (bootRom = '') or (bootRom = 'H');
+    if not win.Open(winErr) then
+    begin
+      WriteLn(StdErr, 'lisarun: --window: ', winErr);
+      Halt(1);
+    end;
+  end;
 
   if bootRom = '' then bootRom := 'H';
   { the boot forcing hooks are at ROM H's addresses }
@@ -263,9 +304,11 @@ begin
     script := TInputScript.Create;
     script.Log := True;
     script.LoadFromFile(inputFile);
+    script.Host := win;
     done := script.Run(M, steps);
     script.Free;
   end
+  else if win <> nil then done := win.RunSteps(M, steps)
   else done := M.Run(steps);
   ms := MilliSecondsBetween(Now, t0);
   Flush(Output);
@@ -276,7 +319,12 @@ begin
   WriteLn(StdErr, Format('emulated time %.2f s (%d E clocks); %d CPU cycles, %.1fx a real Lisa',
     [M.Bus.IO.Ticks / E_CLOCK_HZ, M.Bus.IO.Ticks, M.Cpu.Cycles,
      M.Cpu.Cycles / (E_CLOCK_HZ * 10.0) * 1000 / Max(ms, 1)]));
-  if M.Bus.IO.Speaker <> nil then
+  if win <> nil then
+  begin
+    WriteLn(StdErr, Format('window: %d frames', [win.Frames]));
+    win.Free;
+  end;
+  if soundFile <> '' then
   begin
     M.Bus.IO.Speaker.SaveWav(soundFile);
     WriteLn(StdErr, Format('sound: %.2f s sounding, %d samples, peak %d, saved to %s',

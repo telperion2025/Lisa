@@ -13,7 +13,7 @@ and often; never let a milestone exist only in the sandbox.**
 - A step is ticked `[x]` only when the code, tests or worklogs on
   main show it done; the evidence for each is listed at the end.
 
-**Progress: 464 of 1024 steps done.**
+**Progress: 466 of 1024 steps done.**
 
 
 ## M0-closure (steps 1-16)
@@ -424,7 +424,7 @@ and often; never let a milestone exist only in the sandbox.**
 392. [x] Video: implement the real scanline stride/padding
 393. [x] Video: implement the video page register
 394. [x] Video: implement the video latch
-395. [ ] Video: renderer to host window (SDL or tkinter blit)
+395. [x] Video: renderer to host window (SDL or tkinter blit)
 396. [ ] Video: 1bpp -> host pixels fast path
 397. [ ] Video: palette/inverse video handling
 398. [x] Video: timing: 60Hz refresh driven from scheduler
@@ -452,7 +452,7 @@ and often; never let a milestone exist only in the sandbox.**
 420. [x] IO: mouse stub feeding the VIA
 421. [x] IO: software power-on/off and floppy-eject lines stubbed
 422. [x] Integration: ROM POST completes against stubbed IO board
-423. [ ] Integration: video RAM visible on host display during POST
+423. [x] Integration: video RAM visible on host display during POST
 424. [ ] Differential: ROM POST traces vs LisaEm
 425. [x] Docs: M2 hardware-notes updates (Q2, Q6 partially)
 426. [ ] Docs: design-spec M2 checklist ticked
@@ -1078,13 +1078,13 @@ and often; never let a milestone exist only in the sandbox.**
 | M1-CPU | 185 | 208 |
 | M1-MMU | 145 | 158 |
 | M1-wrap | 0 | 4 |
-| M2 | 41 | 87 |
+| M2 | 43 | 87 |
 | M3 | 28 | 101 |
 | M4 | 35 | 115 |
 | M5 | 19 | 125 |
 | M6 | 2 | 89 |
 | Process | 0 | 121 |
-| **Total** | **464** | **1024** |
+| **Total** | **466** | **1024** |
 
 ## Evidence for ticked steps
 
@@ -1118,4 +1118,5 @@ and often; never let a milestone exist only in the sandbox.**
 - Steps 8, 402, 690-692, 694, 697, 699, 701-704, 710-712, 779-780: docs/worklog/2026-12-10-lisa1-twiggy.md, pascal/src/floppyctl.pas (Lisa 1 dual Twiggy, I/O ROM 40), pascal/tests/fdctest.pas, scripts/install-office1-lisa1.sh (Office 1.0 boots from Twiggy on ROM H and B, installs to ProFile, boots to the desktop)
 - Steps 500, 588-589, 600-601: scripts/install-office.sh, docs/worklog/2026-12-10-office-system.md (Office System 3.0 installed from TOSEC LisaOffice disk 1-5 onto the ProFile, boots unassisted to the desktop)
 - Steps 421, 591-592, 594, 602-608: scripts/install-office-apps.sh, docs/worklog/2026-12-10-office-apps.md (seven apps installed from TOSEC disks, each opens a new document via Tear Off Stationery; power off via COPS saves the ProFile cleanly)
+- Steps 395, 423: pascal/src/display.pas, pascal/src/sdl2lib.pas (lisarun --window), docs/worklog/2026-12-10-live-window.md (the ROM's self-test and startup menu shown live in an SDL2 window at the Lisa's 4:3 shape; the cursor follows the host pointer)
 - Steps 491-492, 498-499, 630: scripts/install-workshop.sh, docs/worklog/2026-12-10-shell-code-faults.md and 2026-12-10-profile-hard-disk.md (installer from disk 1, Workshop installed on the ProFile, boots to the command line, FILE-MGR List works)
