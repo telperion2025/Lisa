@@ -434,6 +434,9 @@ EVIDENCE = {
     "profile": "lisa_emu/io/profile.py, tests/test_m4_profile_image.py",
     "twiggy": "lisa_emu/io/twiggy.py, tests/test_m5_twiggy_scaffold.py",
     "headless": "pascal/lisarun.pas runs without a display",
+    "input": "pascal/src/cops.pas, pascal/src/inputscript.pas (lisarun --input), docs/worklog/2026-12-10-profile-hard-disk.md",
+    "prof": "pascal/src/profile.pas, pascal/tests/profiletest.pas (make profiletest), hardware-notes section 6, docs/worklog/2026-12-10-profile-hard-disk.md",
+    "workshop": "scripts/install-workshop.sh, docs/worklog/2026-12-10-shell-code-faults.md and 2026-12-10-profile-hard-disk.md (installer from disk 1, Workshop installed on the ProFile, boots to the command line, FILE-MGR List works)",
 }
 DONE = {
     "rm248": [
@@ -504,8 +507,9 @@ DONE = {
         "Checkpoint: commit+push+byte-verify",
         "Checkpoint: commit+push+byte-verify after first boot block read",
     ] + ["M2 checkpoint: interim push %d" % i for i in range(1, 7)]
-      + ["M3 checkpoint: interim push %d" % i for i in range(1, 4)]
-      + ["M4 checkpoint: interim push 1", "M5 checkpoint: interim push 1"],
+      + ["M3 checkpoint: interim push %d" % i for i in range(1, 5)]
+      + ["M4 checkpoint: interim push %d" % i for i in (1, 2)]
+      + ["M5 checkpoint: interim push 1"],
     "via": [
         "IO: 6522 VIA model (timers, ports, control lines)",
         "Scheduler: peripheral tick framework",
@@ -563,6 +567,32 @@ DONE = {
         "M5 Lisa1 unit: drive 2 select behavior",
     ],
     "headless": ["Headless: run machine without display for regression"],
+    "input": [
+        "IO: mouse stub feeding the VIA",
+        "Headless: scripted input injection",
+    ],
+    "prof": [
+        "Map Profile/Widget driver -> parallel-port protocol in notes",
+        "Profile: fix parallel-port command protocol from OS driver",
+        "Profile: implement command decode",
+        "Profile: implement read sectors",
+        "Profile: implement write sectors",
+        "Profile: implement status commands",
+        "Profile: mount/attach plumbing in machine.py",
+        "Checkpoint: commit+push+byte-verify after Profile read works",
+        "M4 unit: Profile command 1",
+        "M4 unit: Profile command 2",
+        "M4 unit: Profile command 3",
+        "M4 unit: Profile command 4",
+        "M4 unit: harddisk image integrity 2",
+    ],
+    "workshop": [
+        "Boot: reach Workshop boot prompt",
+        "Boot: Workshop accepts a command",
+        "Checkpoint: commit+push+byte-verify after Workshop prompt reached",
+        "Regression: automated boot-to-Workshop script",
+        "M4 Workshop: disk 1 boots",
+    ],
 }
 DONE_BY_TEXT = {}
 for key, texts in DONE.items():
