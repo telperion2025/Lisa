@@ -404,6 +404,183 @@ for i in range(1, TARGET - n + 1):
 assert len(STEPS) == TARGET, len(STEPS)
 
 # ---------------------------------------------------------------
+# Completed steps: ticked from the code, tests and worklogs on main.
+# Each entry maps an evidence key (EVIDENCE below) to the exact step
+# texts it covers. Tick a step only when main shows it done; a step that
+# is only partly done stays open and its gap belongs in a worklog.
+# ---------------------------------------------------------------
+EVIDENCE = {
+    "rm248": "docs/worklog/2026-12-06-m0-steps-1-3.md (RM248 listing + RM248.E.TEXT, hardware manual)",
+    "sources": "images/roms/ (boot, I/O, disk controller ROM dumps), images/source/Lisa_Source/ (CHM Lisa OS source), docs/checksums.md",
+    "sony": "lisa_emu/io/sony_disk.py, tests/test_m3_sony_dc42.py, docs/worklog/2026-12-06-m3-sony-dc42-start.md",
+    "musashi": "make cputest: 260,000 random single-instruction vectors over every 68000 opcode line, Pascal core vs Musashi, 0 failures (pascal/tests/cpuvec.pas, musashi_vectors.c)",
+    "pykat": "tests/test_m1_kat*.py, tests/test_m1_exceptions.py, tests/test_m2_rom_vectors.py",
+    "speed": "docs/worklog/2026-12-10-speed-baseline.md, pascal/tests/cpubench.pas",
+    "make": "Makefile: make test runs the CPU vectors, fdctest and the Python suite",
+    "mmu": "lisa_emu/lisa_mmu.py, pascal/src/lisammu.pas, tests/test_m1_mmu*.py, docs/worklog/2026-12-10-mmu-hardware-rules.md",
+    "memsize": "docs/worklog/2026-12-10-rom-memory-sizing.md (ROM H MEMSIZ/RSTMMU per RM248.K run unpatched)",
+    "sweep": "tests/test_m1_mmu_kat.py (all 128 segments map; segments 1-127 fault), tests/test_m1_mmu2.py",
+    "push": "work landed on GitHub main",
+    "via": "pascal/src/lisaio.pas, lisa_emu/core/via.py, docs/worklog/2026-12-10-boot-waits-for-interrupt.md (6522 T1/T2, IFR/IER, IRQ to levels 1/2, 60 Hz retrace)",
+    "video": "lisarun --screen (frame buffer at the video latch $FCE800, 90-byte rows), lisa_emu/core/video.py, tests/test_m2_video.py",
+    "boot": "docs/worklog/2026-12-10-floppy-controller.md (ROM H POST and boot from the Workshop 3.0 disk, OS mounts it)",
+    "debug": "lisarun --trace/--trace-from/--profile/--dump/--mmu/--watch, tests/test_m2_debug.py, tests/test_m2_scaffold.py, tests/test_m2_trace_api.py",
+    "lockstep": "pascal/tests/lockstep.py, lisa_emu/tools/rom_boot_trace.py (per-instruction PC traces, 8M steps matched)",
+    "cops": "tests/test_m2_cops_via2_queue.py (COPS byte queue into VIA2)",
+    "sched": "lisa_emu/core/scheduler.py, tests/test_m2_scaffold.py",
+    "fdc": "pascal/src/floppyctl.pas, pascal/tests/fdctest.pas (make fdctest), lisarun --fdc-log",
+    "mmudiff": "tests/test_cloader_trace.py (MMU map diff), lisa_emu/tools/cloader_trace.py",
+    "notes": "docs/research/hardware-notes.md (Q2 partly closed; section 5 floppy controller interface)",
+    "profile": "lisa_emu/io/profile.py, tests/test_m4_profile_image.py",
+    "twiggy": "lisa_emu/io/twiggy.py, tests/test_m5_twiggy_scaffold.py",
+    "headless": "pascal/lisarun.pas runs without a display",
+}
+DONE = {
+    "rm248": [
+        "Verify SORG/SLIM register encodings against the RM248 boot ROM listing",
+        "Verify MMU fault vector + status register format from RM248",
+        "Verify video stride/latch/page-register details from RM248",
+        "Run scripts/fetch-resources.sh on the dev machine",
+        "Verify encoding decisions against RM248.E.TEXT",
+    ],
+    "sources": [
+        "Obtain CHM Lisa OS 3.1 source locally (read-only, never committed)",
+        "Collect binary ROM dumps (boot ROM + I/O ROM) into images/roms/",
+    ],
+    "sony": [
+        "Map Sony floppy driver -> sector layout constants in notes",
+        "Sony: fix 400KB sector/track layout constants from OS driver",
+        "Sony: implement DC42 image parser",
+        "Sony: implement raw image reader",
+        "Sony: sector addressing model",
+        "M3 unit: DC42 header fields 1",
+        "M3 unit: sector map consistency 1",
+        "M3 unit: sector map consistency 2",
+    ],
+    "musashi": (
+        ["KAT: instruction family - %s" % f for f in fams
+         if f != "trace-mode (T-bit) exception"]
+        + ["KAT: EA matrix MOVE.W %s -> %s" % (s, d) for s in modes
+           for d in ("Dn", "An", "(An)", "(An)+", "-(An)", "(d16,An)", "xxx.W")]
+        + ["KAT: exception/int - %s" % e for e in (
+            "Exception: illegal instruction", "Exception: divide by zero",
+            "Exception: CHK trap", "Exception: TRAPV",
+            "Exception: privilege violation", "SR supervisor-bit transitions",
+            "SR interrupt-mask changes", "Exception stack frame layout",
+            "USP/SSP switching")]
+        + ["Fuzz: random opcode words through the emulator never crash"]),
+    "pykat": [
+        "KAT: exception/int - Reset vector SSP/PC load",
+        "Boot: reset vector entry, first fetch trace",
+    ],
+    "speed": ["Perf: baseline instructions/sec benchmark for Emu68k"],
+    "make": ["CI: single entry point to run all tests"],
+    "mmu": [
+        "Design lisa_mmu.py interface: install behind Emu68k._translate",
+        "Model the 128-segment table (SORG/SLIM arrays)",
+        "Implement SORG origin translation",
+        "Implement SLIM limit check",
+        "Implement segment validity bit",
+        "Implement supervisor/user address-space control",
+        "Implement segment fault -> 68000 interrupt path",
+        "Model the MMU status register",
+        "Implement map-read/map-write instructions or I/O access per RM248",
+        "Unit: SORG base + offset computation",
+        "Unit: SLIM fault on overrun access",
+        "Unit: invalid segment access faults",
+        "Unit: contiguous segment chain covers full 16MB logical space",
+        "Unit: segment identity map (SORG=segment base)",
+        "Doc: lisa_mmu.py module docstring with the RM248 references",
+    ],
+    "memsize": [
+        "Verify encoding decisions against RM248.K.TEXT",
+        "Boot: pass the ROM RAM test stage",
+    ],
+    "sweep": ["MMU segment sweep test: segment %d map/fault" % s
+              for s in range(1, 128)],
+    "push": [
+        "Checkpoint: commit+push+byte-verify after KAT suite lands",
+        "Checkpoint: commit+push+byte-verify after MMU lands",
+        "Checkpoint: commit+push+byte-verify",
+        "Checkpoint: commit+push+byte-verify after first boot block read",
+    ] + ["M2 checkpoint: interim push %d" % i for i in range(1, 7)]
+      + ["M3 checkpoint: interim push %d" % i for i in range(1, 4)]
+      + ["M4 checkpoint: interim push 1", "M5 checkpoint: interim push 1"],
+    "via": [
+        "IO: 6522 VIA model (timers, ports, control lines)",
+        "Scheduler: peripheral tick framework",
+        "Video: timing: 60Hz refresh driven from scheduler",
+    ],
+    "video": [
+        "Video: model the frame buffer region in the physical bus",
+        "Video: implement the real scanline stride/padding",
+        "Video: implement the video page register",
+        "Video: implement the video latch",
+        "M2 video unit: stride math",
+    ],
+    "boot": [
+        "ROM: load boot ROM image into the physical bus",
+        "Boot: reach the first screen writes",
+        "Boot: reach the device bootstrap stage",
+        "Integration: ROM POST completes against stubbed IO board",
+        "Boot: boot block load from Sony image",
+        "Boot: boot block hands off to Lisa OS loader",
+        "Boot: Lisa OS kernel start trace",
+        "Boot: kernel builds MMU maps (watch SORG/SLIM writes!)",
+        "Boot: kernel probes IO board",
+        "Regression: automated ROM-POST script",
+    ],
+    "debug": [
+        "Boot: trace ROM execution with debug console",
+        "Debug: trace console MVP wrapping disassemble_68k",
+        "Debug: breakpoints",
+        "Debug: memory dump + MMU map dump",
+        "Debug: register view",
+    ],
+    "lockstep": ["M2 boot trace: record first %d ROM PC addresses" % i
+                 for i in (16, 32, 64, 128, 256)],
+    "cops": ["IO: keyboard stub feeding the VIA"],
+    "sched": [
+        "Scheduler: design the 5 MHz master cycle counter API",
+        "M2 scheduler unit: event ordering determinism",
+    ],
+    "fdc": [
+        "Sony: implement IWM-style read/write handshakes at sector level",
+        "Sony: verify write path round-trips",
+        "Sony: eject signal handling",
+        "Debug: add floppy trace mode",
+        "M3 unit: image write-back integrity 1",
+    ],
+    "mmudiff": ["Debug: add MMU map-diff view (pre vs post kernel init)"],
+    "notes": ["Docs: M2 hardware-notes updates (Q2, Q6 partially)"],
+    "profile": [
+        "Profile: 5MB raw image format",
+        "M4 unit: harddisk image integrity 1",
+    ],
+    "twiggy": [
+        "Twiggy: implement dual-drive selection (2 drives)",
+        "M5 Lisa1 unit: drive 1 select behavior",
+        "M5 Lisa1 unit: drive 2 select behavior",
+    ],
+    "headless": ["Headless: run machine without display for regression"],
+}
+DONE_BY_TEXT = {}
+for key, texts in DONE.items():
+    assert key in EVIDENCE, key
+    for t in texts:
+        assert t not in DONE_BY_TEXT, "ticked twice: %s" % t
+        DONE_BY_TEXT[t] = key
+_texts = [t for _, t in STEPS]
+for t in DONE_BY_TEXT:
+    assert t in _texts, "no such step: %s" % t
+# A text shared by several steps ticks only its first open occurrence.
+DONE_STEPS = {}
+for idx, (_, t) in enumerate(STEPS, 1):
+    if t in DONE_BY_TEXT and t not in DONE_STEPS.values():
+        DONE_STEPS[idx] = t
+done_count = len(DONE_STEPS)
+
+# ---------------------------------------------------------------
 # Render
 # ---------------------------------------------------------------
 out = []
@@ -419,6 +596,10 @@ out.append("- `Process` bites are the recurring cadence: run the suite,")
 out.append("  commit, push, byte-verify. Do one whenever in doubt.")
 out.append("- Milestone acceptance steps are the gates from design-spec.md.")
 out.append("- Generated by `scripts/make_roadmap_1024.py`; edit there, not here.")
+out.append("- A step is ticked `[x]` only when the code, tests or worklogs on")
+out.append("  main show it done; the evidence for each is listed at the end.")
+out.append("")
+out.append("**Progress: %d of %d steps done.**" % (done_count, TARGET))
 out.append("")
 cur_m = None
 i = 0
@@ -430,7 +611,7 @@ for m, text in STEPS:
         out.append("## %s (steps %d-...)" % (m, i))
         # fix header range later
         out.append("")
-    out.append("%d. [ ] %s" % (i, text))
+    out.append("%d. [%s] %s" % (i, "x" if i in DONE_STEPS else " ", text))
 
 # fix the section header ranges
 import re
@@ -454,7 +635,39 @@ for k, (name, idx) in enumerate(order):
         end = TARGET
     lines[idx] = "## %s (steps %d-%d)" % (name, start, end)
 
+# Summary by area, then the evidence for every ticked step.
+area_total, area_done = {}, {}
+for idx, (m, _) in enumerate(STEPS, 1):
+    area_total[m] = area_total.get(m, 0) + 1
+    area_done[m] = area_done.get(m, 0) + (idx in DONE_STEPS)
+lines.append("")
+lines.append("## Progress by area")
+lines.append("")
+lines.append("| Area | Done | Steps |")
+lines.append("|---|---|---|")
+for m in area_total:
+    lines.append("| %s | %d | %d |" % (m, area_done[m], area_total[m]))
+lines.append("| **Total** | **%d** | **%d** |" % (done_count, TARGET))
+lines.append("")
+lines.append("## Evidence for ticked steps")
+lines.append("")
+for key, ev in EVIDENCE.items():
+    nums = sorted(i for i, t in DONE_STEPS.items() if DONE_BY_TEXT[t] == key)
+    runs, start, prev = [], None, None
+    for n in nums:
+        if start is None:
+            start = prev = n
+        elif n == prev + 1:
+            prev = n
+        else:
+            runs.append((start, prev)); start = prev = n
+    if start is not None:
+        runs.append((start, prev))
+    spans = ", ".join(str(a) if a == b else "%d-%d" % (a, b) for a, b in runs)
+    word = "Step" if len(nums) == 1 else "Steps"
+    lines.append("- %s %s: %s" % (word, spans, ev))
+
 md = "\n".join(lines) + "\n"
 with open("docs/roadmap-1024.md", "w") as f:
     f.write(md)
-print("wrote docs/roadmap-1024.md with %d steps" % i)
+print("wrote docs/roadmap-1024.md with %d steps, %d done" % (i, done_count))
