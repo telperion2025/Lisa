@@ -1058,3 +1058,120 @@ reference trace in Bitsavers mirror.**
   `READ_PAGE`, `READ_BLOCK`, `READ_SEQ`, `MOVEMULTIPLE`, `UNPACKCODE`, `CODEBLOCK`,
   `PACKCODEBLOCK`, `PACKTABLE`, `END_BLOCK`, `reloffset`, `blocksize`,
   `seglength`, `lenpacked`, `lenunpacked`, output offset, disk `block`.
+
+## User-provided references retrieved + checked (2026-12-10)
+
+### Archive.org: `Lisa Pascal 3.0 System Software 1984`
+
+- **URL:** https://archive.org/details/bitsavers_applelisawl3.0SystemSoftware1984_12466002
+- **Actual content:** scanned **Lisa Pascal 3.0 / Lisa Workshop 3.0 system software
+  reference manual**, PDF + `_djvu.txt`, `_abbyy.gz`, JP2 pages. **Not Pascal
+  Workshop `.dc42`, `.img`, `.dart`, source, object, symbol, linker, or boot disk.**
+- **Bitsavers original:** `/pdf/apple/lisa/workshop_3.0/Lisa_Pascal_3.0_System_Software_1984.pdf`.
+- **Retrieved into repo:** `incoming/archive-lisa-pascal-3.0-system-software-1984/`
+  `Lisa_Pascal_3.0_System_Software_1984.pdf`, `..._djvu.txt`, `..._abbyy.gz`,
+  `..._pdftotext_layout.txt`, `SOURCE-URL.txt`.
+- **Scans:** PDF + Archive OCR + ABBYY OCR + `pdftotext -layout`, raw + printable
+  + `0x7F`, case-insensitive + exact + substring + `X+8`, `D5+8`. No matching
+  `CLOADER`, `CLOAD`, `CLOADER.TEXT`, `CLOADER.PAS`, `CLOADER.ASM`, `CLOADER.OBJ`,
+  `CLOADSEG`, `CLOAD_UNP`, `CLOAD_LLD`, `CLOAD_DEB`, `BUILD_SY`, `FINDSPAR`,
+  `FINDSPARE`, `ALLOC_OP`, `FILLBUF`, `FIND_POS`, `GETBYTE`, `GETWORD`, `GETLONG`,
+  `LOADSYS`, `LOADSEG`, `LOADCODE`, `FINDMAIN`, `LOAD_UNP`, `LOAD_LLD`,
+  `SYSTEM.LLD`, `SYSTEM.LLD.TEXT`, `SYSTEM.LLD.PAS`, `SYSTEM.LLD.ASM`,
+  `SYSTEM.LLD.DC42`, `SYSTEM.LLD.DOC`, `SYSTEM.UNPACK`, `SYSTEM.OS`, `SYSTEM.BT`,
+  `SYSTEM.BT_*`, `SYSTEM.DEBUG`, `SYSTEM.DEBUG2`, called address, called routine,
+  source symbol maps, linker maps, assembly listings, source disk.
+- **Conditional verified references, not called-address source:** `SYSTEM.OS`,
+  `SYSTEM.LLD`, `SYSTEM.UNPACK`, `SYSTEM.DEBUG`, `SYSTEM.DEBUG2`, `SYSTEM.OS`,
+  `SYSTEM.CONFIG`, `SYSTEM.BT`, `SYSTEM.BT_*`, `SYSTEM.OS`, `SYSTEM.LLD`,
+  `SYSTEM.UNPACK`, `SYSTEM.OS`, `SYSTEM.LLD`, `SYSTEM.UNPACK`, `SYSTEM.OS`, error
+  messages; `SYSTEM.OS is missing/corrupt`, `SYSTEM.LLD is missing/corrupt`,
+  `SYSTEM.UNPACK is missing`, `Unpack of SYSTEM.OS with SYSTEM.UNPACK failed`,
+  `SYSTEM.DEBUG or SYSTEM.DEBUG2 is corrupt`, `Loader range error`, `Wrong driver
+  is found`, `SYSTEM.BT`, which boot tracks. No conclusion `CLOADER`, which would
+  explain these errors, found.
+
+### High Caffeine Content: `Lisa Pascal Development in Lisa Workshop`
+
+- **URL:** https://www.highcaffeinecontent.com/blog/20140527-Lisa-Pascal-Development-in-Lisa-Workshop
+- **Content:** 2014 Lisa Office System 3.1 + Pascal Workshop 3.0 tutorial; **not
+  `CLOADER` source**. Confirms `CLOADER`, which boot from Workshop disk + install
+  to hard disk, dual-boot; Workshop **P** Pascal compiler, **L** linker, **E**
+  editor, **R** run; `Pascal.Obj`, `Code.Obj`; `SYS1LIB`, `IOSPASLIB`, `QD/Support`;
+  `SYSTEM.*` not `CLOADER`. Lisa Pascal 3.0 Reference Manual appendix lists all
+  Workshop files + libraries. No matching `CLOADER`, `CLOADSEG`, `CLOAD_UNP`,
+  `CLOAD_LLD`, `CLOAD_DEB`, `BUILD_SY`, `FINDSPAR`, `FINDSPARE`, `ALLOC_OP`,
+  `SYSTEM.LLD`, `SYSTEM.UNPACK`, `SYSTEM.OS`, `SYSTEM.BT`, `X+8`, `D5+8`, `FILLBUF`,
+  `FIND_POS`, `GETBYTE`, `GETWORD`, `GETLONG`, `LOADSYS`, `LOADSEG`, `LOADCODE`,
+  `FINDMAIN`, called address, called routine, `FE1D76`, `D1`, `A1`, `A2`, `block`,
+  scratch `sorg`, `slim`, `sorg*512`, output offset, symbol/linker maps,
+  assembly listings, disk `block`, source `CLOADER`, `SYSTEM.LLD`, `SYSTEM.UNPACK`.
+- **Retrieved into repo:** `incoming/highcaffeinecontent-lisa-pascal-development-in-lisa-workshop.md`.
+- **Related link checked:** Lisa Toolkit Self-Paced Training, LisaOSToolKitSample,
+  Pascal Workshop samples, `QD/Support`, disks 7-9, tool installation; no `CLOADER`
+  called address production evidence from this tutorial itself.
+
+### Applefritter: `Apple Lisa Collected Papers`
+
+- **URL:** https://www.applefritter.com/content/apple-lisa-collected-papers
+- **Content:** large Lisa reference collection; table of contents `Lisa Development
+  Info`, `Lisa Workshop Info`, `Lisa Operating System`, `Lisa Boot ROM`, `Lisa
+  Pascal`, `Lisa Toolkit`, etc.; not `CLOADER` source merely because collection
+  includes Lisa OS + Pascal + Workshop papers. Original applefritter `mouse_editor`
+  `FindSparse`, which separate Bitsavers disk, not Applefritter `CLOADER`.
+- **Retrieved into repo:** `incoming/applefritter-collected-papers/`, PDFs + extracted
+  `.txt`, `SOURCES.md`, `SOURCES.md`, which actual artifacts + scans. No matching
+  `CLOAD*`. Conditional `GetBytes`, `GetBits`, `FindSync`, `FindSparse`, `FillBufr`,
+  `LoadSeg`, `LoadSys`, `LoadCode`, `FindMain`, `FindPos`, `FINDPOS`, `FindSpar`,
+  `FindSpare`, `FINDSPARSE`, `FindSparse`, `FillBuf`, `FillBufr`, `LoadSeg1`,
+  `LoadSeg2`, `FILLBUF`, `FIND_POS`, etc. name-collision corrections; not misreport.
+
+Artifacts + checks:
+
+```text
+LisaReviewWorkshopDTC.pdf          Lisa Workshop Review
+LisaReviewPascalDTC.pdf           Lisa Pascal Review
+LisaWSUserGuideIntro.pdf          Lisa Workshop User’s Guide (Introduction)
+LisaWSHaynesMemo.pdf              Lisa Workshop A4 Release Memo
+LisaEnvironments.pdf              Development Environments on the Lisa
+LisaDevelopEnvironments.pdf       Lisa Development Environment Charts
+LisaBootROMListing.pdf            Lisa Boot ROM Listing
+LisaBootROMInfo.pdf               Lisa Boot ROM Information
+LisaBootROMAsmListIntro.pdf       Lisa Boot ROM Modification History
+LisaBootROMStartupTests.pdf       Lisa Boot ROM Automatic Startup Tests
+LisaOpSysIntro.pdf                Lisa Operating System Reference Manual intro
+LisaDeviceDriverManual.pdf        Lisa Device Drivers Manual
+LisaMemMgrMalloy.pdf              Lisa Development Memo Standard Memory Storage Manager
+LisaFilerInterface.pdf            Lisa Development Memo Integrating Filer
+LisaMemMgrTesler.pdf              Lisa Development Memo Memory Usage Standards
+LisaMemoPerformance.pdf           Lisa Development Memo Software Performance Checklist
+```
+
+Scan terms include `CLOADER`, `CLOADSEG`, `CLOAD_UNP`, `CLOAD_LLD`, `CLOAD_DEB`,
+`CLOADER.TEXT`, `CLOADER.PAS`, `CLOADER.ASM`, `CLOADER.OBJ`, `BUILD_SY`, `FINDSPAR`,
+`FINDSPARE`, `ALLOC_OP`, `FILLBUF`, `FIND_POS`, `GETBYTE`, `GETWORD`, `GETLONG`,
+`LOADCODE`, `FINDMAIN`, `FINDMAINENTRY`, `LOADSYS`, `LOADSEG`, `LOAD_UNP`,
+`LOAD_LLD`, `SYSTEM.LLD`, `SYSTEM.UNPACK`, `SYSTEM.OS`, `SYSTEM.BT`, `SYSTEM.BT_*`,
+`SYSTEM.DEBUG`, `SYSTEM.DEBUG2`, `X`, `X+8`, `D5`, `D4`, `D6`, `D7`, `D5+8`,
+`X_offset`, `X+8_offset`, `X+8`, called address, called routine name + prologue,
+called routine return `A0`, called routine side effects at `CLOAD_LLD 0x80906`,
+`FINDSPAR sorg`, `FINDSPAR slim`, `sorg`, `slim`, `sorg*512`, `FINDSPARE`,
+`scratch_base`, `scratch output`, `output offset`, `FE1D76`, `FE1D70`, `FE1D46`,
+FE1D76 `A1`, `A2`, `D1`, `block`, `D1→block`, `block_to_address`, `address_to_block`,
+`block0`, `curr_page`, `nextbyte`, `FIND_POSITION`, `READ_PAGE`, `READ_BLOCK`,
+`READ_SEQ`, `MOVEMULTIPLE`, `UNPACKCODE`, `CODEBLOCK`, `PACKCODEBLOCK`, `PACKTABLE`,
+`END_BLOCK`, `reloffset`, `blocksize`, `seglength`, `lenpacked`, `lenunpacked`,
+disk `block`, source `block`, disk `block` + source offset + output offset,
+FE1D76 read + scratch `sorg` + output offset + called address at `D5+8`, etc.
+
+**Still blocked:** no matching accessible `CLOADER`, `CLOADSEG`, `CLOAD_UNP`,
+`CLOAD_LLD`, `CLOAD_DEB`, `BUILD_SY`, `FINDSPAR`, `FINDSPARE`, `ALLOC_OP`, `FILLBUF`,
+`FIND_POS`, `GETBYTE`, `GETWORD`, `GETLONG`, `LOADCODE`, `FINDMAIN`, `LOADSYS`,
+`LOADSEG`, `SYSTEM.LLD`, `SYSTEM.UNPACK`, `SYSTEM.OS`, `SYSTEM.BT`, `SYSTEM.BT_*`,
+Pascal Workshop source disk/archive, `SYSTEM.LLD` source disk, called routine,
+`CLOADER` called address `X+8`, which `FE1D76` read + scratch `sorg` + output
+offset + disk `block` + `D1` + `A1/A2` + `block_to_address` + `address_to_block`
++ `D5+8` + `X+8` + called address production + side effects, called routine name
++ prologue, symbol maps, linker maps, assembly listings, `CLOADER` reference
+trace, matching `CLOADER`, `CLOADSEG`, `CLOAD_UNP`, `CLOAD_LLD`, `BUILD_SY`,
+`FINDSPAR`, `SYSTEM.LLD`, `SYSTEM.UNPACK`, `SYSTEM.OS`, `SYSTEM.BT`, `CLOADER.*`.

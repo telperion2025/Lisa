@@ -1,0 +1,21 @@
+Original Archive.org item:
+https://archive.org/details/bitsavers_applelisawl3.0SystemSoftware1984_12466002
+
+Item title: apple :: lisa :: workshop 3.0 :: Lisa Pascal 3.0 System Software 1984
+Bitsavers original filename: /pdf/apple/lisa/workshop_3.0/Lisa_Pascal_3.0_System_Software_1984.pdf
+Retrieved: 2026-12-10
+
+Retrieved:
+- Lisa_Pascal_3.0_System_Software_1984.pdf
+- Lisa_Pascal_3.0_System_Software_1984_djvu.txt
+- Lisa_Pascal_3.0_System_Software_1984_abbyy.gz
+- Lisa_Pascal_3.0_System_Software_1984_pdftotext_layout.txt  (`pdftotext -layout`, derived)
+- SOURCE-URL.txt
+
+Scan result: scanned PDF + Archive OCR + ABBYY OCR + `pdftotext` output; no matching
+`CLOADER`, `CLOAD`, `CLOADSEG`, `CLOAD_UNP`, `CLOAD_LLD`, `CLOAD_DEB`, `BUILD_SY`,
+`FINDSPAR`, `FINDSPARE`, `ALLOC_OP`, `X+8`, `D5+8`, `SYSTEM.LLD`, `SYSTEM.UNPACK`,
+`SYSTEM.OS`, `SYSTEM.BT`, `SYSTEM.BT_*`, `CLOADER.*`, `SYSTEM.LLD.*`, called
+routine, `FIND_POS`, `FILLBUF`, `GETBYTE`, `GETWORD`, `GETLONG`, `LOADSYS`,
+`LOADSEG`, `LOADCODE`, `FINDMAIN`, symbol maps, linker maps, assembly listings,
+or source-disk artifact. This item is a scanned manual, not Pascal Workshop `.dc42`.
