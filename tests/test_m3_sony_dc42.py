@@ -47,6 +47,18 @@ class SonyDC42Tests(unittest.TestCase):
         self.assertIn(b'\xAA\xAA', b0[:64])
         disk = SonyDisk(img)
         self.assertEqual(disk.read_sector(0, 0, 0), b0)
+        self.assertTrue(img.checksums_ok)
+
+    def test_dc42_checksums_catch_changes(self):
+        z = zipfile.ZipFile('images/disks/Apple_Lisa_TOSEC_2012_04_23.zip')
+        name = [n for n in z.namelist() if 'LisaCalc (1984)' in n][0]
+        z2 = zipfile.ZipFile(io.BytesIO(z.read(name)))
+        raw = bytearray(z2.read([n for n in z2.namelist() if n.endswith('.image')][0]))
+        self.assertTrue(parse_dc42(bytes(raw)).checksums_ok)
+        raw[84 + 409600 + 5] ^= 0xFF          # block 0's tag: not summed
+        self.assertTrue(parse_dc42(bytes(raw)).checksums_ok)
+        raw[84 + 7] ^= 1                       # a data bit
+        self.assertFalse(parse_dc42(bytes(raw)).checksums_ok)
 
 
 if __name__ == '__main__':
