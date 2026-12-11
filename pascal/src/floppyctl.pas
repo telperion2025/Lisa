@@ -111,6 +111,7 @@ const
   GERR_CMD = 1; GERR_DRV = 2; GERR_SIDE = 3; GERR_SECTOR = 4; GERR_TRACK = 5;
   GERR_CLAMP = 7; GERR_ENABLE = 8; GERR_INTR = 9; GERR_FMTPARM = 10;
   SERR_READ = 23; SERR_WRITE = 24;
+  SERR_WRPROT = 20;  { write protect error [C, RM248.E WRPERR, new firmware] }
 
   { [TBD] delays in E-clock ticks (about 2 us each): the 6504 polls its go
     byte in a short loop, so a command is taken almost at once; a sector
@@ -121,6 +122,9 @@ const
 
 type
   TFdcState = (fsIdle, fsAccepting, fsBusy, fsWaitRom, fsWaitRom69, fsDead);
+  { Called when a disk leaves a drive (Drive 0 upper, 1 lower), before the
+    drive is emptied: the Lisa's unclamp command, or ForceEject. }
+  TEjectEvent = procedure(Drive: Integer; Disk: TSonyImage) of object;
 
   TFloppyController = class
   private
@@ -148,6 +152,7 @@ type
     { A double-sided 800K Sony drive, as Sun Remarketing's upgrade fitted:
       ChkDrv finds two heads, so the ROM takes side 1. Set it before Reset. }
     DoubleSided: Boolean;
+    OnEject: TEjectEvent;
     State: TFdcState;
     Countdown: Integer;
     { Statistics for the runner. }
@@ -169,6 +174,16 @@ type
     { Drive -1 is the default drive: the Sony drive on a Lisa 2, the upper
       drive on a Lisa 1. }
     procedure InsertDisk(ADisk: TSonyImage; Drive: Integer = -1);
+    { The eject button of a Lisa 1 Twiggy drive (0 upper, 1 lower): sets
+      the drive's button bit in IST if its interrupts are enabled; the OS
+      then puts the disk's files away and ejects it [C, OS source-twiggy
+      TWIG_INT: top_button/bot_button set eject_pending]. The Sony drive
+      has no button [C, OS SOURCE-SONY: "SONY has no button"]: False. }
+    function PressButton(Drive: Integer): Boolean;
+    { Takes the disk out of a drive without the Lisa asking, as a paper
+      clip in a Sony drive's eject hole does: the drive reads empty from
+      then on. OnEject is called first. False if the drive was empty. }
+    function ForceEject(Drive: Integer): Boolean;
     { The default drive's disk. }
     property Disk: TSonyImage read GetDisk write SetDisk;
     { The Lisa 1 controller with two Twiggy drives. Setting it resets the
@@ -331,6 +346,32 @@ begin
   CheckDip;
 end;
 
+function TFloppyController.PressButton(Drive: Integer): Boolean;
+const BtnBit: array[0..1] of Byte = ($02, $20);
+      MaskBit: array[0..1] of Byte = ($08, $80);
+begin
+  Result := False;
+  if not FTwiggy then Exit;
+  if (Drive < 0) or (Drive > 1) then Drive := DefaultDrive;
+  if Drives[Drive] = nil then Exit;
+  if (Ram[ST_IMSK] and MaskBit[Drive]) <> 0 then
+  begin
+    Ram[ST_IST] := Ram[ST_IST] or BtnBit[Drive];
+    UpdInt;
+  end;
+  Result := True;
+end;
+
+function TFloppyController.ForceEject(Drive: Integer): Boolean;
+begin
+  if (Drive < 0) or (Drive > 1) or not FTwiggy then Drive := DefaultDrive;
+  Result := Drives[Drive] <> nil;
+  if not Result then Exit;
+  if Assigned(OnEject) then OnEject(Drive, Drives[Drive]);
+  Drives[Drive] := nil;
+  CheckDip;
+end;
+
 { GetDIP (LOOP.Text): a disk in place that is not yet clamped is clamped,
   and if the drive is enabled for interrupts its disk-inserted IST bit is
   set (4 for the lower drive, 0 for the upper). A drive with no disk reads
@@ -472,7 +513,11 @@ begin
     Ram[IOB_CONFIRM] := Byte(Ram[IOB_CONFIRM] + 1);
     if Ram[IOB_CONFIRM] <> 0 then Exit(GERR_FMTPARM);
   end;
-  { TT_WPROT: images are never write-protected here. }
+  { TT_WPROT: a write-protected image (its file read-only, or the window's
+    write-protect switch) [C, RM248.E WRPERR 20 in the new firmware's
+    error codes]. }
+  if (Tests and TT_WPROT) <> 0 then
+    if (Drives[CmdDrive] <> nil) and Drives[CmdDrive].WriteProtected then Exit(SERR_WRPROT);
   if (Tests and TT_FMTVFY) <> 0 then
     if (Iiob[IOB_TRACK] or Iiob[IOB_SIDE]) <> 0 then Exit(GERR_FMTPARM);
   Result := 0;
@@ -648,6 +693,7 @@ begin
           if d = 0 then Ram[TW_D0IN] := 0 else Ram[TW_D1IN] := 0;
         end
         else Ram[ST_CLAMPED] := 0;
+        if (img <> nil) and Assigned(OnEject) then OnEject(d, img);
         Drives[d] := nil;
       end;
     3, 5:                                             { format, format track }

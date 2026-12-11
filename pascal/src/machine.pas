@@ -47,6 +47,14 @@ type
       put back in the drive reads as the OS left it. }
     Disks: array of TSonyImage;
     DiskPaths: array of string;
+    { Save a floppy image back to its file when it leaves the drive (the
+      Lisa ejects it, or ForceEject) and at SaveDisks, if it was written.
+      lisarun sets it for the window; scripted runs leave their images as
+      they were (the writes stay in memory, as before). }
+    SaveFloppies: Boolean;
+    { The last error from saving a floppy image ('' if none), for the
+      window to show. }
+    DiskError: string;
     { Timing. Turbo (both False): devices get one E clock per instruction
       and the machine runs as fast as the host allows, which makes a Lisa
       many times faster than the real one. CycleTiming: devices follow the
@@ -69,11 +77,23 @@ type
     { Drive -1: the default drive (the Sony drive, or a Lisa 1's upper
       Twiggy drive); 0 the upper Twiggy drive, 1 the lower. }
     procedure InsertDisk(const Path: string; Drive: Integer = -1);
+    { InsertDisk that reports a bad image in Error instead of raising. }
+    function TryInsertDisk(const Path: string; Drive: Integer; out Error: string): Boolean;
+    { Saves every inserted image that was written and can be (SaveFloppies,
+      not write-protected). }
+    procedure SaveDisks;
+    { Saves one image if it was written; False with DiskError set if the
+      save failed. }
+    function SaveDisk(D: TSonyImage): Boolean;
+    procedure DiskEjected(Drive: Integer; D: TSonyImage);
     procedure SetHook(Addr: LongWord; Fn: TPCHook);
     procedure RemoveHook(Addr: LongWord);
     { Reset: SSP and PC from the ROM at physical 0, SR $2700. }
     procedure PowerOn;
     function Run(N: QWord): QWord;
+    { Starts holding the run to the wall clock afresh (after RealTime is
+      turned on, or a pause). }
+    procedure ResetPace;
   end;
 
 implementation
@@ -98,6 +118,7 @@ begin
   Bus.Mmu.Bringup := True;      { [TBD] as Machine(use_mmu=True) in Python }
   Cpu := TM68000.Create(Bus);
   Cpu.Hook := @CpuHook;
+  Bus.IO.Fdc.OnEject := @DiskEjected;
 end;
 
 destructor TLisaMachine.Destroy;
@@ -133,6 +154,9 @@ begin
   if Disk = nil then
   begin
     Disk := TSonyImage.LoadFromFile(Path);
+    { A file that cannot be written (read-only, or locked on macOS) goes in
+      as a write-protected disk. }
+    Disk.WriteProtected := FileIsReadOnly(Path);
     SetLength(Disks, Length(Disks) + 1);
     SetLength(DiskPaths, Length(DiskPaths) + 1);
     Disks[High(Disks)] := Disk;
@@ -145,6 +169,48 @@ begin
     WriteLn(StdErr, Format('warning: %s is an 800K disk; the drive reads only its ' +
       'first side (--double-sided fits an 800K drive)', [Path]));
   Bus.IO.Fdc.InsertDisk(Disk, Drive);
+end;
+
+function TLisaMachine.TryInsertDisk(const Path: string; Drive: Integer; out Error: string): Boolean;
+begin
+  Error := '';
+  try
+    InsertDisk(Path, Drive);
+    Result := True;
+  except
+    on E: Exception do
+    begin
+      Error := ExtractFileName(Path) + ': ' + E.Message;
+      Result := False;
+    end;
+  end;
+end;
+
+function TLisaMachine.SaveDisk(D: TSonyImage): Boolean;
+begin
+  Result := True;
+  if (D = nil) or not D.Dirty or D.WriteProtected or (D.Path = '') or not SaveFloppies then Exit;
+  try
+    D.SaveToFile(D.Path);
+  except
+    on E: Exception do
+    begin
+      DiskError := 'could not save ' + ExtractFileName(D.Path) + ': ' + E.Message;
+      WriteLn(StdErr, 'lisarun: ', DiskError);
+      Result := False;
+    end;
+  end;
+end;
+
+procedure TLisaMachine.SaveDisks;
+var i: Integer;
+begin
+  for i := 0 to High(Disks) do SaveDisk(Disks[i]);
+end;
+
+procedure TLisaMachine.DiskEjected(Drive: Integer; D: TSonyImage);
+begin
+  SaveDisk(D);
 end;
 
 procedure TLisaMachine.RebuildFilter;
@@ -298,6 +364,11 @@ begin
   ahead := Int64((Bus.IO.Ticks - FPaceStartTicks) * 1000 div E_CLOCK_HZ) -
            Int64(GetTickCount64 - FPaceStartMs);
   if ahead > 0 then Sleep(ahead);
+end;
+
+procedure TLisaMachine.ResetPace;
+begin
+  FPaceStartMs := 0;
 end;
 
 function TLisaMachine.Run(N: QWord): QWord;

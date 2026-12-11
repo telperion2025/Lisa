@@ -1,0 +1,367 @@
+{ swaptest - M8 units: the settings file (settings.pas) and swapping
+  floppies while the Lisa runs (machine.pas, floppyctl.pas, sonydisk.pas),
+  driven through the controller's shared RAM as the OS drives it.
+
+  Settings: defaults, a file read back as it was saved, comments and blank
+  lines, unknown keys and bad values reported with their line and the
+  rest still read, Given, the choice steps.
+
+  Disks: a disk written by the Lisa is saved to its file when the Lisa
+  ejects it (unclamp) and not before; a disk pulled out (ForceEject) is
+  saved too; a write-protected disk refuses writes and formats with error
+  20 (RM248.E WRPERR) and is never saved; a read-only file goes in
+  write-protected; a Lisa 1 Twiggy drive's eject button sets its IST bit
+  (1 upper, 5 lower) only when its interrupts are enabled, and the Sony
+  drive has none; a blank 400K and 800K disk are made, saved and read back
+  as DC42 images; with SaveFloppies off nothing is written to the files;
+  a swap puts a second image in the emptied drive and it reads.
+
+  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+program swaptest;
+
+{$mode objfpc}{$H+}
+
+uses SysUtils, Classes, BaseUnix, sonydisk, floppyctl, machine, settings, cops;
+
+var
+  Section: string = '';
+  Checks: Integer = 0;
+  Failures: Integer = 0;
+  Tmp: string;
+  M: TLisaMachine;
+
+procedure Check(Cond: Boolean; const What: string);
+begin
+  Inc(Checks);
+  if not Cond then
+  begin
+    WriteLn('FAIL: ', Section, ': ', What);
+    Inc(Failures);
+  end;
+end;
+
+{ ---------------- settings ---------------- }
+
+procedure SettingsTests;
+var S, T: TLisaSettings; L: TStringList; i: Integer; same: Boolean;
+begin
+  Section := 'M8 settings: defaults';
+  S := TLisaSettings.Create;
+  Check(S['model'] = 'default', 'model');
+  Check(S['ram'] = '1M', 'ram');
+  Check(S['speed'] = 'lisa', 'speed');
+  Check(S['sound'] = 'on', 'sound');
+  Check(S['keyboard'] = 'us', 'keyboard');
+  Check(S['hd'] = '', 'no hard disk');
+  Check(not S.Given('model'), 'nothing given');
+
+  Section := 'M8 settings: round trip';
+  Check(S.Put('model', '2/10') and S.Put('ram', '2M') and S.Put('hd', '/some where/hd.img') and
+        S.Put('volume', '40') and S.Put('clock', '1984-06-01T09:30') and S.Put('keyboard', 'de') and
+        S.Put('printer', '') and S.Put('serial-number', '87654321'), 'values put');
+  S.SaveToFile(Tmp + 'a.settings');
+  T := TLisaSettings.Create;
+  Check(T.LoadFromFile(Tmp + 'a.settings'), 'read back');
+  Check(T.Errors.Count = 0, 'no errors: ' + T.Errors.Text);
+  same := True;
+  for i := 0 to SETTING_COUNT - 1 do
+    if S[SETTING_DEFS[i].Key] <> T[SETTING_DEFS[i].Key] then same := False;
+  Check(same, 'every value the same');
+  Check(T['hd'] = '/some where/hd.img', 'a path with a space');
+  Check(T.Given('model') and T.Given('printer'), 'all given once read');
+  T.Free;
+
+  Section := 'M8 settings: errors';
+  L := TStringList.Create;
+  L.Add('# a comment');
+  L.Add('');
+  L.Add('  MODEL =  lisa1  ');
+  L.Add('ram = 3M');
+  L.Add('colour = blue');
+  L.Add('no equals sign');
+  L.Add('speed=turbo');
+  L.Add('clock = 2001-01-01');
+  T := TLisaSettings.Create;
+  T.LoadFromStrings(L);
+  Check(T['model'] = 'lisa1', 'key case and spaces');
+  Check(T['ram'] = '1M', 'a bad value keeps the default');
+  Check(T['speed'] = 'turbo', 'no spaces round =');
+  Check(T['clock'] = 'host', 'a date outside 1980-1995 is refused');
+  Check(T.Errors.Count = 4, Format('four errors, not %d', [T.Errors.Count]));
+  if T.Errors.Count = 4 then
+  begin
+    Check(Pos('line 4', T.Errors[0]) = 1, 'the line of the bad value: ' + T.Errors[0]);
+    Check(Pos('unknown setting "colour"', T.Errors[1]) > 0, 'unknown key: ' + T.Errors[1]);
+    Check(Pos('line 6', T.Errors[2]) = 1, 'no = : ' + T.Errors[2]);
+  end;
+  L.Free;
+  T.Free;
+
+  Section := 'M8 settings: choices';
+  Check(S.NextChoice('ram') = '512K', 'after the last, the first');
+  Check(S.NextChoice('ram', -1) = '1.5M', 'back one');
+  Check(S.NextChoice('hd') = S['hd'], 'a path has no choices');
+  Check(KeyboardIdFor('uk') = $AF, 'uk keyboard id');
+  Check(KeyboardIdFor('us') = $BF, 'us keyboard id');
+  S.ResetToDefaults;
+  Check((S['model'] = 'default') and not S.Given('model'), 'reset to defaults');
+  S.Free;
+end;
+
+{ ---------------- disks ---------------- }
+
+function Peek(N: Integer): Byte;
+begin
+  Result := M.Bus.IO.Fdc.Read(1 + 2 * N);
+end;
+
+procedure Poke(N: Integer; V: Byte);
+begin
+  M.Bus.IO.Fdc.Write(1 + 2 * N, V);
+end;
+
+function Go(Cmd: Byte): Boolean;
+var i: Integer;
+begin
+  Poke(IOB_GOBYTE, Cmd);
+  for i := 1 to 1000 do
+  begin
+    M.Bus.IO.Fdc.Tick;
+    if Peek(IOB_GOBYTE) = 0 then Exit(True);
+  end;
+  Result := False;
+end;
+
+function Rwts(Cmd, Drive, Track, Sector: Byte): Integer;
+var i: Integer;
+begin
+  Poke(IOB_COMMAND, Cmd);
+  Poke(IOB_DRIVE, Drive);
+  Poke(IOB_SIDE, 0);
+  Poke(IOB_SECTOR, Sector);
+  Poke(IOB_TRACK, Track);
+  if not Go($81) then Exit(-1);
+  for i := 1 to 100000 do
+  begin
+    if M.Bus.IO.Fdc.Fdir then Break;
+    M.Bus.IO.Fdc.Tick;
+  end;
+  Result := Peek(IOB_ERRSTAT);
+  Poke(IOB_COMMAND, $FF);
+  Go($85);
+end;
+
+function FileBytes(const Path: string): TBytes;
+var f: TFileStream;
+begin
+  f := TFileStream.Create(Path, fmOpenRead);
+  try
+    SetLength(Result, f.Size);
+    if f.Size > 0 then f.ReadBuffer(Result[0], f.Size);
+  finally
+    f.Free;
+  end;
+end;
+
+function SameFile(const A, B: string): Boolean;
+var x, y: TBytes;
+begin
+  x := FileBytes(A); y := FileBytes(B);
+  Result := (Length(x) = Length(y)) and CompareMem(@x[0], @y[0], Length(x));
+end;
+
+procedure NewMachine(Twiggy: Boolean);
+begin
+  M.Free;
+  M := TLisaMachine.Create;
+  M.SaveFloppies := True;
+  M.Bus.IO.Fdc.Twiggy := Twiggy;
+  Poke(IOB_COMMAND, $88);
+  Go($86);                    { both drives' interrupts on }
+end;
+
+procedure ClearIst;
+begin
+  Poke(IOB_COMMAND, $FF);
+  Go($85);
+end;
+
+procedure Insert(const Path: string);
+begin
+  M.InsertDisk(Path);
+  ClearIst;                   { the OS takes the disk-inserted interrupt }
+end;
+
+procedure WriteSector(Drive, Value: Byte; out Err: Integer);
+var i: Integer;
+begin
+  for i := 0 to BYTES_PER_SECTOR - 1 do Poke(BUF_DATA + i, Value);
+  for i := 0 to TAG_BYTES - 1 do Poke(BUF_TAG + i, Value);
+  Err := Rwts(1, Drive, 3, 2);
+end;
+
+procedure DiskTests;
+var img: TSonyImage; err: Integer; a, b, c, ro: string; x: TBytes; ok: Boolean; i: Integer;
+begin
+  a := Tmp + 'a.dc42'; b := Tmp + 'b.dc42'; c := Tmp + 'c.dc42'; ro := Tmp + 'ro.dc42';
+
+  Section := 'M8 disks: blank images';
+  img := TSonyImage.CreateBlank(1, 'blank 400K');
+  img.SaveToFile(a);
+  img.Free;
+  img := TSonyImage.CreateBlank(2, 'blank 800K');
+  img.SaveToFile(c);
+  img.Free;
+  Check(Length(FileBytes(a)) = 84 + 409600 + 9600, '400K DC42 size');
+  Check(Length(FileBytes(c)) = 84 + 819200 + 19200, '800K DC42 size');
+  img := TSonyImage.LoadFromFile(c);
+  Check(img.IsDC42 and (img.Sides = 2) and (img.Format = $22) and (img.Encoding = 1) and img.ChecksumsOk,
+    '800K reads back two-sided with good checksums');
+  img.Free;
+  img := TSonyImage.LoadFromFile(a);
+  Check(img.IsDC42 and (img.Sides = 1) and img.ChecksumsOk and not img.Dirty, '400K reads back, clean');
+  img.Free;
+  img := TSonyImage.CreateBlank(1, 'b');
+  img.SaveToFile(b);
+  img.Free;
+
+  Section := 'M8 disks: saved when the Lisa ejects';
+  NewMachine(False);
+  Insert(a);
+  WriteSector($80, $5A, err);
+  Check(err = 0, 'write');
+  Check(M.Bus.IO.Fdc.Disk.Dirty, 'the disk is changed');
+  x := FileBytes(a);
+  Check(x[84 + 512 * 50] = 0, 'the file is not written yet');
+  err := Rwts(2, $80, 0, 0);            { unclamp: the OS ejects }
+  Check(err = 0, 'unclamp');
+  Check(M.Bus.IO.Fdc.Disk = nil, 'the drive is empty');
+  img := TSonyImage.LoadFromFile(a);
+  ok := img.ChecksumsOk;
+  i := img.BlockAt(0, 3, 2);
+  Check(ok and (img.Data[i * 512] = $5A) and (img.Data[i * 512 + 511] = $5A) and (img.Tags[i * 12] = $5A),
+    'the written sector and tag are in the file, checksums good');
+  img.Free;
+
+  Section := 'M8 disks: swap';
+  M.InsertDisk(b);
+  Check(M.Bus.IO.Fdc.Ram[ST_CLAMPED] <> 0, 'the second disk is clamped');
+  Check((M.Bus.IO.Fdc.Ram[ST_IST] and $10) <> 0, 'and its disk-inserted bit is set');
+  ClearIst;
+  err := Rwts(0, $80, 3, 2);
+  Check((err = 0) and (Peek(BUF_DATA) = 0), 'it reads (blank, not the first disk''s sector)');
+
+  Section := 'M8 disks: pulled out';
+  WriteSector($80, $33, err);
+  Check(M.Bus.IO.Fdc.ForceEject(-1), 'pulled out');
+  Check((M.Bus.IO.Fdc.Disk = nil) and (M.Bus.IO.Fdc.Ram[ST_CLAMPED] = 0), 'the drive reads empty');
+  Check(Rwts(0, $80, 3, 2) = GERR_CLAMP, 'a read now fails: no disk');
+  img := TSonyImage.LoadFromFile(b);
+  Check(img.Data[img.BlockAt(0, 3, 2) * 512] = $33, 'the write was saved');
+  img.Free;
+  Check(not M.Bus.IO.Fdc.ForceEject(-1), 'an empty drive: nothing to pull');
+
+  Section := 'M8 disks: write protect';
+  Insert(b);
+  M.Bus.IO.Fdc.Disk.WriteProtected := True;
+  WriteSector($80, $77, err);
+  Check(err = SERR_WRPROT, Format('write: error %d, not 20', [err]));
+  Poke(IOB_COMMAND, 5);
+  err := Rwts(5, $80, 3, 0);
+  Check(err = SERR_WRPROT, Format('format track: error %d', [err]));
+  Check(not M.Bus.IO.Fdc.Disk.Dirty, 'nothing changed');
+  Check(Rwts(0, $80, 3, 2) = 0, 'reads still work');
+  M.Bus.IO.Fdc.Disk.Dirty := True;      { even if it were changed }
+  Rwts(2, $80, 0, 0);
+  img := TSonyImage.LoadFromFile(b);
+  Check(img.Data[img.BlockAt(0, 3, 2) * 512] = $33, 'a protected disk is not saved');
+  img.Free;
+
+  Section := 'M8 disks: read-only file';
+  img := TSonyImage.CreateBlank(1, 'ro');
+  img.SaveToFile(ro);
+  img.Free;
+  FpChmod(ro, &444);
+  Insert(ro);
+  { root may write to any file: the check needs an ordinary user }
+  if FpGetuid <> 0 then
+  begin
+    Check(M.Bus.IO.Fdc.Disk.WriteProtected, 'goes in write-protected');
+    WriteSector($80, $11, err);
+    Check(err = SERR_WRPROT, 'and refuses writes');
+  end
+  else WriteLn('swaptest: running as root: the read-only file check is skipped');
+  M.Bus.IO.Fdc.ForceEject(-1);
+  FpChmod(ro, &644);
+
+  Section := 'M8 disks: raw images';
+  img := TSonyImage.LoadFromFile(a);
+  with TFileStream.Create(Tmp + 'r.dsk', fmCreate) do
+  try
+    WriteBuffer(img.Data[0], Length(img.Data));
+  finally
+    Free;
+  end;
+  img.Free;
+  NewMachine(False);
+  Insert(Tmp + 'r.dsk');
+  err := Rwts(0, $80, 3, 2);
+  Check((err = 0) and (Peek(BUF_DATA) = $5A), 'a raw 400K .dsk (no header, no tags) inserts and reads');
+  M.Bus.IO.Fdc.ForceEject(-1);
+  img := TSonyImage.LoadFromFile(Tmp + 'r.dsk');
+  Check((Length(img.Data) = 409600) and not img.IsDC42, 'and stays a raw image');
+  img.Free;
+
+  Section := 'M8 disks: SaveFloppies off';
+  NewMachine(False);
+  M.SaveFloppies := False;
+  Insert(b);
+  WriteSector($80, $99, err);
+  Rwts(2, $80, 0, 0);
+  img := TSonyImage.LoadFromFile(b);
+  Check(img.Data[img.BlockAt(0, 3, 2) * 512] = $33, 'the file is left as it was');
+  img.Free;
+  Insert(b);
+  err := Rwts(0, $80, 3, 2);
+  Check(Peek(BUF_DATA) = $99, 'the write stays in memory, as before M8');
+
+  Section := 'M8 disks: eject buttons';
+  NewMachine(False);
+  Insert(a);
+  Check(not M.Bus.IO.Fdc.PressButton(-1), 'the Sony drive has no button');
+  NewMachine(True);
+  img := TSonyImage.CreateTwiggy;
+  img.Path := '';
+  M.Bus.IO.Fdc.InsertDisk(img, 0);
+  M.Bus.IO.Fdc.InsertDisk(img, 1);
+  Poke(IOB_COMMAND, $FF); Go($85);
+  Check(M.Bus.IO.Fdc.PressButton(0) and ((M.Bus.IO.Fdc.Ram[ST_IST] and $02) <> 0), 'upper button: IST bit 1');
+  Check(M.Bus.IO.Fdc.Fdir, 'interrupts the 68000');
+  Poke(IOB_COMMAND, $FF); Go($85);
+  Check(M.Bus.IO.Fdc.PressButton(1) and ((M.Bus.IO.Fdc.Ram[ST_IST] and $20) <> 0), 'lower button: IST bit 5');
+  Poke(IOB_COMMAND, $FF); Go($85);
+  Poke(IOB_COMMAND, $80); Go($87);      { the lower drive's interrupts off }
+  M.Bus.IO.Fdc.PressButton(1);
+  Check((M.Bus.IO.Fdc.Ram[ST_IST] and $20) = 0, 'not while its interrupts are off');
+  M.Bus.IO.Fdc.ForceEject(1);
+  Check(not M.Bus.IO.Fdc.PressButton(1), 'no disk: no button press');
+  M.Bus.IO.Fdc.ForceEject(0);
+  img.Free;
+
+  Section := 'M8 disks: keyboard';
+  M.Bus.IO.Cops.ChangeKeyboard(KEYBOARD_UK);
+  ok := False;
+  for i := 0 to High(M.Bus.IO.Cops.Fifo) - 1 do
+    if (M.Bus.IO.Cops.Fifo[i] = $80) and (M.Bus.IO.Cops.Fifo[i + 1] = KEYBOARD_UK) then ok := True;
+  Check(ok, 'a new keyboard sends its reset code and id');
+end;
+
+begin
+  Tmp := IncludeTrailingPathDelimiter(GetTempDir) + 'swaptest-' + IntToStr(GetProcessID) + PathDelim;
+  ForceDirectories(Tmp);
+  SettingsTests;
+  DiskTests;
+  M.Free;
+  WriteLn(Format('swaptest: %d checks, %d failures', [Checks, Failures]));
+  if Failures > 0 then Halt(1);
+end.

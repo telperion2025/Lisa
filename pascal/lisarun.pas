@@ -9,6 +9,8 @@
             [--boot-hd] [--fixed-clock] [--clock YYYY-MM-DD[THH:MM]] [--serial N]
             [--speed turbo|lisa|cycles] [--sound FILE.wav]
             [--window] [--scale N] [--no-audio] [--printer FILE]
+            [--settings FILE] [--print-settings] [--save-floppies]
+            [--keyboard us|uk|de|fr]
 
   lisarun --help lists the options; the command line is read with
   ArgParse (third_party/python_to_pascal), which reports a bad option or
@@ -67,6 +69,24 @@
   size (1 = 720x546, the Lisa's 4:3 shape). With --input, the script
   plays in the window first (host input is ignored until its last event),
   then the window stays live. Without --window, nothing needs SDL2.
+
+  The window has its own menu (F10 or the right mouse button) with the
+  floppy and hard disks and the settings; F8 inserts a disk, F9 ejects
+  one, and a disk image dropped on the window goes in the drive
+  (docs/settings.md, winmenu.pas). Floppies are saved to their files when
+  the Lisa ejects them and at the end of the run (the window's default;
+  --save-floppies does the same without it). When the OS turns the power
+  off the window stays open, with Start up again, unless --input or
+  --steps was given.
+
+  --settings reads the machine's settings file (docs/settings.md): the
+  model, memory, ROMs, disks, speed, window, sound, clock, keyboard and
+  so on, one "key = value" a line. The flags override it. With --window
+  and no --settings, HD.settings beside --hd HD, or lisa.settings, is
+  read if it is there, and the window saves its settings there.
+  --print-settings prints the settings the run would use and stops.
+  --keyboard is the keyboard the Lisa is told it has (its COPS id: US,
+  UK, German or French legends).
 
   --macxl makes the machine a Macintosh XL with the 1985 Screen Kit: boot
   ROM 3A (--boot-rom 3A says the same) and the kit's 608x431 screen with
@@ -136,7 +156,7 @@ program lisarun;
 {$mode objfpc}{$H+}{$R-}{$Q-}
 
 uses SysUtils, Classes, DateUtils, Math, ArgParse, m68k, lisammu, machine, bringup, floppyctl, inputscript, speaker,
-  display;
+  cops, settings, display{$ifdef unix}, BaseUnix, Unix{$endif};
 
 var
   M: TLisaMachine;
@@ -161,6 +181,37 @@ var
   cardSlot: Integer;
   printer: TFileStream;
   showMmu: Boolean;
+  Cfg: TLisaSettings;
+  settingsFile: string;
+  startupErrors: string = '';
+  settingsLoaded: Boolean = False;
+  bigScale: Integer;
+  restart: Boolean;
+
+procedure StartAgain(const SettingsPath, RomDir: string);
+{ Replaces this process with a new lisarun that reads the settings file
+  (on Windows, runs it and waits). }
+var args: array of AnsiString; self_: AnsiString; {$ifdef unix} argv: array of PChar; i: Integer; {$endif}
+begin
+  args := nil;
+  SetLength(args, 5);
+  args[0] := '--window'; args[1] := '--settings'; args[2] := SettingsPath;
+  args[3] := '--rom-dir'; args[4] := RomDir;
+  {$ifdef unix}
+  argv := nil;
+  SetLength(argv, Length(args) + 2);
+  self_ := ParamStr(0);
+  argv[0] := PChar(self_);
+  for i := 0 to High(args) do argv[i + 1] := PChar(args[i]);
+  argv[High(argv)] := nil;
+  FpExecv(PChar(self_), @argv[0]);
+  WriteLn(StdErr, 'lisarun: could not start again: error ', fpGetErrno);
+  Halt(1);
+  {$else}
+  self_ := ParamStr(0);
+  Halt(ExecuteProcess(self_, args));
+  {$endif}
+end;
 
 procedure DumpMemory(const Spec: string);
 { ADDR:LEN in hex, logical (supervisor, current MMU state); 16 bytes a line }
@@ -235,6 +286,7 @@ var
   s: string;
   k: Integer;
   lo, len: LongWord;
+  L: TStringList;
 
   procedure Opt(const Name, Metavar, Help: string; Kind: TArgumentType = atString);
   var A: TArgument;
@@ -257,6 +309,12 @@ var
     Halt(2);
   end;
 
+  { a flag's value into the settings }
+  procedure Put(const Key, Value: string);
+  begin
+    if not Cfg.Put(Key, Value) then Fail(Cfg.Errors[Cfg.Errors.Count - 1]);
+  end;
+
   { hex ADDR:LEN, as --dump and --watch take it }
   procedure HexRange(const Name, Spec: string; out Addr, Len: LongWord);
   var c: Integer; a, n: LongInt;
@@ -266,16 +324,6 @@ var
             TryStrToInt('$' + Copy(Spec, c + 1, MaxInt), n) and (n > 0)) then
       Fail('argument ' + Name + ': expected hex ADDR:LEN, got ''' + Spec + '''');
     Addr := LongWord(a); Len := LongWord(n);
-  end;
-
-  function ClockOk(const S: string): Boolean;
-  begin
-    Result := ((Length(S) = 10) or ((Length(S) = 16) and (S[11] = 'T') and (S[14] = ':'))) and
-      (S[5] = '-') and (S[8] = '-') and
-      (StrToIntDef(Copy(S, 1, 4), 0) >= 1980) and (StrToIntDef(Copy(S, 1, 4), 0) <= 1995) and
-      (StrToIntDef(Copy(S, 6, 2), 0) in [1..12]) and (StrToIntDef(Copy(S, 9, 2), 0) in [1..31]) and
-      ((Length(S) = 10) or ((StrToIntDef(Copy(S, 12, 2), -1) in [0..23]) and
-                            (StrToIntDef(Copy(S, 15, 2), -1) in [0..59])));
   end;
 
 begin
@@ -307,6 +355,14 @@ begin
       Metavar := 'REV'; HelpText := 'boot ROM revision: B, C, D, F, H (default) or 3A';
     end;
     Opt('--io-rom', 'REV', 'Lisa 1 I/O ROM: F gives 341-0138-F''s id, others D/E''s');
+    Flag('--print-settings', 'print the settings the run would use (file and flags) and stop');
+    Flag('--save-floppies', 'save floppy images when the Lisa ejects them and at the end (the default with --window)');
+    Opt('--settings', 'FILE', 'read the machine''s settings from FILE (flags override them); the window saves them there');
+    with P.AddArgument('--keyboard') do
+    begin
+      Choices := Strings(['us', 'uk', 'de', 'fr']);
+      HelpText := 'the keyboard the Lisa sees: us (default), uk, de or fr';
+    end;
     Opt('--pram', 'FILE', 'keep the parameter memory in FILE (loaded at power on, saved after)');
     Opt('--disk', 'PATH', 'floppy image (the upper drive on a Lisa 1)');
     Flag('--double-sided', 'fit a double-sided 800K Sony drive (Sun''s 800K upgrade)');
@@ -359,10 +415,101 @@ begin
     for k := 1 to ParamCount do argv[k - 1] := ParamStr(k);
     Args := P.ParseArgsOrExit(argv);
     try
-      lisa1 := Args.GetBoolean('lisa1');
-      model := Args.GetString('model');
-      if model = 'lisa1' then lisa1 := True
-      else if model = '2/5' then M.Bus.IO.Fdc.SonyRomId := SONY_ROM_ID_2_5
+      { The settings file first (--settings, or with --window the one
+        beside the hard disk or lisa.settings, if there is one); then the
+        flags, which override it. }
+      if Args.IsSet('settings') then settingsFile := Args.GetString('settings')
+      else if Args.GetBoolean('window') then
+      begin
+        if Args.IsSet('hd') then settingsFile := Args.GetString('hd') + '.settings'
+        else settingsFile := 'lisa.settings';
+      end;
+      if (settingsFile <> '') and FileExists(settingsFile) then
+      begin
+        if not Cfg.LoadFromFile(settingsFile) then Fail(Cfg.Errors.Text);
+        for s in Cfg.Errors do
+        begin
+          WriteLn(StdErr, 'lisarun: ', settingsFile, ': ', s);
+          startupErrors := startupErrors + settingsFile + ': ' + s + LineEnding;
+        end;
+        settingsLoaded := True;
+      end
+      else if Args.IsSet('settings') then
+        WriteLn(StdErr, 'lisarun: ', settingsFile, ': no such file yet (the window saves it)');
+      Cfg.Errors.Clear;
+
+      { the flags that are settings }
+      if Args.IsSet('model') then Put('model', Args.GetString('model'));
+      if Args.GetBoolean('lisa1') then
+      begin
+        if Args.IsSet('model') and (Args.GetString('model') <> 'lisa1') then
+          Fail('--lisa1 goes only with --model lisa1');
+        Put('model', 'lisa1');
+      end;
+      if Args.IsSet('ram') then Put('ram', Args.GetString('ram'));
+      if Args.GetBoolean('macxl') then Put('boot-rom', '3A');
+      if Args.IsSet('boot_rom') then
+      begin
+        s := UpperCase(Args.GetString('boot_rom'));
+        if s = 'A3' then s := '3A';
+        Put('boot-rom', s);
+      end;
+      if Args.IsSet('io_rom') then
+      begin
+        s := UpperCase(Args.GetString('io_rom'));
+        if s <> 'F' then s := 'D';
+        Put('io-rom', s);
+      end;
+      if Args.IsSet('pram') then Put('pram', Args.GetString('pram'));
+      if Args.IsSet('disk') then Put('disk', Args.GetString('disk'));
+      if Args.IsSet('disk2') then Put('disk2', Args.GetString('disk2'));
+      if Args.GetBoolean('double_sided') then Put('floppy', '800K');
+      if Args.IsSet('hd') then Put('hd', Args.GetString('hd'));
+      if Args.IsSet('card_hd') then Put('card-hd', Args.GetString('card_hd'));
+      if Args.IsSet('card_slot') then
+      begin
+        if (Args.GetInteger('card_slot') < 1) or (Args.GetInteger('card_slot') > 3) then
+          Fail('argument --card-slot: must be 1-3');
+        Put('card-slot', IntToStr(Args.GetInteger('card_slot')));
+      end;
+      if Args.IsSet('card_port') then Put('card-port', Args.GetString('card_port'));
+      if Args.IsSet('speed') then Put('speed', Args.GetString('speed'));
+      if Args.GetBoolean('fixed_clock') then Put('clock', 'fixed');
+      if Args.IsSet('clock') then
+      begin
+        s := Args.GetString('clock');
+        if (s = 'host') or (s = 'fixed') or not Cfg.Put('clock', s) then
+          Fail('argument --clock: expected YYYY-MM-DD[THH:MM] in 1980-1995, got ''' + s + '''');
+      end;
+      if Args.IsSet('serial') then
+      begin
+        if (Args.GetInteger('serial') < 0) or (Args.GetInteger('serial') > 99999999) then
+          Fail('argument --serial: must be 0-99999999');
+        Put('serial-number', IntToStr(Args.GetInteger('serial')));
+      end;
+      if Args.IsSet('printer') then Put('printer', Args.GetString('printer'));
+      if Args.IsSet('scale') then
+      begin
+        if Args.GetInteger('scale') < 1 then Fail('argument --scale: must be 1 or more');
+        if Args.GetInteger('scale') > 4 then bigScale := Args.GetInteger('scale')
+        else Put('scale', IntToStr(Args.GetInteger('scale')));
+      end;
+      if Args.GetBoolean('no_audio') then Put('sound', 'off');
+      if Args.IsSet('keyboard') then Put('keyboard', Args.GetString('keyboard'));
+      if Args.GetBoolean('save_floppies') then Put('save-floppies', 'on');
+      if Args.GetBoolean('print_settings') then
+      begin
+        L := TStringList.Create;
+        Cfg.SaveToStrings(L);
+        for s in L do if (s <> '') and (s[1] <> '#') then WriteLn(s);
+        L.Free;
+        Halt(0);
+      end;
+
+      lisa1 := Cfg['model'] = 'lisa1';
+      model := Cfg['model'];
+      if model = 'default' then model := '';
+      if model = '2/5' then M.Bus.IO.Fdc.SonyRomId := SONY_ROM_ID_2_5
       else if (model = '2/10') or (model = 'macxl') then
       begin
         M.Bus.IO.Fdc.SonyRomId := SONY_ROM_ID_2_10;
@@ -371,28 +518,22 @@ begin
         if model = 'macxl' then bootRom := '3A';
       end;
       M.Bus.IO.Fdc.Reset;   { takes the new ROM id }
-      if lisa1 and (model <> '') and (model <> 'lisa1') then Fail('--lisa1 goes only with --model lisa1');
-      s := Args.GetString('ram');
+      s := Cfg['ram'];
       if s = '512K' then M.Bus.RamBytes := $80000
       else if s = '1.5M' then M.Bus.RamBytes := $180000
       else if s = '2M' then M.Bus.RamBytes := $200000;
-      if Args.GetBoolean('macxl') then bootRom := '3A';
-      if Args.IsSet('boot_rom') then bootRom := UpperCase(Args.GetString('boot_rom'));
-      if Args.IsSet('io_rom') then
-        if UpperCase(Args.GetString('io_rom')) = 'F' then M.Bus.IO.Fdc.TwiggyRomId := $52
-        else M.Bus.IO.Fdc.TwiggyRomId := TW_ROM_ID;
-      pramFile := Args.GetString('pram');
-      if Args.IsSet('disk') then begin disk := Args.GetString('disk'); diskGiven := True; end;
-      disk2 := Args.GetString('disk2');
-      doubleSided := Args.GetBoolean('double_sided');
-      hdFile := Args.GetString('hd');
+      if Cfg['boot-rom'] <> 'model' then bootRom := Cfg['boot-rom'];
+      if Cfg['io-rom'] = 'F' then M.Bus.IO.Fdc.TwiggyRomId := $52
+      else M.Bus.IO.Fdc.TwiggyRomId := TW_ROM_ID;
+      pramFile := Cfg['pram'];
+      if Cfg.Given('disk') then begin disk := Cfg['disk']; diskGiven := True; end;
+      disk2 := Cfg['disk2'];
+      doubleSided := Cfg['floppy'] = '800K';
+      hdFile := Cfg['hd'];
       hdLog := Args.GetBoolean('hd_log');
-      cardHd := Args.GetString('card_hd');
-      cardSlot := 1;
-      if Args.IsSet('card_slot') then cardSlot := Args.GetInteger('card_slot');
-      if (cardSlot < 1) or (cardSlot > 3) then Fail('argument --card-slot: must be 1-3');
-      cardPort := Args.GetString('card_port');
-      if cardPort = '' then cardPort := 'upper';
+      cardHd := Cfg['card-hd'];
+      cardSlot := StrToInt(Cfg['card-slot']);
+      cardPort := Cfg['card-port'];
       if Args.GetBoolean('boot_hd') then BootFromHardDisk := True;
       if Args.IsSet('rom_dir') then romDir := Args.GetString('rom_dir');
       if Args.GetBoolean('no_forcing') then forcing := False;
@@ -402,28 +543,21 @@ begin
         if Args.GetInteger('steps') < 0 then Fail('argument --steps: must not be negative');
         steps := QWord(Args.GetInteger('steps')); stepsGiven := True;
       end;
-      speed := Args.GetString('speed');
-      fixedClock := Args.GetBoolean('fixed_clock');
-      clockArg := Args.GetString('clock');
-      if (clockArg <> '') and not ClockOk(clockArg) then
-        Fail('argument --clock: expected YYYY-MM-DD[THH:MM] in 1980-1995, got ''' + clockArg + '''');
-      if Args.IsSet('serial') then
-      begin
-        if (Args.GetInteger('serial') < 0) or (Args.GetInteger('serial') > 99999999) then
-          Fail('argument --serial: must be 0-99999999');
-        M.Bus.IO.SetSerialNumber(LongWord(Args.GetInteger('serial')));
-      end;
+      useWindow := Args.GetBoolean('window');
+      { the speed is lisa in the window and turbo without it, unless set }
+      if Cfg.Given('speed') or useWindow then speed := Cfg['speed'] else speed := 'turbo';
+      s := Cfg['clock'];
+      fixedClock := s = 'fixed';
+      if (s <> 'host') and (s <> 'fixed') then clockArg := s;
+      if Cfg.Given('serial-number') then
+        M.Bus.IO.SetSerialNumber(LongWord(StrToInt(Cfg['serial-number'])));
+      M.Bus.IO.Cops.KeyboardId := KeyboardIdFor(Cfg['keyboard']);
       inputFile := Args.GetString('input');
       screenFile := Args.GetString('screen');
       soundFile := Args.GetString('sound');
-      printerFile := Args.GetString('printer');
-      useWindow := Args.GetBoolean('window');
-      if Args.IsSet('scale') then
-      begin
-        if Args.GetInteger('scale') < 1 then Fail('argument --scale: must be 1 or more');
-        scale := Args.GetInteger('scale');
-      end;
-      noAudio := Args.GetBoolean('no_audio');
+      printerFile := Cfg['printer'];
+      scale := StrToInt(Cfg['scale']);
+      noAudio := Cfg['sound'] = 'off';
       if Args.GetBoolean('trace') then M.Trace := True;
       if Args.IsSet('trace_from') then
       begin
@@ -443,7 +577,6 @@ begin
       showMmu := Args.GetBoolean('mmu');
       M.Cpu.ExcLog := Args.GetBoolean('exceptions');
       M.Bus.IO.Fdc.Log := Args.GetBoolean('fdc_log');
-      M.Bus.IO.Cops.Log := Args.GetBoolean('cops_log');
     finally
       Args.Free;
     end;
@@ -458,6 +591,7 @@ begin
   romDir := 'images/roms/lisa';
   forcing := True;
   M := TLisaMachine.Create;
+  Cfg := TLisaSettings.Create;
   ParseCommandLine;
   SetTextBuf(Output, outBuf, SizeOf(outBuf));
   if useWindow then
@@ -482,8 +616,18 @@ begin
   if useWindow then
   begin
     win := TLisaWindow.Create;
+    win.Cfg := Cfg;
+    win.SettingsPath := settingsFile;
+    win.RomDir := romDir;
+    win.Machine := M;
+    win.StartupErrors := startupErrors;
+    win.Volume := StrToInt(Cfg['volume']);
+    win.KeepOpenWhenOff := (inputFile = '') and not stepsGiven;
+    if model = 'lisa1' then win.ModelName := 'Lisa 1'
+    else if model = 'macxl' then win.ModelName := 'Macintosh XL'
+    else if model <> '' then win.ModelName := 'Lisa ' + model;
     with M.Bus.IO do win.SetScreen(ScreenW, ScreenH, SquarePixels);
-    if scale > 0 then win.Scale := scale;
+    if bigScale > 0 then win.Scale := bigScale else win.Scale := scale;
     win.Sound := not noAudio;
     win.RomMouse := (bootRom = '') or (bootRom = 'H') or (bootRom = '3A') or (bootRom = 'A3');
     if not win.Open(winErr) then
@@ -538,6 +682,7 @@ begin
     M.Bus.IO.Fdc.DoubleSided := True;
     M.Bus.IO.Fdc.Reset;
   end;
+  M.SaveFloppies := (useWindow or Cfg.Given('save-floppies')) and (Cfg['save-floppies'] = 'on');
   if disk <> '' then M.InsertDisk(disk);
   if disk2 <> '' then M.InsertDisk(disk2, 1);
   { The floppy stubs stand in for the controller; with it they are not
@@ -547,6 +692,8 @@ begin
     code segments from the disk on that fault. The pass-through stays for
     --no-fdc, which matches the Python reference. }
   else M.Bus.Mmu.Bringup := False;
+  { with no floppy in a drive, the forcing starts up from the hard disk }
+  if (disk = '') and (disk2 = '') and ((hdFile <> '') or (cardHd <> '')) then BootFromHardDisk := True;
   if forcing then InstallBootForcing(M);
   if M.Bus.IO.FdcEnabled then
   begin
@@ -613,8 +760,10 @@ begin
   if win <> nil then
   begin
     WriteLn(StdErr, Format('window: %d frames', [win.Frames]));
+    restart := win.RestartRequested;
     win.Free;
   end;
+  M.SaveDisks;
   if soundFile <> '' then
   begin
     M.Bus.IO.Speaker.SaveWav(soundFile);
@@ -657,5 +806,21 @@ begin
               [i + 1, k, Drive[k].Reads, Drive[k].Writes]));
             Drive[k].Save;
           end;
+  if restart then
+  begin
+    { Start up again: the settings as they now stand, with the disks that
+      are in the drives, in a new lisarun. }
+    if lisa1 then
+    begin
+      if M.Bus.IO.Fdc.Drives[0] <> nil then Cfg.Put('disk', M.Bus.IO.Fdc.Drives[0].Path) else Cfg.Put('disk', '');
+      if M.Bus.IO.Fdc.Drives[1] <> nil then Cfg.Put('disk2', M.Bus.IO.Fdc.Drives[1].Path) else Cfg.Put('disk2', '');
+    end
+    else if M.Bus.IO.Fdc.Disk <> nil then Cfg.Put('disk', M.Bus.IO.Fdc.Disk.Path)
+    else Cfg.Put('disk', '');
+    M.Free;
+    Cfg.SaveToFile(settingsFile);
+    WriteLn(StdErr, 'starting up again with ', settingsFile);
+    StartAgain(settingsFile, romDir);
+  end;
   M.Free;
 end.

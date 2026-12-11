@@ -32,6 +32,18 @@
   play at the right pitch with --speed lisa; faster than real time (turbo)
   the queue fills and the excess is dropped.
 
+  Menu (winmenu.pas, docs/settings.md). F10 or the right mouse button
+  opens the window's own menu over the screen: the disks and the
+  settings; F8 inserts a disk (its file browser), F9 ejects one (a Lisa
+  1 Twiggy's button; the Sony drive, which has no button, has its disk
+  pulled out on a second press), and an image dropped on the window goes
+  in the drive. While the menu is open the keyboard and mouse go to it.
+  The title shows the disks in the drives, "[disk busy]" while the
+  controller reads or writes, and a message from a key or a drop for a
+  few seconds. When the OS turns the power off and KeepOpenWhenOff is
+  set, the window stays, with the menu, until Start up again (or F12) or
+  Quit.
+
   Closing the window presses the power button, so the OS can shut down
   cleanly, and lets the shutdown run at full speed (a moment, not a real
   Lisa's 10-20 s); closing it again ends the run at once, leaving any hard
@@ -44,7 +56,8 @@ unit display;
 
 interface
 
-uses SysUtils, Math, machine, inputscript, osmouse, sdl2lib, speaker, videoframe;
+uses SysUtils, Math, machine, inputscript, osmouse, sdl2lib, speaker, videoframe, settings,
+  winmenu, sonydisk, cops;
 
 const
   FRAME_MS = 16;            { host time between screen updates }
@@ -56,6 +69,24 @@ type
   TLisaWindow = class(TRunHost)
   private
     FScrW, FScrH, FAspH: Integer;
+    FSquare: Boolean;               { the machine's dots are square (Mac XL) }
+    FMenuTex: PSDL_Texture;
+    FTitleAt: QWord;
+    FTitleShown: string;
+    FIoCount: QWord;                { floppy sectors moved, at the last title }
+    FBusyUntil: QWord;
+    FNoteShown: string;
+    FNoteUntil: QWord;
+    FSoundBuf: array of SmallInt;
+    FPullArmed: QWord;
+    procedure UpdateTitle(M: TLisaMachine);
+    procedure MenuKey(M: TLisaMachine; Scancode, Modifiers: Integer);
+    procedure MenuPoint(X, Y: Integer; out MX, MY: Integer);
+    procedure LiveSetting(const Key: string);
+    procedure StartUpAgain;
+    procedure QuitNow;
+    procedure DropFile(M: TLisaMachine; const Path: string);
+    procedure MakeMenuTexture;
   private
     FWin: PSDL_Window;
     FRen: PSDL_Renderer;
@@ -92,6 +123,26 @@ type
     { Sound queued beyond this is dropped: the emulation is running faster
       than real time (turbo). }
     MaxQueueMs: Integer;
+    { The window's menu (winmenu.pas): disks and settings. Made by Open. }
+    Menu: TWinMenu;
+    { The settings the Lisa runs with, and the file they are saved to;
+      set before Open (nil: the menu has no Settings to save). }
+    Cfg: TLisaSettings;
+    SettingsPath: string;
+    RomDir: string;
+    { Host sound volume, 0-100. }
+    Volume: Integer;
+    { After the OS turns the power off, keep the window open with the menu
+      (Start up again, Quit) rather than ending the run. }
+    KeepOpenWhenOff: Boolean;
+    { Start up again was chosen: lisarun starts itself again. }
+    RestartRequested: Boolean;
+    { The machine, for the menu's callbacks. }
+    Machine: TLisaMachine;
+    { A model name for the title ('Lisa 2/10'). }
+    ModelName: string;
+    { Errors to show in the menu as it opens (bad settings lines). }
+    StartupErrors: string;
     constructor Create;
     destructor Destroy; override;
     { The screen's shape (TLisaIO ScreenW/H), set before Open: the Lisa's
@@ -114,6 +165,9 @@ implementation
 
 const
   SC_F12 = 69;
+  SC_F8 = 65; SC_F9 = 66; SC_F10 = 67;
+  SC_ESCAPE = 41;
+  SDL_BUTTON_RIGHT = 3;
 
 function LisaKeyCode(Scancode: Integer): Integer;
 const
@@ -186,6 +240,8 @@ begin
   Scale := 1;
   RomMouse := True;
   MaxQueueMs := 150;
+  Volume := 100;
+  ModelName := 'Lisa';
   SetScreen(720, 364, False);
   FMouse := TOsMouse.Create;
   FTitle := 'Lisa';
@@ -194,13 +250,25 @@ end;
 procedure TLisaWindow.SetScreen(W, H: Integer; Square: Boolean);
 begin
   FScrW := W; FScrH := H;
-  if Square then FAspH := H else FAspH := H * 3 div 2;
+  FSquare := Square;
+  if Square or ((Cfg <> nil) and (Cfg['pixels'] = 'square')) then FAspH := H else FAspH := H * 3 div 2;
   SetLength(FPixels, W * H);
+end;
+
+procedure TLisaWindow.MakeMenuTexture;
+begin
+  if FMenuTex <> nil then SDL_DestroyTexture(FMenuTex);
+  FMenuTex := SDL_CreateTexture(FRen, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING,
+    FScrW, FAspH);
+  if FMenuTex <> nil then SDL_SetTextureBlendMode(FMenuTex, SDL_BLENDMODE_BLEND);
+  if Menu <> nil then Menu.Resize(FScrW, FAspH);
 end;
 
 destructor TLisaWindow.Destroy;
 begin
   if FAudio <> 0 then SDL_CloseAudioDevice(FAudio);
+  if FMenuTex <> nil then SDL_DestroyTexture(FMenuTex);
+  Menu.Free;
   if FTex <> nil then SDL_DestroyTexture(FTex);
   if FRen <> nil then SDL_DestroyRenderer(FRen);
   if FWin <> nil then SDL_DestroyWindow(FWin);
@@ -248,6 +316,22 @@ begin
     Exit;
   end;
   SDL_ShowCursor(SDL_DISABLE);
+  Menu := TWinMenu.Create(FScrW, FAspH);
+  Menu.M := Machine;
+  if Cfg = nil then Cfg := TLisaSettings.Create;
+  Menu.Cfg := Cfg;
+  Menu.SettingsPath := SettingsPath;
+  Menu.RomDir := RomDir;
+  Menu.OnLive := @LiveSetting;
+  Menu.OnStartUp := @StartUpAgain;
+  Menu.OnQuit := @QuitNow;
+  MakeMenuTexture;
+  if StartupErrors <> '' then
+  begin
+    Menu.Show(mpSettings);
+    Menu.Note(Trim(StartupErrors), True);
+    SDL_ShowCursor(SDL_ENABLE);
+  end;
   if Sound then
   begin
     if not Assigned(SDL_OpenAudioDevice) or not Assigned(SDL_QueueAudio) or
@@ -269,14 +353,23 @@ begin
 end;
 
 procedure TLisaWindow.PlaySound(M: TLisaMachine);
-var sp: TSpeaker; p: Pointer; bytes: Integer;
+var sp: TSpeaker; p: Pointer; bytes, i: Integer;
 begin
   sp := M.Bus.IO.Speaker;
   if sp = nil then Exit;
   p := sp.TakeLive(bytes);
-  if (FAudio <> 0) and (bytes > 0) and
+  if (FAudio <> 0) and (bytes > 0) and Sound and (Volume > 0) and
      (SDL_GetQueuedAudioSize(FAudio) < LongWord(SAMPLE_RATE * 2 * MaxQueueMs div 1000)) then
+  begin
+    if Volume < 100 then
+    begin
+      SetLength(FSoundBuf, bytes div 2);
+      for i := 0 to bytes div 2 - 1 do
+        FSoundBuf[i] := PSmallInt(p)[i] * Volume div 100;
+      p := @FSoundBuf[0];
+    end;
     SDL_QueueAudio(FAudio, p, bytes);
+  end;
   sp.LiveTaken;
 end;
 
@@ -306,7 +399,11 @@ begin
     if Down then M.Bus.IO.Cops.SoftPower;
     Exit;
   end;
+  if (Scancode = SC_F8) or (Scancode = SC_F9) or (Scancode = SC_F10) then Exit;
   code := LisaKeyCode(Scancode);
+  { the key beside left Shift is the European keyboard's >< key ($43)
+    [C, LIBHW LEGENDS: "The European Layout has one additional key"] }
+  if (Scancode = 100) and (M.Bus.IO.Cops.KeyboardId <> KEYBOARD_US) then code := $43;
   if code < 0 then Exit;
   if FHeld[Scancode] = Down then Exit;
   FHeld[Scancode] := Down;
@@ -367,7 +464,8 @@ begin
     full speed, so that takes a moment and not a real Lisa's 10-20 s. }
   M.Bus.IO.Cops.SoftPower;
   M.RealTime := False;
-  SDL_SetWindowTitle(FWin, 'Lisa - shutting down (close again to quit now)');
+  KeepOpenWhenOff := False;    { closing means quit once it is off }
+  SDL_SetWindowTitle(FWin, PChar(ModelName + ' - shutting down (close again to quit now)'));
 end;
 
 procedure TLisaWindow.Update(M: TLisaMachine; Force: Boolean);
@@ -376,7 +474,7 @@ var
   w, h, ow, oh: LongWord;
   r: TSDL_Rect;
   ww, wh: LongInt;
-  dx, dy: Integer;
+  dx, dy, mx, my: Integer;
 begin
   if not Force and (GetTickCount64 - FLastFrame < FRAME_MS) then Exit;
   FLastFrame := GetTickCount64;
@@ -390,14 +488,28 @@ begin
           SDL_WINDOWEVENT_FOCUS_LOST: ReleaseKeys(M);
         end;
       SDL_KEYDOWN, SDL_KEYUP:
-        if (ev.key.repeat_ = 0) and not ScriptActive then
+        if Menu.IsOpen then
+        begin
+          if ev.type_ = SDL_KEYDOWN then MenuKey(M, ev.key.keysym.scancode, ev.key.keysym.modifiers);
+        end
+        else if (ev.type_ = SDL_KEYDOWN) and (ev.key.repeat_ = 0) and
+                (ev.key.keysym.scancode in [SC_F8, SC_F9, SC_F10]) then
+          MenuKey(M, ev.key.keysym.scancode, ev.key.keysym.modifiers)
+        else if (ev.key.repeat_ = 0) and not ScriptActive then
           KeyEvent(M, ev.key.keysym.scancode, ev.type_ = SDL_KEYDOWN);
+      SDL_MOUSEWHEEL:
+        if Menu.IsOpen then Menu.Wheel(ev.wheel.y);
       SDL_MOUSEMOTION:
         begin
           FInside := True;
           FPtrX := ev.motion.x;
           FPtrY := ev.motion.y;
-          if not FTracking and not ScriptActive then
+          if Menu.IsOpen then
+          begin
+            MenuPoint(FPtrX, FPtrY, mx, my);
+            Menu.Hover(mx, my);
+          end
+          else if not FTracking and not ScriptActive then
           begin
             { Location unknown (the OS loading): pass the motion on, in
               Lisa dots. }
@@ -417,13 +529,32 @@ begin
           end;
         end;
       SDL_MOUSEBUTTONDOWN, SDL_MOUSEBUTTONUP:
-        if not ScriptActive then
+        if Menu.IsOpen then
+        begin
+          if ev.type_ = SDL_MOUSEBUTTONDOWN then
+          begin
+            MenuPoint(ev.button.x, ev.button.y, mx, my);
+            Menu.Click(mx, my, ev.button.button = SDL_BUTTON_RIGHT);
+          end;
+        end
+        else if ev.button.button = SDL_BUTTON_RIGHT then
+        begin
+          { the right button opens the menu; the Lisa's one button is the left }
+          if ev.type_ = SDL_MOUSEBUTTONDOWN then MenuKey(M, SC_F10, 0);
+        end
+        else if not ScriptActive then
           M.Bus.IO.Cops.MouseButton(ev.type_ = SDL_MOUSEBUTTONDOWN);
       SDL_DROPFILE:
-        if ev.drop.filename <> nil then SDL_free(ev.drop.filename);
+        if ev.drop.filename <> nil then
+        begin
+          DropFile(M, StrPas(ev.drop.filename));
+          SDL_free(ev.drop.filename);
+        end;
     end;
-  TrackMouse(M);
+  if not Menu.IsOpen then SDL_ShowCursor(SDL_DISABLE);
+  if not Menu.IsOpen then TrackMouse(M);
   PlaySound(M);
+  UpdateTitle(M);
 
   { The frame buffer at the latch's page, 1 = black (videoframe.pas). }
   FrameToPixels(M.Bus.IO, M.Bus.Mem, FPixels);
@@ -436,6 +567,11 @@ begin
   SDL_SetRenderDrawColor(FRen, 0, 0, 0, 255);
   SDL_RenderClear(FRen);
   SDL_RenderCopy(FRen, FTex, nil, @r);
+  if Menu.IsOpen and (FMenuTex <> nil) then
+  begin
+    if Menu.Draw then SDL_UpdateTexture(FMenuTex, nil, @Menu.Pixels[0], FScrW * 4);
+    SDL_RenderCopy(FRen, FMenuTex, nil, @r);
+  end;
   SDL_RenderPresent(FRen);
   Inc(Frames);
 end;
@@ -450,6 +586,166 @@ begin
     Inc(Result, done);
     Update(M);
     if (done = 0) or M.Cpu.Halted or M.Bus.IO.Cops.PoweredOff then Break;
+  end;
+  { The Lisa is off: keep the window, with the menu, until Start up again
+    or Quit. The floppies are saved now, as they would be left. }
+  if KeepOpenWhenOff and not FQuit and M.Bus.IO.Cops.PoweredOff then
+  begin
+    M.SaveDisks;
+    if M.Bus.IO.HardDisk <> nil then M.Bus.IO.HardDisk.Save;
+    Menu.PoweredOff := True;
+    Menu.Show(mpDisks);
+    Menu.Note('The Lisa is off. Change the disks or the settings, then Start up again.');
+    SDL_ShowCursor(SDL_ENABLE);
+    SDL_SetWindowTitle(FWin, PChar(ModelName + ' - off'));
+    while not FQuit and not RestartRequested do
+    begin
+      Update(M, True);
+      Sleep(FRAME_MS);
+    end;
+  end;
+end;
+
+procedure TLisaWindow.MenuPoint(X, Y: Integer; out MX, MY: Integer);
+var r: TSDL_Rect; ww, wh: LongInt;
+begin
+  SDL_GetWindowSize(FWin, @ww, @wh);
+  Dest(r, ww, wh);
+  if (r.w <= 0) or (r.h <= 0) then begin MX := -1; MY := -1; Exit; end;
+  MX := (X - r.x) * FScrW div r.w;
+  MY := (Y - r.y) * FAspH div r.h;
+end;
+
+procedure TLisaWindow.MenuKey(M: TLisaMachine; Scancode, Modifiers: Integer);
+var drive: Integer;
+begin
+  if Menu.PoweredOff and (Scancode = SC_F12) then
+  begin
+    StartUpAgain;
+    Exit;
+  end;
+  case Scancode of
+    SC_F10:
+      if Menu.IsOpen then Menu.Hide
+      else
+      begin
+        ReleaseKeys(M);
+        Menu.Show(mpDisks);
+        SDL_ShowCursor(SDL_ENABLE);
+      end;
+    SC_F9:
+      begin
+        { Shift-F9: a Lisa 1's lower drive }
+        if (Modifiers and KMOD_SHIFT) <> 0 then drive := 1 else drive := -1;
+        if M.Bus.IO.Fdc.Twiggy then Menu.Eject(drive, False)
+        { The Sony drive has no button: F9 pulls the disk out, which loses
+          what the OS has not written yet, so it takes a second press. }
+        else if GetTickCount64 - FPullArmed < 3000 then
+        begin
+          FPullArmed := 0;
+          Menu.Eject(drive, True);
+        end
+        else if M.Bus.IO.Fdc.Disk <> nil then
+        begin
+          FPullArmed := GetTickCount64;
+          Menu.Note('F9 again to pull the disk out (eject it on the Lisa''s desktop first)', True);
+        end
+        else Menu.Eject(drive, True);
+        FNoteUntil := 0;
+      end;
+    SC_F8:
+      begin
+        if not Menu.IsOpen then ReleaseKeys(M);
+        Menu.InsertDialog(-1);
+        if Menu.IsOpen then SDL_ShowCursor(SDL_ENABLE) else FNoteUntil := 0;
+      end;
+  else
+    Menu.Key(Scancode);
+  end;
+  if not Menu.IsOpen then SDL_ShowCursor(SDL_DISABLE);
+end;
+
+procedure TLisaWindow.DropFile(M: TLisaMachine; const Path: string);
+var d: Integer;
+begin
+  { the default drive, or a Lisa 1's other drive if that one is full }
+  d := -1;
+  if M.Bus.IO.Fdc.Twiggy and (M.Bus.IO.Fdc.Drives[0] <> nil) and (M.Bus.IO.Fdc.Drives[1] = nil) then d := 1;
+  Menu.InsertImage(Path, d);
+  FNoteUntil := 0;
+end;
+
+procedure TLisaWindow.LiveSetting(const Key: string);
+var all: Boolean;
+begin
+  all := Key = '';
+  if all or (Key = 'speed') then
+  begin
+    Machine.CycleTiming := Cfg['speed'] <> 'turbo';
+    Machine.RealTime := Cfg['speed'] = 'lisa';
+    Machine.ResetPace;
+  end;
+  if all or (Key = 'pixels') then
+  begin
+    SetScreen(FScrW, FScrH, FSquare);
+    MakeMenuTexture;
+  end;
+  if all or (Key = 'scale') or (Key = 'pixels') then
+  begin
+    Scale := StrToIntDef(Cfg['scale'], 1);
+    SDL_SetWindowSize(FWin, FScrW * Scale, FAspH * Scale);
+  end;
+  if all or (Key = 'sound') then Sound := Cfg['sound'] = 'on';
+  if all or (Key = 'volume') then Volume := StrToIntDef(Cfg['volume'], 100);
+  if all or (Key = 'keyboard') then Machine.Bus.IO.Cops.ChangeKeyboard(KeyboardIdFor(Cfg['keyboard']));
+  if all or (Key = 'save-floppies') then Machine.SaveFloppies := Cfg['save-floppies'] = 'on';
+  Menu.Changed;
+end;
+
+procedure TLisaWindow.StartUpAgain;
+begin
+  RestartRequested := True;
+end;
+
+procedure TLisaWindow.QuitNow;
+begin
+  FQuit := True;
+end;
+
+procedure TLisaWindow.UpdateTitle(M: TLisaMachine);
+var t, n: QWord; s, part: string; i, k: Integer; d: TSonyImage;
+begin
+  t := GetTickCount64;
+  if t - FTitleAt < 250 then Exit;
+  FTitleAt := t;
+  if M.Bus.IO.Cops.PoweredOff and Menu.PoweredOff then Exit;
+  n := M.Bus.IO.Fdc.DiskReads + M.Bus.IO.Fdc.DiskWrites;
+  if n <> FIoCount then FBusyUntil := t + 600;
+  FIoCount := n;
+  s := ModelName;
+  if M.Bus.IO.Fdc.Twiggy then k := 2 else k := 1;
+  for i := 0 to k - 1 do
+  begin
+    if k = 1 then d := M.Bus.IO.Fdc.Disk else d := M.Bus.IO.Fdc.Drives[i];
+    if k = 1 then part := 'floppy' else if i = 0 then part := 'upper' else part := 'lower';
+    if d = nil then s := s + ' - ' + part + ': empty'
+    else s := s + ' - ' + part + ': ' + ExtractFileName(d.Path);
+  end;
+  if t < FBusyUntil then s := s + ' [disk busy]';
+  { a message from a key or a drop shows a few seconds while the menu is shut }
+  if (Menu.Message <> FNoteShown) then
+  begin
+    FNoteShown := Menu.Message;
+    FNoteUntil := t + 5000;
+  end;
+  if not Menu.IsOpen and (t < FNoteUntil) and (FNoteShown <> '') then
+    s := s + ' - ' + BoolToStr(Menu.MessageIsError, '! ', '') + FNoteShown
+  else s := s + ' - F10 menu';
+  if M.Bus.IO.Cops.PoweredOff then s := ModelName + ' - shutting down (close again to quit now)';
+  if s <> FTitleShown then
+  begin
+    FTitleShown := s;
+    SDL_SetWindowTitle(FWin, PChar(s));
   end;
 end;
 
