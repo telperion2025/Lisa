@@ -437,12 +437,12 @@ EVIDENCE = {
     "input": "pascal/src/cops.pas, pascal/src/inputscript.pas (lisarun --input), docs/worklog/2026-12-10-profile-hard-disk.md",
     "prof": "pascal/src/profile.pas, pascal/tests/profiletest.pas (make profiletest), hardware-notes section 6, docs/worklog/2026-12-10-profile-hard-disk.md",
     "selftest": "docs/worklog/2026-12-10-rom-self-tests-clock.md (with --no-forcing, ROM H passes all its self-tests, video and serial number included, and starts up on its own; the cursor follows the mouse)",
-    "lisa1": "docs/worklog/2026-12-10-lisa1-twiggy.md, pascal/src/floppyctl.pas (Lisa 1 dual Twiggy, I/O ROM 40), pascal/tests/fdctest.pas, scripts/install-office1-lisa1.sh (Office 1.0 boots from Twiggy on ROM H and B, installs to ProFile, boots to the desktop)",
+    "lisa1": "docs/worklog/2026-12-10-lisa1-twiggy.md, pascal/src/floppyctl.pas (Lisa 1 dual Twiggy, I/O ROM 40), pascal/tests/fdctest.pas, scripts/install-office1-lisa1.sh (Office 1.0 boots from Twiggy on ROM H and B, installs to ProFile, boots to the desktop; docs/worklog/2026-12-11-lisalist-lisa1-extras.md: the installer copies an extra documents/tools Twiggy such as LisaWrite onto the ProFile)",
     "office": "scripts/install-office.sh, docs/worklog/2026-12-10-office-system.md (Office System 3.0 installed from TOSEC LisaOffice disk 1-5 onto the ProFile, boots unassisted to the desktop)",
     "apps": "scripts/install-office-apps.sh, docs/worklog/2026-12-10-office-apps.md (seven apps installed from TOSEC disks, each opens a new document via Tear Off Stationery; power off via COPS saves the ProFile cleanly)",
     "window": "pascal/src/display.pas, pascal/src/sdl2lib.pas (lisarun --window), docs/worklog/2026-12-10-live-window.md (the ROM's self-test and startup menu shown live in an SDL2 window at the Lisa's 4:3 shape; the cursor follows the host pointer)",
     "timing": "pascal/src/cycles68k.inc, docs/worklog/2026-12-10-timing-sound.md (Musashi cycle counts, 420,000 vectors match on cycles; devices get one E clock per 10 CPU cycles, held to the wall clock with --speed lisa), pascal/src/display.pas (frame buffer drawn to the window 60 times a second)",
-    "daily": "scripts/check-office-daily.sh, docs/worklog/2026-12-11-office-daily-use.md (documents in all seven apps saved with Save & Put Away, reopened after power-off; LisaWrite and LisaCalc open at once and switched with the Desk menu; LisaWrite prints to a file through the SCC with interrupts)",
+    "daily": "scripts/check-office-daily.sh, docs/worklog/2026-12-11-office-daily-use.md (documents in all seven apps saved with Save & Put Away, reopened after power-off; LisaWrite and LisaCalc open at once and switched with the Desk menu; LisaWrite prints to a file through the SCC with interrupts; docs/worklog/2026-12-11-lisalist-lisa1-extras.md: a LisaList list with titles and rows saved and reopened after power-off)",
     "macworks": "scripts/macworks.sh, docs/worklog/2026-12-11-macworks.md (MacWorks XL 3.0 and MacWorks Plus 1.1h boot from floppy to the Mac Finder; lisarun --macxl is a Macintosh XL with the Screen Kit, boot ROM 3A and a 608x431 square-dot screen; Hard Disk Install puts MacWorks on the ProFile, which starts up to the Finder; desk accessories work and a Note Pad page survives Shut Down; pascal/src/cpu6504.pas runs 6504 code MacWorks hands the floppy controller, checked by make fdctest)",
     "macworksplus": "scripts/macworks-plus.sh, docs/worklog/2026-12-11-macworks-plus-800k.md (lisarun --double-sided fits the 800K Sony drive; 800K images are read in the Mac's cylinder order, checked by make fdctest; MacWorks Plus 1.0 boots from the 800K installer disk, MW+Install puts it on the ProFile, which starts up to the Finder)",
     "workshop": "scripts/install-workshop.sh, docs/worklog/2026-12-10-shell-code-faults.md and 2026-12-10-profile-hard-disk.md (installer from disk 1, Workshop installed on the ProFile, boots to the command line, FILE-MGR List works)",
@@ -517,8 +517,8 @@ DONE = {
         "Checkpoint: commit+push+byte-verify after first boot block read",
     ] + ["M2 checkpoint: interim push %d" % i for i in range(1, 7)]
       + ["M3 checkpoint: interim push %d" % i for i in range(1, 5)]
-      + ["M4 checkpoint: interim push %d" % i for i in (1, 2, 3, 4, 5, 6, 7)]
-      + ["M5 checkpoint: interim push %d" % i for i in (1, 2)],
+      + ["M4 checkpoint: interim push %d" % i for i in (1, 2, 3, 4, 5, 6, 7, 8)]
+      + ["M5 checkpoint: interim push %d" % i for i in (1, 2, 3)],
     "via": [
         "IO: 6522 VIA model (timers, ports, control lines)",
         "Scheduler: peripheral tick framework",

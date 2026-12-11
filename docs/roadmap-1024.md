@@ -13,7 +13,7 @@ and often; never let a milestone exist only in the sandbox.**
 - A step is ticked `[x]` only when the code, tests or worklogs on
   main show it done; the evidence for each is listed at the end.
 
-**Progress: 508 of 1024 steps done.**
+**Progress: 510 of 1024 steps done.**
 
 
 ## M0-closure (steps 1-16)
@@ -720,7 +720,7 @@ and often; never let a milestone exist only in the sandbox.**
 682. [x] M4 checkpoint: interim push 5
 683. [x] M4 checkpoint: interim push 6
 684. [x] M4 checkpoint: interim push 7
-685. [ ] M4 checkpoint: interim push 8
+685. [x] M4 checkpoint: interim push 8
 686. [ ] M4 checkpoint: interim push 9
 687. [ ] M4 checkpoint: interim push 10
 688. [ ] M4 checkpoint: interim push 11
@@ -823,7 +823,7 @@ and often; never let a milestone exist only in the sandbox.**
 782. [ ] M5 Lisa1 unit: ROM variant 4 loads
 783. [x] M5 checkpoint: interim push 1
 784. [x] M5 checkpoint: interim push 2
-785. [ ] M5 checkpoint: interim push 3
+785. [x] M5 checkpoint: interim push 3
 786. [ ] M5 checkpoint: interim push 4
 787. [ ] M5 checkpoint: interim push 5
 788. [ ] M5 checkpoint: interim push 6
@@ -1080,11 +1080,11 @@ and often; never let a milestone exist only in the sandbox.**
 | M1-wrap | 0 | 4 |
 | M2 | 47 | 87 |
 | M3 | 29 | 101 |
-| M4 | 59 | 115 |
-| M5 | 27 | 125 |
+| M4 | 60 | 115 |
+| M5 | 28 | 125 |
 | M6 | 7 | 89 |
 | Process | 0 | 121 |
-| **Total** | **508** | **1024** |
+| **Total** | **510** | **1024** |
 
 ## Evidence for ticked steps
 
@@ -1098,7 +1098,7 @@ and often; never let a milestone exist only in the sandbox.**
 - Steps 225-232, 234, 242-244, 246-247, 251: lisa_emu/lisa_mmu.py, pascal/src/lisammu.pas, tests/test_m1_mmu*.py, docs/worklog/2026-12-10-mmu-hardware-rules.md
 - Steps 238, 405: docs/worklog/2026-12-10-rom-memory-sizing.md (ROM H MEMSIZ/RSTMMU per RM248.K run unpatched)
 - Steps 256-382: tests/test_m1_mmu_kat.py (all 128 segments map; segments 1-127 fault), tests/test_m1_mmu2.py
-- Steps 222, 254, 427, 468-473, 497, 567-570, 678-684, 783-784: work landed on GitHub main
+- Steps 222, 254, 427, 468-473, 497, 567-570, 678-685, 783-785: work landed on GitHub main
 - Steps 390, 398, 418: pascal/src/lisaio.pas, lisa_emu/core/via.py, docs/worklog/2026-12-10-boot-waits-for-interrupt.md (6522 T1/T2, IFR/IER, IRQ to levels 1/2, 60 Hz retrace)
 - Steps 391-394, 455: lisarun --screen (frame buffer at the video latch $FCE800, 90-byte rows), lisa_emu/core/video.py, tests/test_m2_video.py
 - Steps 400, 408-409, 422, 429, 486-490: docs/worklog/2026-12-10-floppy-controller.md (ROM H POST and boot from the Workshop 3.0 disk, OS mounts it)
@@ -1115,12 +1115,12 @@ and often; never let a milestone exist only in the sandbox.**
 - Steps 420, 820: pascal/src/cops.pas, pascal/src/inputscript.pas (lisarun --input), docs/worklog/2026-12-10-profile-hard-disk.md
 - Steps 9, 575-579, 581, 599, 639-642, 664: pascal/src/profile.pas, pascal/tests/profiletest.pas (make profiletest), hardware-notes section 6, docs/worklog/2026-12-10-profile-hard-disk.md
 - Steps 406-407, 590: docs/worklog/2026-12-10-rom-self-tests-clock.md (with --no-forcing, ROM H passes all its self-tests, video and serial number included, and starts up on its own; the cursor follows the mouse)
-- Steps 8, 402, 690-692, 694, 697-699, 701-704, 710-715, 745-747, 779-780, 841: docs/worklog/2026-12-10-lisa1-twiggy.md, pascal/src/floppyctl.pas (Lisa 1 dual Twiggy, I/O ROM 40), pascal/tests/fdctest.pas, scripts/install-office1-lisa1.sh (Office 1.0 boots from Twiggy on ROM H and B, installs to ProFile, boots to the desktop)
+- Steps 8, 402, 690-692, 694, 697-699, 701-704, 710-715, 745-747, 779-780, 841: docs/worklog/2026-12-10-lisa1-twiggy.md, pascal/src/floppyctl.pas (Lisa 1 dual Twiggy, I/O ROM 40), pascal/tests/fdctest.pas, scripts/install-office1-lisa1.sh (Office 1.0 boots from Twiggy on ROM H and B, installs to ProFile, boots to the desktop; docs/worklog/2026-12-11-lisalist-lisa1-extras.md: the installer copies an extra documents/tools Twiggy such as LisaWrite onto the ProFile)
 - Steps 500, 588-589, 600-601: scripts/install-office.sh, docs/worklog/2026-12-10-office-system.md (Office System 3.0 installed from TOSEC LisaOffice disk 1-5 onto the ProFile, boots unassisted to the desktop)
 - Steps 421, 591-592, 594, 602-608: scripts/install-office-apps.sh, docs/worklog/2026-12-10-office-apps.md (seven apps installed from TOSEC disks, each opens a new document via Tear Off Stationery; power off via COPS saves the ProFile cleanly)
 - Steps 395, 423: pascal/src/display.pas, pascal/src/sdl2lib.pas (lisarun --window), docs/worklog/2026-12-10-live-window.md (the ROM's self-test and startup menu shown live in an SDL2 window at the Lisa's 4:3 shape; the cursor follows the host pointer)
 - Steps 388, 396: pascal/src/cycles68k.inc, docs/worklog/2026-12-10-timing-sound.md (Musashi cycle counts, 420,000 vectors match on cycles; devices get one E clock per 10 CPU cycles, held to the wall clock with --speed lisa), pascal/src/display.pas (frame buffer drawn to the window 60 times a second)
-- Steps 595, 609-629: scripts/check-office-daily.sh, docs/worklog/2026-12-11-office-daily-use.md (documents in all seven apps saved with Save & Put Away, reopened after power-off; LisaWrite and LisaCalc open at once and switched with the Desk menu; LisaWrite prints to a file through the SCC with interrupts)
+- Steps 595, 609-629: scripts/check-office-daily.sh, docs/worklog/2026-12-11-office-daily-use.md (documents in all seven apps saved with Save & Put Away, reopened after power-off; LisaWrite and LisaCalc open at once and switched with the Desk menu; LisaWrite prints to a file through the SCC with interrupts; docs/worklog/2026-12-11-lisalist-lisa1-extras.md: a LisaList list with titles and rows saved and reopened after power-off)
 - Steps 399, 416, 815-817, 842: scripts/macworks.sh, docs/worklog/2026-12-11-macworks.md (MacWorks XL 3.0 and MacWorks Plus 1.1h boot from floppy to the Mac Finder; lisarun --macxl is a Macintosh XL with the Screen Kit, boot ROM 3A and a 608x431 square-dot screen; Hard Disk Install puts MacWorks on the ProFile, which starts up to the Finder; desk accessories work and a Note Pad page survives Shut Down; pascal/src/cpu6504.pas runs 6504 code MacWorks hands the floppy controller, checked by make fdctest)
 - Step 553: scripts/macworks-plus.sh, docs/worklog/2026-12-11-macworks-plus-800k.md (lisarun --double-sided fits the 800K Sony drive; 800K images are read in the Mac's cylinder order, checked by make fdctest; MacWorks Plus 1.0 boots from the 800K installer disk, MW+Install puts it on the ProFile, which starts up to the Finder)
 - Steps 491-492, 498-499, 630: scripts/install-workshop.sh, docs/worklog/2026-12-10-shell-code-faults.md and 2026-12-10-profile-hard-disk.md (installer from disk 1, Workshop installed on the ProFile, boots to the command line, FILE-MGR List works)
