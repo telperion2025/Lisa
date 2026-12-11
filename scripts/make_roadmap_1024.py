@@ -639,6 +639,20 @@ EVIDENCE = {
     "macworksplus": "scripts/macworks-plus.sh, docs/worklog/2026-12-11-macworks-plus-800k.md (lisarun --double-sided fits the 800K Sony drive; 800K images are read in the Mac's cylinder order, checked by make fdctest; MacWorks Plus 1.0 boots from the 800K installer disk, MW+Install puts it on the ProFile, which starts up to the Finder)",
     "workshop": "scripts/install-workshop.sh, docs/worklog/2026-12-10-shell-code-faults.md and 2026-12-10-profile-hard-disk.md (installer from disk 1, Workshop installed on the ProFile, boots to the command line, FILE-MGR List works)",
     "lisa2models": "docs/worklog/2026-12-11-lisa2-models.md, scripts/check-models.sh, README.md Models (lisarun --model lisa1|2/5|2/10|macxl and --ram 512K-2M checked against LisaFAQ 3.3.1, 3.3.2, 3.14.5 and 3.15.2; the boot ROM sizes each memory and reads each model's I/O ROM id; Office System 3.0 boots from the 2/5's external ProFile and from the 2/10's internal 10MB Widget; Workshop and MacWorks XL boot on the 2/5; MacWorks XL on the Mac XL's Widget; a Dual Parallel Port card puts a second ProFile on the desktop; tests/test_machine.py TestModelsAgainstLisaFAQ; the Lisa 1 to Lisa 2 upgrade: the Lisa 1's ProFile and parameter memory on a 2/5, updated in place by the Office System 3.0 installer with Don't Erase, start up to the desktop with the Lisa 1's files)",
+    "viaunit": "pascal/tests/viatest.pas (make viatest, 144 checks: ports A/B and their DDRs, T1 free-run and one-shot, T2 timed and PB6 pulse counting, CA1/CA2 and CB1/CB2 handshake and pulse modes, all seven shift-register modes, IFR/IER/PCR/ACR), docs/worklog/2026-12-11-m2-m4-unit-tests.md",
+    "schedunit": "pascal/tests/schedtest.pas (make schedtest, 33 checks: one E clock per 10 CPU cycles, 60 Hz retrace, catch-up while stopped, 1M-cycle determinism, reset mid-run, 68000 and 6504 interleave), docs/worklog/2026-12-11-m2-m4-unit-tests.md",
+    "videounit": "pascal/src/videoframe.pas, pascal/tests/videotest.pas (make videotest, 32 checks: page latch, clear, inverse, full and partial frames, writes mid-frame), docs/worklog/2026-12-11-m2-m4-unit-tests.md",
+    "gcr": "pascal/src/gcr.pas, lisa_emu/io/gcr.py, pascal/tests/gcrtest.pas (make gcrtest, 44 checks: the I/O ROM 88 nibble table, address and data fields, fixture vectors shared with tests/test_m3_gcr.py, whole-disk round trips), docs/worklog/2026-12-11-m3-sony-tests.md",
+    "dc42unit": "pascal/src/sonydisk.pas (DC42 checksums and save), pascal/tests/disktest.pas (make disktest, 48 checks over the TOSEC, MacWorks Plus and Twiggy images), tests/test_m3_sony_dc42.py, docs/worklog/2026-12-11-m3-sony-tests.md",
+    "tosecboots": "scripts/check-tosec-boots.sh (all 30 TOSEC diskettes through ROM H on a 2/5: the four startup disks leave the ROM and read 200+ sectors; the others are read and refused with the ROM's startup alert; boot blocks compared), docs/worklog/2026-12-11-m3-sony-tests.md",
+    "hdunit": "pascal/tests/hdtest.pas (make hdtest, 87 checks: ProFile and Widget commands over the parallel handshake, spare table, state registers, multi-block reads and writes, image load/save, the parallel card's second drive), docs/worklog/2026-12-11-m2-m4-unit-tests.md",
+    "twiggyunit": "pascal/tests/twiggytest.pas (make twiggytest, 371 checks: 29 sector addresses over both drives, both sides and all eight zones read, re-read without checksum, written and read back; every RWTS command and go byte of the Lisa 1 controller and its error paths), docs/worklog/2026-12-11-m5-twiggy-tests.md",
+    "lisa1roms": "scripts/check-lisa1-roms.sh (a Lisa 1 with boot ROM F, unforced, boots the Office System 1.0 Twiggy to its installer as ROMs H and B do; the C and D dumps fail their own checksum), docs/worklog/2026-12-11-m5-twiggy-tests.md",
+    "checksums": "docs/checksums.md (MD5s of the ROM files lisarun loads, the TOSEC zip and its 30 diskettes, and the bitsavers disk images the scripts use, added 2026-12-11)",
+    "traceaerr": "pascal/src/m68k.pas trace (vector 9) and address error (vector 3); make cputest with Musashi's trace and address-error emulation on: 100,000 vectors plus 10,000 per line started traced and with odd addresses, Pascal core vs Musashi, 0 failures (musashi_vectors.c VECTORS_EXC, cpuvec.pas), docs/worklog/2026-12-11-m1-trace-address-error.md",
+    "cpuexc": "pascal/tests/cpuexc.pas (make cputest: interrupt levels 1-7 against every mask, frames and STOP wake-up; PC-relative LEA/MOVE/BRA/JSR and the fetch across the 16 MB wrap), docs/worklog/2026-12-11-m1-trace-address-error.md",
+    "asmcross": "tests/test_m1_asm_crosscheck.py (every KAT fixture round-trips through disassemble_68k and reads the same in Musashi's disassembler, build/musashi_dasm; the whole opcode space against Musashi's 68000 and 68040 decoders; random input), docs/worklog/2026-12-11-m1-trace-address-error.md",
+    "testsreadme": "tests/README.md (the KAT fixture format, the Musashi vector checks, fixtures on disk)",
 }
 DONE = {
     "rm248": [
@@ -711,7 +725,8 @@ DONE = {
     ] + ["M2 checkpoint: interim push %d" % i for i in range(1, 7)]
       + ["M3 checkpoint: interim push %d" % i for i in range(1, 5)]
       + ["M4 checkpoint: interim push %d" % i for i in (1, 2, 3, 4, 5, 6, 7, 8)]
-      + ["M5 checkpoint: interim push %d" % i for i in (1, 2, 3)],
+      + ["M5 checkpoint: interim push %d" % i for i in (1, 2, 3)]
+      + ["Checkpoint: commit+push+byte-verify after the model presets land"],
     "via": [
         "IO: 6522 VIA model (timers, ports, control lines)",
         "Scheduler: peripheral tick framework",
@@ -882,6 +897,49 @@ DONE = {
         "Lisa 1: dual Twiggy MachineModel already set - verify against LisaFAQ",
         "Lisa 1: Lisa 1-to-Lisa 2 upgrade path emulation (ROM swap)",
     ],
+    "viaunit": ["M2 VIA unit: " + t for t in (
+        "port A reads", "port B reads", "port A writes", "port B writes", "data direction registers",
+        "timer 1 free-run", "timer 1 one-shot", "timer 2 counting", "timer interrupts",
+        "CA1/CA2 handshake", "CB1/CB2 handshake", "shift register", "IFR flag set/clear",
+        "IER enable/disable", "peripheral control register", "aux control register")],
+    "schedunit": ["M2 scheduler unit: " + t for t in (
+        "cycle budget accounting", "refresh event rate", "idle catch-up behavior",
+        "long-run stability (1M cycles)", "reset mid-run", "two-CPU interleave sanity",
+        "clock ratio 10:1 (E clock)")],
+    "videounit": ["M2 video unit: " + t for t in (
+        "page register switch", "latch behaviour", "clear screen", "inverse video",
+        "full-frame write", "partial-line writes", "refresh vs mid-frame writes")],
+    "gcr": ["Sony: implement GCR decode", "Sony: implement GCR encode (for write tests)"]
+      + ["M3 unit: GCR codec vectors %d" % i for i in range(1, 9)],
+    "dc42unit": ["M3 unit: DC42 header fields %d" % i for i in range(2, 9)]
+      + ["M3 unit: sector map consistency %d" % i for i in range(4, 9)]
+      + ["M3 unit: image write-back integrity %d" % i for i in range(2, 9)],
+    "tosecboots": ["M3 boot test: Lisa Office System (1984) Disk %d of 5" % i for i in (2, 3, 4, 5)]
+      + ["M3 boot test: Lisa Office System (1984) Disk %d of 5 (alt mastering)" % i for i in range(1, 6)]
+      + ["M3 boot test: Lisa WorkShop (1984) Disk %d of 9" % i for i in range(1, 10)]
+      + ["M3 boot test: " + t for t in (
+          "LisaWrite (1984) Disk 1 of 2", "LisaWrite (1984) Disk 2 of 2", "LisaCalc (1984)",
+          "LisaDraw (1984)", "LisaGraph (1984)", "LisaProject (1984)", "LisaList (1984)",
+          "LisaTerminal (1984)", "LisaTest (1984) Disk 1 of 2", "LisaTest (1984) Disk 2 of 2",
+          "LisaGuide (1984)", "Boot block comparison across Office System disk 1s",
+          "Boot block comparison across Workshop disk 1")],
+    "hdunit": ["M4 unit: Profile command %d" % i for i in range(5, 13)]
+      + ["M4 unit: Widget command %d" % i for i in range(1, 13)]
+      + ["M4 unit: harddisk image integrity %d" % i for i in range(3, 13)],
+    "twiggyunit": ["M5 Twiggy unit: sector %d read/verify" % i for i in range(4, 33)]
+      + ["M5 Twiggy unit: command %d" % i for i in range(4, 33)],
+    "lisa1roms": ["M5 Lisa1 unit: ROM variant 3 loads"],
+    "checksums": ["Record MD5s of all ROM/disk images in docs/checksums.md"],
+    "traceaerr": ["KAT: instruction family - trace-mode (T-bit) exception",
+                  "KAT: exception/int - Exception: address error",
+                  "KAT: exception/int - Exception: trace"],
+    "cpuexc": ["KAT: exception/int - Interrupt autovectors priority levels 1-7",
+               "KAT: exception/int - PC wrap at 16MB for PC-relative"],
+    "asmcross": ["Assembler: verify Asm68k encodes every KAT fixture (cross-check)",
+                 "Disassembler: round-trip every KAT fixture through disassemble_68k",
+                 "Disassembler: negative tests (unknown opcodes -> .byte fallback)",
+                 "Fuzz: random opcode words through the disassembler never crash"],
+    "testsreadme": ["Docs: tests/README explaining the KAT fixture format"],
 }
 DONE_BY_TEXT = {}
 for key, texts in DONE.items():

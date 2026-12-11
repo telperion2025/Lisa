@@ -23,7 +23,12 @@
 
   DC42 header (84 bytes, big-endian): name length, name[63], data size,
   tag size, data checksum, tag checksum, encoding, format, magic $0100.
-  Data follows the header, then the tags.
+  Data follows the header, then the tags. The checksums [C: DiskCopy 4.2
+  format notes; every TOSEC and bitsavers image checked]: for each
+  big-endian word, add it to a 32-bit sum, then rotate the sum right one
+  bit. The tag checksum leaves out the first 12 tag bytes (block 0's
+  tag). Encoding: 0 for a 400K GCR disk, 1 for 800K, $54 a Twiggy (the
+  bitsavers images); format: 2 one-sided, $22 two-sided.
 
   Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
 unit sonydisk;
@@ -53,7 +58,24 @@ type
     Tags: array of Byte;
     { A Twiggy disk (1702 blocks); otherwise a Sony disk. }
     Twiggy: Boolean;
+    { Read from a DC42 file (else a raw image), with its header fields. }
+    IsDC42: Boolean;
+    DataChecksum, TagChecksum: LongWord;
+    Encoding, Format: Byte;
+    { The header as read (the name field's padding is kept as it was) and
+      any bytes after the tags, so an image saved unchanged is the file
+      read, byte for byte. }
+    RawHeader: array[0..83] of Byte;
+    HaveRawHeader: Boolean;
+    Trailer: array of Byte;
     constructor LoadFromFile(const Path: string);
+    { The header's checksums match the data and tags. }
+    function ChecksumsOk: Boolean;
+    { Writes the image back: a DC42 file (header rebuilt, checksums
+      recomputed) when it was read from one, else raw data then tags.
+      Written to a temporary file and renamed over Path, so a failed write
+      leaves the old file. }
+    procedure SaveToFile(const Path: string);
     { A blank Twiggy disk (all zeros), for tests. }
     constructor CreateTwiggy;
     { The block at side/track/sector in this disk's geometry, or -1. }
@@ -70,6 +92,8 @@ type
   end;
 
 function SectorsPerTrack(Track: Integer): Integer;
+{ The DC42 checksum of Len bytes from B[Start]. }
+function DC42Checksum(const B: array of Byte; Start, Len: Integer): LongWord;
 { -1 when side, track or sector is out of range for the disk. }
 function AddressToBlock(Side, Track, Sector, Sides: Integer): Integer;
 function TwiggySectorsPerTrack(Track: Integer): Integer;
@@ -128,6 +152,19 @@ begin
   Inc(Result, Side * SectorsPerTrack(Track) + Sector);
 end;
 
+function DC42Checksum(const B: array of Byte; Start, Len: Integer): LongWord;
+var i: Integer;
+begin
+  Result := 0;
+  i := Start;
+  while i + 1 < Start + Len do
+  begin
+    Result := Result + ((LongWord(B[i]) shl 8) or B[i + 1]);
+    Result := (Result shr 1) or (Result shl 31);
+    Inc(i, 2);
+  end;
+end;
+
 function BE32(const B: array of Byte; Off: Integer): LongWord;
 begin
   Result := (LongWord(B[Off]) shl 24) or (LongWord(B[Off + 1]) shl 16) or
@@ -153,6 +190,18 @@ begin
     if raw[0] > 0 then Move(raw[1], Name[1], raw[0]);
     dataSize := BE32(raw, 64);
     tagSize := BE32(raw, 68);
+    IsDC42 := True;
+    DataChecksum := BE32(raw, 72);
+    TagChecksum := BE32(raw, 76);
+    Encoding := raw[80];
+    Format := raw[81];
+    Move(raw[0], RawHeader[0], 84);
+    HaveRawHeader := True;
+    if n > 84 + Int64(dataSize) + tagSize then
+    begin
+      SetLength(Trailer, n - (84 + Int64(dataSize) + tagSize));
+      Move(raw[84 + dataSize + tagSize], Trailer[0], Length(Trailer));
+    end;
     if n < 84 + Int64(dataSize) + tagSize then raise ESonyDisk.Create('DC42: truncated');
     if dataSize mod BYTES_PER_SECTOR <> 0 then raise ESonyDisk.Create('DC42: data not sector-aligned');
     SetLength(Data, dataSize);
@@ -184,6 +233,64 @@ begin
     SetLength(Tags, tagSize);
     if tagSize > 0 then Move(raw[dataSize], Tags[0], tagSize);
   end;
+end;
+
+function TSonyImage.ChecksumsOk: Boolean;
+begin
+  if not IsDC42 then Exit(True);
+  Result := DC42Checksum(Data, 0, Length(Data)) = DataChecksum;
+  if Length(Tags) > TAG_BYTES then
+    Result := Result and (DC42Checksum(Tags, TAG_BYTES, Length(Tags) - TAG_BYTES) = TagChecksum)
+  else Result := Result and (TagChecksum = 0);
+end;
+
+procedure PutBE32(var B: array of Byte; Off: Integer; V: LongWord);
+begin
+  B[Off] := V shr 24; B[Off + 1] := V shr 16; B[Off + 2] := V shr 8; B[Off + 3] := V;
+end;
+
+procedure TSonyImage.SaveToFile(const Path: string);
+var hdr: array[0..83] of Byte; f: TFileStream; tmp: string; n: Integer;
+begin
+  tmp := Path + '.saving';
+  f := TFileStream.Create(tmp, fmCreate);
+  try
+    if IsDC42 then
+    begin
+      FillChar(hdr, SizeOf(hdr), 0);
+      if HaveRawHeader then Move(RawHeader[0], hdr[0], 64);
+      n := Length(Name);
+      if n > 63 then n := 63;
+      if not HaveRawHeader or (n <> hdr[0]) or ((n > 0) and not CompareMem(@Name[1], @hdr[1], n)) then
+      begin
+        FillChar(hdr, 64, 0);
+        hdr[0] := n;
+        if n > 0 then Move(Name[1], hdr[1], n);
+      end;
+      DataChecksum := DC42Checksum(Data, 0, Length(Data));
+      if Length(Tags) > TAG_BYTES then
+        TagChecksum := DC42Checksum(Tags, TAG_BYTES, Length(Tags) - TAG_BYTES)
+      else TagChecksum := 0;
+      PutBE32(hdr, 64, Length(Data));
+      PutBE32(hdr, 68, Length(Tags));
+      PutBE32(hdr, 72, DataChecksum);
+      PutBE32(hdr, 76, TagChecksum);
+      hdr[80] := Encoding;
+      hdr[81] := Format;
+      hdr[82] := 1;
+      hdr[83] := 0;
+      f.WriteBuffer(hdr, SizeOf(hdr));
+    end;
+    if Length(Data) > 0 then f.WriteBuffer(Data[0], Length(Data));
+    if Length(Tags) > 0 then f.WriteBuffer(Tags[0], Length(Tags));
+    if IsDC42 and (Length(Trailer) > 0) then f.WriteBuffer(Trailer[0], Length(Trailer));
+  finally
+    f.Free;
+  end;
+  if FileExists(Path) and not DeleteFile(Path) then
+    raise ESonyDisk.CreateFmt('cannot replace %s', [Path]);
+  if not RenameFile(tmp, Path) then
+    raise ESonyDisk.CreateFmt('cannot rename %s to %s', [tmp, Path]);
 end;
 
 constructor TSonyImage.CreateTwiggy;

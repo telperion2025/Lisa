@@ -1,6 +1,6 @@
 # Checksums
 
-Generated: 2026-12-06
+Generated: 2026-12-06; disk images and the ROM files under images/roms/lisa added 2026-12-11.
 Note: MD5 used for provenance tracking of fetched reference files (not cryptographic assurance).
 
 ## images/roms
@@ -64,4 +64,108 @@ MD5 (images/roms/lisa_rom_collection/Lisa_IO_ROM_88_Sources.zip) = f16dbbb3ed668
 MD5 (images/roms/lisa_rom_collection/REV_H_BOOT_SOURCE_1.IMAGE) = f1ba8bc1b514bf9278441ee6c1de263f
 MD5 (images/roms/lisa_rom_collection/REV_H_BOOT_SOURCE_2.IMAGE) = 1c5f44f6b3544b45a4ed80dce0da87fd
 MD5 (images/roms/lisa_rom_collection/SUNFILEF.BIN) = f6fb2834d9dc5eac6d8bebd2c4721fbd
+```
+
+## images/roms/lisa (the ROM files lisarun loads)
+```
+MD5 (lisa1_boot_hi_B.bin) = a36b613e9a6ccee4989b0ad44862a0f3
+MD5 (lisa1_boot_hi_C.bin) = 96ada37d74640deeb113132a45292192
+MD5 (lisa1_boot_hi_D.bin) = 6daf686ecadf6ae4b3dfdc268967aede
+MD5 (lisa1_boot_lo_B.bin) = f21e217e4baf82b1ab81a0850920e0ec
+MD5 (lisa1_boot_lo_C.bin) = 78d11098a4800858945e852ff65c30e3
+MD5 (lisa1_boot_lo_D.bin) = 72dc10a4ea72d4089fa0497e03f3d462
+MD5 (lisa1_io_rom_twiggy_0138D.bin) = 7670c2c78004770e2192d4a6dd2daaea
+MD5 (lisa1_io_rom_twiggy_0138E.bin) = 7670c2c78004770e2192d4a6dd2daaea
+MD5 (lisa1_io_rom_twiggy_0138F.bin) = e2575260568a7fd992310e5807217bd2
+MD5 (lisa2_10_disk_rom_281D.bin) = a254970b49a534280258a2ed42269aa4
+MD5 (lisa2_5_disk_rom_290B.bin) = 3d9b27a255dc78feb4ec06670b11b3fa
+MD5 (lisa2_boot_hi_D.bin) = 6daf686ecadf6ae4b3dfdc268967aede
+MD5 (lisa2_boot_hi_F.bin) = 572c442ace30f575c2aad0fac0b22b23
+MD5 (lisa2_boot_hi_F_old.bin) = 572c442ace30f575c2aad0fac0b22b23
+MD5 (lisa2_boot_hi_H.bin) = 00f1238dd6a0a045a8d92f3c824008b6
+MD5 (lisa2_boot_lo_D.bin) = 72dc10a4ea72d4089fa0497e03f3d462
+MD5 (lisa2_boot_lo_F.bin) = cf96a9b2cabc25ead7f44aa248c81a0d
+MD5 (lisa2_boot_lo_F_old.bin) = cf96a9b2cabc25ead7f44aa248c81a0d
+MD5 (lisa2_boot_lo_H.bin) = 77ef43cc3bee73d4536da29bdf6d64f6
+MD5 (lisa_io_board_28L22_U48.bin) = e1c0cc2e06d8086733605fab34ec34f0
+MD5 (lisa_parallel_interface_193A.bin) = d3030dc75cc91891259373257e39d288
+MD5 (macxl_boot_hi_A.bin) = 90b9a859f1fef8fcb4ccac3ed04163f9
+MD5 (macxl_boot_lo_A.bin) = eb9eabf3ef0e5a1cda68c71181425b54
+MD5 (profile_5mb_rwsz8_0080B.bin) = bd4df30e9ea432a547295b26a2cc4d28
+MD5 (sun_mfm_filef.bin) = f6fb2834d9dc5eac6d8bebd2c4721fbd
+MD5 (sun_scsi_8007.bin) = 095feddbc51228a9748bf8b94e270347
+MD5 (sun_xl_diskrom_800k_3A.bin) = f95908934da6460a67abc26c2f0d1553
+MD5 (sun_xl_diskrom_800k_3B.bin) = 13944bf14dddc63f06c9af1e1a6f6a26
+MD5 (sun_xl_diskrom_800k_3C.bin) = 4887cfa723fd2a951da32e775cbd60af
+MD5 (video/341-0229-A.BIN) = d52a909caf9b665eacd0baa8f968a4aa
+MD5 (widget10_controller_288A.bin) = 9a10331308781c6e56b40fb51f071f15
+MD5 (widget10_controller_289D.bin) = 2709b135c4c36454eaf7821eb9bf742d
+```
+
+## images/disks (not in git; see scripts/fetch-resources.sh)
+```
+MD5 (Apple_Lisa_TOSEC_2012_04_23.zip) = 5b338d649fd3e7d85057c5cfcdb430d7
+```
+
+## TOSEC diskettes (build/disks/tosec, unpacked by scripts/unpack-tosec.py)
+```
+MD5 (LisaCalc.image) = b4d0e021bf9eb9920e5a7055e9e22e7c
+MD5 (LisaDraw.image) = 89040f410a4e0c6cacc134507f964dd4
+MD5 (LisaGraph.image) = a434aa8b99aa103fa0e507fdabbb6e3d
+MD5 (LisaGuide.image) = fdfece70bf9cd3d3b0cd5856fa3a3285
+MD5 (LisaList.image) = dfe005f1f2c40941eed0176a2d0c1e25
+MD5 (LisaOffice-Disk1of5.image) = b0efcfc0e58b6c4db7b90a9838f16106
+MD5 (LisaOffice-Disk2of5.image) = ea1e84dfb2d48d40fa17495720122f2e
+MD5 (LisaOffice-Disk3of5.image) = 3a940926ed8792f94e1d7e2be35f6d30
+MD5 (LisaOffice-Disk4of5.image) = 77ec462379095347007e143477193bf2
+MD5 (LisaOffice-Disk5of5.image) = e69a7db51f57cd2805dbfb2244c870a5
+MD5 (LisaOfficeSystem-Disk1of5.image) = 172ec54a28b65792614aa61dfbf0ed9e
+MD5 (LisaOfficeSystem-Disk2of5.image) = 33e8f001ea95e16e51ce74d17aa63131
+MD5 (LisaOfficeSystem-Disk3of5.image) = 53a52a4cd78c46a9341c5a0615c56911
+MD5 (LisaOfficeSystem-Disk4of5.image) = ee5ead7169a898dd128985aaf413eb89
+MD5 (LisaOfficeSystem-Disk5of5.image) = 58021958ece0f33c65cc44881b9000a4
+MD5 (LisaProject.image) = 2613c4a7a9e15c5cb4eac2d77d2d845e
+MD5 (LisaTerminal.image) = 885fde1c0da818ffb7efbb39f281d4c9
+MD5 (LisaTest-Disk1of2.image) = 8e95ae0b0438f63a9f97c8dbe75ec457
+MD5 (LisaTest-Disk2of2.image) = da757fe3f452d716d3fd274f3591d7db
+MD5 (LisaWorkShop-Disk1of9.image) = 43417d4f3f31e8bff059f46250d8fd81
+MD5 (LisaWorkShop-Disk2of9.image) = 61e810b0f3f13926d249968cc55c8fc8
+MD5 (LisaWorkShop-Disk3of9.image) = 9ea9f9a3040d07d5415d19119d8f4fee
+MD5 (LisaWorkShop-Disk4of9.image) = 063c30181e5368c0d4bec6b8ba3c743c
+MD5 (LisaWorkShop-Disk5of9.image) = 6c3973608e21725b5ad3eaa277ea4d36
+MD5 (LisaWorkShop-Disk6of9.image) = f9b0858fd276139e0b9abd13de49b39b
+MD5 (LisaWorkShop-Disk7of9.image) = 5874216d35f0505b2918bebfd3e81c30
+MD5 (LisaWorkShop-Disk8of9.image) = 2d8ae0f8833706b1b31d6d118894e39b
+MD5 (LisaWorkShop-Disk9of9.image) = c8cdfc3b7aaef0417a19ce60539a95b9
+MD5 (LisaWrite-Disk1of2.image) = c30bbc0d5dbdf99100d3801f67ac9aa5
+MD5 (LisaWrite-Disk2of2.image) = e5a580f3e25fbbdd0534f10a112cb58a
+```
+
+## bitsavers disk images used by the scripts (~/mirrors/bitsavers-lisa/bits, not in git)
+```
+MD5 (macworksPlus/macworksplus_1.0.1_install_198808_800k.dc42) = ceeb381abfa583c2827b025ebb59aa14
+MD5 (macworksPlus/macworksplus_boot_1.1H.dc42) = 3075132ceb6a366051d350436eb9a5ac
+MD5 (macworksPlus/macworksplus_install.dc42) = 41c973098c5dbea1b273ee23a039d601
+MD5 (macworksPlus/macworksplus_install_198808_800k_2.dc42) = 40531dae98eafdc2b7adb8541715036c
+MD5 (macworksPlus/macworksplus_sysdisk_b_.dc42) = 6643476e82dc756db5261ec35675ed56
+MD5 (macworks_xl/MacWorksXL_3.0_May1985.dc42) = 70ec1379213362b423da23be2e9b0ebe
+MD5 (macworks_xl/MacWorksXL_Sys_Disk.dc42) = 63f0850d5919ee3ed6f39eff3b762bfe
+MD5 (twiggy/LisaTerminal_1_Scott_Lewis.dc42) = 47b46a23066d03ab95ce908aa80669bc
+MD5 (twiggy/t001_Office_System_I.dc42) = 29ed9acb63ae637583fb02d9ec26c91d
+MD5 (twiggy/t004_Smalltalk-80.dc42) = 9016f181da177e02f6d6b504d50c7db2
+MD5 (twiggy/t008_Office_System_II.dc42) = c4424832fc91d67bdefbb863dbfe39ef
+MD5 (twiggy/t021_Lisa_Draw.dc42) = acce869434973d560a14697c41013ece
+MD5 (twiggy/t025_Lisa_Guide.dc42) = ea3f91b73d9b4957098f06000e19e664
+MD5 (twiggy/t044_Lisa_Project.dc42) = e2203a242b60e686e07a577e313dfe45
+MD5 (twiggy/t046_Lisa_Write.dc42) = 67193a22488a5cc7440888d83df795b7
+MD5 (twiggy/t058_Lisa_Graph.dc42) = e6b5b23c3779e883dba61fd59353d709
+MD5 (workshop_3.0/688-0036_Pascal_Workshop_3.0_1.dc42) = b0d808999f949698c96fa3765f07417e
+MD5 (workshop_3.0/688-0037_Pascal_Workshop_3.0_2.dc42) = 2d39bfdf064e118b731ad0c5b9b9141a
+MD5 (workshop_3.0/688-0038_Pascal_Workshop_3.0_3.dc42) = 8cf782c9ab6426f76378577c5da23bf9
+MD5 (workshop_3.0/688-0039_Pascal_Workshop_3.0_4.dc42) = 562618f03551541d62ee395c1738d4ab
+MD5 (workshop_3.0/688-0040_Pascal_Workshop_3.0_5.dc42) = 5c72663974a5d0adbaa164f996c18b29
+MD5 (workshop_3.0/688-0041_Pascal_Workshop_3.0_6.dc42) = 8452363ce84240d829f28d121acbf364
+MD5 (workshop_3.0/688-0042_Pascal_Workshop_3.0_7.dc42) = 2af34e517bda736f39f6ddc146e4aa91
+MD5 (workshop_3.0/688-0043_Pascal_Workshop_3.0_8.dc42) = 226fb191337d713048e69f3163f7ef47
+MD5 (workshop_3.0/688-0044_Pascal_Workshop_3.0_9.dc42) = fc7991da8e058dc328737e5f8fadc0fa
 ```

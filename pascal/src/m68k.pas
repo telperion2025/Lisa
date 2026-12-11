@@ -24,6 +24,16 @@ type
     constructor Create(AAddress: LongWord; AIsWrite: Boolean);
   end;
 
+  { A word or long access at an odd address (68000 address error, vector
+    3). Fc is the function code: 1/5 user/supervisor data, 2/6 program. }
+  EM68kAddressError = class(Exception)
+  public
+    Address: LongWord;
+    IsWrite: Boolean;
+    Fc: Byte;
+    constructor Create(AAddress: LongWord; AIsWrite: Boolean; AFc: Byte);
+  end;
+
   { Memory and I/O seen by the CPU. Addresses are 32-bit logical; the
     68000 drives 24 address lines, so implementations mask to 24 bits.
     Sup is the S bit at the time of the access (the Lisa MMU uses it). }
@@ -95,6 +105,7 @@ type
     function Run(N: QWord): QWord;
     procedure Exception_(Vec: Integer; PushPC: LongWord);
     procedure BusError(Addr: LongWord; IsWrite: Boolean);
+    procedure AddressError(E: EM68kAddressError);
     procedure Interrupt(Level: Integer);
     property Bus: TM68kBus read FBus;
     property OpPC: LongWord read FOpPC;
@@ -103,7 +114,7 @@ type
 const
   VEC_BUS_ERROR = 2; VEC_ADDRESS_ERROR = 3; VEC_ILLEGAL = 4; VEC_ZERO_DIVIDE = 5;
   VEC_CHK = 6; VEC_TRAPV = 7; VEC_PRIVILEGE = 8; VEC_LINE_A = 10; VEC_LINE_F = 11;
-  VEC_TRAP_BASE = 32; VEC_AUTOVECTOR_BASE = 24;
+  VEC_TRAP_BASE = 32; VEC_AUTOVECTOR_BASE = 24; VEC_TRACE = 9;
 
 implementation
 
@@ -121,6 +132,7 @@ type
     Kind: TEAKind;
     Reg: Integer;
     Addr: LongWord;    { memory address, or the immediate value }
+    Prog: Boolean;     { PC-relative: read from the program space }
   end;
 
 const
@@ -137,6 +149,23 @@ const
   SZMSB: array[0..2] of LongWord = ($80, $8000, $80000000);
 
 { ---- bus defaults ---- }
+
+constructor EM68kAddressError.Create(AAddress: LongWord; AIsWrite: Boolean; AFc: Byte);
+begin
+  inherited CreateFmt('address error at $%.6x', [AAddress and $FFFFFF]);
+  Address := AAddress;
+  IsWrite := AIsWrite;
+  Fc := AFc;
+end;
+
+{ Raises the address error for a word or long access at an odd address. }
+procedure OddAccess(Addr: LongWord; IsWrite, Sup, IsProgram: Boolean);
+var fc: Byte;
+begin
+  if IsProgram then fc := 2 else fc := 1;
+  if Sup then fc := fc or 4;
+  raise EM68kAddressError.Create(Addr, IsWrite, fc);
+end;
 
 constructor EM68kBusError.Create(AAddress: LongWord; AIsWrite: Boolean);
 begin
@@ -312,7 +341,7 @@ begin
   { An interrupt (or address error) adds its cycles to the step; an
     exception raised by the instruction replaces the instruction's (as
     Musashi does). }
-  if ((Vec >= 24) and (Vec <= 31)) or (Vec = 3) then Inc(FCyc, EXC_CYCLES[Vec])
+  if ((Vec >= 24) and (Vec <= 31)) or (Vec = 3) or (Vec = VEC_TRACE) then Inc(FCyc, EXC_CYCLES[Vec])
   else FCyc := EXC_CYCLES[Vec and $FF];
   old := GetSR;
   if ExcLog and not ((Vec >= 24) and (Vec <= 47)) then
@@ -321,6 +350,7 @@ begin
       ' SR ', HexStr(old, 4));
   SetSR((old or $2000) and not $8000);   { supervisor, trace off }
   A[7] := A[7] - 4;
+  if (A[7] and 1) <> 0 then OddAccess(A[7], True, True, False);
   FBus.Write32(A[7], PushPC, True);
   A[7] := A[7] - 2;
   FBus.Write16(A[7], old, True);
@@ -388,6 +418,38 @@ begin
   Stopped := False;
 end;
 
+{ Address error (68000 PRM 6.3.9): the group 0 frame of a bus error, with
+  the access address and function code of the odd access. As Musashi
+  does: the PC pushed is the PC after the words fetched so far, the
+  instruction's cycles are dropped for the exception's 50, and an odd
+  supervisor stack while stacking the frame halts the CPU. }
+procedure TM68000.AddressError(E: EM68kAddressError);
+var old, ssw: Word;
+begin
+  LastException := VEC_ADDRESS_ERROR;
+  FCyc := EXC_CYCLES[VEC_ADDRESS_ERROR];
+  old := GetSR;
+  if ExcLog then
+    WriteLn(StdErr, 'address error: step ', Steps, ' at ', HexStr(FOpPC and $FFFFFF, 6),
+      ' address ', HexStr(E.Address and $FFFFFF, 6), ' write ', E.IsWrite, ' SR ', HexStr(old, 4));
+  SetSR((old or $2000) and not $8000);
+  ssw := E.Fc;
+  if not E.IsWrite then ssw := ssw or $10;
+  A[7] := A[7] - 4;
+  if (A[7] and 1) <> 0 then raise EM68kBusError.Create(A[7], True);   { double fault }
+  FBus.Write32(A[7], PC, True);
+  A[7] := A[7] - 2;
+  FBus.Write16(A[7], old, True);
+  A[7] := A[7] - 2;
+  FBus.Write16(A[7], FOp, True);
+  A[7] := A[7] - 4;
+  FBus.Write32(A[7], E.Address, True);
+  A[7] := A[7] - 2;
+  FBus.Write16(A[7], ssw, True);
+  PC := FBus.Read32(VEC_ADDRESS_ERROR * 4, True);
+  Stopped := False;
+end;
+
 procedure TM68000.Interrupt(Level: Integer);
 var mask: Integer;
 begin
@@ -432,6 +494,19 @@ begin
         LastCycles := FCyc;
       end;
     except
+      on E: EM68kAddressError do
+      begin
+        Inc(done);
+        try
+          AddressError(E);
+          Inc(Cycles, FCyc);
+          LastCycles := FCyc;
+        except
+          on EM68kBusError do begin Halted := True; Stopped := True; end;
+          on EM68kAddressError do begin Halted := True; Stopped := True; end;
+        end;
+        if Halted then Break;
+      end;
       on E: EM68kBusError do
       begin
         Inc(done);
@@ -456,9 +531,11 @@ end;
 procedure TM68000.Step;
 var
   op: Word;
+  tracing: Boolean;
 
   function Fetch16: Word; inline;
   begin
+    if (PC and 1) <> 0 then OddAccess(PC, False, Sup, True);
     Result := FBus.Fetch16(PC, Sup);
     PC := PC + 2;
   end;
@@ -472,6 +549,7 @@ var
 
   function ReadMem(Addr: LongWord; Size: Integer): LongWord; inline;
   begin
+    if (Size <> 0) and ((Addr and 1) <> 0) then OddAccess(Addr, False, Sup, False);
     case Size of
       0: Result := FBus.Read8(Addr, Sup);
       1: Result := FBus.Read16(Addr, Sup);
@@ -482,6 +560,7 @@ var
 
   procedure WriteMem(Addr: LongWord; Size: Integer; V: LongWord); inline;
   begin
+    if (Size <> 0) and ((Addr and 1) <> 0) then OddAccess(Addr, True, Sup, False);
     case Size of
       0: FBus.Write8(Addr, Byte(V), Sup);
       1: FBus.Write16(Addr, Word(V), Sup);
@@ -493,17 +572,28 @@ var
   procedure Push32(V: LongWord);
   begin
     A[7] := A[7] - 4;
+    if (A[7] and 1) <> 0 then OddAccess(A[7], True, Sup, False);
     FBus.Write32(A[7], V, Sup);
   end;
 
   function Pop16: Word;
   begin
+    if (A[7] and 1) <> 0 then
+    begin                                    { as Musashi: A7 moves first }
+      A[7] := A[7] + 2;
+      OddAccess(A[7] - 2, False, Sup, False);
+    end;
     Result := FBus.Read16(A[7], Sup);
     A[7] := A[7] + 2;
   end;
 
   function Pop32: LongWord;
   begin
+    if (A[7] and 1) <> 0 then
+    begin                                    { as Musashi: A7 moves first }
+      A[7] := A[7] + 4;
+      OddAccess(A[7] - 4, False, Sup, False);
+    end;
     Result := FBus.Read32(A[7], Sup);
     A[7] := A[7] + 4;
   end;
@@ -525,6 +615,7 @@ var
   var step: LongWord; base: LongWord;
   begin
     Result.Reg := Reg;
+    Result.Prog := False;
     case Mode of
       0: Result.Kind := ekD;
       1: Result.Kind := ekA;
@@ -550,8 +641,8 @@ var
       case Reg of
         0: Result.Addr := SignExt16(Fetch16);
         1: Result.Addr := Fetch32;
-        2: begin base := PC; Result.Addr := base + SignExt16(Fetch16); end;
-        3: begin base := PC; Result.Addr := IndexAddr(base); end;
+        2: begin base := PC; Result.Addr := base + SignExt16(Fetch16); Result.Prog := True; end;
+        3: begin base := PC; Result.Addr := IndexAddr(base); Result.Prog := True; end;
         4: begin
              Result.Kind := ekImm;
              if Size = 2 then Result.Addr := Fetch32
@@ -569,6 +660,7 @@ var
       ekA: Result := A[E.Reg] and SZMASK[Size];
       ekImm: Result := E.Addr and SZMASK[Size];
     else
+      if E.Prog and (Size <> 0) and ((E.Addr and 1) <> 0) then OddAccess(E.Addr, False, Sup, True);
       Result := ReadMem(E.Addr, Size);
     end;
   end;
@@ -818,8 +910,11 @@ var
     es := ResolveEA(smode, sreg, size);
     v := GetEA(es, size);
     ed := ResolveEA(dmode, dreg, size);
+    { MOVE.L to -(An) writes the low word first, so an odd address faults
+      2 bytes up (as Musashi) }
+    if (size = 2) and (dmode = 4) and ((ed.Addr and 1) <> 0) then OddAccess(ed.Addr + 2, True, Sup, False);
+    SetEA(ed, size, v);                      { flags after the write (an address error leaves them) }
     LogicFlags(v, size);
-    SetEA(ed, size, v);
   end;
 
   { ---------------- MOVEM ---------------- }
@@ -841,6 +936,9 @@ var
             n := 15 - i;                       { bit 0 = A7 ... bit 15 = D0 }
             addr := addr - inc;
             if n >= 8 then v := A[n - 8] else v := D[n];
+            { long words go low word first (as Musashi): an odd address
+              faults 2 bytes up }
+            if (sz = 2) and ((addr and 1) <> 0) then OddAccess(addr + 2, True, Sup, False);
             WriteMem(addr, sz, v);
           end;
         A[reg] := addr;
@@ -867,6 +965,8 @@ var
       for i := 0 to 15 do
         if (mask and (1 shl i)) <> 0 then
         begin
+          if (mode = 7) and (reg >= 2) and ((addr and 1) <> 0) then
+            OddAccess(addr, False, Sup, True);   { PC-relative: program space }
           v := ReadMem(addr, sz);
           if sz = 1 then v := SignExt16(v);
           if i >= 8 then A[i - 8] := v else D[i] := v;
@@ -943,7 +1043,11 @@ var
                   SetEA(e, size, res);
                 end;
             $2: begin                        { CLR }
-                  if e.Kind = ekMem then ReadMem(e.Addr, size);  { 68000 reads first }
+                  if e.Kind = ekMem then
+                  begin                      { 68000 reads first; an odd address faults as the write }
+                    if (size <> 0) and ((e.Addr and 1) <> 0) then OddAccess(e.Addr, True, Sup, False);
+                    ReadMem(e.Addr, size);
+                  end;
                   SetEA(e, size, 0);
                   FN := False; FZ := True; FV := False; FC := False;
                 end;
@@ -1040,6 +1144,7 @@ var
                    if reg = 7 then
                    begin                     { pushes the decremented A7 }
                      A[7] := A[7] - 4;
+                     if (A[7] and 1) <> 0 then OddAccess(A[7], True, Sup, False);
                      FBus.Write32(A[7], A[7], Sup);
                    end
                    else
@@ -1049,6 +1154,11 @@ var
                  end;
               3: begin                       { UNLK }
                    addr := A[reg];
+                   if (addr and 1) <> 0 then
+                   begin                     { as Musashi: A7 moves first }
+                     A[7] := addr + 4;
+                     OddAccess(addr, False, Sup, False);
+                   end;
                    v := FBus.Read32(addr, Sup);
                    A[7] := addr + 4;
                    A[reg] := v;
@@ -1555,6 +1665,10 @@ begin
     end;
   if Stopped then begin Inc(FCyc, STOP_CYCLES); Exit; end;
   LastException := 0;
+  { Trace (68000 PRM 6.3.8): with T set when an instruction starts, a trace
+    exception (vector 9) follows it, pushing the next PC. As in Musashi,
+    an instruction that takes another exception is not traced. }
+  tracing := (SRHigh and $8000) <> 0;
   FPrevOpPC := FOpPC;
   FOpPC := PC;
   FOpFetch := True;
@@ -1584,6 +1698,7 @@ begin
     $E: LineE;
     $F: LineF;
   end;
+  if tracing and (LastException = 0) then Exception_(VEC_TRACE, PC);
 end;
 
 end.

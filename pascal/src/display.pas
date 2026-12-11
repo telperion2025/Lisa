@@ -44,7 +44,7 @@ unit display;
 
 interface
 
-uses SysUtils, Math, machine, inputscript, osmouse, sdl2lib, speaker;
+uses SysUtils, Math, machine, inputscript, osmouse, sdl2lib, speaker, videoframe;
 
 const
   FRAME_MS = 16;            { host time between screen updates }
@@ -373,10 +373,7 @@ end;
 procedure TLisaWindow.Update(M: TLisaMachine; Force: Boolean);
 var
   ev: TSDL_Event;
-  base, i, b, w, h, ow, oh: LongWord;
-  src: PByte;
-  p: PLongWord;
-  bits: Byte;
+  w, h, ow, oh: LongWord;
   r: TSDL_Rect;
   ww, wh: LongInt;
   dx, dy: Integer;
@@ -428,20 +425,8 @@ begin
   TrackMouse(M);
   PlaySound(M);
 
-  { The frame buffer: 90 bytes a line, 1 = black. }
-  base := LongWord(M.Bus.IO.VideoLatch and $3F) shl 15;
-  src := @M.Bus.Mem[base];
-  p := @FPixels[0];
-  for i := 0 to FScrW * FScrH div 8 - 1 do
-  begin
-    bits := src[i];
-    for b := 0 to 7 do
-    begin
-      if (bits and $80) <> 0 then p^ := $FF000000 else p^ := $FFFFFFFF;
-      bits := bits shl 1;
-      Inc(p);
-    end;
-  end;
+  { The frame buffer at the latch's page, 1 = black (videoframe.pas). }
+  FrameToPixels(M.Bus.IO, M.Bus.Mem, FPixels);
   SDL_UpdateTexture(FTex, nil, @FPixels[0], FScrW * 4);
   SDL_GetWindowSize(FWin, @ww, @wh);
   w := ww; h := wh;

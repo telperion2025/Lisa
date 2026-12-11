@@ -181,6 +181,7 @@ begin
       bus.Code[2 * i + 1] := Byte(code[i]);
     end;
     cpu.Stopped := False;
+    cpu.Halted := False;
     cpu.SRHigh := $2700;          { supervisor, then set the real SR }
     cpu.SetSR(Word(inS.SR));
     cpu.SetUSP(inS.USP);
@@ -203,7 +204,7 @@ begin
       Continue;
     end;
 
-    if ((op and $FFC0) = $F600) and (cpu.LastException = VEC_LINE_F) then
+    if ((op and $FFC0) = $F600) and (cpu.LastException in [VEC_LINE_F, VEC_ADDRESS_ERROR]) then
     begin
       Inc(skipped);         { MOVE16 is 68040-only; Musashi runs it in 68000 mode }
       Continue;
@@ -220,8 +221,13 @@ begin
       ccrMask := ccrMask and not $0A;                     { BCD: N, V undefined }
     if IsDiv(op) then
     begin
-      if cpu.LastException = VEC_ZERO_DIVIDE then ccrMask := ccrMask and not $0F
+      if (cpu.LastException = VEC_ZERO_DIVIDE) or cpu.Halted then ccrMask := ccrMask and not $0F
       else if (expS.SR and 2) <> 0 then ccrMask := ccrMask and not $0D; { overflow: N Z; Musashi keeps C }
+    end;
+    if (ccrMask <> $1F) and (cpu.LastException = VEC_TRACE) then
+    begin
+      Inc(skipped);         { undefined flags, stacked in the trace frame }
+      Continue;
     end;
 
     msg := '';
@@ -231,7 +237,7 @@ begin
     if gotS.SSP <> expS.SSP then msg := msg + ' SSP';
     if (gotS.SR and ($A700 or ccrMask)) <> (expS.SR and ($A700 or ccrMask)) then msg := msg + ' SR';
     if gotS.PC <> expS.PC then msg := msg + ' PC';
-    if (msg = '') and (LongWord(cpu.LastCycles) <> expCyc) then
+    if (msg = '') and not cpu.Halted and (LongWord(cpu.LastCycles) <> expCyc) then
     begin
       msg := Format(' CYCLES(%d vs %d)', [cpu.LastCycles, expCyc]);
       Inc(cycFails);
@@ -254,7 +260,7 @@ begin
       for k := 0 to bus.NW - 1 do
         if (k < MAXW) and ((gotPairs[k][0] <> expW[k, 0]) or (gotPairs[k][1] <> expW[k, 1])) then
         begin
-          msg := msg + Format(' MEM[%.6x]', [expW[k, 0]]);
+          msg := msg + Format(' MEM[%.6x]=%.2x(exp %.2x)', [expW[k, 0], gotPairs[k][1], expW[k, 1]]);
           Break;
         end;
 

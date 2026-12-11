@@ -123,6 +123,7 @@ class DC42Image:
     tags: bytes
     encoding: int = 0
     format_byte: int = 0
+    checksums_ok: bool = True
 
     @property
     def block_count(self) -> int:
@@ -145,6 +146,17 @@ class DC42Image:
             raise ValueError(f"block out of range: {block}")
         off = block * TAG_BYTES_PER_SECTOR
         return self.tags[off:off + TAG_BYTES_PER_SECTOR]
+
+
+def dc42_checksum(data: bytes) -> int:
+    """DiskCopy 4.2 checksum: add each big-endian word to a 32-bit sum,
+    then rotate the sum right one bit. The tag checksum is taken from the
+    13th tag byte on (block 0's tag is left out)."""
+    s = 0
+    for i in range(0, len(data) - 1, 2):
+        s = (s + ((data[i] << 8) | data[i + 1])) & 0xFFFFFFFF
+        s = ((s >> 1) | ((s & 1) << 31)) & 0xFFFFFFFF
+    return s
 
 
 def parse_dc42(data: bytes) -> DC42Image:
@@ -181,15 +193,16 @@ def parse_dc42(data: bytes) -> DC42Image:
         raise ValueError(f"DC42 truncated: need {data_size+tag_size} got {len(payload)}")
     img_data = payload[:data_size]
     img_tags = payload[data_size:data_size + tag_size]
-    # Checksums are stored but not enforced here; TODO: implement DC42 checksum verify.
-    _ = (data_ck, tag_ck)
+    img_ok = (dc42_checksum(img_data) == data_ck and
+              dc42_checksum(img_tags[TAG_BYTES_PER_SECTOR:]) == tag_ck)
     if data_size % BYTES_PER_SECTOR != 0:
         raise ValueError("DC42 data size not sector-aligned")
     if tag_size not in (0, (data_size // BYTES_PER_SECTOR) * TAG_BYTES_PER_SECTOR):
         # Some images have odd tag sizes; accept but keep raw.
         pass
     return DC42Image(name=name, data_size=data_size, tag_size=tag_size,
-                     data=img_data, tags=img_tags, encoding=encoding, format_byte=fmt)
+                     data=img_data, tags=img_tags, encoding=encoding, format_byte=fmt,
+                     checksums_ok=img_ok)
 
 
 def load_dc42(path: str | Path) -> DC42Image:

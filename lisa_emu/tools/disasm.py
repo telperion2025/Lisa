@@ -25,6 +25,122 @@ from .asm_m68k import (
 )
 from .asm_m68k import m68k_variant
 
+# Effective-address classes (68000 PRM table 2-4), as sets of mode keys:
+# 0-6 the register modes, 7-11 abs.W, abs.L, d16(PC), d8(PC,Xn), #imm.
+def _ea_key(mode: int, reg: int) -> int:
+    return mode if mode < 7 else 7 + reg if reg <= 4 else -1
+
+
+_EA_ALL = frozenset(range(12))
+_EA_DATA = _EA_ALL - {1}
+_EA_MEM = _EA_ALL - {0, 1}
+_EA_CTRL = frozenset({2, 5, 6, 7, 8, 9, 10})
+_EA_ALT = frozenset({0, 1, 2, 3, 4, 5, 6, 7, 8})
+_EA_DATA_ALT = _EA_ALT - {1}
+_EA_MEM_ALT = _EA_ALT - {0, 1}
+_EA_CTRL_ALT = frozenset({2, 5, 6, 7, 8})
+
+
+def _ea_ok(op: int) -> bool:
+    """False when the opcode's effective address is one no 68000-family
+    CPU accepts (for example MOVEA.B, LEA (An)+ or ADDQ.B to An), so the
+    word is shown as data. Only the common instruction classes are
+    checked; anything else passes."""
+    src = _ea_key((op >> 3) & 7, op & 7)
+    size = (op >> 6) & 3
+    line = op >> 12
+
+    def ok(allowed: frozenset, byte_an: bool = True) -> bool:
+        if src not in allowed:
+            return False
+        return not (src == 1 and not byte_an)
+
+    if line in (1, 2, 3):                             # MOVE / MOVEA
+        dst = _ea_key((op >> 6) & 7, (op >> 9) & 7)
+        if line == 1:
+            return ok(_EA_DATA) and dst in _EA_DATA_ALT
+        return ok(_EA_ALL) and (dst in _EA_DATA_ALT or dst == 1)
+    if line == 0:
+        if (op & 0xF138) == 0x0108:                   # MOVEP
+            return True
+        if (op & 0xF100) == 0x0100 or (op & 0xFF00) == 0x0800:
+            kind = (op >> 6) & 3                      # BTST BCHG BCLR BSET
+            if kind == 0:
+                if (op & 0x0100) == 0:                # static BTST: no #imm
+                    return ok(_EA_DATA - {11})
+                return ok(_EA_DATA)
+            return ok(_EA_DATA_ALT)
+        if (op & 0xFF00) in (0x0000, 0x0200, 0x0400, 0x0600, 0x0A00, 0x0C00) and size != 3:
+            if (op & 0xFF00) in (0x0000, 0x0200, 0x0A00) and (op & 0x3F) == 0x3C:
+                return size in (0, 1)                 # to CCR / SR
+            if (op & 0xFF00) == 0x0C00:               # CMPI (PC modes on 68020)
+                return ok(_EA_DATA - {11})
+            return ok(_EA_DATA_ALT)
+        return True
+    if line == 4:
+        if (op & 0xF1C0) == 0x41C0:                   # LEA
+            return ok(_EA_CTRL)
+        if (op & 0xF1C0) in (0x4180, 0x4100):         # CHK.W / CHK.L
+            return ok(_EA_DATA)
+        if (op & 0xFF80) == 0x4C00:                   # MULx.L / DIVx.L (68020)
+            return ok(_EA_DATA)
+        if (op & 0xFF00) in (0x4000, 0x4200, 0x4400, 0x4600) and size != 3:
+            return ok(_EA_DATA_ALT)                   # NEGX CLR NEG NOT
+        if (op & 0xFF00) == 0x4A00 and size != 3:     # TST (68020: all)
+            return ok(_EA_ALL, byte_an=size != 0)
+        if (op & 0xFFC0) in (0x40C0, 0x42C0):         # MOVE from SR / CCR
+            return ok(_EA_DATA_ALT)
+        if (op & 0xFFC0) in (0x44C0, 0x46C0):         # MOVE to CCR / SR
+            return ok(_EA_DATA)
+        if (op & 0xFFC0) == 0x4800 and (op & 0x38) != 0x08:
+            return ok(_EA_DATA_ALT)                   # NBCD (not LINK.L)
+        if (op & 0xFFC0) == 0x4840 and (op & 0x38) not in (0x00, 0x08):
+            return ok(_EA_CTRL)                       # PEA (not SWAP, BKPT)
+        if (op & 0xFFC0) == 0x4AC0 and op not in (0x4AFC, 0x4AC8, 0x4ACC):
+            return ok(_EA_DATA_ALT)                   # TAS
+        if (op & 0xFF80) == 0x4880 and (op & 0x38) != 0:
+            return ok(_EA_CTRL_ALT | {4})             # MOVEM to memory
+        if (op & 0xFF80) == 0x4C80:
+            return ok(_EA_CTRL | {3})                 # MOVEM to registers
+        if (op & 0xFF80) == 0x4E80:                   # JSR / JMP
+            return ok(_EA_CTRL)
+        return True
+    if line == 5:
+        if size == 3:
+            if (op & 0x38) in (0x08,):                # DBcc
+                return True
+            if (op & 0x3F) in (0x3A, 0x3B, 0x3C):     # TRAPcc (68020)
+                return True
+            return ok(_EA_DATA_ALT)                   # Scc
+        return ok(_EA_ALT, byte_an=size != 0)         # ADDQ / SUBQ
+    if line in (8, 0xC):                              # OR DIV SBCD / AND MUL ABCD EXG
+        opmode = (op >> 6) & 7
+        if opmode in (3, 7):
+            return ok(_EA_DATA)
+        if opmode < 3:
+            return ok(_EA_DATA)
+        if (op & 0x30) == 0:                          # SBCD ABCD EXG PACK UNPK
+            mode = (op >> 3) & 7
+            return not (line == 0xC and opmode == 6 and mode == 0)
+        return ok(_EA_MEM_ALT)
+    if line in (9, 0xB, 0xD):                         # SUB CMP EOR ADD
+        opmode = (op >> 6) & 7
+        if opmode in (3, 7):
+            return ok(_EA_ALL)                        # SUBA CMPA ADDA
+        if opmode < 3:
+            return ok(_EA_ALL, byte_an=opmode != 0)
+        if line == 0xB:
+            if (op & 0x38) == 0x08:                   # CMPM
+                return True
+            return ok(_EA_DATA_ALT)                   # EOR
+        if (op & 0x30) == 0:                          # SUBX ADDX
+            return True
+        return ok(_EA_MEM_ALT)
+    if line == 0xE and (op & 0x08C0) == 0x00C0:       # memory shifts
+        return ok(_EA_MEM_ALT)
+    return True
+
+
 def _dis68k(mem: bytearray, start: int, count: int,
             copro: str = "fpu") -> list[tuple[int, bytes, str]]:
     out = []
@@ -35,8 +151,11 @@ def _dis68k(mem: bytearray, start: int, count: int,
     sizename = {0: "B", 1: "W", 2: "L"}
     pmmu_cc = {v: k for k, v in _M68K_PMMU_CC.items()}
 
+    mem_len = len(mem)
+
     def get(addr: int) -> int:
-        return mem[addr & 0xFFFFFF]
+        addr &= 0xFFFFFF
+        return mem[addr] if addr < mem_len else 0   # past the buffer: zeros
 
     def word(addr: int) -> int:
         return (get(addr) << 8) | get(addr + 1)
@@ -709,7 +828,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
                 text = "BFINS D%d,%s%s" % (dn, src, pair)
             else:
                 text = "%s %s%s" % (name, src, pair)
-        elif (op & 0xFFF0) == 0x7000:
+        elif (op & 0xF100) == 0x7000:
             dn = (op >> 9) & 7
             v = op & 0xFF
             if v & 0x80:
@@ -813,9 +932,8 @@ def _dis68k(mem: bytearray, start: int, count: int,
         elif (op & 0xFFC0) == 0x4AC0:
             dst, p = ea((op >> 3) & 7, op & 7, p, 0)
             text = "TAS %s" % dst
-        elif (op & 0xFF00) in (0x4200, 0x5200, 0x5300, 0x4A00):
-            mn = {0x4200: "CLR", 0x5200: "INC",
-                  0x5300: "DEC", 0x4A00: "TST"}[op & 0xFF00]
+        elif (op & 0xFF00) in (0x4200, 0x4A00) and (op & 0xC0) != 0xC0:
+            mn = {0x4200: "CLR", 0x4A00: "TST"}[op & 0xFF00]
             size = (op >> 6) & 3
             dst, p = ea((op >> 3) & 7, op & 7, p, size)
             text = "%s.%s %s" % (mn, sizename[size], dst)
@@ -968,9 +1086,10 @@ def _dis68k(mem: bytearray, start: int, count: int,
                     text = "SUBQ.%s #%d,%s" % (sizename[size], data, dst)
                 else:
                     text = "ADDQ.%s #%d,%s" % (sizename[size], data, dst)
-        if text is None:
+        if text is None or (not text.startswith(".word") and not _ea_ok(op)):
             text = ".word $%04X" % op
-        out.append((pc, bytes(mem[(pc + k) & 0xFFFFFF] for k in range(p - pc)),
+            p = (pc + 2) & 0xFFFFFF
+        out.append((pc, bytes(get(pc + k) for k in range(p - pc)),
                     text))
         pc = p & 0xFFFFFF
     return out

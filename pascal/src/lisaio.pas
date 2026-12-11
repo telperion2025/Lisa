@@ -42,8 +42,40 @@ type
     Sr: Byte;
     SrCount: Integer;
     SrPhase: Boolean;
+    { The other shift register modes [C, 6522 data sheet, ACR bits 4-2]:
+      001 in at the T2 rate, 010 in at the E clock, 011 in on CB1 edges
+      from outside, 101 out at the T2 rate, 110 out at half the E clock,
+      111 out on CB1 edges from outside. A read or write of the SR starts
+      8 shifts; after the eighth IFR bit 2 is set and shifting stops.
+      Shifting in takes the CB2 input line (Cb2In) into bit 0; shifting
+      out puts bit 7 on CB2 and rotates it into bit 0. }
+    SrBits: Integer;
+    SrRunning: Boolean;
+    { CB2 output (shift register out, handshake, pulse or manual). }
     Cb2: Boolean;
+    { Peripheral control register (register 12) [C, 6522 data sheet]:
+      bit 0 CA1 active edge (1 rising), bits 3-1 CA2 control, bit 4 CB1
+      active edge, bits 7-5 CB2 control. CA2/CB2 control: 000 input,
+      falling edge; 001 independent input, falling; 010 input, rising;
+      011 independent input, rising; 100 handshake output; 101 pulse
+      output; 110 low; 111 high. An independent input's flag is not
+      cleared by reading or writing its port. }
+    Pcr: Byte;
+    { Control line levels as last driven from outside (inputs). }
+    Ca1Line, Ca2Line, Cb1Line, Cb2In: Boolean;
+    { CA2 output (handshake, pulse or manual); high when idle. }
+    Ca2: Boolean;
+    Ca2Pulse, Cb2Pulse: Boolean;
     function ShiftingOut: Boolean; inline;
+    { Control line inputs from outside: a change in the PCR's active
+      direction sets the line's IFR flag. }
+    procedure SetCA1(Level: Boolean);
+    procedure SetCA2(Level: Boolean);
+    procedure SetCB1(Level: Boolean);
+    procedure SetCB2(Level: Boolean);
+    { A falling edge on PB6: T2 counts it when ACR bit 5 is set (pulse
+      counting) and sets IFR bit 5 when the count reaches 0. }
+    procedure PulsePB6;
     constructor Create(const AName: string);
     { One E-clock tick. }
     procedure Tick;
@@ -55,6 +87,11 @@ type
   private
     function Pop: Byte;
     procedure RefreshInputQueue;
+    procedure PortAAccess;
+    procedure PortBAccess(IsWrite: Boolean);
+    procedure ShiftBit;
+    procedure UpdateManualOutputs;
+    procedure StartShift;
   end;
 
 type
@@ -222,6 +259,129 @@ begin
   inherited Create;
   Name := AName;
   T1Counter := $FFFF; T1Latch := $FFFF; T2Counter := $FFFF;
+  Ca1Line := True; Ca2Line := True; Cb1Line := True; Cb2In := True;
+  Ca2 := True;
+end;
+
+procedure TVIA6522.SetCA1(Level: Boolean);
+begin
+  if Level = Ca1Line then Exit;
+  Ca1Line := Level;
+  if Level = ((Pcr and $01) <> 0) then
+  begin
+    Ifr := Ifr or $02;
+    if (Pcr and $0E) = $08 then Ca2 := True;     { handshake: data taken }
+  end;
+end;
+
+procedure TVIA6522.SetCA2(Level: Boolean);
+begin
+  if Level = Ca2Line then Exit;
+  Ca2Line := Level;
+  if ((Pcr and $08) = 0) and (Level = ((Pcr and $04) <> 0)) then
+    Ifr := Ifr or $01;
+end;
+
+procedure TVIA6522.SetCB1(Level: Boolean);
+var mode: Integer;
+begin
+  if Level = Cb1Line then Exit;
+  Cb1Line := Level;
+  if Level = ((Pcr and $10) <> 0) then
+  begin
+    Ifr := Ifr or $10;
+    if (Pcr and $E0) = $80 then Cb2 := True;
+  end;
+  { External shift clock: in on the rising edge, out on the falling. }
+  mode := (Acr shr 2) and 7;
+  if SrRunning and (((mode = 3) and Level) or ((mode = 7) and not Level)) then
+    ShiftBit;
+end;
+
+procedure TVIA6522.SetCB2(Level: Boolean);
+begin
+  if Level = Cb2In then Exit;
+  Cb2In := Level;
+  if ((Pcr and $80) = 0) and (Level = ((Pcr and $40) <> 0)) then
+    Ifr := Ifr or $08;
+end;
+
+procedure TVIA6522.PulsePB6;
+begin
+  if (Acr and $20) = 0 then Exit;
+  Dec(T2Counter);
+  if (T2Counter = 0) and T2Armed then
+  begin
+    Ifr := Ifr or $20;
+    T2Armed := False;
+  end;
+end;
+
+procedure TVIA6522.ShiftBit;
+var mode: Integer;
+begin
+  mode := (Acr shr 2) and 7;
+  if mode < 4 then
+    Sr := Byte((Sr shl 1) or Ord(Cb2In))
+  else
+  begin
+    Cb2 := (Sr and $80) <> 0;
+    Sr := Byte((Sr shl 1) or (Sr shr 7));
+  end;
+  Inc(SrBits);
+  if SrBits >= 8 then
+  begin
+    SrRunning := False;
+    Ifr := Ifr or $04;
+  end;
+end;
+
+procedure TVIA6522.UpdateManualOutputs;
+begin
+  case (Pcr shr 1) and 7 of
+    6: Ca2 := False;
+    7: Ca2 := True;
+  end;
+  if not ShiftingOut and ((Acr and $1C) = 0) then
+    case (Pcr shr 5) and 7 of
+      6: Cb2 := False;
+      7: Cb2 := True;
+    end;
+end;
+
+procedure TVIA6522.StartShift;
+var mode: Integer;
+begin
+  mode := (Acr shr 2) and 7;
+  if (mode = 0) or (mode = 4) then Exit;
+  SrBits := 0;
+  SrRunning := True;
+  SrPhase := False;
+end;
+
+procedure TVIA6522.PortAAccess;
+begin
+  { Reading or writing port A (register 1) clears CA1's flag, and CA2's
+    unless CA2 is an independent input; in handshake or pulse mode CA2
+    goes low. }
+  if (Pcr and $0A) = $02 then Ifr := Ifr and not $02
+  else Ifr := Ifr and not $03;
+  case (Pcr shr 1) and 7 of
+    4: Ca2 := False;
+    5: begin Ca2 := False; Ca2Pulse := True; end;
+  end;
+end;
+
+procedure TVIA6522.PortBAccess(IsWrite: Boolean);
+begin
+  if (Pcr and $A0) = $20 then Ifr := Ifr and not $10
+  else Ifr := Ifr and not $18;
+  { CB2 handshake and pulse outputs answer a write of port B only. }
+  if IsWrite then
+    case (Pcr shr 5) and 7 of
+      4: Cb2 := False;
+      5: begin Cb2 := False; Cb2Pulse := True; end;
+    end;
 end;
 
 function TVIA6522.ShiftingOut: Boolean;
@@ -230,8 +390,32 @@ begin
 end;
 
 procedure TVIA6522.Tick;
+var mode: Integer;
 begin
-  if ShiftingOut then
+  { Pulse outputs stay low for one clock. }
+  if Ca2Pulse then begin Ca2Pulse := False; Ca2 := True; end;
+  if Cb2Pulse then begin Cb2Pulse := False; Cb2 := True; end;
+  if SrRunning then
+  begin
+    mode := (Acr shr 2) and 7;
+    case mode of
+      1, 5:                       { the T2 rate: a bit each N+2 clocks }
+        if SrCount <= 0 then
+        begin
+          SrCount := T2LatchLo + 1;
+          SrPhase := not SrPhase;
+          if not SrPhase then ShiftBit;
+        end
+        else Dec(SrCount);
+      2: ShiftBit;                { the E clock }
+      6:                          { half the E clock }
+        begin
+          SrPhase := not SrPhase;
+          if not SrPhase then ShiftBit;
+        end;
+    end;
+  end
+  else if ShiftingOut then
   begin
     if SrCount <= 0 then
     begin
@@ -310,7 +494,7 @@ begin
           else IrbIn := IrbIn and not $40;
         end;
         v := (Orb and DdrB) or (IrbIn and not DdrB);
-        Ifr := Ifr and not $18;
+        PortBAccess(False);
         Result := v;
       end;
     1:
@@ -319,7 +503,7 @@ begin
         RefreshInputQueue;
         if (Ifr and $02) <> 0 then v := IraIn
         else v := (Ora and DdrA) or (IraIn and not DdrA);
-        Ifr := Ifr and not $03;
+        PortAAccess;
         RefreshInputQueue;
         Result := v;
       end;
@@ -331,8 +515,11 @@ begin
     7: Result := T1Latch shr 8;
     8: begin Result := Byte(T2Counter); Ifr := Ifr and not $20; end;
     9: Result := T2Counter shr 8;
-    10: begin Result := Sr; Ifr := Ifr and not $04; end;
+    10: begin Result := Sr; Ifr := Ifr and not $04; StartShift; end;
     11: Result := Acr;
+    12: Result := Pcr;
+    { Port A without handshake: no flags change. }
+    15: Result := (Ora and DdrA) or (IraIn and not DdrA);
     13:
       begin
         RefreshInputQueue;
@@ -351,8 +538,8 @@ begin
   Reg := Reg and $F;
   Regs[Reg] := Value;
   case Reg of
-    0: begin Orb := Value; Ifr := Ifr and not $18; end;
-    1: begin Ora := Value; Ifr := Ifr and not $03; end;
+    0: begin Orb := Value; PortBAccess(True); end;
+    1: begin Ora := Value; PortAAccess; end;
     2: DdrB := Value;
     3: DdrA := Value;
     4, 6: T1Latch := (T1Latch and $FF00) or Value;
@@ -375,8 +562,15 @@ begin
         Ifr := Ifr and not $20;
         T2Armed := True;
       end;
-    10: begin Sr := Value; Ifr := Ifr and not $04; SrCount := T2LatchLo + 1; end;
-    11: Acr := Value;
+    10: begin Sr := Value; Ifr := Ifr and not $04; SrCount := T2LatchLo + 1; StartShift; end;
+    11:
+      begin
+        Acr := Value;
+        if ((Acr and $1C) = 0) or ((Acr and $1C) = $10) then SrRunning := False;
+        UpdateManualOutputs;
+      end;
+    12: begin Pcr := Value; UpdateManualOutputs; end;
+    15: Ora := Value;
     13: Ifr := Ifr and not (Value and $7F);
     14: if (Value and $80) <> 0 then Ier := Ier or (Value and $7F)
         else Ier := Ier and not (Value and $7F);
@@ -518,6 +712,7 @@ begin
     assert CMD (boot ROM PROINIT does one). }
   Via1.IrbIn := (Via1.IrbIn and not $03) or $02 or $1C;
   HdBusyLine := True;
+  Via1.Ca1Line := True;
 end;
 
 procedure TLisaIO.TickHardDisk;
@@ -529,11 +724,8 @@ begin
   if line then Via1.IrbIn := Via1.IrbIn or $02
   else Via1.IrbIn := Via1.IrbIn and not $02;
   Via1.IrbIn := Via1.IrbIn and not $01;
-  if line <> HdBusyLine then
-  begin
-    if line = ((Via1.Regs[12] and $01) <> 0) then Via1.Ifr := Via1.Ifr or $02;
-    HdBusyLine := line;
-  end;
+  Via1.SetCA1(line);
+  HdBusyLine := line;
 end;
 
 procedure TLisaIO.HardDiskLines;
@@ -585,6 +777,7 @@ begin
   Drive[Port].Open(Path);
   Via[Port].IrbIn := (Via[Port].IrbIn and not $03) or $02 or $1C;
   BusyLine[Port] := True;
+  Via[Port].Ca1Line := True;
 end;
 
 function TParallelCard.Contains(Phys: LongWord): Boolean;
@@ -661,11 +854,8 @@ begin
     line := not Drive[i].Busy;
     if line then v.IrbIn := v.IrbIn or $02 else v.IrbIn := v.IrbIn and not $02;
     v.IrbIn := v.IrbIn and not $01;
-    if line <> BusyLine[i] then
-    begin
-      if line = ((v.Regs[12] and $01) <> 0) then v.Ifr := v.Ifr or $02;
-      BusyLine[i] := line;
-    end;
+    v.SetCA1(line);
+    BusyLine[i] := line;
   end;
 end;
 

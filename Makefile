@@ -7,9 +7,9 @@ SRC      := pascal/src
 P2P      := third_party/python_to_pascal
 PASCAL   := $(FPC) $(FPCFLAGS) -FUbuild -FEbuild -Fu$(SRC) -Fu$(P2P)
 
-.PHONY: all test cputest fdctest profiletest serialtest bench lockstep clean
+.PHONY: all test cputest fdctest profiletest serialtest viatest schedtest videotest gcrtest disktest hdtest twiggytest cpuexc bench lockstep clean
 
-all: build/lisarun build/cpuvec build/cpubench build/fdctest build/profiletest build/serialtest build/musashi_vectors
+all: build/lisarun build/cpuvec build/cpubench build/fdctest build/profiletest build/serialtest build/viatest build/schedtest build/videotest build/gcrtest build/disktest build/hdtest build/twiggytest build/cpuexc build/musashi_dasm build/musashi_vectors build/musashi_vectors_exc
 
 build:
 	mkdir -p build
@@ -29,20 +29,63 @@ build/profiletest: pascal/tests/profiletest.pas $(wildcard $(SRC)/*.pas) | build
 build/serialtest: pascal/tests/serialtest.pas $(wildcard $(SRC)/*.pas) | build
 	$(PASCAL) $<
 
+build/viatest: pascal/tests/viatest.pas $(wildcard $(SRC)/*.pas) | build
+	$(PASCAL) $<
+
+build/schedtest: pascal/tests/schedtest.pas $(wildcard $(SRC)/*.pas) | build
+	$(PASCAL) $<
+
+build/videotest: pascal/tests/videotest.pas $(wildcard $(SRC)/*.pas) | build
+	$(PASCAL) $<
+
+build/gcrtest: pascal/tests/gcrtest.pas $(wildcard $(SRC)/*.pas) | build
+	$(PASCAL) $<
+
+build/disktest: pascal/tests/disktest.pas $(wildcard $(SRC)/*.pas) | build
+	$(PASCAL) $<
+
+build/hdtest: pascal/tests/hdtest.pas $(wildcard $(SRC)/*.pas) | build
+	$(PASCAL) $<
+
+build/twiggytest: pascal/tests/twiggytest.pas $(wildcard $(SRC)/*.pas) | build
+	$(PASCAL) $<
+
+build/cpuexc: pascal/tests/cpuexc.pas $(SRC)/m68k.pas | build
+	$(PASCAL) $<
+
+# The TOSEC disk set, one DC42 image per diskette (M3 tests and boot checks).
+build/disks/tosec/LisaOffice-Disk1of5.image: images/disks/Apple_Lisa_TOSEC_2012_04_23.zip scripts/unpack-tosec.py
+	python3 -I scripts/unpack-tosec.py $< build/disks/tosec
+
 build/cpubench: pascal/tests/cpubench.pas $(SRC)/m68k.pas | build
 	$(PASCAL) $<
 
+# Musashi with its trace and address-error emulation on, as the Pascal
+# core has them; the _exc build also starts vectors traced and with odd
+# address registers.
+MUSASHI_SRC := $(MUSASHI)/m68kcpu.c $(MUSASHI)/m68kops.c $(MUSASHI)/softfloat/softfloat.c
+MUSASHI_EXC := -DM68K_EMULATE_TRACE=M68K_OPT_ON -DM68K_EMULATE_ADDRESS_ERROR=M68K_OPT_ON
 build/musashi_vectors: pascal/tests/musashi_vectors.c | build
-	$(CC) -O2 -I$(MUSASHI) -o $@ $< $(MUSASHI)/m68kcpu.c $(MUSASHI)/m68kops.c $(MUSASHI)/softfloat/softfloat.c -lm
+	$(CC) -O2 -I$(MUSASHI) $(MUSASHI_EXC) -o $@ $< $(MUSASHI_SRC) -lm
+
+build/musashi_dasm: pascal/tests/musashi_dasm.c | build
+	$(CC) -O2 -I$(MUSASHI) -o $@ $< $(MUSASHI_SRC) $(MUSASHI)/m68kdasm.c -lm
+
+build/musashi_vectors_exc: pascal/tests/musashi_vectors.c | build
+	$(CC) -O2 -I$(MUSASHI) $(MUSASHI_EXC) -DVECTORS_EXC -o $@ $< $(MUSASHI_SRC) -lm
 
 # CPU check: random vectors over all opcodes, then 20,000 per instruction line.
-cputest: build/cpuvec build/musashi_vectors
+cputest: build/cpuvec build/musashi_vectors build/musashi_vectors_exc
 	build/musashi_vectors build/vec_all.bin 100000 1 && build/cpuvec build/vec_all.bin
-	@for L in 0 1 2 3 4 5 6 7 8 9 A B C D E F; do \
+	build/musashi_vectors_exc build/vec_exc.bin 100000 2 && build/cpuvec build/vec_exc.bin 5
+	@set -o pipefail; for L in 0 1 2 3 4 5 6 7 8 9 A B C D E F; do \
 	  lo=$$((16#$${L}000)); \
 	  build/musashi_vectors build/vec_line.bin 20000 $$((7+lo)) $$lo $$((lo+4095)) && \
 	  printf "line %s: " $$L && build/cpuvec build/vec_line.bin 5 | tail -1 || exit 1; \
+	  build/musashi_vectors_exc build/vec_line.bin 10000 $$((9+lo)) $$lo $$((lo+4095)) && \
+	  printf "line %s, traced/odd: " $$L && build/cpuvec build/vec_line.bin 5 | tail -1 || exit 1; \
 	done
+	build/cpuexc
 
 # Floppy controller: commands through the shared RAM against a test image.
 fdctest: build/fdctest
@@ -55,7 +98,31 @@ profiletest: build/profiletest
 serialtest: build/serialtest
 	build/serialtest
 
-test: cputest fdctest profiletest serialtest
+# The 6522 VIA, the scheduling of E clocks, and the screen (M2 units).
+viatest: build/viatest
+	build/viatest
+
+schedtest: build/schedtest
+	build/schedtest
+
+videotest: build/videotest
+	build/videotest
+
+# Sony GCR codec, DC42 images and sector maps (M3); ProFile and Widget (M4).
+gcrtest: build/gcrtest build/disks/tosec/LisaOffice-Disk1of5.image
+	build/gcrtest
+
+disktest: build/disktest build/disks/tosec/LisaOffice-Disk1of5.image
+	build/disktest
+
+hdtest: build/hdtest
+	build/hdtest
+
+# The Lisa 1 controller's two Twiggy drives (M5).
+twiggytest: build/twiggytest
+	build/twiggytest
+
+test: cputest fdctest profiletest serialtest viatest schedtest videotest gcrtest disktest hdtest twiggytest build/musashi_dasm
 	python3 -m pytest tests -q -p no:cacheprovider
 
 # Boot trace compared step by step with the Python reference

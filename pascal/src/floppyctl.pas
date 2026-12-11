@@ -661,8 +661,11 @@ begin
           begin
             if FTwiggy then spt := TwiggySectorsPerTrack(t) else spt := 12 - TrackClass(t);
             for i := 0 to spt - 1 do
-              if (Iiob[IOB_COMMAND] = 3) and not FTwiggy and (Ram[IOB_NOSIDES] = 2) then
-              begin                         { a whole disk: both sides }
+              { A whole disk: both sides of a double-sided Sony; a Twiggy is
+                always two-sided, and the OS formats it with one command at
+                head 0, cylinder 0 [C, OS source-twiggy format1_st]. }
+              if (Iiob[IOB_COMMAND] = 3) and (FTwiggy or (Ram[IOB_NOSIDES] = 2)) then
+              begin
                 img.WriteBlock(img.BlockAt(0, t, i), buf, tag);
                 img.WriteBlock(img.BlockAt(1, t, i), buf, tag);
               end
