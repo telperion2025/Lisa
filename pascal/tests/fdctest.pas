@@ -137,6 +137,72 @@ begin
     if Peek(BUF_DATA + i) <> Byte(B + i + K) then Result := False;
 end;
 
+{ The double-sided 800K drive with a raw 800K image (no tags) in the Mac's
+  order: byte i of image block b is (b + i) mod 256. }
+procedure DoubleSidedTests;
+var path: string; s: TFileStream; buf: array of Byte; b, i: Integer;
+    img800: TSonyImage; ok: Boolean;
+
+  function Holds(B: Integer): Boolean;
+  var j: Integer;
+  begin
+    Result := True;
+    for j := 0 to 511 do
+      if Peek(BUF_DATA + j) <> Byte(B + j) then Result := False;
+  end;
+
+begin
+  { the Mac's block order: each cylinder's side 0, then its side 1 }
+  Check(AddressToBlock(0, 0, 11, 2) = 11, '800K: side 0 track 0 sector 11');
+  Check(AddressToBlock(1, 0, 0, 2) = 12, '800K: side 1 track 0 follows side 0');
+  Check(AddressToBlock(0, 1, 0, 2) = 24, '800K: track 1 at block 24');
+  Check(AddressToBlock(0, 16, 0, 2) = 384, '800K: track 16 at block 384');
+  Check(AddressToBlock(1, 79, 7, 2) = 1599, '800K: last block');
+  Check(AddressToBlock(0, 1, 0, 1) = 12, '400K: track 1 at block 12');
+  Check(AddressToBlock(1, 0, 0, 1) = -1, '400K: no side 1');
+
+  path := GetTempFileName('', 'fdc800');
+  SetLength(buf, 819200);
+  for b := 0 to 1599 do
+    for i := 0 to 511 do buf[b * 512 + i] := Byte(b + i);
+  s := TFileStream.Create(path, fmCreate);
+  try
+    s.WriteBuffer(buf[0], Length(buf));
+  finally
+    s.Free;
+  end;
+  img800 := TSonyImage.LoadFromFile(path);
+  F := TFloppyController.Create;
+  try
+    Check(img800.Sides = 2, '800K image has two sides');
+    F.DoubleSided := True;
+    F.Reset;
+    Check(Peek(IOB_NOSIDES) = 2, 'double-sided drive: NoSides 2');
+    F.InsertDisk(img800);
+    Poke(IOB_COMMAND, $80);
+    Go($86);
+    { side 1, track 2, sector 5: 2 * 24 + 12 + 5 = block 65 }
+    Rwts(0, 1, 5, 2);
+    Check(Peek(IOB_ERRSTAT) = 0, 'side 1 read accepted');
+    Check(WaitFdir and (Peek(IOB_ERRSTAT) = 0), 'side 1 read done');
+    Check(Holds(65), 'side 1 track 2 sector 5 is block 65');
+    ClearIst;
+    { write side 1 track 79 sector 7 (the last block), read it back }
+    for i := 0 to 511 do Poke(BUF_DATA + i, Byte(i xor $C3));
+    Rwts(1, 1, 7, 79);
+    Check(WaitFdir and (Peek(IOB_ERRSTAT) = 0), 'side 1 write done');
+    ClearIst;
+    ok := True;
+    for i := 0 to 511 do
+      if img800.Data[1599 * 512 + i] <> Byte(i xor $C3) then ok := False;
+    Check(ok, 'side 1 write lands in the last block');
+  finally
+    F.Free;
+    img800.Free;
+    DeleteFile(path);
+  end;
+end;
+
 { Go byte $84 (Call) with code in the controller's RAM: the routine
   MacWorks XL 3.0 puts at $0200 to ask whether the disk is locked (JSR to
   ROM 88's ReadWp at $1302), then a few instructions of the 6504 core. }
@@ -392,6 +458,7 @@ begin
     DeleteFile(path);
   end;
   TwiggyTests;
+  DoubleSidedTests;
   CallTests;
   if Failures = 0 then WriteLn('fdctest: all checks passed')
   else

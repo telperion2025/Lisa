@@ -120,9 +120,12 @@ begin
   if (Side < 0) or (Side > 1) or ((Sides = 1) and (Side <> 0)) then Exit(-1);
   if (Track < 0) or (Track >= TRACKS_PER_SIDE) then Exit(-1);
   if (Sector < 0) or (Sector >= SectorsPerTrack(Track)) then Exit(-1);
-  Result := Side * BLOCKS_PER_SIDE;
-  for t := 0 to Track - 1 do Inc(Result, SectorsPerTrack(t));
-  Inc(Result, Sector);
+  { [S] A one-sided disk is track after track.  A two-sided (800K) one is
+    in the Mac's order, the order of DiskCopy images: each cylinder's side 0
+    then its side 1 (Inside Macintosh IV, "The Disk Driver"). }
+  Result := 0;
+  for t := 0 to Track - 1 do Inc(Result, Sides * SectorsPerTrack(t));
+  Inc(Result, Side * SectorsPerTrack(Track) + Sector);
 end;
 
 function BE32(const B: array of Byte; Off: Integer): LongWord;

@@ -13,7 +13,7 @@ and often; never let a milestone exist only in the sandbox.**
 - A step is ticked `[x]` only when the code, tests or worklogs on
   main show it done; the evidence for each is listed at the end.
 
-**Progress: 507 of 1024 steps done.**
+**Progress: 508 of 1024 steps done.**
 
 
 ## M0-closure (steps 1-16)
@@ -585,7 +585,7 @@ and often; never let a milestone exist only in the sandbox.**
 550. [ ] M3 unit: DC42 header fields 8
 551. [x] M3 unit: sector map consistency 1
 552. [x] M3 unit: sector map consistency 2
-553. [ ] M3 unit: sector map consistency 3
+553. [x] M3 unit: sector map consistency 3
 554. [ ] M3 unit: sector map consistency 4
 555. [ ] M3 unit: sector map consistency 5
 556. [ ] M3 unit: sector map consistency 6
@@ -1079,12 +1079,12 @@ and often; never let a milestone exist only in the sandbox.**
 | M1-MMU | 145 | 158 |
 | M1-wrap | 0 | 4 |
 | M2 | 47 | 87 |
-| M3 | 28 | 101 |
+| M3 | 29 | 101 |
 | M4 | 59 | 115 |
 | M5 | 27 | 125 |
 | M6 | 7 | 89 |
 | Process | 0 | 121 |
-| **Total** | **507** | **1024** |
+| **Total** | **508** | **1024** |
 
 ## Evidence for ticked steps
 
@@ -1122,4 +1122,5 @@ and often; never let a milestone exist only in the sandbox.**
 - Steps 388, 396: pascal/src/cycles68k.inc, docs/worklog/2026-12-10-timing-sound.md (Musashi cycle counts, 420,000 vectors match on cycles; devices get one E clock per 10 CPU cycles, held to the wall clock with --speed lisa), pascal/src/display.pas (frame buffer drawn to the window 60 times a second)
 - Steps 595, 609-629: scripts/check-office-daily.sh, docs/worklog/2026-12-11-office-daily-use.md (documents in all seven apps saved with Save & Put Away, reopened after power-off; LisaWrite and LisaCalc open at once and switched with the Desk menu; LisaWrite prints to a file through the SCC with interrupts)
 - Steps 399, 416, 815-817, 842: scripts/macworks.sh, docs/worklog/2026-12-11-macworks.md (MacWorks XL 3.0 and MacWorks Plus 1.1h boot from floppy to the Mac Finder; lisarun --macxl is a Macintosh XL with the Screen Kit, boot ROM 3A and a 608x431 square-dot screen; Hard Disk Install puts MacWorks on the ProFile, which starts up to the Finder; desk accessories work and a Note Pad page survives Shut Down; pascal/src/cpu6504.pas runs 6504 code MacWorks hands the floppy controller, checked by make fdctest)
+- Step 553: scripts/macworks-plus.sh, docs/worklog/2026-12-11-macworks-plus-800k.md (lisarun --double-sided fits the 800K Sony drive; 800K images are read in the Mac's cylinder order, checked by make fdctest; MacWorks Plus 1.0 boots from the 800K installer disk, MW+Install puts it on the ProFile, which starts up to the Finder)
 - Steps 491-492, 498-499, 630: scripts/install-workshop.sh, docs/worklog/2026-12-10-shell-code-faults.md and 2026-12-10-profile-hard-disk.md (installer from disk 1, Workshop installed on the ProFile, boots to the command line, FILE-MGR List works)
