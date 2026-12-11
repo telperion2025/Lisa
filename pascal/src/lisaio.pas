@@ -61,6 +61,9 @@ const
   { Vertical retrace: 60 Hz [C, manual] in E-clock ticks (5.09376 MHz CPU
     clock / 10 / 60). }
   VR_PERIOD = 8490;
+  { The serial number lisarun gives the Lisa unless --serial says another
+    [TBD: made up, not a real machine's]: digits 012 and 34567. }
+  DEFAULT_SERIAL = 1234567;
 
 type
   TLisaIO = class
@@ -123,6 +126,9 @@ type
     ErrAddr: LongWord;
     BadParity: array of LongWord;   { word addresses written with WWP on }
     SerialBits: array[0..111] of Byte;
+    { The 8-digit serial number in the PROM (see InitSerial). }
+    SerialNumber: LongWord;
+    procedure SetSerialNumber(Number: LongWord);
     { System status register $FCF801, active low [C, manual]: bit 0 soft
       error, 1 hard error, 2 vertical retrace, 3 bus timeout. Bits 4-7
       (video bit, sync, serial number) read 0 [TBD]. }
@@ -321,25 +327,54 @@ begin
   end;
 end;
 
-{ The two 56-bit halves: each is 6 data bytes and the sync byte $FF; the
-  ROM finds the sync and keeps the 6 bytes after it as 12 nibbles. With a[]
-  the 28 nibbles saved (sync $F,$F, 12, sync $F,$F, 12), its check
-  (RDSERN CheckSum) is a[24]*100 + a[25]*10 + a[26] = sum(a[0..23]) +
-  a[27] - 60. Zero data with a[26] = a[27] = 2 (last byte of the second
-  half $22; its low bit must be 0, or the sync is found a bit early)
-  satisfies it [TBD: a real machine's number]. }
-procedure InitSerial(var Bits: array of Byte);
-const
-  Half1: array[0..6] of Byte = ($00, $00, $00, $00, $00, $00, $FF);
-  Half2: array[0..6] of Byte = ($00, $00, $00, $00, $00, $22, $FF);
-var i, b: Integer;
+{ The serial number in the video state PROM, as the boot ROM (RM248.S
+  RDSERN) and the OS (SERNUM) read it: two 56-bit halves, each 6 data
+  bytes and the sync byte $FF; the readers find the sync and keep the 6
+  bytes after it as 12 nibbles, 24 in all [C, OS SERNUM.TEXT]. Nibbles
+  12-19 are the machine's 8-digit serial number in BCD (SERNUM makes it
+  digits 1-3 * 65536 + digits 4-8; only the low 16 bits of the second
+  part are kept, so its 5 digits should not pass 65535). Nibbles 20-22
+  are a 3-digit BCD checksum, the sum of nibbles 0-19 plus nibble 23,
+  which is 0 here. Nibbles 0-11 (the first half) are 0. No BCD digit has
+  more than two 1 bits in a row, and the last data byte ends in a 0, so
+  the sync is found only where it is.
+
+  The number must not be 0: the Office System ties the first copy of a
+  master tool disk to the serial number (Protect with machine_ID), and a
+  copy tied to 0 reads as a master still to be copied, so the desktop
+  asks to make the first copy again and waits [C, APDM-DOC
+  DeflowerMasterTool and the 2026-12-11 worklog]. }
+procedure InitSerial(var Bits: array of Byte; Number: LongWord);
+var nib: array[0..23] of Byte; data: array[0..13] of Byte;
+    i, b, sum: Integer;
 begin
-  for i := 0 to 6 do
+  FillChar(nib, SizeOf(nib), 0);
+  for i := 19 downto 12 do
+  begin
+    nib[i] := Number mod 10;
+    Number := Number div 10;
+  end;
+  sum := 0;
+  for i := 0 to 19 do Inc(sum, nib[i]);
+  Inc(sum, nib[23]);
+  nib[20] := (sum div 100) mod 10;
+  nib[21] := (sum div 10) mod 10;
+  nib[22] := sum mod 10;
+  for i := 0 to 5 do
+  begin
+    data[i] := (nib[2 * i] shl 4) or nib[2 * i + 1];
+    data[7 + i] := (nib[12 + 2 * i] shl 4) or nib[13 + 2 * i];
+  end;
+  data[6] := $FF; data[13] := $FF;
+  for i := 0 to 13 do
     for b := 0 to 7 do
-    begin
-      Bits[i * 8 + b] := (Half1[i] shr (7 - b)) and 1;
-      Bits[56 + i * 8 + b] := (Half2[i] shr (7 - b)) and 1;
-    end;
+      Bits[i * 8 + b] := (data[i] shr (7 - b)) and 1;
+end;
+
+procedure TLisaIO.SetSerialNumber(Number: LongWord);
+begin
+  SerialNumber := Number;
+  InitSerial(SerialBits, Number);
 end;
 
 procedure TLisaIO.RamWritten(Phys: LongWord);
@@ -403,7 +438,7 @@ constructor TLisaIO.Create;
 begin
   inherited Create;
   ScreenW := 720; ScreenH := 364; ScreenStride := 90;
-  InitSerial(SerialBits);
+  SetSerialNumber(DEFAULT_SERIAL);
   Via1 := TVIA6522.Create('VIA1');
   Via2 := TVIA6522.Create('VIA2');
   Fdc := TFloppyController.Create;

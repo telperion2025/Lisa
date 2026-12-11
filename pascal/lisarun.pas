@@ -6,7 +6,7 @@
             [--dump ADDR:LEN] [--watch ADDR:LEN] [--mmu] [--rom-dir DIR]
             [--no-forcing] [--no-fdc] [--fdc-log] [--cops-log] [--exceptions]
             [--screen FILE.pbm] [--input FILE] [--hd FILE] [--hd-log]
-            [--boot-hd] [--fixed-clock] [--clock YYYY-MM-DD[THH:MM]]
+            [--boot-hd] [--fixed-clock] [--clock YYYY-MM-DD[THH:MM]] [--serial N]
             [--speed turbo|lisa|cycles] [--sound FILE.wav]
             [--window] [--scale N] [--no-audio] [--printer FILE]
 
@@ -28,6 +28,11 @@
   shows as the one with the same calendar); --fixed-clock starts it at
   1984 day 1 00:00 for repeatable runs; --clock sets a date (1980-1995)
   and time.
+  --serial sets the machine's serial number, which the video state PROM
+  holds (8 decimal digits; default 01234567). The Office System ties the
+  first copy of a master tool disk to it. Before 2026-12-11 lisarun gave
+  every Lisa the number 0, which left master tools uncopyable; give
+  --serial 0 to run a hard disk whose tools were copied then.
   --exceptions prints each bus error and each exception
   other than interrupts and TRAPs; --screen saves the frame buffer the
   video latch points at as a 720x364 PBM image. --no-fdc leaves the floppy
@@ -275,6 +280,7 @@ begin
     end;
     Flag('--fixed-clock', 'start the clock at 1984 day 1 00:00');
     Opt('--clock', 'YYYY-MM-DD[THH:MM]', 'set the clock (1980-1995)');
+    Opt('--serial', 'N', 'the machine''s serial number, 0-99999999 (default 1234567)', atInteger);
     Opt('--input', 'FILE', 'run a script of keyboard and mouse events (see inputscript.pas)');
     Opt('--screen', 'FILE.pbm', 'save the screen as a PBM image after the run');
     Opt('--sound', 'FILE.wav', 'record the speaker to a WAV file');
@@ -327,6 +333,12 @@ begin
       clockArg := Args.GetString('clock');
       if (clockArg <> '') and not ClockOk(clockArg) then
         Fail('argument --clock: expected YYYY-MM-DD[THH:MM] in 1980-1995, got ''' + clockArg + '''');
+      if Args.IsSet('serial') then
+      begin
+        if (Args.GetInteger('serial') < 0) or (Args.GetInteger('serial') > 99999999) then
+          Fail('argument --serial: must be 0-99999999');
+        M.Bus.IO.SetSerialNumber(LongWord(Args.GetInteger('serial')));
+      end;
       inputFile := Args.GetString('input');
       screenFile := Args.GetString('screen');
       soundFile := Args.GetString('sound');
