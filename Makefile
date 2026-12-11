@@ -4,7 +4,8 @@ FPC      ?= fpc
 FPCFLAGS ?= -O3 -Mobjfpc
 MUSASHI  := third_party/musashi
 SRC      := pascal/src
-PASCAL   := $(FPC) $(FPCFLAGS) -FUbuild -FEbuild -Fu$(SRC)
+P2P      := third_party/python_to_pascal
+PASCAL   := $(FPC) $(FPCFLAGS) -FUbuild -FEbuild -Fu$(SRC) -Fu$(P2P)
 
 .PHONY: all test cputest fdctest profiletest bench lockstep clean
 
@@ -13,7 +14,7 @@ all: build/lisarun build/cpuvec build/cpubench build/fdctest build/profiletest b
 build:
 	mkdir -p build
 
-build/lisarun: pascal/lisarun.pas $(wildcard $(SRC)/*.pas) | build
+build/lisarun: pascal/lisarun.pas $(wildcard $(SRC)/*.pas) $(wildcard $(P2P)/*.pas) | build
 	$(PASCAL) $<
 
 build/cpuvec: pascal/tests/cpuvec.pas $(SRC)/m68k.pas | build
