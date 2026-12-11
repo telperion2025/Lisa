@@ -30,6 +30,48 @@
   every model: `$2A8` (LisaFAQ 3.15.2) reads $00080000 to $00200000.
   The Office System boots with 512K and with 2M.
 
+## No hard disk, and memory size
+
+- **A Lisa 2 with no hard disk** (`check-models.sh floppy`): the Office
+  System 3.0 diskette starts, and Install says "There are no usable disks
+  attached to the Lisa"; its Off button turns the Lisa off. The Office
+  System never ran from diskettes alone (LisaFAQ 3.3.1: most
+  configurations are unusable without a hard disk; MacWorks XL made a
+  Lisa without one usable). MacWorks XL does: its two diskettes start up
+  to the Finder on a 2/5 with no hard disk, which shuts down from Special.
+  Roadmap step 839 was reworded to this.
+- **Memory size in the Office System** (`check-models.sh ram`): nothing
+  in the Office System shows it; Preferences only sets the start-up memory
+  test (APPS/APPW prefmain). The OS takes the size from the boot ROM
+  (LOADER: `l_physicalmem`) and it shows in how much it pages: starting
+  up to the desktop reads 5,422 ProFile blocks with 512K and 1,232 with
+  1M, 1.5M or 2M; tearing off and opening a LisaWrite document, 5,662
+  against 1,392. LisaWrite still runs with 512K. Roadmap step 841 was
+  reworded to this.
+
+## The Lisa 1 to Lisa 2 upgrade
+
+The conversion swapped the Twiggies for a Sony drive, the I/O ROM 40 for
+A8 and some chips, and came with release 2.0 of the Lisa software, which
+the owner installed over the old one on the ProFile ("Conversion to the
+Lisa 2", Byte, December 1984, p. A112). `check-models.sh upgrade` does
+the same with the Lisa 1's ProFile and parameter memory:
+
+1. Started on `--model 2/5`, the Lisa 1's Office System 1.0 does not
+   start: the boot ROM reads its boot block and stops with error 75.
+2. The Office System 3.0 installer, Install, OK (the ProFile), **Don't
+   Erase**, then diskettes 2-5 and 1: "The Lisa Office System software has
+   been installed".
+3. The ProFile starts up to the desktop, the Lisa 1's volume "ProFile"
+   with its Calculator, Clock and Empty Folders still there
+   (`2026-12-11-lisa1-upgraded-desktop.png`).
+
+The parameter memory has to go along, as it does in a real Lisa, whose
+battery keeps it. Without `--pram` the update still installs, but its
+first start-up stops with OS error 10738 (STARTUP's `stup_find_boot`:
+the OS finds no configuration entry for its boot device in parameter
+memory).
+
 ## The models against the Lisa FAQ
 
 | FAQ | What it says | Emulator |
@@ -81,7 +123,7 @@ memory pairs.
 
 ## Checks
 
-- `scripts/check-models.sh` (all: memory, 2/5, 2/10, macxl, card, lisa1,
+- `scripts/check-models.sh` (all: memory, 2/5, 2/10, macxl, card, floppy, ram, lisa1,
   upgrade): each start-up has to read at least 200 blocks from its hard
   disk and be turned off by the OS, so a boot ROM error screen fails.
 - `make fdctest` (6504 ROM A8 and 88), `tests/test_machine.py`
@@ -89,18 +131,4 @@ memory pairs.
 
 ## Open
 
-- **705, Lisa 1 to Lisa 2 upgrade.** The ROM and drive swap is modelled:
-  the Lisa 1's ProFile and parameter memory go from `--model lisa1` to
-  `--model 2/5`. The Lisa 1's Office System 1.0 does not start there (boot
-  ROM error 75 after the boot block); the upgrade kits came with release
-  2.0 of the software, which the owner installed over the old one (Byte,
-  December 1984, "Conversion to the Lisa 2"). Installing Office System
-  3.0 over the Office 1.0 ProFile with "Don't Erase" runs to "The Lisa
-  Office System software has been installed", but the next start-up
-  stops with OS error 10738 (STARTUP: can't find the boot device's
-  configuration driver). Not ticked until that update boots.
-- **839, floppy-only Lisa 2.** The Office System 3.0 installer needs a
-  hard disk; no floppy-only Office set is in the TOSEC images.
-- **841, memory shown by the Office System.** It boots in every size but
-  shows the memory nowhere we found (Preferences has no memory line).
 - **846** is the checkpoint after this lands on main.

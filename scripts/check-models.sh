@@ -24,13 +24,23 @@
 #           ProFile on its upper port: the Office System offers to
 #           initialize it, the script clicks Initialize and turns the Lisa
 #           off; at the next start-up both ProFiles are on the desktop.
+#   floppy  a Lisa 2/5 with no hard disk: the Office System 3.0 installer
+#           diskette finds "no usable disks" (the script clicks its Off
+#           button, which turns the Lisa off), and MacWorks XL runs from
+#           its two diskettes to the Finder and shuts down from it.
+#   ram     the Office System on the 2/5 with 512K and with 1M: with 512K
+#           it pages code from the ProFile far more (it shows the memory
+#           size nowhere; Preferences only sets the memory test).
 #   upgrade the Lisa 1 to Lisa 2 upgrade (the ROM swap): the Lisa 1's
 #           ProFile and parameter memory go to a Lisa 2/5 (I/O ROM 40
 #           changed for A8, the Twiggies for a Sony drive). The Lisa 1's
 #           Office System 1.0 does not start there: the boot ROM reads the
 #           ProFile's boot block and stops with error 75, as the upgrade
 #           needed the Lisa 2's release 2.0 software (Byte 12/1984, p.
-#           A112). The check asserts that stop.
+#           A112). The check asserts that stop, then installs the Office
+#           System 3.0 over it with Don't Erase (the same ProFile and
+#           parameter memory) and starts up to the desktop, the Lisa 1's
+#           volume and files still there.
 #
 # A hard disk image that is missing is made first with its install script
 # (a few minutes each; the Lisa 1's needs the Twiggy images in TWIGGY_DIR,
@@ -44,7 +54,7 @@ cd "$(dirname "$0")/.."
 
 TWIGGY_DIR=${TWIGGY_DIR:-$HOME/mirrors/bitsavers-lisa/bits/twiggy}
 CHECKS=("$@")
-[ ${#CHECKS[@]} -eq 0 ] && CHECKS=(memory 2/5 2/10 macxl card lisa1 upgrade)
+[ ${#CHECKS[@]} -eq 0 ] && CHECKS=(memory 2/5 2/10 macxl card floppy ram lisa1 upgrade)
 make -s build/lisarun
 mkdir -p build
 
@@ -156,6 +166,48 @@ for check in "${CHECKS[@]}"; do
       png build/models-card.pbm
       echo "ok: 2/5 with a second ProFile on a Dual Parallel Port card (build/models-card.png)"
       ;;
+    floppy)
+      need build/office-2_5.img             # unpacks build/disks/office-*.image
+      {
+        echo "25000000 mouseto 600 216"     # Install
+        echo "+500000 click"
+        echo "+20000000 screen build/models-floppy-office.pbm"
+        echo "+1 mouseto 600 147"           # no usable disks: Off
+        echo "+500000 click"
+      } | run floppy-office --model 2/5 --disk build/disks/office-1.image \
+            --fixed-clock --steps 100000000
+      powered_off floppy-office
+      mw=build/macworks
+      [ -f $mw/MacWorksXL_3.0_May1985.dc42 ] || MODEL=2/5 scripts/macworks.sh install >/dev/null
+      {
+        echo "20000000 insert $mw/MacWorksXL_Sys_Disk.dc42"
+        echo "+250000000 screen build/models-floppy-macworks.pbm"
+        echo "+1 mouseto 183 8"             # Special > Shut Down
+        echo "+1000000 button down"
+        echo "+300000 mouseto 183 123"
+        echo "+3000000 button up"
+      } | run floppy-macworks --model 2/5 --disk $mw/MacWorksXL_3.0_May1985.dc42 \
+            --fixed-clock --steps 400000000
+      powered_off floppy-macworks
+      png build/models-floppy-office.pbm build/models-floppy-macworks.pbm
+      echo "ok: 2/5 with no hard disk: the Office System wants one, MacWorks XL runs from diskettes (build/models-floppy-*.png)"
+      ;;
+    ram)
+      need build/office-2_5.img
+      for ram in 512K 1M; do
+        cp build/office-2_5.img "build/models-ram$ram.img"
+        printf '70000000 screen build/models-ram%s.pbm\n+1 power\n' "$ram" |
+          run "ram$ram" --model 2/5 --ram "$ram" --disk '' --hd "build/models-ram$ram.img" \
+            --no-forcing --fixed-clock --steps 300000000
+        powered_off "ram$ram"
+        reads "ram$ram" 200
+      done
+      small=$(sed -n 's/^profile: \([0-9]*\) blocks read.*/\1/p' build/models-ram512K.log)
+      big=$(sed -n 's/^profile: \([0-9]*\) blocks read.*/\1/p' build/models-ram1M.log)
+      [ "$small" -gt $((2 * big)) ] ||
+        fail "ram: the Office System read $small blocks with 512K and $big with 1M; want more paging with 512K"
+      echo "ok: the Office System starts with 512K and 1M; it reads $small blocks with 512K, $big with 1M"
+      ;;
     lisa1|upgrade)
       need build/office1-hd.img
       # the Lisa 1 starts up from the ProFile with the boot forcing (its
@@ -182,7 +234,35 @@ for check in "${CHECKS[@]}"; do
         n=$(sed -n 's/^profile: \([0-9]*\) blocks read.*/\1/p' build/models-upgrade.log | head -1)
         [ "${n:-0}" -ge 1 ] && [ "$n" -lt 10 ] ||
           fail "upgrade: want the boot ROM to read the boot block and stop, got ${n:-no} blocks"
-        echo "ok: upgrade: the Lisa 1's Office 1.0 ProFile stops at the 2/5's boot ROM ($n block read; needs Lisa 2 software) (build/models-upgrade.png)"
+        echo "ok: upgrade: the Lisa 1's Office 1.0 does not start on the 2/5 ($n block read; build/models-upgrade.png)"
+        # the update: the Lisa 2's Office System installer, Don't Erase,
+        # on the same ProFile and parameter memory
+        need build/office-2_5.img           # also unpacks build/disks/office-*.image
+        {
+          echo "25000000 mouseto 600 216"   # Install
+          echo "+500000 click"
+          echo "+20000000 mouseto 600 121"  # OK: the disk on the parallel connector
+          echo "+500000 click"
+          echo "+15000000 mouseto 590 70"   # Don't Erase: update it
+          echo "+500000 click"
+          for d in 2 3 4 5 1; do
+            echo "+1 insert build/disks/office-$d.image"
+            echo "+1 mouseto 600 118"       # Continue
+            echo "+500000 click"
+          done
+          echo "+40000000 screen build/models-upgrade-install.pbm"
+        } | run upgrade-install --model 2/5 --disk build/disks/office-1.image \
+              --hd build/models-upgrade.img --pram build/models-upgrade.pram \
+              --fixed-clock --steps 1000000000
+        grep -Eq '^profile: [0-9]+ blocks read, [1-9][0-9]* written' build/models-upgrade-install.log ||
+          fail "upgrade: the installer wrote nothing to the ProFile"
+        printf '70000000 screen build/models-upgrade-desktop.pbm\n+1 power\n' |
+          run upgrade-desktop --model 2/5 --disk '' --hd build/models-upgrade.img \
+            --pram build/models-upgrade.pram --no-forcing --fixed-clock --steps 300000000
+        powered_off upgrade-desktop
+        reads upgrade-desktop 200
+        png build/models-upgrade-install.pbm build/models-upgrade-desktop.pbm
+        echo "ok: upgrade: updated in place by the Office System 3.0 installer, the Lisa 1's ProFile starts up on the 2/5 (build/models-upgrade-desktop.png)"
       fi
       ;;
     *) fail "no such check: $check" ;;

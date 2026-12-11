@@ -404,9 +404,9 @@ add("M7-Lisa2", [
     "Lisa 2/5: MacWorks XL boots from the external ProFile using the preset alone",
     "Lisa 2/10: --model 2/10 preset with the internal Widget",
     "Lisa 2/10: Office System installs to and boots from the Widget",
-    "Lisa 2 (floppy only): Office System runs from Sony disks with no hard disk",
+    "Lisa 2 (floppy only): with no hard disk the Office System installer asks for one and MacWorks XL runs from Sony disks",
     "Memory: 512K, 1MB and 2MB RAM configurations; the ROM memory test sizes each one",
-    "Memory: Office System reports the right memory size in each configuration",
+    "Memory: Office System runs in each configuration and pages more with 512K (it shows no memory size)",
     "Expansion: parallel-port card in an expansion slot with a second ProFile",
     "Expansion: two ProFiles mounted at once; Office System sees both volumes",
     "Regression: automated boot script per model preset (Lisa 1, 2/5, 2/10, Mac XL)",
@@ -638,7 +638,7 @@ EVIDENCE = {
     "macworks": "scripts/macworks.sh, docs/worklog/2026-12-11-macworks.md (MacWorks XL 3.0 and MacWorks Plus 1.1h boot from floppy to the Mac Finder; lisarun --macxl is a Macintosh XL with the Screen Kit, boot ROM 3A and a 608x431 square-dot screen; Hard Disk Install puts MacWorks on the ProFile, which starts up to the Finder; desk accessories work and a Note Pad page survives Shut Down; pascal/src/cpu6504.pas runs 6504 code MacWorks hands the floppy controller, checked by make fdctest)",
     "macworksplus": "scripts/macworks-plus.sh, docs/worklog/2026-12-11-macworks-plus-800k.md (lisarun --double-sided fits the 800K Sony drive; 800K images are read in the Mac's cylinder order, checked by make fdctest; MacWorks Plus 1.0 boots from the 800K installer disk, MW+Install puts it on the ProFile, which starts up to the Finder)",
     "workshop": "scripts/install-workshop.sh, docs/worklog/2026-12-10-shell-code-faults.md and 2026-12-10-profile-hard-disk.md (installer from disk 1, Workshop installed on the ProFile, boots to the command line, FILE-MGR List works)",
-    "lisa2models": "docs/worklog/2026-12-11-lisa2-models.md, scripts/check-models.sh, README.md Models (lisarun --model lisa1|2/5|2/10|macxl and --ram 512K-2M checked against LisaFAQ 3.3.1, 3.3.2, 3.14.5 and 3.15.2; the boot ROM sizes each memory and reads each model's I/O ROM id; Office System 3.0 boots from the 2/5's external ProFile and from the 2/10's internal 10MB Widget; Workshop and MacWorks XL boot on the 2/5; MacWorks XL on the Mac XL's Widget; a Dual Parallel Port card puts a second ProFile on the desktop; tests/test_machine.py TestModelsAgainstLisaFAQ)",
+    "lisa2models": "docs/worklog/2026-12-11-lisa2-models.md, scripts/check-models.sh, README.md Models (lisarun --model lisa1|2/5|2/10|macxl and --ram 512K-2M checked against LisaFAQ 3.3.1, 3.3.2, 3.14.5 and 3.15.2; the boot ROM sizes each memory and reads each model's I/O ROM id; Office System 3.0 boots from the 2/5's external ProFile and from the 2/10's internal 10MB Widget; Workshop and MacWorks XL boot on the 2/5; MacWorks XL on the Mac XL's Widget; a Dual Parallel Port card puts a second ProFile on the desktop; tests/test_machine.py TestModelsAgainstLisaFAQ; the Lisa 1 to Lisa 2 upgrade: the Lisa 1's ProFile and parameter memory on a 2/5, updated in place by the Office System 3.0 installer with Don't Erase, start up to the desktop with the Lisa 1's files)",
 }
 DONE = {
     "rm248": [
@@ -869,6 +869,8 @@ DONE = {
         "Lisa 2/10: --model 2/10 preset with the internal Widget",
         "Lisa 2/10: Office System installs to and boots from the Widget",
         "Memory: 512K, 1MB and 2MB RAM configurations; the ROM memory test sizes each one",
+        "Lisa 2 (floppy only): with no hard disk the Office System installer asks for one and MacWorks XL runs from Sony disks",
+        "Memory: Office System runs in each configuration and pages more with 512K (it shows no memory size)",
         "Expansion: parallel-port card in an expansion slot with a second ProFile",
         "Expansion: two ProFiles mounted at once; Office System sees both volumes",
         "Regression: automated boot script per model preset (Lisa 1, 2/5, 2/10, Mac XL)",
@@ -878,6 +880,7 @@ DONE = {
         "Widget: 10MB image, internal-drive wiring in Lisa 2/10 model",
         "Mac XL: model config verified against LisaFAQ",
         "Lisa 1: dual Twiggy MachineModel already set - verify against LisaFAQ",
+        "Lisa 1: Lisa 1-to-Lisa 2 upgrade path emulation (ROM swap)",
     ],
 }
 DONE_BY_TEXT = {}
