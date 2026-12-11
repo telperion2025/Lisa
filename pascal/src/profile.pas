@@ -30,6 +30,31 @@
 
   The image is a raw file of 532-byte blocks in block order, as the 68000
   sends them; the 68000's interleave and header layout are its own.
+
+  Widget (Widget = True): the Lisa 2/10's internal 10 MB drive, on the
+  same port. Sources [C]: the OS driver (SOURCE-PROFILEASM: PROF_INIT,
+  SEND_CMD, S50-S53, S60-S61; source-PROFILE: drive type), the loader
+  (source-LDPROF). It answers the ProFile commands above (the boot ROM
+  and the loader use them) and its status block names it, with a device
+  number whose middle byte is not 0 and 19456 ($4C00) blocks, so the OS
+  takes it as a Widget and uses its own commands. Those start with a
+  byte whose high nibble is the command type and low nibble the length
+  in bytes, and end with a check byte (the complement of the sum):
+    $26 cmd count block(3)  multi-block read (cmd 0) or write (cmd 1)
+    $12 $0D                 read the spare table
+    $13 $01 $05             read the controller's state registers
+  The response to the next CMD is the second byte + 2, plus $20 for a
+  multi-block command: $22 a read block is ready (4 status bytes, then
+  532), $23 a written block was taken (its data came straight after the
+  command, and the next block's after the $23 handshake), $27 once the
+  last written block is done (4 status bytes), $0F the spare table
+  (4 status bytes and 512 bytes: format interleave 1 at 9, the 5:1 soft
+  interleave map $000C0511 at 454, which the OS checks before it
+  "formats"), $03 the state registers. After the last block of a read
+  the drive answers $01 again and the OS replies $69 (no command).
+  The OS writes a Widget block data first, header last (rvrs_hdr = 20);
+  the drive keeps the 532 bytes in the order sent, so a ProFile read
+  returns them that way too (the loader swaps them back).
   Timing [TBD]: response and disk delays in E clocks, far shorter than a
   real drive.
 
@@ -43,13 +68,15 @@ interface
 const
   PROFILE_BLOCK = 532;
   PROFILE_BLOCKS = 9728;     { 5 MB ProFile [C, source-PROFILE: discsize <= 9728] }
+  WIDGET_BLOCKS = 19456;     { Widget-10 [C, LisaFAQ 3.5.2.1: $4C00 sectors on 10 MB] }
   PROFILE_RESPONSE_TICKS = 4;
   PROFILE_READY_TICKS = 8;
   PROFILE_DISK_TICKS = 300;
+  PROFILE_SLOW_TICKS = 5000;  { about 10 ms: Widget system commands }
 
 type
   TProFileState = (psIdle, psResponding, psWaitReply, psWorking);
-  TProFilePhase = (phIdle, phCommand, phData);
+  TProFilePhase = (phIdle, phCommand, phData, phWRead, phWWrite, phWDone);
 
   TProFile = class
   public
@@ -68,7 +95,18 @@ type
     Command: array[0..5] of Byte;
     Reads, Writes: LongWord;
     Log: Boolean;
+    { A Widget (see above); Blocks is its size. Set by MakeWidget. }
+    Widget: Boolean;
+    Blocks: LongWord;
+    { Widget native command in progress: blocks still to move, the next
+      block, and whether it reads or writes. }
+    WCount: Integer;
+    WBlock: LongWord;
+    WWrite: Boolean;
+    WNative: Boolean;   { the response pending is to a native command }
     constructor Create;
+    { Makes the drive a 10 MB Widget. Call before Open. }
+    procedure MakeWidget;
     { Loads Path if it exists, else a blank (zeroed) drive. }
     procedure Open(const APath: string);
     procedure Save;
@@ -87,7 +125,9 @@ type
     procedure BeginResponse;
     procedure StartWork(Ticks: Integer);
     procedure DoRead(Block: LongWord);
-    procedure DoWrite(Block: LongWord);
+    procedure DoWrite(Block: LongWord; From: Integer = 0);
+    procedure NativeResponse;
+    procedure NativeReply;
     procedure StatusBlock(var Buf: array of Byte);
   end;
 
@@ -98,8 +138,16 @@ uses SysUtils, Classes;
 constructor TProFile.Create;
 begin
   inherited Create;
-  SetLength(Data, PROFILE_BLOCK * PROFILE_BLOCKS);
+  Blocks := PROFILE_BLOCKS;
+  SetLength(Data, PROFILE_BLOCK * Blocks);
   Reset;
+end;
+
+procedure TProFile.MakeWidget;
+begin
+  Widget := True;
+  Blocks := WIDGET_BLOCKS;
+  SetLength(Data, PROFILE_BLOCK * Blocks);
 end;
 
 procedure TProFile.Open(const APath: string);
@@ -175,18 +223,21 @@ begin
 end;
 
 procedure TProFile.StatusBlock(var Buf: array of Byte);
-const Name = 'PROFILE      ';
+const PName = 'PROFILE      '; WName = 'Widget-10    ';
 var i: Integer;
 begin
   FillChar(Buf[0], PROFILE_BLOCK, 0);
-  for i := 1 to 13 do Buf[i - 1] := Ord(Name[i]);
-  { 13-15 device number ($000000: 5 MB ProFile), 16-17 firmware revision,
+  for i := 1 to 13 do
+    if Widget then Buf[i - 1] := Ord(WName[i]) else Buf[i - 1] := Ord(PName[i]);
+  { 13-15 device number ($000000: 5 MB ProFile; a Widget's middle byte is
+    not 0 [S: $00 $01 $00 for the Widget-10]), 16-17 firmware revision,
     18-20 blocks, 21-22 bytes a block, 23 spares, 24 spares used, 25 bad
     blocks, then the (empty) spare and bad block lists. }
+  if Widget then Buf[14] := $01;
   Buf[16] := $03; Buf[17] := $98;
-  Buf[18] := (PROFILE_BLOCKS shr 16) and $FF;
-  Buf[19] := (PROFILE_BLOCKS shr 8) and $FF;
-  Buf[20] := PROFILE_BLOCKS and $FF;
+  Buf[18] := (Blocks shr 16) and $FF;
+  Buf[19] := (Blocks shr 8) and $FF;
+  Buf[20] := Blocks and $FF;
   Buf[21] := PROFILE_BLOCK shr 8; Buf[22] := PROFILE_BLOCK and $FF;
   Buf[23] := $20;
   for i := 26 to 31 do Buf[i] := $FF;
@@ -203,7 +254,7 @@ begin
     StatusBlock(blk);
     Move(blk[0], OutBuf[4], PROFILE_BLOCK);
   end
-  else if Block < PROFILE_BLOCKS then
+  else if Block < Blocks then
     Move(Data[Block * PROFILE_BLOCK], OutBuf[4], PROFILE_BLOCK)
   else
     OutBuf[0] := $04;  { [TBD] status: block out of range (byte 0 bit 2) }
@@ -211,18 +262,18 @@ begin
   if Log then WriteLn(StdErr, Format('profile: read block %.6x', [Block]));
 end;
 
-procedure TProFile.DoWrite(Block: LongWord);
+procedure TProFile.DoWrite(Block: LongWord; From: Integer);
 var n: Integer;
 begin
   SetLength(OutBuf, 4);
   FillChar(OutBuf[0], 4, 0);
   OutPos := 0;
-  if Block < PROFILE_BLOCKS then
+  if Block < Blocks then
   begin
-    n := Length(InBuf);
+    n := Length(InBuf) - From;
     if n > PROFILE_BLOCK then n := PROFILE_BLOCK;
     FillChar(Data[Block * PROFILE_BLOCK], PROFILE_BLOCK, 0);
-    if n > 0 then Move(InBuf[0], Data[Block * PROFILE_BLOCK], n);
+    if n > 0 then Move(InBuf[From], Data[Block * PROFILE_BLOCK], n);
     Dirty := True;
   end
   else
@@ -231,17 +282,110 @@ begin
   if Log then WriteLn(StdErr, Format('profile: write block %.6x (%d bytes)', [Block, Length(InBuf)]));
 end;
 
+procedure TProFile.NativeResponse;
+{ A Widget command is in InBuf (Phase = phCommand): set the response. }
+var len: Integer;
+begin
+  WNative := True;
+  len := InBuf[0] and $0F;
+  if (InBuf[0] shr 4 = 2) and (len >= 6) then
+  begin
+    WWrite := InBuf[1] = 1;
+    WCount := InBuf[2];
+    if WCount = 0 then WCount := 1;
+    WBlock := (LongWord(InBuf[3]) shl 16) or (LongWord(InBuf[4]) shl 8) or InBuf[5];
+    Response := $20 + (InBuf[1] and $0F) + 2;
+    if Log then WriteLn(StdErr, Format('widget: multi-block %s of %d at %.6x',
+      [BoolToStr(WWrite, 'write', 'read'), WCount, WBlock]));
+  end
+  else
+  begin
+    WCount := 0;
+    if Length(InBuf) > 1 then Response := InBuf[1] + 2 else Response := $02;
+    if Log then WriteLn(StdErr, Format('widget: command %.2x %.2x', [InBuf[0], InBuf[1]]));
+  end;
+end;
+
+procedure TProFile.NativeReply;
+{ The host answered $55 to a native response. }
+var i, from: Integer;
+begin
+  case Phase of
+    phCommand, phWRead, phWWrite:
+      if WCount > 0 then
+      begin
+        if WWrite then
+        begin
+          { the block's data follows the command bytes, or the handshake }
+          if Phase = phCommand then from := (InBuf[0] and $0F) + 1 else from := 0;
+          DoWrite(WBlock, from);
+          SetLength(OutBuf, 0);
+          SetLength(InBuf, 0);
+          Inc(WBlock); Dec(WCount);
+          if WCount > 0 then Phase := phWWrite else Phase := phWDone;
+        end
+        else
+        begin
+          DoRead(WBlock);
+          Inc(WBlock); Dec(WCount);
+          if WCount > 0 then Phase := phWRead else Phase := phIdle;
+        end;
+        StartWork(PROFILE_DISK_TICKS);
+        Exit;
+      end
+      else
+      begin
+        SetLength(OutBuf, 4);
+        FillChar(OutBuf[0], 4, 0);
+        if (Length(InBuf) > 1) and (InBuf[0] = $12) and (InBuf[1] = $0D) then
+        begin
+          { the spare table: 1:1 format interleave, 5:1 soft interleave }
+          SetLength(OutBuf, 4 + 512);
+          FillChar(OutBuf[4], 512, 0);
+          for i := 0 to 3 do OutBuf[4 + i] := Ord('W');
+          OutBuf[4 + 9] := 1;
+          OutBuf[4 + 454] := $00; OutBuf[4 + 455] := $0C;
+          OutBuf[4 + 456] := $05; OutBuf[4 + 457] := $11;
+        end;
+        OutPos := 0;
+        { A real drive takes far longer than the OS driver's 1 ms poll
+          after the reply, so the driver waits for the BSY interrupt and
+          finishes the request from it (it only completes a request from
+          the interrupt: S2 then S6, S61 run at task level would leave
+          the format waiting for ever). }
+        StartWork(PROFILE_SLOW_TICKS);
+        Phase := phIdle;
+        Exit;
+      end;
+    phWDone:
+      begin
+        SetLength(OutBuf, 4);
+        FillChar(OutBuf[0], 4, 0);
+        OutPos := 0;
+      end;
+  end;
+  Phase := phIdle;
+  StartWork(PROFILE_READY_TICKS);
+end;
+
 procedure TProFile.BeginResponse;
 var i: Integer;
 begin
+  WNative := False;
   case Phase of
     phCommand:
+      if Widget and (Length(InBuf) > 0) and (InBuf[0] shr 4 in [1, 2]) then
+        NativeResponse
+      else
       begin
         for i := 0 to 5 do
           if i < Length(InBuf) then Command[i] := InBuf[i] else Command[i] := 0;
         Response := Command[0] + 2;
       end;
     phData: Response := $06;
+    phWRead: begin WNative := True; Response := $22; end;
+    phWWrite: begin WNative := True; Response := $23; end;
+    phWDone: begin WNative := True; Response := $27; end;
   else
     Response := $01;
   end;
@@ -274,7 +418,13 @@ begin
     if Reply <> $55 then
     begin
       Phase := phIdle;
+      WCount := 0;
       StartWork(PROFILE_READY_TICKS);
+      Exit;
+    end;
+    if WNative then
+    begin
+      NativeReply;
       Exit;
     end;
     case Response of

@@ -59,6 +59,61 @@ class TestModels(unittest.TestCase):
         self.assertEqual(kinds, {"twiggy", "sony"})
 
 
+class TestModelsAgainstLisaFAQ(unittest.TestCase):
+    """Each model's configuration as the Lisa FAQ (lisafaq.sunder.net,
+    sections 3.3.1, 3.3.2, 3.8.2, 3.14.5, 3.15.2) gives it; roadmap steps
+    700 (Lisa 1), 833 (Lisa 2/5), 584/837 (Lisa 2/10) and 792 (Mac XL)."""
+
+    def test_lisa1(self):
+        # 3.3.2: two 860KB Twiggies; 3.8.2/3.14.5: I/O ROM 40
+        m = get_model("lisa1")
+        self.assertEqual((m.floppy.kind, m.floppy.count), ("twiggy", 2))
+        self.assertEqual(m.io_rom_id, 0x40)
+        self.assertFalse(m.io_rom_id & 0x80)      # positive id: a Lisa 1 board
+        self.assertFalse(m.fast_vias)
+
+    def test_lisa2_5(self):
+        # 3.3.1/3.3.2: one 400K Sony, external parallel port, 5 MB ProFile
+        # (the "2/5"); 3.14.5: I/O ROM A8, boot ROM H
+        m = get_model("lisa2/5")
+        self.assertEqual(m.name, "lisa2")
+        self.assertEqual((m.floppy.kind, m.floppy.count), ("sony", 1))
+        self.assertEqual(m.floppy.capacity_bytes, 400 * 1024)
+        self.assertEqual((m.hard_disk.kind, m.hard_disk.internal), ("profile", False))
+        self.assertEqual(m.hard_disk.capacity_bytes, 5 * 1024 * 1024)
+        self.assertEqual((m.boot_rom, m.io_rom_id), ("H", 0xA8))
+        self.assertTrue(m.io_rom_id & 0x20)       # RM248.S SLOTMR: slow timers
+        self.assertFalse(m.fast_vias)
+
+    def test_lisa2_10(self):
+        # 3.3.1/3.3.2: internal 10 MB Widget, the parallel port routed inside;
+        # 3.14.5: I/O ROM 88, VIAs clocked at a higher rate
+        m = get_model("lisa2/10")
+        self.assertEqual((m.floppy.kind, m.floppy.count), ("sony", 1))
+        self.assertEqual((m.hard_disk.kind, m.hard_disk.internal), ("widget", True))
+        self.assertEqual(m.hard_disk.capacity_bytes, 10 * 1024 * 1024)
+        self.assertEqual((m.boot_rom, m.io_rom_id), ("H", 0x88))
+        self.assertFalse(m.io_rom_id & 0x60)      # SETTYPE: neither timer bit, type 3
+        self.assertTrue(m.fast_vias)
+
+    def test_macxl(self):
+        # 3.3.1: same as the 2/10, with the screen kit: 608x432, ROM 3A
+        m, ten = get_model("macxl"), get_model("lisa2/10")
+        self.assertEqual(m.floppy, ten.floppy)
+        self.assertEqual(m.hard_disk, ten.hard_disk)
+        self.assertEqual((m.io_rom_id, m.fast_vias), (ten.io_rom_id, ten.fast_vias))
+        self.assertEqual(m.boot_rom, "3A")
+        self.assertEqual(m.screen[0], 608)
+        self.assertIn(m.screen[1], (431, 432))    # FAQ says 432; the kit shows 431 lines
+
+    def test_memory(self):
+        # 3.3.1/3.15.2: two slots, 512K to 2 MB
+        self.assertEqual(RAM_MIN_BYTES, 512 * 1024)
+        self.assertEqual(RAM_MAX_BYTES, 2 * 1024 * 1024)
+        for m in LISA_MODELS.values():
+            self.assertEqual(m.max_ram_bytes, RAM_MAX_BYTES)
+
+
 class TestMachine(unittest.TestCase):
     def test_defaults_and_cpu(self):
         for name in ("lisa1", "lisa2", "lisa2/10", "macxl"):

@@ -104,6 +104,8 @@ const
   { Lisa 1 (Twiggy) controller }
   TW_STST = $0B;     TW_D0IN = $25;      TW_D1IN = $27;     TW_IIOB = $30;
   TW_ROM_ID = $40;   TW_MAX_TRACK = 45;
+  { Lisa 2 Sony controller ROM ids (see SonyRomId) }
+  SONY_ROM_ID_2_5 = $A8;  SONY_ROM_ID_2_10 = $88;
 
   { error codes (VAR.text) }
   GERR_CMD = 1; GERR_DRV = 2; GERR_SIDE = 3; GERR_SECTOR = 4; GERR_TRACK = 5;
@@ -136,6 +138,13 @@ type
     Drives: array[0..1] of TSonyImage;
     { The Twiggy ROM id at $18 ($40 for 341-0138-D/E, $52 for -F). }
     TwiggyRomId: Byte;
+    { The Sony controller's ROM id at $18 [C, RM248.S SETTYPE, LIBHW
+      DRIVERS, OS STARTUP iomodel; LisaFAQ 3.14.5]: $A8 is a Lisa 2/5's
+      I/O board (341-0290-B, bit 5: VIAs on the slow E clock; the OS
+      calls it "LisaLite"), $88 a Lisa 2/10's or a Macintosh XL's
+      (341-0281-D, bits 5 and 6 clear: fast VIA timers and the internal
+      hard disk, SYSTYPE 3). Set it before Reset. }
+    SonyRomId: Byte;
     { A double-sided 800K Sony drive, as Sun Remarketing's upgrade fitted:
       ChkDrv finds two heads, so the ROM takes side 1. Set it before Reset. }
     DoubleSided: Boolean;
@@ -225,6 +234,7 @@ constructor TFloppyController.Create;
 begin
   inherited Create;
   TwiggyRomId := TW_ROM_ID;
+  SonyRomId := SONY_ROM_ID_2_10;
   Reset;
 end;
 
@@ -282,6 +292,7 @@ begin
   else
   begin
     for i := 0 to High(ShareRom) do Ram[SHARE_RAM + i] := ShareRom[i];
+    Ram[ROM_ID] := SonyRomId;
     { [S] ChkDrv: a Lisa 2/5's single-sided 400K Sony, or the double-sided
       800K drive. }
     if DoubleSided then Ram[IOB_NOSIDES] := 2 else Ram[IOB_NOSIDES] := 1;
@@ -509,18 +520,21 @@ end;
 
 { The ROM 88 routines that code run by Call may use, at their ROM 88
   (341-0281-D) addresses, found by disassembling the ROM against the
-  sources (Interface.Text). A Lisa 2/5's ROM A8 (341-0290-B) has other
-  addresses [TBD]. }
+  sources (Interface.Text), and at their ROM A8 (341-0290-B) addresses
+  on a Lisa 2/5. }
 function TFloppyController.Rom6504(C: TCpu6504; Addr: Word): Boolean;
 begin
   Result := True;
-  case Addr of
-    { ReadWp: carry set if the disk is not write-protected. Images are
-      never write-protected here. }
-    $1302: C.SetCarry(True);
+  { ReadWp: carry set if the disk is not write-protected. Images are
+    never write-protected here. ROM 88 has it at $1302; ROM A8 (the Lisa
+    2/5's 341-0290-B) at $1320, the same code with the IWM at $04xx, not
+    $08xx (JSR SELECT; LDA $0402/$0404/$040D; LDA $040E; ASL; RTS) [C:
+    both ROM dumps]. MacWorks XL calls it on a 2/5. }
+  if ((Addr = $1302) and (SonyRomId <> SONY_ROM_ID_2_5)) or
+     ((Addr = $1320) and (SonyRomId = SONY_ROM_ID_2_5)) then
+    C.SetCarry(True)
   else
     Result := False;
-  end;
 end;
 
 procedure TFloppyController.StartCommand;

@@ -57,6 +57,44 @@ type
     procedure RefreshInputQueue;
   end;
 
+type
+  { Apple's Dual Parallel Port card (ROM 341-0193-A) in an expansion slot
+    [C unless noted]. Slot n (0-2: the boot ROM's slots 1-3) answers at
+    $FC0000 + $4000 * n. Its ID ROM is read a byte at a time on the odd
+    addresses of the first 4 KB: byte k at base + 1 + 2k (RM248.S RDSLOTS
+    and RM248.B RDIOSLT read the id word with MOVEP at base + 1 and the
+    rest four bytes apart; the 2 KB ROM's id $E002 marks it bootable, then
+    a word count and the code the boot ROM loads to boot from the card).
+    Two 6522s drive the ports: port 0 at base + $2000, port 1 at base +
+    $2800, registers 8 bytes apart, A10 not decoded (OS source-PROFILE:
+    hwbase = slot base + $2001 + $800 * channel; SOURCE-PROFILEASM: ORB 0,
+    ORA 8, DDRB $10 ... and RESETC $580, the same VIA's port B, whose PB7
+    resets the drive). Each port is wired as the built-in one (see
+    profile.pas): PB0 OCD, PB1 BSY and CA1, PB2 ENBL, PB3 DIR, PB4 CMD,
+    PB5 parity reset. The card's IRQ goes to the slot's level: slot 1
+    level 5, slot 2 level 4, slot 3 level 3 (RM248.K vectors) [S: both
+    VIAs on one line]. The VIAs run on the E clock [TBD]. }
+  TParallelCard = class
+  public
+    Slot: Integer;
+    Base: LongWord;
+    Rom: array of Byte;
+    Via: array[0..1] of TVIA6522;
+    Drive: array[0..1] of TProFile;
+    BusyLine: array[0..1] of Boolean;
+    constructor Create(ASlot: Integer; const RomPath: string);
+    destructor Destroy; override;
+    procedure Attach(Port: Integer; const Path: string; AWidget: Boolean = False);
+    function Contains(Phys: LongWord): Boolean; inline;
+    function Read(Phys: LongWord): Byte;
+    procedure Write(Phys: LongWord; Value: Byte);
+    procedure Tick;
+    function Irq: Boolean;
+    function Level: Integer;
+  private
+    procedure Lines(Port: Integer);
+  end;
+
 const
   { Vertical retrace: 60 Hz [C, manual] in E-clock ticks (5.09376 MHz CPU
     clock / 10 / 60). }
@@ -101,6 +139,14 @@ type
     CopsResetHigh: Boolean;
     { E clocks run since power on: the emulated time. }
     Ticks: QWord;
+    { The Lisa 2/10 (and Macintosh XL) I/O board clocks its two VIAs at
+      CPU/4, 1.27 MHz, two and a half times the E clock that drives them
+      on a Lisa 1 or 2/5 [C: LisaFAQ 3.14.5 "the VIAs are clocked at a
+      higher rate"; LIBHW DRIVERS loads VIA1 T1 with $637B for 20 ms on a
+      post-Pepsi board (I/O ROM $88) against $27CA on a Lisa 2/5 ($A8)].
+      Set by lisarun --model 2/10 and macxl. }
+    FastVias: Boolean;
+    FViaPhase: Boolean;
     { The speaker, recorded when lisarun --sound is given; else nil. }
     Speaker: TSpeaker;
     { E clocks owed for I/O accesses: the 68000 waits for the E clock on a
@@ -152,7 +198,15 @@ type
     function Read(Phys: LongWord): Integer;
     { Returns True when the address is I/O space (the write is consumed). }
     function Write(Phys: LongWord; Value: LongWord): Boolean;
-    procedure AttachHardDisk(const Path: string);
+    { A ProFile, or with AWidget a 10 MB Widget, on the parallel port. }
+    procedure AttachHardDisk(const Path: string; AWidget: Boolean = False);
+  public
+    { Expansion slots 0-2 (the boot ROM's 1-3): a card or nil. }
+    Cards: array[0..2] of TParallelCard;
+    { Puts a Dual Parallel Port card in slot ASlot (1-3). }
+    function AddParallelCard(ASlot: Integer; const RomPath: string): TParallelCard;
+    { The card answering at Phys, or nil. }
+    function CardAt(Phys: LongWord): TParallelCard;
   private
     procedure TickHardDisk;
     procedure HardDiskLines;
@@ -160,6 +214,8 @@ type
   end;
 
 implementation
+
+uses SysUtils, Classes;
 
 constructor TVIA6522.Create(const AName: string);
 begin
@@ -451,9 +507,10 @@ begin
   Via2.IrbIn := $00;
 end;
 
-procedure TLisaIO.AttachHardDisk(const Path: string);
+procedure TLisaIO.AttachHardDisk(const Path: string; AWidget: Boolean);
 begin
   HardDisk := TProFile.Create;
+  if AWidget then HardDisk.MakeWidget;
   HardDisk.Open(Path);
   { OCD low (cable connected), BSY high (ready); the output lines ENBL,
     DIR and CMD read high while port B leaves them as inputs (pulled up
@@ -488,8 +545,159 @@ begin
   HardDisk.SetCmd(((Via1.DdrB and $10) <> 0) and ((Via1.Orb and $10) = 0), reply);
 end;
 
-destructor TLisaIO.Destroy;
+constructor TParallelCard.Create(ASlot: Integer; const RomPath: string);
+var f: TFileStream; i: Integer;
 begin
+  inherited Create;
+  Slot := ASlot;
+  Base := $FC0000 + LongWord($4000) * LongWord(ASlot);
+  f := TFileStream.Create(RomPath, fmOpenRead or fmShareDenyNone);
+  try
+    SetLength(Rom, f.Size);
+    if f.Size > 0 then f.ReadBuffer(Rom[0], f.Size);
+  finally
+    f.Free;
+  end;
+  for i := 0 to 1 do
+  begin
+    Via[i] := TVIA6522.Create(Format('SLOT%d.%d', [ASlot + 1, i]));
+    { nothing on the port: OCD (PB0) reads 1, cable open }
+    Via[i].IrbIn := $01;
+  end;
+end;
+
+destructor TParallelCard.Destroy;
+var i: Integer;
+begin
+  for i := 0 to 1 do
+  begin
+    if Drive[i] <> nil then Drive[i].Save;
+    Drive[i].Free;
+    Via[i].Free;
+  end;
+  inherited Destroy;
+end;
+
+procedure TParallelCard.Attach(Port: Integer; const Path: string; AWidget: Boolean);
+begin
+  Drive[Port] := TProFile.Create;
+  if AWidget then Drive[Port].MakeWidget;
+  Drive[Port].Open(Path);
+  Via[Port].IrbIn := (Via[Port].IrbIn and not $03) or $02 or $1C;
+  BusyLine[Port] := True;
+end;
+
+function TParallelCard.Contains(Phys: LongWord): Boolean;
+begin
+  Result := (Phys >= Base) and (Phys < Base + $4000);
+end;
+
+function TParallelCard.Read(Phys: LongWord): Byte;
+var off: LongWord; p, reg: Integer; v: TVIA6522;
+begin
+  off := Phys - Base;
+  if off < $2000 then
+  begin
+    { the ID ROM, on odd addresses [S: even ones read $FF] }
+    if Odd(off) and ((off shr 1) < LongWord(Length(Rom))) then Exit(Rom[off shr 1]);
+    Exit($FF);
+  end;
+  if not Odd(off) or (off >= $3000) then Exit($FF);
+  p := (off shr 11) and 1;
+  v := Via[p];
+  reg := (off shr 3) and 15;
+  if Drive[p] <> nil then
+    case reg of
+      1:
+        begin
+          v.Read(1);
+          if v.DdrA <> 0 then Exit(v.Ora and v.DdrA);
+          Exit(Drive[p].TakeByte);
+        end;
+      15: Exit((v.Ora and v.DdrA) or (Drive[p].Bus and not v.DdrA));
+    end;
+  Result := v.Read(reg);
+end;
+
+procedure TParallelCard.Lines(Port: Integer);
+var v: TVIA6522; reply: Byte;
+begin
+  v := Via[Port];
+  reply := (v.Ora and v.DdrA) or (Drive[Port].Bus and not v.DdrA);
+  Drive[Port].SetCmd(((v.DdrB and $10) <> 0) and ((v.Orb and $10) = 0), reply);
+end;
+
+procedure TParallelCard.Write(Phys: LongWord; Value: Byte);
+var off: LongWord; p, reg: Integer; v: TVIA6522;
+begin
+  off := Phys - Base;
+  if (off < $2000) or (off >= $3000) or not Odd(off) then Exit;
+  p := (off shr 11) and 1;
+  v := Via[p];
+  reg := (off shr 3) and 15;
+  v.Write(reg, Value);
+  if Drive[p] = nil then Exit;
+  case reg of
+    1: Drive[p].PutByte(Value);
+    15: v.Ora := Value;
+    0, 2:
+      begin
+        { PB7 driven low resets the drive (the OS's RESETC) }
+        if ((v.DdrB and $80) <> 0) and ((v.Orb and $80) = 0) then Drive[p].Reset;
+        Lines(p);
+      end;
+  end;
+end;
+
+procedure TParallelCard.Tick;
+var i: Integer; line: Boolean; v: TVIA6522;
+begin
+  for i := 0 to 1 do
+  begin
+    v := Via[i];
+    v.Tick;
+    if Drive[i] = nil then Continue;
+    Drive[i].Tick;
+    line := not Drive[i].Busy;
+    if line then v.IrbIn := v.IrbIn or $02 else v.IrbIn := v.IrbIn and not $02;
+    v.IrbIn := v.IrbIn and not $01;
+    if line <> BusyLine[i] then
+    begin
+      if line = ((v.Regs[12] and $01) <> 0) then v.Ifr := v.Ifr or $02;
+      BusyLine[i] := line;
+    end;
+  end;
+end;
+
+function TParallelCard.Irq: Boolean;
+begin
+  Result := Via[0].Irq or Via[1].Irq;
+end;
+
+function TParallelCard.Level: Integer;
+begin
+  Result := 5 - Slot;
+end;
+
+function TLisaIO.AddParallelCard(ASlot: Integer; const RomPath: string): TParallelCard;
+begin
+  Cards[ASlot - 1].Free;
+  Result := TParallelCard.Create(ASlot - 1, RomPath);
+  Cards[ASlot - 1] := Result;
+end;
+
+function TLisaIO.CardAt(Phys: LongWord): TParallelCard;
+var i: Integer;
+begin
+  for i := 0 to 2 do
+    if (Cards[i] <> nil) and Cards[i].Contains(Phys) then Exit(Cards[i]);
+  Result := nil;
+end;
+
+destructor TLisaIO.Destroy;
+var i: Integer;
+begin
+  for i := 0 to 2 do Cards[i].Free;
   HardDisk.Free;
   Scc.Free;
   Via1.Free;
@@ -505,6 +713,13 @@ begin
   Inc(Ticks);
   Via1.Tick;
   Via2.Tick;
+  if FastVias then
+  begin
+    { five VIA clocks for every two E clocks }
+    Via1.Tick; Via2.Tick;
+    if FViaPhase then begin Via1.Tick; Via2.Tick; end;
+    FViaPhase := not FViaPhase;
+  end;
   if Speaker <> nil then
     Speaker.Tick(Via2.ShiftingOut, Via2.Cb2,
       (((Via2.Orb and Via2.DdrB) or (Via2.IrbIn and not Via2.DdrB)) shr 1) and 7);
@@ -534,6 +749,9 @@ begin
       Via2.Ifr := Via2.Ifr or $02;
     end;
   end;
+  if Cards[0] <> nil then Cards[0].Tick;
+  if Cards[1] <> nil then Cards[1].Tick;
+  if Cards[2] <> nil then Cards[2].Tick;
   if HardDisk <> nil then TickHardDisk
   { No drive on the parallel port: OCD (PB0) reads 1, cable open. }
   else if FdcEnabled then Via1.IrbIn := Via1.IrbIn or $01;
@@ -549,6 +767,9 @@ function TLisaIO.IrqLevel: Integer;
 begin
   if NmiPending then Result := 7
   else if FdcEnabled and Scc.Irq then Result := 6
+  else if (Cards[0] <> nil) and Cards[0].Irq then Result := 5
+  else if (Cards[1] <> nil) and Cards[1].Irq then Result := 4
+  else if (Cards[2] <> nil) and Cards[2].Irq then Result := 3
   else if Via2.Irq then Result := 2
   else if Via1.Irq or VrPending or (FdcEnabled and Fdc.Fdir) then Result := 1
   else Result := 0;
@@ -595,9 +816,14 @@ begin
 end;
 
 function TLisaIO.Read(Phys: LongWord): Integer;
-var via: TVIA6522; reg: Integer;
+var via: TVIA6522; reg: Integer; card: TParallelCard;
 begin
   if FdcEnabled and (Phys >= $FC0000) and (Phys <= $FDFFFF) then Inc(PendingTicks);
+  if Phys < $FCC000 then
+  begin
+    card := CardAt(Phys);
+    if card <> nil then Exit(card.Read(Phys));
+  end;
   reg := DecodeVia(Phys, via);
   if via <> nil then
   begin
@@ -655,9 +881,18 @@ begin
 end;
 
 function TLisaIO.Write(Phys: LongWord; Value: LongWord): Boolean;
-var via: TVIA6522; reg: Integer;
+var via: TVIA6522; reg: Integer; card: TParallelCard;
 begin
   if FdcEnabled and (Phys >= $FC0000) and (Phys <= $FDFFFF) then Inc(PendingTicks);
+  if Phys < $FCC000 then
+  begin
+    card := CardAt(Phys);
+    if card <> nil then
+    begin
+      card.Write(Phys, Byte(Value));
+      Exit(True);
+    end;
+  end;
   reg := DecodeVia(Phys, via);
   if via <> nil then
   begin

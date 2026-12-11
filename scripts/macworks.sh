@@ -34,6 +34,15 @@
 #   1984*2. Screens go to build/macworks-*.png. Fails if a start-up did not
 #   end as expected (power off, screen saved).
 #
+# WIDGET=1 makes the machine a Macintosh XL as Apple sold it, with the
+# internal 10 MB Widget (lisarun --model macxl): install runs on a Lisa
+# 2/10 (--model 2/10, boot ROM H, the Widget as the hard disk) and start
+# and check on --model macxl. Its hard disk and parameter memory are
+# build/macworks-widget.img and build/macworks-widget.pram.
+#
+# MODEL=2/5 runs it all on a Lisa 2/5 (lisarun --model 2/5: boot ROM H,
+# its 720x364 screen, the external ProFile): build/macworks-2_5.img.
+#
 # The parameter memory (the Lisa's battery-backed settings, with the
 # Mac's parameter RAM inside it) is kept in build/macworks.pram, so Mac
 # settings such as key repeat persist like on a real machine.
@@ -57,6 +66,19 @@ SYS=MacWorksXL_Sys_Disk.dc42
 OUT=build/macworks
 PRAM=build/macworks.pram
 HD=build/macworks-hd.img
+INSTALL_ARGS=()
+XL_ARGS=(--macxl)
+if [ "${MODEL:-}" = 2/5 ]; then
+  PRAM=build/macworks-2_5.pram
+  HD=build/macworks-2_5.img
+  INSTALL_ARGS=(--model 2/5)
+  XL_ARGS=(--model 2/5)
+elif [ "${WIDGET:-}" = 1 ]; then
+  PRAM=build/macworks-widget.pram
+  HD=build/macworks-widget.img
+  INSTALL_ARGS=(--model 2/10)
+  XL_ARGS=(--model macxl)
+fi
 mkdir -p "$OUT"
 for dir in "${MACWORKS_DISKS:-}" images/disks/macworks_xl "$HOME/mirrors/bitsavers-lisa/bits/macworks_xl"; do
   if [ -n "$dir" ] && [ -f "$dir/$BOOT" ] && [ -f "$dir/$SYS" ]; then
@@ -89,7 +111,7 @@ case "$MODE" in
 +30000 key 7F up
 +1 insert $OUT/$SYS
 EOF
-    exec build/lisarun --macxl --pram "$PRAM" --disk "$OUT/$BOOT" \
+    exec build/lisarun "${XL_ARGS[@]}" --pram "$PRAM" --disk "$OUT/$BOOT" \
       --input build/macworks-floppy.input --window "$@"
     ;;
 
@@ -120,7 +142,7 @@ EOF
       echo "+200000000 screen build/macworks-copied.pbm"
       menu 183 123                        # Special > Shut Down
     } > build/macworks-install.input
-    build/lisarun --disk "$OUT/$BOOT" --hd "$HD" --pram "$PRAM" \
+    build/lisarun ${INSTALL_ARGS[@]+"${INSTALL_ARGS[@]}"} --disk "$OUT/$BOOT" --hd "$HD" --pram "$PRAM" \
       --input build/macworks-install.input --steps 1500000000 --fixed-clock 2>&1 \
       | grep -v '^input:' | tee build/macworks-install.log
     grep -q 'powered off by the OS' build/macworks-install.log ||
@@ -131,7 +153,7 @@ EOF
 
   start)
     [ -f "$HD" ] || { echo "no $HD: run scripts/macworks.sh install first" >&2; exit 1; }
-    exec build/lisarun --macxl --pram "$PRAM" --disk '' --hd "$HD" --window "$@"
+    exec build/lisarun "${XL_ARGS[@]}" --no-forcing --pram "$PRAM" --disk '' --hd "$HD" --window "$@"
     ;;
 
   check)
@@ -140,7 +162,7 @@ EOF
     cp -f "$PRAM" build/macworks-check.pram 2>/dev/null || rm -f build/macworks-check.pram
     run() {                 # run NAME STEPS: script on stdin
       cat > "build/macworks-$1.input"
-      build/lisarun --macxl --pram build/macworks-check.pram --disk '' \
+      build/lisarun "${XL_ARGS[@]}" --no-forcing --pram build/macworks-check.pram --disk '' \
         --hd build/macworks-check-hd.img --input "build/macworks-$1.input" \
         --steps "$2" --fixed-clock 2>&1 | grep -v '^input:' | tee "build/macworks-$1.log"
     }

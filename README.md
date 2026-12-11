@@ -6,6 +6,19 @@ An emulator of the Apple Lisa line (Lisa 1, 1983, and Lisa 2 / Macintosh XL, 198
 
 Spec phase; M1 (CPU core) underway. Design spec: [`docs/design-spec.md`](docs/design-spec.md)
 
+## Models
+
+`lisarun --model` picks one of the Lisa family's models; `--ram` sets the memory (512K, 1M, 1.5M or 2M). The table is checked against the Lisa FAQ (sections 3.3.1, 3.3.2, 3.8.2, 3.14.5, 3.15.2); `scripts/check-models.sh` boots each one.
+
+| `--model` | Machine | Boot ROM | I/O ROM | Floppy drives | Hard disk (`--hd`) | Memory |
+|---|---|---|---|---|---|---|
+| `lisa1` | Lisa 1 (1983) | H (C on the real thing; `--boot-rom C`) | 40 (341-0138) | two 860K Twiggy | 5 MB ProFile, parallel port | 512K-2M (1M default) |
+| `2/5` | Lisa 2 with ProFile (1984) | H | A8 (341-0290-B) | one 400K Sony | 5 MB ProFile, external parallel port | 512K-2M (1M default) |
+| `2/10` | Lisa 2/10 | H | 88 (341-0281-D; VIAs at CPU/4) | one 400K Sony | 10 MB Widget, internal | 512K-2M (1M default) |
+| `macxl` | Macintosh XL with the Screen Kit | 3A (608x431 square dots) | 88 | one 400K Sony | 10 MB Widget, internal | 512K-2M (1M default) |
+
+Any model can also have a second ProFile on Apple's Dual Parallel Port card in an expansion slot (`--card-hd FILE`, `--card-slot 1-3`, `--card-port upper|lower`). Without `--model`, lisarun makes the machine it always has (boot ROM H, I/O ROM 88 with the VIAs on the E clock, a ProFile), so existing hard disk images keep working. The Lisa 1 to Lisa 2 upgrade (the ROM and drive swap) is the same ProFile and `--pram` file run with `--model lisa1` and then `--model 2/5`; as on the real upgrade, the Lisa 1's Office System 1.0 does not start on the Lisa 2 until the Lisa 2's Office System is installed over it with Don't Erase, which keeps the Lisa 1's files (`scripts/check-models.sh upgrade`). Details: [docs/worklog/2026-12-11-lisa2-models.md](docs/worklog/2026-12-11-lisa2-models.md).
+
 ## Documentation
 
 | Document | Contents |
