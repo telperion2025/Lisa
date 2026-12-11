@@ -458,6 +458,7 @@ begin
       (((Via2.Orb and Via2.DdrB) or (Via2.IrbIn and not Via2.DdrB)) shr 1) and 7);
   if FdcEnabled then
   begin
+    Scc.Tick;
     Fdc.Tick;
     { FDIR on VIA2 PB4 and DSKDIAG on VIA1 PB6 (see floppyctl). }
     if Fdc.Fdir then Via2.IrbIn := Via2.IrbIn or $10
@@ -495,6 +496,7 @@ end;
 function TLisaIO.IrqLevel: Integer;
 begin
   if NmiPending then Result := 7
+  else if FdcEnabled and Scc.Irq then Result := 6
   else if Via2.Irq then Result := 2
   else if Via1.Irq or VrPending or (FdcEnabled and Fdc.Fdir) then Result := 1
   else Result := 0;
