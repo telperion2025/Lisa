@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate docs/roadmap-1024.md: the Lisa emulator roadmap (M0-M9)
+"""Generate docs/roadmap-1024.md: the Lisa emulator roadmap (M0-M10)
 divided into exactly 1024 bite-sized, checkable steps, per the house
 doctrine of one meaningful bite per commit.
 
@@ -415,9 +415,199 @@ add("M7-Lisa2", [
 ])
 
 # ---------------------------------------------------------------
-# J. M8: polish - a double-clickable Mac app (32)
+# J. M8: polish - settings, in the settings file and lisarun flags on every platform (18)
 # ---------------------------------------------------------------
-add("M8-MacApp", [
+add("M8-Settings", [
+    "Settings: per-machine settings file format, plain text and documented",
+    "Settings: lisarun reads the settings file; command-line flags override it",
+    "Settings: machine type",
+    "Settings: RAM size",
+    "Settings: boot ROM and I/O ROM choice, with checksums shown",
+    "Settings: floppy drive type (Twiggy, 400K Sony, 800K double-sided)",
+    "Settings: hard disks (ProFile/Widget image path, create a blank image)",
+    "Settings: default speed",
+    "Settings: display scale and pixel shape",
+    "Settings: sound on/off and volume",
+    "Settings: serial ports A and B (off, host pty, TCP or file)",
+    "Settings: printer (ImageWriter to PDF/PNG, or off)",
+    "Settings: clock (host time or fixed)",
+    "Settings: keyboard layout (US, UK, German, French)",
+    "Settings: changes that need a restart say so; the rest apply live",
+    "Settings: errors shown in the window, not only on stderr",
+    "Settings: reset to defaults",
+    "Unit: settings file round-trip and flag-override tests",
+])
+
+# ---------------------------------------------------------------
+# K. M8: polish - disk swapping in the window (16)
+# ---------------------------------------------------------------
+add("M8-Disks", [
+    "Disks: insert a floppy image while the Lisa runs",
+    "Disks: software eject from the Lisa writes changes back to the image",
+    "Disks: eject with a key command; the Lisa sees the disk leave",
+    "Disks: drag an image onto the window to insert it",
+    "Disks: swap Twiggy disks in both drives on the Lisa 1",
+    "Disks: Office System install by swapping disks in the window, no script",
+    "Disks: Workshop 9-disk install by swapping disks in the window",
+    "Disks: MacWorks Plus install by swapping disks in the window",
+    "Disks: write-protect toggle per image",
+    "Disks: locked (read-only) image files insert as write-protected",
+    "Disks: DC42, raw .image and .dsk images all insert by key command or drag",
+    "Disks: the window title shows drive activity and the inserted image names",
+    "Disks: hard disk image changes only while powered off, with a clear message",
+    "Disks: create a blank 400K or 800K floppy image",
+    "Disks: Office System Initialize and Duplicate work on a blank image",
+    "Regression: scripted disk-swap test in make test",
+])
+
+# ---------------------------------------------------------------
+# L. M8: polish - real-world testing (20)
+# ---------------------------------------------------------------
+add("M8-RealWorld", [
+    "Real world: a week of daily Office System use in lisarun's window, with a log of problems",
+    "Real world: LisaWrite 20-page document edited, saved and printed",
+    "Real world: LisaCalc sheet charted in LisaGraph",
+    "Real world: LisaDraw drawing with many objects",
+    "Real world: LisaProject schedule",
+    "Real world: cut and paste between apps through the Clipboard",
+    "Real world: LisaTerminal talks to a host over the serial port",
+    "Real world: Workshop edits, compiles and links a Pascal program",
+    "Real world: Workshop builds a ToolKit sample application",
+    "Real world: MacWorks runs MacWrite, MacPaint and a game",
+    "Real world: Mac XL runs software from 400K and 800K Mac disks",
+    "Real world: 8-hour soak run with no crash and no clock drift",
+    "Real world: 50 power off/on cycles with no hard disk damage (Scavenger clean)",
+    "Real world: LisaTest diagnostics pass on each model",
+    "Real world: run on macOS Apple silicon",
+    "Real world: run on macOS Intel",
+    "Real world: run on Linux",
+    "Real world: Raspberry Pi 4/5 speed check",
+    "Real world: under 25% of one host core at Lisa speed on a laptop",
+    "Docs: compatibility list (disks tried, works or fails)",
+])
+
+# ---------------------------------------------------------------
+# M. M9: Unix - Microsoft Xenix (21)
+# ---------------------------------------------------------------
+add("M9-Xenix", [
+    "Xenix: find Lisa Xenix disk images and record their MD5s",
+    "Xenix: read the install notes; record RAM and hard disk needs",
+    "Xenix: boot floppy loads the kernel",
+    "Xenix: kernel MMU setup works (watch SORG/SLIM writes under Xenix)",
+    "Xenix: clock interrupt drives the scheduler",
+    "Xenix: console prints text on the Lisa screen",
+    "Xenix: keyboard input reaches the shell",
+    "Xenix: install onto the ProFile from the floppy set",
+    "Xenix: boot from the ProFile to single-user",
+    "Xenix: go multi-user and log in",
+    "Xenix: ls, cat, ed and vi work",
+    "Xenix: cc compiles and runs hello world",
+    "Xenix: fsck is clean after shutdown and reboot",
+    "Xenix: second login on serial port B through a host pty",
+    "Xenix: install onto the Widget on the Lisa 2/10",
+    "Xenix: printing to the ImageWriter",
+    "Xenix: scripts/install-xenix.sh installs unattended",
+    "Xenix: regression boot-to-login script",
+    "Xenix: machine preset in the settings file",
+    "Xenix: worklog with screenshots",
+    "Checkpoint: commit+push+byte-verify after the first Xenix login",
+])
+
+# ---------------------------------------------------------------
+# N. M9: Unix - UniSoft UniPlus (21)
+# ---------------------------------------------------------------
+add("M9-UniPlus", [
+    "UniPlus: find Lisa UniPlus disk images and record their MD5s",
+    "UniPlus: read the install notes; record RAM and hard disk needs",
+    "UniPlus: boot floppy loads the kernel",
+    "UniPlus: kernel MMU setup works (watch SORG/SLIM writes under UniPlus)",
+    "UniPlus: clock interrupt drives the scheduler",
+    "UniPlus: console prints text on the Lisa screen",
+    "UniPlus: keyboard input reaches the shell",
+    "UniPlus: install onto the ProFile from the floppy set",
+    "UniPlus: boot from the ProFile to single-user",
+    "UniPlus: go multi-user and log in",
+    "UniPlus: ls, cat, ed and vi work",
+    "UniPlus: cc compiles and runs hello world",
+    "UniPlus: fsck is clean after shutdown and reboot",
+    "UniPlus: second login on serial port B through a host pty",
+    "UniPlus: install onto the Widget on the Lisa 2/10",
+    "UniPlus: printing to the ImageWriter",
+    "UniPlus: scripts/install-uniplus.sh installs unattended",
+    "UniPlus: regression boot-to-login script",
+    "UniPlus: machine preset in the settings file",
+    "UniPlus: worklog with screenshots",
+    "Checkpoint: commit+push+byte-verify after the first UniPlus login",
+])
+add("M9-wrap", [
+    "Unix: README section on running Xenix and UniPlus",
+    "Unix: both systems share the hard disk and serial code with Office System (no Unix-only hacks)",
+])
+
+# ---------------------------------------------------------------
+# P. M10: Linux release (11)
+# ---------------------------------------------------------------
+add("M10-Linux", [
+    "Linux: lisarun builds with Free Pascal on x86_64 and arm64 (Raspberry Pi)",
+    "Linux: AppImage bundles SDL2 so nothing else needs installing",
+    "Linux: .desktop file and icon; the Lisa window opens with no terminal",
+    "Linux: ROMs and a folder per machine under ~/.local/share, with a clear first-run message if ROMs are missing",
+    "Linux: keyboard mapping for the Apple key (Super), Option (Alt), and the Lisa Clear and Enter keys",
+    "Linux: sound through SDL2 audio on PipeWire, PulseAudio and ALSA",
+    "Linux: tarball and .deb packages alongside the AppImage",
+    "Linux: runs on clean Ubuntu LTS, Debian, Fedora and Raspberry Pi OS installs",
+    "Linux: make linux-release builds the AppImage, tarball and .deb",
+    "Linux: CI builds the Linux release on every tag",
+    "Docs: Linux install guide with screenshots",
+])
+
+# ---------------------------------------------------------------
+# Q. M10: Windows release (12)
+# ---------------------------------------------------------------
+add("M10-Windows", [
+    "Windows: lisarun builds with Free Pascal for win64, natively and cross-compiled from Linux",
+    "Windows: SDL2.dll shipped beside lisarun.exe so nothing else needs installing",
+    "Windows: ROMs and a folder per machine under %APPDATA%, with a clear first-run message if ROMs are missing",
+    "Windows: drive letters, backslashes and spaces work in every disk image path",
+    "Windows: keyboard mapping for the Apple key (Windows key), Option (Alt), and the Lisa Clear and Enter keys",
+    "Windows: sound through SDL2 audio",
+    "Windows: serial ports A and B go to a COM port, TCP or a file (no pty on Windows)",
+    "Windows: installer with a Start menu shortcut and uninstall, plus a portable zip",
+    "Windows: code-signed so SmartScreen does not block it",
+    "Windows: runs on clean Windows 10 and 11 installs (x64, and ARM64 under emulation)",
+    "Windows: make windows-release builds the installer and zip; CI builds them on every tag",
+    "Docs: Windows install guide with screenshots",
+])
+
+# ---------------------------------------------------------------
+# R. M10: BSD release (8)
+# ---------------------------------------------------------------
+add("M10-BSD", [
+    "BSD: lisarun builds with Free Pascal on FreeBSD (amd64 and arm64)",
+    "BSD: lisarun builds and runs on OpenBSD and NetBSD",
+    "BSD: SDL2 window, keyboard, mouse and sound work on each BSD",
+    "BSD: serial ports A and B through the BSD pty interface",
+    "BSD: FreeBSD port (Makefile, pkg-plist) ready for the ports tree",
+    "BSD: release tarballs for FreeBSD, OpenBSD and NetBSD",
+    "BSD: CI builds FreeBSD on every tag",
+    "Docs: BSD install guide",
+])
+
+# ---------------------------------------------------------------
+# S. M10: release wrap for Linux, Windows and BSD (5)
+# ---------------------------------------------------------------
+add("M10-wrap", [
+    "Release: one tag builds the Linux, Windows and BSD releases",
+    "Release: release notes list every download with its checksum",
+    "Real world: an outside tester installs the Linux, Windows and BSD releases and reports back",
+    "Real world: tester reports triaged into the roadmap",
+    "Docs: README downloads section for every platform",
+])
+
+# ---------------------------------------------------------------
+# T. M10: the Mac app, done last on purpose (35)
+# ---------------------------------------------------------------
+add("M10-MacApp", [
     "Mac app: choose the wrapper (lisarun's SDL2 window in an .app bundle) and record why",
     "Mac app: build lisarun as a universal binary (arm64 + x86_64)",
     "Mac app: bundle SDL2 inside the .app so nothing else needs installing",
@@ -447,141 +637,12 @@ add("M8-MacApp", [
     "Mac app: notarized and stapled",
     "Mac app: DMG with drag-to-Applications",
     "Mac app: runs on a clean Mac with no developer tools installed",
+    "Mac app: Settings window edits the per-machine settings file",
+    "Mac app: the release tag builds the DMG along with the other platforms",
+    "Mac app: an outside tester installs the DMG and reports back",
     "Mac app: make app target builds the bundle and DMG",
     "Docs: Mac app user guide with screenshots",
     "Checkpoint: commit+push+byte-verify after the app bundle launches",
-])
-
-# ---------------------------------------------------------------
-# K. M8: polish - settings (18)
-# ---------------------------------------------------------------
-add("M8-Settings", [
-    "Settings: per-machine settings file format, plain text and documented",
-    "Settings: lisarun reads the settings file; command-line flags override it",
-    "Settings window: machine type",
-    "Settings window: RAM size",
-    "Settings window: boot ROM and I/O ROM choice, with checksums shown",
-    "Settings window: floppy drive type (Twiggy, 400K Sony, 800K double-sided)",
-    "Settings window: hard disks (ProFile/Widget image path, create a blank image)",
-    "Settings window: default speed",
-    "Settings window: display scale and pixel shape",
-    "Settings window: sound on/off and volume",
-    "Settings window: serial ports A and B (off, host pty, TCP or file)",
-    "Settings window: printer (ImageWriter to PDF/PNG, or off)",
-    "Settings window: clock (host time or fixed)",
-    "Settings window: keyboard layout (US, UK, German, French)",
-    "Settings: changes that need a restart say so; the rest apply live",
-    "Settings: errors shown in the window, not only on stderr",
-    "Settings: reset to defaults",
-    "Unit: settings file round-trip and flag-override tests",
-])
-
-# ---------------------------------------------------------------
-# L. M8: polish - disk swapping in the window (16)
-# ---------------------------------------------------------------
-add("M8-Disks", [
-    "Disks: insert a floppy image while the Lisa runs",
-    "Disks: software eject from the Lisa writes changes back to the image",
-    "Disks: eject from the menu; the Lisa sees the disk leave",
-    "Disks: drag an image onto the window to insert it",
-    "Disks: swap Twiggy disks in both drives on the Lisa 1",
-    "Disks: Office System install by swapping disks in the window, no script",
-    "Disks: Workshop 9-disk install by swapping disks in the window",
-    "Disks: MacWorks Plus install by swapping disks in the window",
-    "Disks: write-protect toggle per image",
-    "Disks: locked (read-only) image files insert as write-protected",
-    "Disks: open DC42, raw .image and .dsk images from the dialog",
-    "Disks: status bar shows drive activity and the inserted image names",
-    "Disks: hard disk image changes only while powered off, with a clear message",
-    "Disks: create a blank 400K or 800K floppy image",
-    "Disks: Office System Initialize and Duplicate work on a blank image",
-    "Regression: scripted disk-swap test in make test",
-])
-
-# ---------------------------------------------------------------
-# M. M8: polish - real-world testing (22)
-# ---------------------------------------------------------------
-add("M8-RealWorld", [
-    "Real world: a week of daily Office System use in the Mac app, with a log of problems",
-    "Real world: LisaWrite 20-page document edited, saved and printed",
-    "Real world: LisaCalc sheet charted in LisaGraph",
-    "Real world: LisaDraw drawing with many objects",
-    "Real world: LisaProject schedule",
-    "Real world: cut and paste between apps through the Clipboard",
-    "Real world: LisaTerminal talks to a host over the serial port",
-    "Real world: Workshop edits, compiles and links a Pascal program",
-    "Real world: Workshop builds a ToolKit sample application",
-    "Real world: MacWorks runs MacWrite, MacPaint and a game",
-    "Real world: Mac XL runs software from 400K and 800K Mac disks",
-    "Real world: 8-hour soak run with no crash and no clock drift",
-    "Real world: 50 power off/on cycles with no hard disk damage (Scavenger clean)",
-    "Real world: LisaTest diagnostics pass on each model",
-    "Real world: run on macOS Apple silicon",
-    "Real world: run on macOS Intel",
-    "Real world: run on Linux",
-    "Real world: Raspberry Pi 4/5 speed check",
-    "Real world: under 25% of one host core at Lisa speed on a laptop",
-    "Real world: an outside tester installs the DMG and reports back",
-    "Real world: tester reports triaged into the roadmap",
-    "Docs: compatibility list (disks tried, works or fails)",
-])
-
-# ---------------------------------------------------------------
-# N. M9: Unix - Microsoft Xenix (21)
-# ---------------------------------------------------------------
-add("M9-Xenix", [
-    "Xenix: find Lisa Xenix disk images and record their MD5s",
-    "Xenix: read the install notes; record RAM and hard disk needs",
-    "Xenix: boot floppy loads the kernel",
-    "Xenix: kernel MMU setup works (watch SORG/SLIM writes under Xenix)",
-    "Xenix: clock interrupt drives the scheduler",
-    "Xenix: console prints text on the Lisa screen",
-    "Xenix: keyboard input reaches the shell",
-    "Xenix: install onto the ProFile from the floppy set",
-    "Xenix: boot from the ProFile to single-user",
-    "Xenix: go multi-user and log in",
-    "Xenix: ls, cat, ed and vi work",
-    "Xenix: cc compiles and runs hello world",
-    "Xenix: fsck is clean after shutdown and reboot",
-    "Xenix: second login on serial port B through a host pty",
-    "Xenix: install onto the Widget on the Lisa 2/10",
-    "Xenix: printing to the ImageWriter",
-    "Xenix: scripts/install-xenix.sh installs unattended",
-    "Xenix: regression boot-to-login script",
-    "Xenix: Mac app machine preset",
-    "Xenix: worklog with screenshots",
-    "Checkpoint: commit+push+byte-verify after the first Xenix login",
-])
-
-# ---------------------------------------------------------------
-# O. M9: Unix - UniSoft UniPlus (21)
-# ---------------------------------------------------------------
-add("M9-UniPlus", [
-    "UniPlus: find Lisa UniPlus disk images and record their MD5s",
-    "UniPlus: read the install notes; record RAM and hard disk needs",
-    "UniPlus: boot floppy loads the kernel",
-    "UniPlus: kernel MMU setup works (watch SORG/SLIM writes under UniPlus)",
-    "UniPlus: clock interrupt drives the scheduler",
-    "UniPlus: console prints text on the Lisa screen",
-    "UniPlus: keyboard input reaches the shell",
-    "UniPlus: install onto the ProFile from the floppy set",
-    "UniPlus: boot from the ProFile to single-user",
-    "UniPlus: go multi-user and log in",
-    "UniPlus: ls, cat, ed and vi work",
-    "UniPlus: cc compiles and runs hello world",
-    "UniPlus: fsck is clean after shutdown and reboot",
-    "UniPlus: second login on serial port B through a host pty",
-    "UniPlus: install onto the Widget on the Lisa 2/10",
-    "UniPlus: printing to the ImageWriter",
-    "UniPlus: scripts/install-uniplus.sh installs unattended",
-    "UniPlus: regression boot-to-login script",
-    "UniPlus: Mac app machine preset",
-    "UniPlus: worklog with screenshots",
-    "Checkpoint: commit+push+byte-verify after the first UniPlus login",
-])
-add("M9-wrap", [
-    "Unix: README section on running Xenix and UniPlus",
-    "Unix: both systems share the hard disk and serial code with Office System (no Unix-only hacks)",
 ])
 
 # ---------------------------------------------------------------
@@ -725,7 +786,8 @@ DONE = {
     ] + ["M2 checkpoint: interim push %d" % i for i in range(1, 7)]
       + ["M3 checkpoint: interim push %d" % i for i in range(1, 5)]
       + ["M4 checkpoint: interim push %d" % i for i in (1, 2, 3, 4, 5, 6, 7, 8)]
-      + ["M5 checkpoint: interim push %d" % i for i in (1, 2, 3)]
+      + ["M5 checkpoint: interim push %d" % i for i in (1, 2, 3, 4)]
+      + ["M6 checkpoint: interim push %d" % i for i in (1, 2)]
       + ["Checkpoint: commit+push+byte-verify after the model presets land"],
     "via": [
         "IO: 6522 VIA model (timers, ports, control lines)",
@@ -827,6 +889,9 @@ DONE = {
     ],
     "daily": [
         "Kernel: task-switching behaviour sanity (two apps)",
+        "Acceptance: full Lisa Office System session: boot, LisaWrite doc,",
+        "Acceptance: ...save to Profile image, reboot, reopen recorded",
+        "Acceptance: acceptance script committed as regression",
     ] + ["M4 app exercise: %s - create and save document" % a for a in apps]
       + ["M4 app exercise: %s - reopen saved document" % a for a in apps]
       + ["M4 app exercise: %s - quit cleanly" % a for a in apps],
@@ -964,9 +1029,10 @@ out = []
 out.append("# Lisa Emulator - 1024-Step Roadmap")
 out.append("")
 out.append("The design-spec milestones (M0-M6), then the Lisa 2 family")
-out.append("models (M7), polish for everyday use (M8: a Mac app, settings,")
-out.append("disk swapping, real-world testing) and Unix (M9: Xenix and")
-out.append("UniPlus), divided into exactly 1024 bite-sized, checkable steps,")
+out.append("models (M7), polish for everyday use (M8: settings, disk swapping")
+out.append("and real-world testing in lisarun's own window), Unix (M9: Xenix")
+out.append("and UniPlus) and releases (M10: Linux, Windows and BSD, then the")
+out.append("Mac app last of all), divided into exactly 1024 bite-sized, checkable steps,")
 out.append("per the house doctrine of one meaningful bite per commit:")
 out.append("**commit and push to GitHub early and often; never let a")
 out.append("milestone exist only in the sandbox.**")
