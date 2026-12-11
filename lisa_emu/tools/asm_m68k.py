@@ -166,8 +166,12 @@ class Asm68k(Assembler):
 
     endian = "big"
 
-    def __init__(self, model: str = "68000", copro: str = "fpu") -> None:
-        self.model = model
+    def __init__(self, model: str | None = None, copro: str = "fpu") -> None:
+        # No model: the whole 68000 family is accepted, as the KAT files
+        # and tools have always assumed.  Any named model, "68000"
+        # included, is strict and rejects what that CPU cannot run.
+        self.strict = model is not None
+        self.model = model if model is not None else "68000"
         self.copro = copro
 
     def _split(self, mn: str) -> tuple[str, int]:
@@ -178,16 +182,24 @@ class Asm68k(Assembler):
             return base, _S68[suf]
         return mn, _S68["W"]
 
-    def _gate(self, base: str, size: int) -> None:
+    def _gate(self, base: str, size: int,
+              ops: list[str] | None = None) -> None:
         """Reject instructions newer than the selected CPU model.
 
-        ``68000``/``68008`` keep the historical permissive whole-family
-        behaviour; every explicit model selector is strict.
+        ``Asm68k()`` with no model keeps the historical permissive
+        whole-family behaviour; every explicit model selector, ``68000``
+        and ``68008`` included, is strict.
         """
-        level = _M68K_LEVEL.get(self.model, 0)
-        if level == 0:
+        if not self.strict:
             return
+        level = _M68K_LEVEL.get(self.model, 0)
         need = _M68K_MIN_LEVEL.get(base)
+        if base in _B68 and size == 2:
+            need = 2          # Bcc.L / BSR.L: 32-bit displacement
+        if base in ("LINK", "CHK") and size == 2:
+            need = 2          # LINK.L, CHK.L
+        if base == "MOVE" and ops and ops[0].strip().upper() == "CCR":
+            need = 1          # MOVE from CCR
         if base in _TRAPCC or base in _BF68:
             need = 2
         if base in ("MULU", "MULS", "DIVU", "DIVS") and size == 2:
@@ -208,6 +220,13 @@ class Asm68k(Assembler):
                      4: "68040", 5: "68060"}
             raise AsmError("%s needs a %s or later" %
                            (base, names[need]))
+
+    def _need(self, need: int, what: str) -> None:
+        """Strict models: reject an addressing form newer than the CPU."""
+        if self.strict and _M68K_LEVEL.get(self.model, 0) < need:
+            names = {1: "68010", 2: "68020", 3: "68030",
+                     4: "68040", 5: "68060"}
+            raise AsmError("%s needs a %s or later" % (what, names[need]))
 
     def _is_dn(self, op: str) -> bool:
         return op.strip().upper() in _D68
@@ -288,6 +307,8 @@ class Asm68k(Assembler):
         if "*" in t:
             t, scale_s = t.split("*", 1)
             scale = int(scale_s)
+            if scale != 1:
+                self._need(2, "scaled index")
         long_index = 0
         if t.endswith(".W"):
             t = t[:-2]
@@ -319,6 +340,7 @@ class Asm68k(Assembler):
         content = m.group(1).strip()
         if "[" not in content:
             return None
+        self._need(2, "memory indirect addressing")
         close = content.index("]")
         left = content[1:close].strip()
         right = content[close + 1:].strip()
@@ -795,9 +817,10 @@ class Asm68k(Assembler):
     def _size(self, mn: str, ops: list[str]) -> int:
         rawbase = mn.upper().split(".", 1)[0]
         if rawbase in _M68K_FP_OP or rawbase in _M68K_FP_EXTRA:
+            self._need(2, "%s (68881/68882 coprocessor)" % rawbase)
             return self._fp_size(mn, ops)
         base, size = self._split(mn)
-        self._gate(base, size)
+        self._gate(base, size, ops)
         if base in ("NOP", "RTS", "RTR", "TRAP", "MOVEQ",
                     "HALT", "PULSE", "PLPAR", "PLPAW"):
             return 2
@@ -986,9 +1009,10 @@ class Asm68k(Assembler):
                 labels: dict) -> bytes:
         rawbase = mn.upper().split(".", 1)[0]
         if rawbase in _M68K_FP_OP or rawbase in _M68K_FP_EXTRA:
+            self._need(2, "%s (68881/68882 coprocessor)" % rawbase)
             return self._fp_encode(mn, ops, pc, labels)
         base, size = self._split(mn)
-        self._gate(base, size)
+        self._gate(base, size, ops)
         if base == "NOP":
             return b"\x4E\x71"
         if base == "HALT":

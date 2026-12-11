@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""screen-text.py - read the text on a Lisa console screen saved by lisarun.
+
+    scripts/screen-text.py SCREEN.pbm            print the screen's text
+    scripts/screen-text.py --learn FONT SCREEN.pbm TEXT.txt ...
+                                                 add glyphs to FONT
+
+The Workshop console draws a fixed 8 x 10 pixel cell grid: column c
+covers x = 8c .. 8c+7, text line k has its capitals' tops at y = 40 + 10k
+(lisarun's 720 x 364 screen). Each cell's 80 pixels are looked up in a
+glyph table (scripts/workshop-font.txt, one "hex char" per line) learnt
+from screens whose text was typed in by hand. A cell that is not in the
+table reads as '?', a blank cell as ' '.
+
+Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+"""
+import os
+import sys
+
+CELL_W, CELL_H, TOP = 8, 10, 38
+FONT = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                    "workshop-font.txt")
+
+
+def read_pbm(path):
+    data = open(path, "rb").read()
+    fields, pos = [], 0
+    while len(fields) < 3:
+        while data[pos:pos + 1].isspace():
+            pos += 1
+        if data[pos:pos + 1] == b"#":
+            pos = data.index(b"\n", pos) + 1
+            continue
+        end = pos
+        while not data[end:end + 1].isspace():
+            end += 1
+        fields.append(data[pos:end])
+        pos = end
+    if fields[0] != b"P4":
+        raise SystemExit("%s: not a binary PBM" % path)
+    w, h = int(fields[1]), int(fields[2])
+    pos += 1
+    bpr = (w + 7) // 8
+    return w, h, data[pos:pos + bpr * h], bpr
+
+
+def cells(path):
+    """Yield one list of cell keys (hex strings) per text line."""
+    w, h, bits, bpr = read_pbm(path)
+    for top in range(TOP, h - CELL_H + 1, CELL_H):
+        line = []
+        for c in range(w // CELL_W):
+            key = bytes(bits[(top + r) * bpr + c] for r in range(CELL_H))
+            line.append(key.hex())
+        yield line
+
+
+def load_font(path=FONT):
+    font = {}
+    if os.path.exists(path):
+        for row in open(path, encoding="utf-8"):
+            row = row.rstrip("\n")
+            if row:
+                font[row[:20]] = row[21:]
+    return font
+
+
+def text(path, font=None):
+    font = load_font() if font is None else font
+    blank = "00" * CELL_H
+    lines = []
+    for line in cells(path):
+        lines.append("".join(" " if k == blank else font.get(k, "?")
+                             for k in line).rstrip())
+    while lines and not lines[-1]:
+        lines.pop()
+    return lines
+
+
+def learn(font_path, pairs):
+    font = load_font(font_path)
+    for pbm, txt in pairs:
+        want = open(txt, encoding="utf-8").read().split("\n")
+        for k, line in enumerate(cells(pbm)):
+            ref = want[k] if k < len(want) else ""
+            for c, key in enumerate(line):
+                ch = ref[c] if c < len(ref) else " "
+                if ch == " " or ch == "\x00":
+                    continue
+                old = font.get(key)
+                if old is not None and old != ch:
+                    raise SystemExit("%s line %d col %d: %r already %r"
+                                     % (pbm, k, c, ch, old))
+                font[key] = ch
+    with open(font_path, "w", encoding="utf-8") as f:
+        for key, ch in sorted(font.items(), key=lambda kv: (kv[1], kv[0])):
+            f.write("%s %s\n" % (key, ch))
+    return len(font)
+
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    if args and args[0] == "--learn":
+        n = learn(args[1], list(zip(args[2::2], args[3::2])))
+        print("%d glyphs" % n)
+    else:
+        for p in args:
+            print("\n".join(text(p)))

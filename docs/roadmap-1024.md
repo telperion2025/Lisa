@@ -17,7 +17,7 @@ milestone exist only in the sandbox.**
 - A step is ticked `[x]` only when the code, tests or worklogs on
   main show it done; the evidence for each is listed at the end.
 
-**Progress: 728 of 1024 steps done.**
+**Progress: 741 of 1024 steps done.**
 
 
 ## M0-closure (steps 1-16)
@@ -230,7 +230,7 @@ milestone exist only in the sandbox.**
 203. [ ] KAT pipeline pass 2: rerun full suite, fix fallout
 204. [ ] KAT pipeline pass 3: rerun full suite, fix fallout
 205. [x] Assembler: verify Asm68k encodes every KAT fixture (cross-check)
-206. [ ] Assembler: model-gate tests (68010+ opcodes rejected on 68000)
+206. [x] Assembler: model-gate tests (68010+ opcodes rejected on 68000)
 207. [x] Disassembler: round-trip every KAT fixture through disassemble_68k
 208. [x] Disassembler: negative tests (unknown opcodes -> .byte fallback)
 209. [x] Fuzz: random opcode words through the emulator never crash
@@ -275,8 +275,8 @@ milestone exist only in the sandbox.**
 245. [ ] Unit: supervisor-only segment faults in user mode
 246. [x] Unit: contiguous segment chain covers full 16MB logical space
 247. [x] Unit: segment identity map (SORG=segment base)
-248. [ ] Integration: run KAT suite translated through identity maps
-249. [ ] Integration: run KAT suite with scrambled maps, verify data lands right
+248. [x] Integration: run KAT suite translated through identity maps
+249. [x] Integration: run KAT suite with scrambled maps, verify data lands right
 250. [ ] Differential: compare translated fetches against LisaEm traces
 251. [x] Doc: lisa_mmu.py module docstring with the RM248 references
 252. [ ] Doc: hardware-notes Q1 answered and closed
@@ -413,8 +413,8 @@ milestone exist only in the sandbox.**
 
 ## M1-wrap (steps 383-386)
 
-383. [ ] M1 acceptance: full CPU+MMU suite green
-384. [ ] M1 acceptance: MMU-enabled KAT suite green
+383. [x] M1 acceptance: full CPU+MMU suite green
+384. [x] M1 acceptance: MMU-enabled KAT suite green
 385. [ ] M1 docs: design-spec section 4/8 confidence marks upgraded
 386. [ ] M1 checkpoint: commit+push+byte-verify
 
@@ -670,14 +670,14 @@ milestone exist only in the sandbox.**
 628. [x] M4 app exercise: LisaList - quit cleanly
 629. [x] M4 app exercise: LisaTerminal - quit cleanly
 630. [x] M4 Workshop: disk 1 boots
-631. [ ] M4 Workshop: disk 2 boots
-632. [ ] M4 Workshop: disk 3 boots
-633. [ ] M4 Workshop: disk 4 boots
-634. [ ] M4 Workshop: disk 5 boots
-635. [ ] M4 Workshop: disk 6 boots
-636. [ ] M4 Workshop: disk 7 boots
-637. [ ] M4 Workshop: disk 8 boots
-638. [ ] M4 Workshop: disk 9 boots
+631. [x] M4 Workshop: disk 2 boots
+632. [x] M4 Workshop: disk 3 boots
+633. [x] M4 Workshop: disk 4 boots
+634. [x] M4 Workshop: disk 5 boots
+635. [x] M4 Workshop: disk 6 boots
+636. [x] M4 Workshop: disk 7 boots
+637. [x] M4 Workshop: disk 8 boots
+638. [x] M4 Workshop: disk 9 boots
 639. [x] M4 unit: Profile command 1
 640. [x] M4 unit: Profile command 2
 641. [x] M4 unit: Profile command 3
@@ -1115,12 +1115,12 @@ milestone exist only in the sandbox.**
 | Area | Done | Steps |
 |---|---|---|
 | M0-closure | 10 | 16 |
-| M1-CPU | 195 | 208 |
-| M1-MMU | 145 | 158 |
-| M1-wrap | 0 | 4 |
+| M1-CPU | 196 | 208 |
+| M1-MMU | 147 | 158 |
+| M1-wrap | 2 | 4 |
 | M2 | 77 | 87 |
 | M3 | 89 | 101 |
-| M4 | 93 | 115 |
+| M4 | 101 | 115 |
 | M5 | 90 | 99 |
 | M6 | 13 | 42 |
 | M7-Lisa2 | 16 | 16 |
@@ -1136,7 +1136,7 @@ milestone exist only in the sandbox.**
 | M10-wrap | 0 | 5 |
 | M10-MacApp | 0 | 35 |
 | Process | 0 | 9 |
-| **Total** | **728** | **1024** |
+| **Total** | **741** | **1024** |
 
 ## Evidence for ticked steps
 
@@ -1191,3 +1191,7 @@ milestone exist only in the sandbox.**
 - Steps 196, 201: pascal/tests/cpuexc.pas (make cputest: interrupt levels 1-7 against every mask, frames and STOP wake-up; PC-relative LEA/MOVE/BRA/JSR and the fetch across the 16 MB wrap), docs/worklog/2026-12-11-m1-trace-address-error.md
 - Steps 205, 207-208, 210: tests/test_m1_asm_crosscheck.py (every KAT fixture round-trips through disassemble_68k and reads the same in Musashi's disassembler, build/musashi_dasm; the whole opcode space against Musashi's 68000 and 68040 decoders; random input), docs/worklog/2026-12-11-m1-trace-address-error.md
 - Step 213: tests/README.md (the KAT fixture format, the Musashi vector checks, fixtures on disk)
+- Step 206: lisa_emu/tools/asm_m68k.py (Asm68k() is the whole family; any named model, 68000 included, is strict), tests/test_m1_asm_model_gate.py (32 newer forms rejected on a 68000 and accepted from the model that added them; 24 plain 68000 forms identical on every model), docs/worklog/2026-12-11-m1-m4-open-steps.md
+- Steps 248-249, 384: tests/test_m1_kat_through_mmu.py (the 130 CPU KAT tests run flat, through an identity-mapped LisaMMU and through scrambled maps at shuffled 512-byte-aligned origins in a poisoned 2 MB RAM; every run's memory matches the flat run byte for byte and nothing lands outside the windows), docs/worklog/2026-12-11-m1-m4-open-steps.md
+- Step 383: make test (cputest, cpuexc, the device tests and the Python suite, 264 passed with the MMU tests and the KAT suite through the MMU), docs/worklog/2026-12-11-m1-m4-open-steps.md
+- Steps 631-638: scripts/check-workshop-disks.sh, scripts/screen-text.py (Workshop 3.0 disks 2-9 inserted into a 2/5 started up from the Workshop's ProFile: FILE-MGR Online shows each as Workshop Pascal N 3.0 on #13, and List reads every file, each name found in the disk image), docs/worklog/2026-12-11-m1-m4-open-steps.md
