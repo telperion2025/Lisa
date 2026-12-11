@@ -11,6 +11,12 @@
  *   out: d0-d7 a0-a6 usp ssp sr pc, nwrites, then MAXW x (addr, value),
  *        then the clock cycles Musashi counted
  * Writes are the final value of each byte written, sorted by address.
+ *
+ * Built with -DVECTORS_EXC (and Musashi's trace and address-error
+ * emulation on; see the Makefile's musashi_vectors_exc), half the vectors
+ * start with the trace bit set and a quarter of the address registers
+ * and stack pointers are odd, to check trace and address error
+ * exceptions.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -91,6 +97,12 @@ int main(int argc, char **argv) {
         ssp = (rnd() ^ (rnd() << 16)) & 0x00FFFFFE;
         sr = rnd() & 0x271F;                     /* no trace bits */
         pc = (rnd() ^ (rnd() << 16)) & 0x00FFFFFE;
+#ifdef VECTORS_EXC
+        if (rnd() & 1) sr |= 0x8000;             /* T1: trace */
+        for (int i = 0; i < 7; i++) if ((rnd() & 3) == 0) a[i] |= 1;
+        if ((rnd() & 7) == 0) usp |= 1;
+        if ((rnd() & 7) == 0) ssp |= 1;
+#endif
         code[0] = (uint16_t)(op_lo + rnd() % (op_hi - op_lo + 1));
         for (int i = 1; i < 6; i++) code[i] = rnd();
 
