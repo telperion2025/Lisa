@@ -17,7 +17,7 @@ milestone exist only in the sandbox.**
 - A step is ticked `[x]` only when the code, tests or worklogs on
   main show it done; the evidence for each is listed at the end.
 
-**Progress: 769 of 1024 steps done.**
+**Progress: 788 of 1024 steps done.**
 
 
 ## M0-closure (steps 1-16)
@@ -960,27 +960,27 @@ milestone exist only in the sandbox.**
 
 ## M9-Xenix (steps 900-920)
 
-900. [ ] Xenix: find Lisa Xenix disk images and record their MD5s
-901. [ ] Xenix: read the install notes; record RAM and hard disk needs
-902. [ ] Xenix: boot floppy loads the kernel
-903. [ ] Xenix: kernel MMU setup works (watch SORG/SLIM writes under Xenix)
-904. [ ] Xenix: clock interrupt drives the scheduler
-905. [ ] Xenix: console prints text on the Lisa screen
-906. [ ] Xenix: keyboard input reaches the shell
-907. [ ] Xenix: install onto the ProFile from the floppy set
-908. [ ] Xenix: boot from the ProFile to single-user
-909. [ ] Xenix: go multi-user and log in
-910. [ ] Xenix: ls, cat, ed and vi work
-911. [ ] Xenix: cc compiles and runs hello world
-912. [ ] Xenix: fsck is clean after shutdown and reboot
+900. [x] Xenix: find Lisa Xenix disk images and record their MD5s
+901. [x] Xenix: read the install notes; record RAM and hard disk needs
+902. [x] Xenix: boot floppy loads the kernel
+903. [x] Xenix: kernel MMU setup works (watch SORG/SLIM writes under Xenix)
+904. [x] Xenix: clock interrupt drives the scheduler
+905. [x] Xenix: console prints text on the Lisa screen
+906. [x] Xenix: keyboard input reaches the shell
+907. [x] Xenix: install onto the ProFile from the floppy set
+908. [x] Xenix: boot from the ProFile to single-user
+909. [x] Xenix: go multi-user and log in
+910. [x] Xenix: ls, cat, ed and vi work
+911. [x] Xenix: cc compiles and runs hello world
+912. [x] Xenix: fsck is clean after shutdown and reboot
 913. [ ] Xenix: second login on serial port B through a host pty
-914. [ ] Xenix: install onto the Widget on the Lisa 2/10
+914. [x] Xenix: install onto the Widget on the Lisa 2/10
 915. [ ] Xenix: printing to the ImageWriter
-916. [ ] Xenix: scripts/install-xenix.sh installs unattended
-917. [ ] Xenix: regression boot-to-login script
-918. [ ] Xenix: machine preset in the settings file
-919. [ ] Xenix: worklog with screenshots
-920. [ ] Checkpoint: commit+push+byte-verify after the first Xenix login
+916. [x] Xenix: scripts/xenix.sh install installs unattended
+917. [x] Xenix: regression boot-to-login script
+918. [x] Xenix: machine preset in the settings file
+919. [x] Xenix: worklog with screenshots
+920. [x] Checkpoint: commit+push+byte-verify after the first Xenix login
 
 ## M9-UniPlus (steps 921-941)
 
@@ -1127,7 +1127,7 @@ milestone exist only in the sandbox.**
 | M8-Settings | 16 | 18 |
 | M8-Disks | 12 | 16 |
 | M8-RealWorld | 0 | 20 |
-| M9-Xenix | 0 | 21 |
+| M9-Xenix | 19 | 21 |
 | M9-UniPlus | 0 | 21 |
 | M9-wrap | 0 | 2 |
 | M10-MacApp | 0 | 35 |
@@ -1136,7 +1136,7 @@ milestone exist only in the sandbox.**
 | M10-BSD | 0 | 8 |
 | M10-wrap | 0 | 5 |
 | Process | 0 | 10 |
-| **Total** | **769** | **1024** |
+| **Total** | **788** | **1024** |
 
 ## Evidence for ticked steps
 
@@ -1197,3 +1197,4 @@ milestone exist only in the sandbox.**
 - Steps 846-855, 858-863: pascal/src/settings.pas, docs/settings.md, lisarun --settings/--print-settings, the window's Settings page (pascal/src/winmenu.pas: each change saved at once, * marks the ones that take effect at the next start-up, boot and I/O ROM file CRC-32s, Reset to defaults, settings-file errors shown in the menu), pascal/tests/swaptest.pas (round trip, errors, choices), scripts/check-disk-swap.sh (a flag overrides the file), docs/worklog/2026-12-11-settings-disk-swapping.md
 - Steps 864-866, 869-870, 872-877, 879: pascal/src/winmenu.pas and display.pas (Disks page, F8 insert, F9 eject, the title with the disks and drive activity, the hard disk only while off), floppyctl.pas (OnEject, PressButton, ForceEject, write protect error 20), machine.pas (SaveDisk on eject), pascal/tests/swaptest.pas, scripts/check-disk-swap.sh in make test (the Office System installed headless by swapping its five disks, each saved back as a good DC42 image, then the hard disk starts up); in the window under Xvfb: the Office System 3.0 installed by swapping its five disks through the menu, a blank 400K disk made in the menu and initialized by the Office System, the Workshop installed from its disks and disks 7-9 inserted and listed, docs/worklog/2026-12-11-settings-disk-swapping.md
 - Steps 631-638: scripts/check-workshop-disks.sh, scripts/screen-text.py (Workshop 3.0 disks 2-9 inserted into a 2/5 started up from the Workshop's ProFile: FILE-MGR Online shows each as Workshop Pascal N 3.0 on #13, and List reads every file, each name found in the disk image), docs/worklog/2026-12-11-m1-m4-open-steps.md
+- Steps 900-912, 914, 916-920: scripts/xenix.sh (install, start, check; WIDGET=1 for the 2/10 Widget), docs/checksums.md (the Xenix disk MD5s), pascal/src/cops.pas and lisaio.pas (a COPS byte waits while the VIA flag is set), pascal/src/lisabus.pas (word and long accesses to the floppy RAM and cards a byte at a time), pascal/src/inputscript.pas (wait, end); Xenix 3.0 installed from its eleven floppies on a 2/5 with two ProFiles and on a 2/10 Widget, ed, vi, cc hello world, haltsys and fsck clean after a restart, docs/worklog/2026-12-11-xenix.md

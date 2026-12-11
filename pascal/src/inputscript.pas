@@ -17,6 +17,10 @@
                                         run ends when the OS turns the
                                         power off)
     <step> screen <file.pbm>           save the screen
+    <step> wait                        nothing: a step to time the next
+                                        +N event from
+    <step> end                         end the run here (without it the
+                                        run goes on to --steps)
     <step> insert <disk image>         put a floppy in the drive, once the
                                         OS has ejected the last one and
                                         INSERT_SETTLE more steps have run
@@ -173,7 +177,7 @@ begin
         if (parts.Count > 2) and (LowerCase(parts[2]) = 'upper') then e.A := 0
         else if (parts.Count > 2) and (LowerCase(parts[2]) = 'lower') then e.A := 1;
       end
-      else if (e.Kind <> 'click') and (e.Kind <> 'power') then
+      else if (e.Kind <> 'click') and (e.Kind <> 'power') and (e.Kind <> 'end') and (e.Kind <> 'wait') then
         raise Exception.CreateFmt('input line %d: unknown event %s', [i + 1, parts[1]]);
       SetLength(Events, Length(Events) + 1);
       Events[High(Events)] := e;
@@ -264,6 +268,7 @@ begin
     begin
       e := Events[k];
       Inc(k);
+      if e.Kind = 'end' then Break;
       if e.Kind = 'mouseto' then
       begin
         tries := 0;
