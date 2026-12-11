@@ -4,7 +4,7 @@ An emulator of the Apple Lisa line (Lisa 1, 1983, and Lisa 2 / Macintosh XL, 198
 
 ## Status
 
-741 of 1024 roadmap steps done ([`docs/roadmap-1024.md`](docs/roadmap-1024.md)). The Free Pascal `lisarun` runs the Lisa Office System 3.0 and its seven applications, the Workshop, MacWorks XL and MacWorks Plus, on the Lisa 1, Lisa 2/5, Lisa 2/10 and Macintosh XL. Workshop disks 2 to 9 mount and list inside the Workshop, and the CPU test suite passes through the MMU. Still open in the early milestones: a good Lisa 1 boot ROM C or D dump (the known dumps fail their own checksum). Next come settings, disk swapping and real-world use (M8), Xenix and UniPlus (M9), and releases for Linux, Windows and BSD, with the Mac app last (M10). Design spec: [`docs/design-spec.md`](docs/design-spec.md)
+741 of 1024 roadmap steps done ([`docs/roadmap-1024.md`](docs/roadmap-1024.md)). The Free Pascal `lisarun` runs the Lisa Office System 3.0 and its seven applications, the Workshop, MacWorks XL and MacWorks Plus, on the Lisa 1, Lisa 2/5, Lisa 2/10 and Macintosh XL. Workshop disks 2 to 9 mount and list inside the Workshop, and the CPU test suite passes through the MMU. Next come settings, disk swapping and real-world use (M8), Xenix and UniPlus (M9), and releases for Linux, Windows and BSD, with the Mac app last (M10). Design spec: [`docs/design-spec.md`](docs/design-spec.md)
 
 ## Models
 

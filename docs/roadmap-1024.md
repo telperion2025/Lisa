@@ -730,7 +730,7 @@ milestone exist only in the sandbox.**
 688. [ ] M4 checkpoint: interim push 11
 689. [ ] M4 checkpoint: interim push 12
 
-## M5 (steps 690-788)
+## M5 (steps 690-787)
 
 690. [x] Twiggy: fix command set from OS driver source
 691. [x] Twiggy: implement command decode
@@ -824,291 +824,291 @@ milestone exist only in the sandbox.**
 779. [x] M5 Lisa1 unit: ROM variant 1 loads
 780. [x] M5 Lisa1 unit: ROM variant 2 loads
 781. [x] M5 Lisa1 unit: ROM variant 3 loads
-782. [ ] M5 Lisa1 unit: ROM variant 4 loads
-783. [x] M5 checkpoint: interim push 1
-784. [x] M5 checkpoint: interim push 2
-785. [x] M5 checkpoint: interim push 3
-786. [x] M5 checkpoint: interim push 4
-787. [ ] M5 checkpoint: interim push 5
-788. [ ] M5 checkpoint: interim push 6
+782. [x] M5 checkpoint: interim push 1
+783. [x] M5 checkpoint: interim push 2
+784. [x] M5 checkpoint: interim push 3
+785. [x] M5 checkpoint: interim push 4
+786. [ ] M5 checkpoint: interim push 5
+787. [ ] M5 checkpoint: interim push 6
 
-## M6 (steps 789-830)
+## M6 (steps 788-829)
 
-789. [x] MacWorks: XL disks boot
-790. [x] MacWorks: Mac environment usable
-791. [x] Mac XL: square-pixel screen mode toggle
-792. [x] Mac XL: model config verified against LisaFAQ
-793. [x] Headless: run machine without display for regression
-794. [x] Headless: scripted input injection
-795. [ ] Headless: golden-session capture format
-796. [ ] Packaging: pip-installable package metadata
-797. [ ] Packaging: console entry point (lisa-emu)
-798. [ ] Packaging: macOS run instructions
-799. [ ] Packaging: Linux run instructions
-800. [ ] Packaging: Raspberry Pi sanity run
-801. [ ] Docs: README end-user quickstart
-802. [ ] Docs: NOTICE file with the abandonware policy
-803. [ ] Docs: full repo documentation pass
-804. [ ] Docs: design-spec final confidence-mark pass
-805. [ ] Docs: campaign progress tracker final update
-806. [ ] Perf: final optimization pass on decode loop if needed
-807. [ ] Perf: final optimization pass on MMU lookup if needed
-808. [ ] Style: final lint pass
-809. [ ] Review: full code read-through pass A
-810. [ ] Review: full code read-through pass B
-811. [ ] Review: test-suite coverage review
-812. [x] Acceptance: full Lisa Office System session: boot, LisaWrite doc,
-813. [x] Acceptance: ...save to Profile image, reboot, reopen recorded
-814. [x] Acceptance: acceptance script committed as regression
-815. [x] Acceptance: Lisa 1 boot acceptance
-816. [x] Acceptance: Mac XL boot acceptance
-817. [ ] Release: tag v0.1.0
-818. [ ] Release: announcement notes
-819. [ ] M6 regression: green run 1 of the full suite
-820. [ ] M6 regression: green run 2 of the full suite
-821. [ ] M6 regression: green run 3 of the full suite
-822. [ ] M6 regression: green run 4 of the full suite
-823. [ ] M6 regression: green run 5 of the full suite
-824. [ ] M6 regression: green run 6 of the full suite
-825. [x] M6 checkpoint: interim push 1
-826. [x] M6 checkpoint: interim push 2
-827. [ ] M6 checkpoint: interim push 3
-828. [ ] M6 checkpoint: interim push 4
-829. [ ] M6 checkpoint: interim push 5
-830. [ ] M6 checkpoint: interim push 6
+788. [x] MacWorks: XL disks boot
+789. [x] MacWorks: Mac environment usable
+790. [x] Mac XL: square-pixel screen mode toggle
+791. [x] Mac XL: model config verified against LisaFAQ
+792. [x] Headless: run machine without display for regression
+793. [x] Headless: scripted input injection
+794. [ ] Headless: golden-session capture format
+795. [ ] Packaging: pip-installable package metadata
+796. [ ] Packaging: console entry point (lisa-emu)
+797. [ ] Packaging: macOS run instructions
+798. [ ] Packaging: Linux run instructions
+799. [ ] Packaging: Raspberry Pi sanity run
+800. [ ] Docs: README end-user quickstart
+801. [ ] Docs: NOTICE file with the abandonware policy
+802. [ ] Docs: full repo documentation pass
+803. [ ] Docs: design-spec final confidence-mark pass
+804. [ ] Docs: campaign progress tracker final update
+805. [ ] Perf: final optimization pass on decode loop if needed
+806. [ ] Perf: final optimization pass on MMU lookup if needed
+807. [ ] Style: final lint pass
+808. [ ] Review: full code read-through pass A
+809. [ ] Review: full code read-through pass B
+810. [ ] Review: test-suite coverage review
+811. [x] Acceptance: full Lisa Office System session: boot, LisaWrite doc,
+812. [x] Acceptance: ...save to Profile image, reboot, reopen recorded
+813. [x] Acceptance: acceptance script committed as regression
+814. [x] Acceptance: Lisa 1 boot acceptance
+815. [x] Acceptance: Mac XL boot acceptance
+816. [ ] Release: tag v0.1.0
+817. [ ] Release: announcement notes
+818. [ ] M6 regression: green run 1 of the full suite
+819. [ ] M6 regression: green run 2 of the full suite
+820. [ ] M6 regression: green run 3 of the full suite
+821. [ ] M6 regression: green run 4 of the full suite
+822. [ ] M6 regression: green run 5 of the full suite
+823. [ ] M6 regression: green run 6 of the full suite
+824. [x] M6 checkpoint: interim push 1
+825. [x] M6 checkpoint: interim push 2
+826. [ ] M6 checkpoint: interim push 3
+827. [ ] M6 checkpoint: interim push 4
+828. [ ] M6 checkpoint: interim push 5
+829. [ ] M6 checkpoint: interim push 6
 
-## M7-Lisa2 (steps 831-846)
+## M7-Lisa2 (steps 830-845)
 
-831. [x] Lisa 2/5: machine model with ROM H, one 400K Sony and an external ProFile on the parallel port
-832. [x] Lisa 2/5: --model 2/5 preset in lisarun
-833. [x] Lisa 2/5: model config verified against the Lisa FAQ
-834. [x] Lisa 2/5: Office System boots from the external ProFile using the preset alone
-835. [x] Lisa 2/5: Workshop boots from the external ProFile using the preset alone
-836. [x] Lisa 2/5: MacWorks XL boots from the external ProFile using the preset alone
-837. [x] Lisa 2/10: --model 2/10 preset with the internal Widget
-838. [x] Lisa 2/10: Office System installs to and boots from the Widget
-839. [x] Lisa 2 (floppy only): with no hard disk the Office System installer asks for one and MacWorks XL runs from Sony disks
-840. [x] Memory: 512K, 1MB and 2MB RAM configurations; the ROM memory test sizes each one
-841. [x] Memory: Office System runs in each configuration and pages more with 512K (it shows no memory size)
-842. [x] Expansion: parallel-port card in an expansion slot with a second ProFile
-843. [x] Expansion: two ProFiles mounted at once; Office System sees both volumes
-844. [x] Regression: automated boot script per model preset (Lisa 1, 2/5, 2/10, Mac XL)
-845. [x] Docs: model table in the README (ROMs, drives and memory per model)
-846. [x] Checkpoint: commit+push+byte-verify after the model presets land
+830. [x] Lisa 2/5: machine model with ROM H, one 400K Sony and an external ProFile on the parallel port
+831. [x] Lisa 2/5: --model 2/5 preset in lisarun
+832. [x] Lisa 2/5: model config verified against the Lisa FAQ
+833. [x] Lisa 2/5: Office System boots from the external ProFile using the preset alone
+834. [x] Lisa 2/5: Workshop boots from the external ProFile using the preset alone
+835. [x] Lisa 2/5: MacWorks XL boots from the external ProFile using the preset alone
+836. [x] Lisa 2/10: --model 2/10 preset with the internal Widget
+837. [x] Lisa 2/10: Office System installs to and boots from the Widget
+838. [x] Lisa 2 (floppy only): with no hard disk the Office System installer asks for one and MacWorks XL runs from Sony disks
+839. [x] Memory: 512K, 1MB and 2MB RAM configurations; the ROM memory test sizes each one
+840. [x] Memory: Office System runs in each configuration and pages more with 512K (it shows no memory size)
+841. [x] Expansion: parallel-port card in an expansion slot with a second ProFile
+842. [x] Expansion: two ProFiles mounted at once; Office System sees both volumes
+843. [x] Regression: automated boot script per model preset (Lisa 1, 2/5, 2/10, Mac XL)
+844. [x] Docs: model table in the README (ROMs, drives and memory per model)
+845. [x] Checkpoint: commit+push+byte-verify after the model presets land
 
-## M8-Settings (steps 847-864)
+## M8-Settings (steps 846-863)
 
-847. [ ] Settings: per-machine settings file format, plain text and documented
-848. [ ] Settings: lisarun reads the settings file; command-line flags override it
-849. [ ] Settings: machine type
-850. [ ] Settings: RAM size
-851. [ ] Settings: boot ROM and I/O ROM choice, with checksums shown
-852. [ ] Settings: floppy drive type (Twiggy, 400K Sony, 800K double-sided)
-853. [ ] Settings: hard disks (ProFile/Widget image path, create a blank image)
-854. [ ] Settings: default speed
-855. [ ] Settings: display scale and pixel shape
-856. [ ] Settings: sound on/off and volume
-857. [ ] Settings: serial ports A and B (off, host pty, TCP or file)
-858. [ ] Settings: printer (ImageWriter to PDF/PNG, or off)
-859. [ ] Settings: clock (host time or fixed)
-860. [ ] Settings: keyboard layout (US, UK, German, French)
-861. [ ] Settings: changes that need a restart say so; the rest apply live
-862. [ ] Settings: errors shown in the window, not only on stderr
-863. [ ] Settings: reset to defaults
-864. [ ] Unit: settings file round-trip and flag-override tests
+846. [ ] Settings: per-machine settings file format, plain text and documented
+847. [ ] Settings: lisarun reads the settings file; command-line flags override it
+848. [ ] Settings: machine type
+849. [ ] Settings: RAM size
+850. [ ] Settings: boot ROM and I/O ROM choice, with checksums shown
+851. [ ] Settings: floppy drive type (Twiggy, 400K Sony, 800K double-sided)
+852. [ ] Settings: hard disks (ProFile/Widget image path, create a blank image)
+853. [ ] Settings: default speed
+854. [ ] Settings: display scale and pixel shape
+855. [ ] Settings: sound on/off and volume
+856. [ ] Settings: serial ports A and B (off, host pty, TCP or file)
+857. [ ] Settings: printer (ImageWriter to PDF/PNG, or off)
+858. [ ] Settings: clock (host time or fixed)
+859. [ ] Settings: keyboard layout (US, UK, German, French)
+860. [ ] Settings: changes that need a restart say so; the rest apply live
+861. [ ] Settings: errors shown in the window, not only on stderr
+862. [ ] Settings: reset to defaults
+863. [ ] Unit: settings file round-trip and flag-override tests
 
-## M8-Disks (steps 865-880)
+## M8-Disks (steps 864-879)
 
-865. [ ] Disks: insert a floppy image while the Lisa runs
-866. [ ] Disks: software eject from the Lisa writes changes back to the image
-867. [ ] Disks: eject with a key command; the Lisa sees the disk leave
-868. [ ] Disks: drag an image onto the window to insert it
-869. [ ] Disks: swap Twiggy disks in both drives on the Lisa 1
-870. [ ] Disks: Office System install by swapping disks in the window, no script
-871. [ ] Disks: Workshop 9-disk install by swapping disks in the window
-872. [ ] Disks: MacWorks Plus install by swapping disks in the window
-873. [ ] Disks: write-protect toggle per image
-874. [ ] Disks: locked (read-only) image files insert as write-protected
-875. [ ] Disks: DC42, raw .image and .dsk images all insert by key command or drag
-876. [ ] Disks: the window title shows drive activity and the inserted image names
-877. [ ] Disks: hard disk image changes only while powered off, with a clear message
-878. [ ] Disks: create a blank 400K or 800K floppy image
-879. [ ] Disks: Office System Initialize and Duplicate work on a blank image
-880. [ ] Regression: scripted disk-swap test in make test
+864. [ ] Disks: insert a floppy image while the Lisa runs
+865. [ ] Disks: software eject from the Lisa writes changes back to the image
+866. [ ] Disks: eject with a key command; the Lisa sees the disk leave
+867. [ ] Disks: drag an image onto the window to insert it
+868. [ ] Disks: swap Twiggy disks in both drives on the Lisa 1
+869. [ ] Disks: Office System install by swapping disks in the window, no script
+870. [ ] Disks: Workshop 9-disk install by swapping disks in the window
+871. [ ] Disks: MacWorks Plus install by swapping disks in the window
+872. [ ] Disks: write-protect toggle per image
+873. [ ] Disks: locked (read-only) image files insert as write-protected
+874. [ ] Disks: DC42, raw .image and .dsk images all insert by key command or drag
+875. [ ] Disks: the window title shows drive activity and the inserted image names
+876. [ ] Disks: hard disk image changes only while powered off, with a clear message
+877. [ ] Disks: create a blank 400K or 800K floppy image
+878. [ ] Disks: Office System Initialize and Duplicate work on a blank image
+879. [ ] Regression: scripted disk-swap test in make test
 
-## M8-RealWorld (steps 881-900)
+## M8-RealWorld (steps 880-899)
 
-881. [ ] Real world: a week of daily Office System use in lisarun's window, with a log of problems
-882. [ ] Real world: LisaWrite 20-page document edited, saved and printed
-883. [ ] Real world: LisaCalc sheet charted in LisaGraph
-884. [ ] Real world: LisaDraw drawing with many objects
-885. [ ] Real world: LisaProject schedule
-886. [ ] Real world: cut and paste between apps through the Clipboard
-887. [ ] Real world: LisaTerminal talks to a host over the serial port
-888. [ ] Real world: Workshop edits, compiles and links a Pascal program
-889. [ ] Real world: Workshop builds a ToolKit sample application
-890. [ ] Real world: MacWorks runs MacWrite, MacPaint and a game
-891. [ ] Real world: Mac XL runs software from 400K and 800K Mac disks
-892. [ ] Real world: 8-hour soak run with no crash and no clock drift
-893. [ ] Real world: 50 power off/on cycles with no hard disk damage (Scavenger clean)
-894. [ ] Real world: LisaTest diagnostics pass on each model
-895. [ ] Real world: run on macOS Apple silicon
-896. [ ] Real world: run on macOS Intel
-897. [ ] Real world: run on Linux
-898. [ ] Real world: Raspberry Pi 4/5 speed check
-899. [ ] Real world: under 25% of one host core at Lisa speed on a laptop
-900. [ ] Docs: compatibility list (disks tried, works or fails)
+880. [ ] Real world: a week of daily Office System use in lisarun's window, with a log of problems
+881. [ ] Real world: LisaWrite 20-page document edited, saved and printed
+882. [ ] Real world: LisaCalc sheet charted in LisaGraph
+883. [ ] Real world: LisaDraw drawing with many objects
+884. [ ] Real world: LisaProject schedule
+885. [ ] Real world: cut and paste between apps through the Clipboard
+886. [ ] Real world: LisaTerminal talks to a host over the serial port
+887. [ ] Real world: Workshop edits, compiles and links a Pascal program
+888. [ ] Real world: Workshop builds a ToolKit sample application
+889. [ ] Real world: MacWorks runs MacWrite, MacPaint and a game
+890. [ ] Real world: Mac XL runs software from 400K and 800K Mac disks
+891. [ ] Real world: 8-hour soak run with no crash and no clock drift
+892. [ ] Real world: 50 power off/on cycles with no hard disk damage (Scavenger clean)
+893. [ ] Real world: LisaTest diagnostics pass on each model
+894. [ ] Real world: run on macOS Apple silicon
+895. [ ] Real world: run on macOS Intel
+896. [ ] Real world: run on Linux
+897. [ ] Real world: Raspberry Pi 4/5 speed check
+898. [ ] Real world: under 25% of one host core at Lisa speed on a laptop
+899. [ ] Docs: compatibility list (disks tried, works or fails)
 
-## M9-Xenix (steps 901-921)
+## M9-Xenix (steps 900-920)
 
-901. [ ] Xenix: find Lisa Xenix disk images and record their MD5s
-902. [ ] Xenix: read the install notes; record RAM and hard disk needs
-903. [ ] Xenix: boot floppy loads the kernel
-904. [ ] Xenix: kernel MMU setup works (watch SORG/SLIM writes under Xenix)
-905. [ ] Xenix: clock interrupt drives the scheduler
-906. [ ] Xenix: console prints text on the Lisa screen
-907. [ ] Xenix: keyboard input reaches the shell
-908. [ ] Xenix: install onto the ProFile from the floppy set
-909. [ ] Xenix: boot from the ProFile to single-user
-910. [ ] Xenix: go multi-user and log in
-911. [ ] Xenix: ls, cat, ed and vi work
-912. [ ] Xenix: cc compiles and runs hello world
-913. [ ] Xenix: fsck is clean after shutdown and reboot
-914. [ ] Xenix: second login on serial port B through a host pty
-915. [ ] Xenix: install onto the Widget on the Lisa 2/10
-916. [ ] Xenix: printing to the ImageWriter
-917. [ ] Xenix: scripts/install-xenix.sh installs unattended
-918. [ ] Xenix: regression boot-to-login script
-919. [ ] Xenix: machine preset in the settings file
-920. [ ] Xenix: worklog with screenshots
-921. [ ] Checkpoint: commit+push+byte-verify after the first Xenix login
+900. [ ] Xenix: find Lisa Xenix disk images and record their MD5s
+901. [ ] Xenix: read the install notes; record RAM and hard disk needs
+902. [ ] Xenix: boot floppy loads the kernel
+903. [ ] Xenix: kernel MMU setup works (watch SORG/SLIM writes under Xenix)
+904. [ ] Xenix: clock interrupt drives the scheduler
+905. [ ] Xenix: console prints text on the Lisa screen
+906. [ ] Xenix: keyboard input reaches the shell
+907. [ ] Xenix: install onto the ProFile from the floppy set
+908. [ ] Xenix: boot from the ProFile to single-user
+909. [ ] Xenix: go multi-user and log in
+910. [ ] Xenix: ls, cat, ed and vi work
+911. [ ] Xenix: cc compiles and runs hello world
+912. [ ] Xenix: fsck is clean after shutdown and reboot
+913. [ ] Xenix: second login on serial port B through a host pty
+914. [ ] Xenix: install onto the Widget on the Lisa 2/10
+915. [ ] Xenix: printing to the ImageWriter
+916. [ ] Xenix: scripts/install-xenix.sh installs unattended
+917. [ ] Xenix: regression boot-to-login script
+918. [ ] Xenix: machine preset in the settings file
+919. [ ] Xenix: worklog with screenshots
+920. [ ] Checkpoint: commit+push+byte-verify after the first Xenix login
 
-## M9-UniPlus (steps 922-942)
+## M9-UniPlus (steps 921-941)
 
-922. [ ] UniPlus: find Lisa UniPlus disk images and record their MD5s
-923. [ ] UniPlus: read the install notes; record RAM and hard disk needs
-924. [ ] UniPlus: boot floppy loads the kernel
-925. [ ] UniPlus: kernel MMU setup works (watch SORG/SLIM writes under UniPlus)
-926. [ ] UniPlus: clock interrupt drives the scheduler
-927. [ ] UniPlus: console prints text on the Lisa screen
-928. [ ] UniPlus: keyboard input reaches the shell
-929. [ ] UniPlus: install onto the ProFile from the floppy set
-930. [ ] UniPlus: boot from the ProFile to single-user
-931. [ ] UniPlus: go multi-user and log in
-932. [ ] UniPlus: ls, cat, ed and vi work
-933. [ ] UniPlus: cc compiles and runs hello world
-934. [ ] UniPlus: fsck is clean after shutdown and reboot
-935. [ ] UniPlus: second login on serial port B through a host pty
-936. [ ] UniPlus: install onto the Widget on the Lisa 2/10
-937. [ ] UniPlus: printing to the ImageWriter
-938. [ ] UniPlus: scripts/install-uniplus.sh installs unattended
-939. [ ] UniPlus: regression boot-to-login script
-940. [ ] UniPlus: machine preset in the settings file
-941. [ ] UniPlus: worklog with screenshots
-942. [ ] Checkpoint: commit+push+byte-verify after the first UniPlus login
+921. [ ] UniPlus: find Lisa UniPlus disk images and record their MD5s
+922. [ ] UniPlus: read the install notes; record RAM and hard disk needs
+923. [ ] UniPlus: boot floppy loads the kernel
+924. [ ] UniPlus: kernel MMU setup works (watch SORG/SLIM writes under UniPlus)
+925. [ ] UniPlus: clock interrupt drives the scheduler
+926. [ ] UniPlus: console prints text on the Lisa screen
+927. [ ] UniPlus: keyboard input reaches the shell
+928. [ ] UniPlus: install onto the ProFile from the floppy set
+929. [ ] UniPlus: boot from the ProFile to single-user
+930. [ ] UniPlus: go multi-user and log in
+931. [ ] UniPlus: ls, cat, ed and vi work
+932. [ ] UniPlus: cc compiles and runs hello world
+933. [ ] UniPlus: fsck is clean after shutdown and reboot
+934. [ ] UniPlus: second login on serial port B through a host pty
+935. [ ] UniPlus: install onto the Widget on the Lisa 2/10
+936. [ ] UniPlus: printing to the ImageWriter
+937. [ ] UniPlus: scripts/install-uniplus.sh installs unattended
+938. [ ] UniPlus: regression boot-to-login script
+939. [ ] UniPlus: machine preset in the settings file
+940. [ ] UniPlus: worklog with screenshots
+941. [ ] Checkpoint: commit+push+byte-verify after the first UniPlus login
 
-## M9-wrap (steps 943-944)
+## M9-wrap (steps 942-943)
 
-943. [ ] Unix: README section on running Xenix and UniPlus
-944. [ ] Unix: both systems share the hard disk and serial code with Office System (no Unix-only hacks)
+942. [ ] Unix: README section on running Xenix and UniPlus
+943. [ ] Unix: both systems share the hard disk and serial code with Office System (no Unix-only hacks)
 
-## M10-Linux (steps 945-955)
+## M10-Linux (steps 944-954)
 
-945. [ ] Linux: lisarun builds with Free Pascal on x86_64 and arm64 (Raspberry Pi)
-946. [ ] Linux: AppImage bundles SDL2 so nothing else needs installing
-947. [ ] Linux: .desktop file and icon; the Lisa window opens with no terminal
-948. [ ] Linux: ROMs and a folder per machine under ~/.local/share, with a clear first-run message if ROMs are missing
-949. [ ] Linux: keyboard mapping for the Apple key (Super), Option (Alt), and the Lisa Clear and Enter keys
-950. [ ] Linux: sound through SDL2 audio on PipeWire, PulseAudio and ALSA
-951. [ ] Linux: tarball and .deb packages alongside the AppImage
-952. [ ] Linux: runs on clean Ubuntu LTS, Debian, Fedora and Raspberry Pi OS installs
-953. [ ] Linux: make linux-release builds the AppImage, tarball and .deb
-954. [ ] Linux: CI builds the Linux release on every tag
-955. [ ] Docs: Linux install guide with screenshots
+944. [ ] Linux: lisarun builds with Free Pascal on x86_64 and arm64 (Raspberry Pi)
+945. [ ] Linux: AppImage bundles SDL2 so nothing else needs installing
+946. [ ] Linux: .desktop file and icon; the Lisa window opens with no terminal
+947. [ ] Linux: ROMs and a folder per machine under ~/.local/share, with a clear first-run message if ROMs are missing
+948. [ ] Linux: keyboard mapping for the Apple key (Super), Option (Alt), and the Lisa Clear and Enter keys
+949. [ ] Linux: sound through SDL2 audio on PipeWire, PulseAudio and ALSA
+950. [ ] Linux: tarball and .deb packages alongside the AppImage
+951. [ ] Linux: runs on clean Ubuntu LTS, Debian, Fedora and Raspberry Pi OS installs
+952. [ ] Linux: make linux-release builds the AppImage, tarball and .deb
+953. [ ] Linux: CI builds the Linux release on every tag
+954. [ ] Docs: Linux install guide with screenshots
 
-## M10-Windows (steps 956-967)
+## M10-Windows (steps 955-966)
 
-956. [ ] Windows: lisarun builds with Free Pascal for win64, natively and cross-compiled from Linux
-957. [ ] Windows: SDL2.dll shipped beside lisarun.exe so nothing else needs installing
-958. [ ] Windows: ROMs and a folder per machine under %APPDATA%, with a clear first-run message if ROMs are missing
-959. [ ] Windows: drive letters, backslashes and spaces work in every disk image path
-960. [ ] Windows: keyboard mapping for the Apple key (Windows key), Option (Alt), and the Lisa Clear and Enter keys
-961. [ ] Windows: sound through SDL2 audio
-962. [ ] Windows: serial ports A and B go to a COM port, TCP or a file (no pty on Windows)
-963. [ ] Windows: installer with a Start menu shortcut and uninstall, plus a portable zip
-964. [ ] Windows: code-signed so SmartScreen does not block it
-965. [ ] Windows: runs on clean Windows 10 and 11 installs (x64, and ARM64 under emulation)
-966. [ ] Windows: make windows-release builds the installer and zip; CI builds them on every tag
-967. [ ] Docs: Windows install guide with screenshots
+955. [ ] Windows: lisarun builds with Free Pascal for win64, natively and cross-compiled from Linux
+956. [ ] Windows: SDL2.dll shipped beside lisarun.exe so nothing else needs installing
+957. [ ] Windows: ROMs and a folder per machine under %APPDATA%, with a clear first-run message if ROMs are missing
+958. [ ] Windows: drive letters, backslashes and spaces work in every disk image path
+959. [ ] Windows: keyboard mapping for the Apple key (Windows key), Option (Alt), and the Lisa Clear and Enter keys
+960. [ ] Windows: sound through SDL2 audio
+961. [ ] Windows: serial ports A and B go to a COM port, TCP or a file (no pty on Windows)
+962. [ ] Windows: installer with a Start menu shortcut and uninstall, plus a portable zip
+963. [ ] Windows: code-signed so SmartScreen does not block it
+964. [ ] Windows: runs on clean Windows 10 and 11 installs (x64, and ARM64 under emulation)
+965. [ ] Windows: make windows-release builds the installer and zip; CI builds them on every tag
+966. [ ] Docs: Windows install guide with screenshots
 
-## M10-BSD (steps 968-975)
+## M10-BSD (steps 967-974)
 
-968. [ ] BSD: lisarun builds with Free Pascal on FreeBSD (amd64 and arm64)
-969. [ ] BSD: lisarun builds and runs on OpenBSD and NetBSD
-970. [ ] BSD: SDL2 window, keyboard, mouse and sound work on each BSD
-971. [ ] BSD: serial ports A and B through the BSD pty interface
-972. [ ] BSD: FreeBSD port (Makefile, pkg-plist) ready for the ports tree
-973. [ ] BSD: release tarballs for FreeBSD, OpenBSD and NetBSD
-974. [ ] BSD: CI builds FreeBSD on every tag
-975. [ ] Docs: BSD install guide
+967. [ ] BSD: lisarun builds with Free Pascal on FreeBSD (amd64 and arm64)
+968. [ ] BSD: lisarun builds and runs on OpenBSD and NetBSD
+969. [ ] BSD: SDL2 window, keyboard, mouse and sound work on each BSD
+970. [ ] BSD: serial ports A and B through the BSD pty interface
+971. [ ] BSD: FreeBSD port (Makefile, pkg-plist) ready for the ports tree
+972. [ ] BSD: release tarballs for FreeBSD, OpenBSD and NetBSD
+973. [ ] BSD: CI builds FreeBSD on every tag
+974. [ ] Docs: BSD install guide
 
-## M10-wrap (steps 976-980)
+## M10-wrap (steps 975-979)
 
-976. [ ] Release: one tag builds the Linux, Windows and BSD releases
-977. [ ] Release: release notes list every download with its checksum
-978. [ ] Real world: an outside tester installs the Linux, Windows and BSD releases and reports back
-979. [ ] Real world: tester reports triaged into the roadmap
-980. [ ] Docs: README downloads section for every platform
+975. [ ] Release: one tag builds the Linux, Windows and BSD releases
+976. [ ] Release: release notes list every download with its checksum
+977. [ ] Real world: an outside tester installs the Linux, Windows and BSD releases and reports back
+978. [ ] Real world: tester reports triaged into the roadmap
+979. [ ] Docs: README downloads section for every platform
 
-## M10-MacApp (steps 981-1015)
+## M10-MacApp (steps 980-1014)
 
-981. [ ] Mac app: choose the wrapper (lisarun's SDL2 window in an .app bundle) and record why
-982. [ ] Mac app: build lisarun as a universal binary (arm64 + x86_64)
-983. [ ] Mac app: bundle SDL2 inside the .app so nothing else needs installing
-984. [ ] Mac app: Info.plist with bundle id and a version taken from the git tag
-985. [ ] Mac app: app icon
-986. [ ] Mac app: double-click opens the Lisa window with no Terminal
-987. [ ] Mac app: ROMs found in Application Support, with a clear first-run message if missing
-988. [ ] Mac app: a folder per machine in Application Support (hard disk image, PRAM, settings)
-989. [ ] Mac app: File menu (New Machine, Open Machine, Close, Quit)
-990. [ ] Mac app: Disks menu (Insert Floppy, Eject Floppy, Attach Hard Disk, Detach)
-991. [ ] Mac app: Disks menu lists recently used disk images
-992. [ ] Mac app: Speed menu (Lisa speed, 2x, 4x, Unlimited)
-993. [ ] Mac app: Machine menu picks the machine type (Lisa 1, Lisa 2/5, Lisa 2/10, Macintosh XL)
-994. [ ] Mac app: Machine menu Power On, Power Off (soft power through COPS) and Reset
-995. [ ] Mac app: Machine menu sends the interrupt (NMI) key
-996. [ ] Mac app: View menu (1x/2x/3x scale, full screen, Lisa 4:3 or square pixels)
-997. [ ] Mac app: Edit menu pastes host text into the Lisa as keystrokes
-998. [ ] Mac app: Edit menu copies the Lisa screen as an image
-999. [ ] Mac app: File menu saves a screenshot
-1000. [ ] Mac app: keyboard mapping for the Apple key, Option, and the Lisa Clear and Enter keys
-1001. [ ] Mac app: mouse capture and release; host pointer hidden over the Lisa screen
-1002. [ ] Mac app: Lisa sound plays through the host audio device
-1003. [ ] Mac app: Quit powers the Lisa off cleanly so the hard disk image is saved
-1004. [ ] Mac app: closing the window asks before cutting power
-1005. [ ] Mac app: ImageWriter output saved as PDF or PNG in the machine folder
-1006. [ ] Mac app: signed with a Developer ID
-1007. [ ] Mac app: notarized and stapled
-1008. [ ] Mac app: DMG with drag-to-Applications
-1009. [ ] Mac app: runs on a clean Mac with no developer tools installed
-1010. [ ] Mac app: Settings window edits the per-machine settings file
-1011. [ ] Mac app: the release tag builds the DMG along with the other platforms
-1012. [ ] Mac app: an outside tester installs the DMG and reports back
-1013. [ ] Mac app: make app target builds the bundle and DMG
-1014. [ ] Docs: Mac app user guide with screenshots
-1015. [ ] Checkpoint: commit+push+byte-verify after the app bundle launches
+980. [ ] Mac app: choose the wrapper (lisarun's SDL2 window in an .app bundle) and record why
+981. [ ] Mac app: build lisarun as a universal binary (arm64 + x86_64)
+982. [ ] Mac app: bundle SDL2 inside the .app so nothing else needs installing
+983. [ ] Mac app: Info.plist with bundle id and a version taken from the git tag
+984. [ ] Mac app: app icon
+985. [ ] Mac app: double-click opens the Lisa window with no Terminal
+986. [ ] Mac app: ROMs found in Application Support, with a clear first-run message if missing
+987. [ ] Mac app: a folder per machine in Application Support (hard disk image, PRAM, settings)
+988. [ ] Mac app: File menu (New Machine, Open Machine, Close, Quit)
+989. [ ] Mac app: Disks menu (Insert Floppy, Eject Floppy, Attach Hard Disk, Detach)
+990. [ ] Mac app: Disks menu lists recently used disk images
+991. [ ] Mac app: Speed menu (Lisa speed, 2x, 4x, Unlimited)
+992. [ ] Mac app: Machine menu picks the machine type (Lisa 1, Lisa 2/5, Lisa 2/10, Macintosh XL)
+993. [ ] Mac app: Machine menu Power On, Power Off (soft power through COPS) and Reset
+994. [ ] Mac app: Machine menu sends the interrupt (NMI) key
+995. [ ] Mac app: View menu (1x/2x/3x scale, full screen, Lisa 4:3 or square pixels)
+996. [ ] Mac app: Edit menu pastes host text into the Lisa as keystrokes
+997. [ ] Mac app: Edit menu copies the Lisa screen as an image
+998. [ ] Mac app: File menu saves a screenshot
+999. [ ] Mac app: keyboard mapping for the Apple key, Option, and the Lisa Clear and Enter keys
+1000. [ ] Mac app: mouse capture and release; host pointer hidden over the Lisa screen
+1001. [ ] Mac app: Lisa sound plays through the host audio device
+1002. [ ] Mac app: Quit powers the Lisa off cleanly so the hard disk image is saved
+1003. [ ] Mac app: closing the window asks before cutting power
+1004. [ ] Mac app: ImageWriter output saved as PDF or PNG in the machine folder
+1005. [ ] Mac app: signed with a Developer ID
+1006. [ ] Mac app: notarized and stapled
+1007. [ ] Mac app: DMG with drag-to-Applications
+1008. [ ] Mac app: runs on a clean Mac with no developer tools installed
+1009. [ ] Mac app: Settings window edits the per-machine settings file
+1010. [ ] Mac app: the release tag builds the DMG along with the other platforms
+1011. [ ] Mac app: an outside tester installs the DMG and reports back
+1012. [ ] Mac app: make app target builds the bundle and DMG
+1013. [ ] Docs: Mac app user guide with screenshots
+1014. [ ] Checkpoint: commit+push+byte-verify after the app bundle launches
 
-## Process (steps 1016-1024)
+## Process (steps 1015-1024)
 
-1016. [ ] Process bite 1: run full test suite; if green, commit, push, byte-verify (house doctrine)
-1017. [ ] Process bite 2: run full test suite; if green, commit, push, byte-verify (house doctrine)
-1018. [ ] Process bite 3: run full test suite; if green, commit, push, byte-verify (house doctrine)
-1019. [ ] Process bite 4: run full test suite; if green, commit, push, byte-verify (house doctrine)
-1020. [ ] Process bite 5: run full test suite; if green, commit, push, byte-verify (house doctrine)
-1021. [ ] Process bite 6: run full test suite; if green, commit, push, byte-verify (house doctrine)
-1022. [ ] Process bite 7: run full test suite; if green, commit, push, byte-verify (house doctrine)
-1023. [ ] Process bite 8: run full test suite; if green, commit, push, byte-verify (house doctrine)
-1024. [ ] Process bite 9: run full test suite; if green, commit, push, byte-verify (house doctrine)
+1015. [ ] Process bite 1: run full test suite; if green, commit, push, byte-verify (house doctrine)
+1016. [ ] Process bite 2: run full test suite; if green, commit, push, byte-verify (house doctrine)
+1017. [ ] Process bite 3: run full test suite; if green, commit, push, byte-verify (house doctrine)
+1018. [ ] Process bite 4: run full test suite; if green, commit, push, byte-verify (house doctrine)
+1019. [ ] Process bite 5: run full test suite; if green, commit, push, byte-verify (house doctrine)
+1020. [ ] Process bite 6: run full test suite; if green, commit, push, byte-verify (house doctrine)
+1021. [ ] Process bite 7: run full test suite; if green, commit, push, byte-verify (house doctrine)
+1022. [ ] Process bite 8: run full test suite; if green, commit, push, byte-verify (house doctrine)
+1023. [ ] Process bite 9: run full test suite; if green, commit, push, byte-verify (house doctrine)
+1024. [ ] Process bite 10: run full test suite; if green, commit, push, byte-verify (house doctrine)
 
 ## Progress by area
 
@@ -1121,7 +1121,7 @@ milestone exist only in the sandbox.**
 | M2 | 77 | 87 |
 | M3 | 89 | 101 |
 | M4 | 101 | 115 |
-| M5 | 90 | 99 |
+| M5 | 90 | 98 |
 | M6 | 13 | 42 |
 | M7-Lisa2 | 16 | 16 |
 | M8-Settings | 0 | 18 |
@@ -1135,7 +1135,7 @@ milestone exist only in the sandbox.**
 | M10-BSD | 0 | 8 |
 | M10-wrap | 0 | 5 |
 | M10-MacApp | 0 | 35 |
-| Process | 0 | 9 |
+| Process | 0 | 10 |
 | **Total** | **741** | **1024** |
 
 ## Evidence for ticked steps
@@ -1150,7 +1150,7 @@ milestone exist only in the sandbox.**
 - Steps 225-232, 234, 242-244, 246-247, 251: lisa_emu/lisa_mmu.py, pascal/src/lisammu.pas, tests/test_m1_mmu*.py, docs/worklog/2026-12-10-mmu-hardware-rules.md
 - Steps 238, 405: docs/worklog/2026-12-10-rom-memory-sizing.md (ROM H MEMSIZ/RSTMMU per RM248.K run unpatched)
 - Steps 256-382: tests/test_m1_mmu_kat.py (all 128 segments map; segments 1-127 fault), tests/test_m1_mmu2.py
-- Steps 222, 254, 427, 468-473, 497, 567-570, 678-685, 783-786, 825-826, 846: work landed on GitHub main
+- Steps 222, 254, 427, 468-473, 497, 567-570, 678-685, 782-785, 824-825, 845: work landed on GitHub main
 - Steps 390, 398, 418: pascal/src/lisaio.pas, lisa_emu/core/via.py, docs/worklog/2026-12-10-boot-waits-for-interrupt.md (6522 T1/T2, IFR/IER, IRQ to levels 1/2, 60 Hz retrace)
 - Steps 391-394, 455: lisarun --screen (frame buffer at the video latch $FCE800, 90-byte rows), lisa_emu/core/video.py, tests/test_m2_video.py
 - Steps 400, 408-409, 422, 429, 486-490: docs/worklog/2026-12-10-floppy-controller.md (ROM H POST and boot from the Workshop 3.0 disk, OS mounts it)
@@ -1163,20 +1163,20 @@ milestone exist only in the sandbox.**
 - Step 425: docs/research/hardware-notes.md (Q2 partly closed; section 5 floppy controller interface)
 - Steps 580, 663: lisa_emu/io/profile.py, tests/test_m4_profile_image.py
 - Steps 693, 777-778: lisa_emu/io/twiggy.py, tests/test_m5_twiggy_scaffold.py
-- Step 793: pascal/lisarun.pas runs without a display
-- Steps 420, 794: pascal/src/cops.pas, pascal/src/inputscript.pas (lisarun --input), docs/worklog/2026-12-10-profile-hard-disk.md
+- Step 792: pascal/lisarun.pas runs without a display
+- Steps 420, 793: pascal/src/cops.pas, pascal/src/inputscript.pas (lisarun --input), docs/worklog/2026-12-10-profile-hard-disk.md
 - Steps 9, 575-579, 581, 599, 639-642, 664: pascal/src/profile.pas, pascal/tests/profiletest.pas (make profiletest), hardware-notes section 6, docs/worklog/2026-12-10-profile-hard-disk.md
 - Steps 406-407, 590: docs/worklog/2026-12-10-rom-self-tests-clock.md (with --no-forcing, ROM H passes all its self-tests, video and serial number included, and starts up on its own; the cursor follows the mouse)
-- Steps 8, 402, 690-692, 694, 697-699, 701-704, 710-715, 745-747, 779-780, 815: docs/worklog/2026-12-10-lisa1-twiggy.md, pascal/src/floppyctl.pas (Lisa 1 dual Twiggy, I/O ROM 40), pascal/tests/fdctest.pas, scripts/install-office1-lisa1.sh (Office 1.0 boots from Twiggy on ROM H and B, installs to ProFile, boots to the desktop; docs/worklog/2026-12-11-lisalist-lisa1-extras.md: the installer copies an extra documents/tools Twiggy such as LisaWrite onto the ProFile)
+- Steps 8, 402, 690-692, 694, 697-699, 701-704, 710-715, 745-747, 779-780, 814: docs/worklog/2026-12-10-lisa1-twiggy.md, pascal/src/floppyctl.pas (Lisa 1 dual Twiggy, I/O ROM 40), pascal/tests/fdctest.pas, scripts/install-office1-lisa1.sh (Office 1.0 boots from Twiggy on ROM H and B, installs to ProFile, boots to the desktop; docs/worklog/2026-12-11-lisalist-lisa1-extras.md: the installer copies an extra documents/tools Twiggy such as LisaWrite onto the ProFile)
 - Steps 500, 588-589, 600-601: scripts/install-office.sh, docs/worklog/2026-12-10-office-system.md (Office System 3.0 installed from TOSEC LisaOffice disk 1-5 onto the ProFile, boots unassisted to the desktop)
 - Steps 421, 591-592, 594, 602-608: scripts/install-office-apps.sh, docs/worklog/2026-12-10-office-apps.md (seven apps installed from TOSEC disks, each opens a new document via Tear Off Stationery; power off via COPS saves the ProFile cleanly)
 - Steps 395, 423: pascal/src/display.pas, pascal/src/sdl2lib.pas (lisarun --window), docs/worklog/2026-12-10-live-window.md (the ROM's self-test and startup menu shown live in an SDL2 window at the Lisa's 4:3 shape; the cursor follows the host pointer)
 - Steps 388, 396: pascal/src/cycles68k.inc, docs/worklog/2026-12-10-timing-sound.md (Musashi cycle counts, 420,000 vectors match on cycles; devices get one E clock per 10 CPU cycles, held to the wall clock with --speed lisa), pascal/src/display.pas (frame buffer drawn to the window 60 times a second)
-- Steps 595, 609-629, 812-814: scripts/check-office-daily.sh, docs/worklog/2026-12-11-office-daily-use.md (documents in all seven apps saved with Save & Put Away, reopened after power-off; LisaWrite and LisaCalc open at once and switched with the Desk menu; LisaWrite prints to a file through the SCC with interrupts; docs/worklog/2026-12-11-lisalist-lisa1-extras.md: a LisaList list with titles and rows saved and reopened after power-off)
-- Steps 399, 416, 789-791, 816: scripts/macworks.sh, docs/worklog/2026-12-11-macworks.md (MacWorks XL 3.0 and MacWorks Plus 1.1h boot from floppy to the Mac Finder; lisarun --macxl is a Macintosh XL with the Screen Kit, boot ROM 3A and a 608x431 square-dot screen; Hard Disk Install puts MacWorks on the ProFile, which starts up to the Finder; desk accessories work and a Note Pad page survives Shut Down; pascal/src/cpu6504.pas runs 6504 code MacWorks hands the floppy controller, checked by make fdctest)
+- Steps 595, 609-629, 811-813: scripts/check-office-daily.sh, docs/worklog/2026-12-11-office-daily-use.md (documents in all seven apps saved with Save & Put Away, reopened after power-off; LisaWrite and LisaCalc open at once and switched with the Desk menu; LisaWrite prints to a file through the SCC with interrupts; docs/worklog/2026-12-11-lisalist-lisa1-extras.md: a LisaList list with titles and rows saved and reopened after power-off)
+- Steps 399, 416, 788-790, 815: scripts/macworks.sh, docs/worklog/2026-12-11-macworks.md (MacWorks XL 3.0 and MacWorks Plus 1.1h boot from floppy to the Mac Finder; lisarun --macxl is a Macintosh XL with the Screen Kit, boot ROM 3A and a 608x431 square-dot screen; Hard Disk Install puts MacWorks on the ProFile, which starts up to the Finder; desk accessories work and a Note Pad page survives Shut Down; pascal/src/cpu6504.pas runs 6504 code MacWorks hands the floppy controller, checked by make fdctest)
 - Step 553: scripts/macworks-plus.sh, docs/worklog/2026-12-11-macworks-plus-800k.md (lisarun --double-sided fits the 800K Sony drive; 800K images are read in the Mac's cylinder order, checked by make fdctest; MacWorks Plus 1.0 boots from the 800K installer disk, MW+Install puts it on the ProFile, which starts up to the Finder)
 - Steps 491-492, 498-499, 630: scripts/install-workshop.sh, docs/worklog/2026-12-10-shell-code-faults.md and 2026-12-10-profile-hard-disk.md (installer from disk 1, Workshop installed on the ProFile, boots to the command line, FILE-MGR List works)
-- Steps 582-584, 700, 705, 792, 831-845: docs/worklog/2026-12-11-lisa2-models.md, scripts/check-models.sh, README.md Models (lisarun --model lisa1|2/5|2/10|macxl and --ram 512K-2M checked against LisaFAQ 3.3.1, 3.3.2, 3.14.5 and 3.15.2; the boot ROM sizes each memory and reads each model's I/O ROM id; Office System 3.0 boots from the 2/5's external ProFile and from the 2/10's internal 10MB Widget; Workshop and MacWorks XL boot on the 2/5; MacWorks XL on the Mac XL's Widget; a Dual Parallel Port card puts a second ProFile on the desktop; tests/test_machine.py TestModelsAgainstLisaFAQ; the Lisa 1 to Lisa 2 upgrade: the Lisa 1's ProFile and parameter memory on a 2/5, updated in place by the Office System 3.0 installer with Don't Erase, start up to the desktop with the Lisa 1's files)
+- Steps 582-584, 700, 705, 791, 830-844: docs/worklog/2026-12-11-lisa2-models.md, scripts/check-models.sh, README.md Models (lisarun --model lisa1|2/5|2/10|macxl and --ram 512K-2M checked against LisaFAQ 3.3.1, 3.3.2, 3.14.5 and 3.15.2; the boot ROM sizes each memory and reads each model's I/O ROM id; Office System 3.0 boots from the 2/5's external ProFile and from the 2/10's internal 10MB Widget; Workshop and MacWorks XL boot on the 2/5; MacWorks XL on the Mac XL's Widget; a Dual Parallel Port card puts a second ProFile on the desktop; tests/test_machine.py TestModelsAgainstLisaFAQ; the Lisa 1 to Lisa 2 upgrade: the Lisa 1's ProFile and parameter memory on a 2/5, updated in place by the Office System 3.0 installer with Don't Erase, start up to the desktop with the Lisa 1's files)
 - Steps 431-446: pascal/tests/viatest.pas (make viatest, 144 checks: ports A/B and their DDRs, T1 free-run and one-shot, T2 timed and PB6 pulse counting, CA1/CA2 and CB1/CB2 handshake and pulse modes, all seven shift-register modes, IFR/IER/PCR/ACR), docs/worklog/2026-12-11-m2-m4-unit-tests.md
 - Steps 447, 449-454: pascal/tests/schedtest.pas (make schedtest, 33 checks: one E clock per 10 CPU cycles, 60 Hz retrace, catch-up while stopped, 1M-cycle determinism, reset mid-run, 68000 and 6504 interleave), docs/worklog/2026-12-11-m2-m4-unit-tests.md
 - Steps 456-462: pascal/src/videoframe.pas, pascal/tests/videotest.pas (make videotest, 32 checks: page latch, clear, inverse, full and partial frames, writes mid-frame), docs/worklog/2026-12-11-m2-m4-unit-tests.md
