@@ -10,6 +10,10 @@
             [--speed turbo|lisa|cycles] [--sound FILE.wav]
             [--window] [--scale N] [--no-audio] [--printer FILE]
 
+  lisarun --help lists the options; the command line is read with
+  ArgParse (third_party/python_to_pascal), which reports a bad option or
+  value with the usage line and exit status 2.
+
   --profile prints the 40 busiest PCs and the exceptions taken; --dump prints
   logical memory (hex ADDR:LEN, supervisor view) after the run; --mmu prints
   every segment that is not invalid; --watch reports each write to a logical
@@ -90,7 +94,7 @@ program lisarun;
 
 {$mode objfpc}{$H+}{$R-}{$Q-}
 
-uses SysUtils, Classes, DateUtils, Math, m68k, lisammu, machine, bringup, floppyctl, inputscript, speaker,
+uses SysUtils, Classes, DateUtils, Math, ArgParse, m68k, lisammu, machine, bringup, floppyctl, inputscript, speaker,
   display;
 
 var
@@ -176,66 +180,193 @@ begin
   if best = 0 then ;
 end;
 
+procedure ParseCommandLine;
+{ The options, read with ArgParse (third_party/python_to_pascal): it gives
+  --help, the usage line and the errors (exit 2) from these definitions. }
+var
+  P: TArgumentParser;
+  Args: TParsedArguments;
+  roms: TMutuallyExclusiveGroup;
+  argv: TStringArray;
+  s: string;
+  k: Integer;
+  lo, len: LongWord;
+
+  procedure Opt(const Name, Metavar, Help: string; Kind: TArgumentType = atString);
+  var A: TArgument;
+  begin
+    A := P.AddArgument(Name);
+    A.Metavar := Metavar; A.HelpText := Help; A.ArgType := Kind;
+  end;
+
+  procedure Flag(const Name, Help: string);
+  var A: TArgument;
+  begin
+    A := P.AddArgument(Name);
+    A.Action := aaStoreTrue; A.HelpText := Help;
+  end;
+
+  procedure Fail(const Msg: string);
+  begin
+    Write(StdErr, P.FormatUsage);
+    WriteLn(StdErr, P.Prog, ': error: ', Msg);
+    Halt(2);
+  end;
+
+  { hex ADDR:LEN, as --dump and --watch take it }
+  procedure HexRange(const Name, Spec: string; out Addr, Len: LongWord);
+  var c: Integer; a, n: LongInt;
+  begin
+    c := Pos(':', Spec);
+    if not ((c > 1) and TryStrToInt('$' + Copy(Spec, 1, c - 1), a) and
+            TryStrToInt('$' + Copy(Spec, c + 1, MaxInt), n) and (n > 0)) then
+      Fail('argument ' + Name + ': expected hex ADDR:LEN, got ''' + Spec + '''');
+    Addr := LongWord(a); Len := LongWord(n);
+  end;
+
+  function ClockOk(const S: string): Boolean;
+  begin
+    Result := ((Length(S) = 10) or ((Length(S) = 16) and (S[11] = 'T') and (S[14] = ':'))) and
+      (S[5] = '-') and (S[8] = '-') and
+      (StrToIntDef(Copy(S, 1, 4), 0) >= 1980) and (StrToIntDef(Copy(S, 1, 4), 0) <= 1995) and
+      (StrToIntDef(Copy(S, 6, 2), 0) in [1..12]) and (StrToIntDef(Copy(S, 9, 2), 0) in [1..31]) and
+      ((Length(S) = 10) or ((StrToIntDef(Copy(S, 12, 2), -1) in [0..23]) and
+                            (StrToIntDef(Copy(S, 15, 2), -1) in [0..59])));
+  end;
+
+begin
+  P := TArgumentParser.Create('lisarun',
+    'Boot a Lisa 2 from ROM H and a floppy image, a Lisa 1 with its two ' +
+    'Twiggy drives, or a Macintosh XL.',
+    'The comment at the top of pascal/lisarun.pas describes each option in full.',
+    '', '-', True, False);
+  try
+    Flag('--lisa1', 'make the machine a Lisa 1 (Twiggy drives, I/O ROM 40)');
+    roms := P.AddMutuallyExclusiveGroup;
+    with roms.AddArgument('--macxl') do
+    begin
+      Action := aaStoreTrue;
+      HelpText := 'make the machine a Macintosh XL (boot ROM 3A, Screen Kit screen)';
+    end;
+    with roms.AddArgument('--boot-rom') do
+    begin
+      Metavar := 'REV'; HelpText := 'boot ROM revision: B, C, D, F, H (default) or 3A';
+    end;
+    Opt('--io-rom', 'REV', 'Lisa 1 I/O ROM: F gives 341-0138-F''s id, others D/E''s');
+    Opt('--pram', 'FILE', 'keep the parameter memory in FILE (loaded at power on, saved after)');
+    Opt('--disk', 'PATH', 'floppy image (the upper drive on a Lisa 1)');
+    Opt('--disk2', 'PATH', 'floppy image for a Lisa 1''s lower drive');
+    Opt('--hd', 'FILE', 'attach a 5 MB ProFile, its image in FILE');
+    Flag('--hd-log', 'print each ProFile handshake and block');
+    Flag('--boot-hd', 'start up from the hard disk, not the floppy');
+    Opt('--rom-dir', 'DIR', 'where the ROM images are (default images/roms/lisa)');
+    Flag('--no-forcing', 'leave out the boot forcing');
+    Flag('--no-fdc', 'leave out the floppy controller (as the Python reference does)');
+    Opt('--steps', 'N', 'steps to run (default 8000000; no limit with --window)', atInteger);
+    with P.AddArgument('--speed') do
+    begin
+      Choices := Strings(['turbo', 'lisa', 'cycles']);
+      HelpText := 'timing: turbo (default), lisa (a real Lisa''s speed; the default with --window) or cycles';
+    end;
+    Flag('--fixed-clock', 'start the clock at 1984 day 1 00:00');
+    Opt('--clock', 'YYYY-MM-DD[THH:MM]', 'set the clock (1980-1995)');
+    Opt('--input', 'FILE', 'run a script of keyboard and mouse events (see inputscript.pas)');
+    Opt('--screen', 'FILE.pbm', 'save the screen as a PBM image after the run');
+    Opt('--sound', 'FILE.wav', 'record the speaker to a WAV file');
+    Opt('--printer', 'FILE', 'attach a printer to serial port A that saves what it gets to FILE');
+    Flag('--window', 'show the screen live in a window (SDL2)');
+    Opt('--scale', 'N', 'window size (1 = 720x546)', atInteger);
+    Flag('--no-audio', 'keep the window quiet');
+    Flag('--trace', 'write one line per step (the lockstep format)');
+    Opt('--trace-from', 'N', 'trace from step N on', atInteger);
+    Flag('--profile', 'print the busiest PCs and the exceptions taken');
+    with P.AddArgument('--dump') do
+    begin
+      Action := aaAppend; Metavar := 'ADDR:LEN';
+      HelpText := 'print logical memory (hex) after the run; may be given more than once';
+    end;
+    Opt('--watch', 'ADDR:LEN', 'report each write to a logical range (hex)');
+    Flag('--mmu', 'print every segment that is not invalid');
+    Flag('--exceptions', 'print each bus error and exception other than interrupts and TRAPs');
+    Flag('--fdc-log', 'print each floppy controller command');
+    Flag('--cops-log', 'print each COPS command');
+
+    argv := nil;
+    SetLength(argv, ParamCount);
+    for k := 1 to ParamCount do argv[k - 1] := ParamStr(k);
+    Args := P.ParseArgsOrExit(argv);
+    try
+      lisa1 := Args.GetBoolean('lisa1');
+      if Args.GetBoolean('macxl') then bootRom := '3A';
+      if Args.IsSet('boot_rom') then bootRom := UpperCase(Args.GetString('boot_rom'));
+      if Args.IsSet('io_rom') then
+        if UpperCase(Args.GetString('io_rom')) = 'F' then M.Bus.IO.Fdc.TwiggyRomId := $52
+        else M.Bus.IO.Fdc.TwiggyRomId := TW_ROM_ID;
+      pramFile := Args.GetString('pram');
+      if Args.IsSet('disk') then begin disk := Args.GetString('disk'); diskGiven := True; end;
+      disk2 := Args.GetString('disk2');
+      hdFile := Args.GetString('hd');
+      hdLog := Args.GetBoolean('hd_log');
+      if Args.GetBoolean('boot_hd') then BootFromHardDisk := True;
+      if Args.IsSet('rom_dir') then romDir := Args.GetString('rom_dir');
+      if Args.GetBoolean('no_forcing') then forcing := False;
+      if Args.GetBoolean('no_fdc') then M.Bus.IO.FdcEnabled := False;
+      if Args.IsSet('steps') then
+      begin
+        if Args.GetInteger('steps') < 0 then Fail('argument --steps: must not be negative');
+        steps := QWord(Args.GetInteger('steps')); stepsGiven := True;
+      end;
+      speed := Args.GetString('speed');
+      fixedClock := Args.GetBoolean('fixed_clock');
+      clockArg := Args.GetString('clock');
+      if (clockArg <> '') and not ClockOk(clockArg) then
+        Fail('argument --clock: expected YYYY-MM-DD[THH:MM] in 1980-1995, got ''' + clockArg + '''');
+      inputFile := Args.GetString('input');
+      screenFile := Args.GetString('screen');
+      soundFile := Args.GetString('sound');
+      printerFile := Args.GetString('printer');
+      useWindow := Args.GetBoolean('window');
+      if Args.IsSet('scale') then
+      begin
+        if Args.GetInteger('scale') < 1 then Fail('argument --scale: must be 1 or more');
+        scale := Args.GetInteger('scale');
+      end;
+      noAudio := Args.GetBoolean('no_audio');
+      if Args.GetBoolean('trace') then M.Trace := True;
+      if Args.IsSet('trace_from') then
+      begin
+        if Args.GetInteger('trace_from') < 0 then Fail('argument --trace-from: must not be negative');
+        M.Trace := True; M.TraceFrom := QWord(Args.GetInteger('trace_from'));
+      end;
+      if Args.GetBoolean('profile') then begin M.Profile := True; SetLength(M.PCCount, $1000000); end;
+      dumps := Args.GetList('dump');
+      for s in dumps do HexRange('--dump', s, lo, len);
+      if Args.IsSet('watch') then
+      begin
+        HexRange('--watch', Args.GetString('watch'), lo, len);
+        M.Bus.WatchLo := lo;
+        M.Bus.WatchHi := lo + len - 1;
+        M.Bus.WatchCpu := M.Cpu;
+      end;
+      showMmu := Args.GetBoolean('mmu');
+      M.Cpu.ExcLog := Args.GetBoolean('exceptions');
+      M.Bus.IO.Fdc.Log := Args.GetBoolean('fdc_log');
+      M.Bus.IO.Cops.Log := Args.GetBoolean('cops_log');
+    finally
+      Args.Free;
+    end;
+  finally
+    P.Free;
+  end;
+end;
+
 begin
   steps := 8000000;
   disk := GetUserDir + 'mirrors/bitsavers-lisa/bits/workshop_3.0/688-0036_Pascal_Workshop_3.0_1.dc42';
   romDir := 'images/roms/lisa';
   forcing := True;
   M := TLisaMachine.Create;
-  i := 1;
-  while i <= ParamCount do
-  begin
-    if ParamStr(i) = '--trace' then M.Trace := True
-    else if ParamStr(i) = '--lisa1' then lisa1 := True
-    else if ParamStr(i) = '--macxl' then bootRom := '3A'
-    else if (ParamStr(i) = '--pram') and (i < ParamCount) then begin Inc(i); pramFile := ParamStr(i); end
-    else if (ParamStr(i) = '--disk2') and (i < ParamCount) then begin Inc(i); disk2 := ParamStr(i); end
-    else if (ParamStr(i) = '--boot-rom') and (i < ParamCount) then begin Inc(i); bootRom := UpperCase(ParamStr(i)); end
-    else if (ParamStr(i) = '--io-rom') and (i < ParamCount) then
-    begin
-      Inc(i);
-      if UpperCase(ParamStr(i)) = 'F' then M.Bus.IO.Fdc.TwiggyRomId := $52
-      else M.Bus.IO.Fdc.TwiggyRomId := TW_ROM_ID;
-    end
-    else if (ParamStr(i) = '--trace-from') and (i < ParamCount) then begin Inc(i); M.Trace := True; M.TraceFrom := StrToQWord(ParamStr(i)); end
-    else if ParamStr(i) = '--profile' then begin M.Profile := True; SetLength(M.PCCount, $1000000); end
-    else if (ParamStr(i) = '--dump') and (i < ParamCount) then begin Inc(i); SetLength(dumps, Length(dumps) + 1); dumps[High(dumps)] := ParamStr(i); end
-    else if ParamStr(i) = '--mmu' then showMmu := True
-    else if (ParamStr(i) = '--screen') and (i < ParamCount) then begin Inc(i); screenFile := ParamStr(i); end
-    else if ParamStr(i) = '--no-fdc' then M.Bus.IO.FdcEnabled := False
-    else if ParamStr(i) = '--exceptions' then M.Cpu.ExcLog := True
-    else if (ParamStr(i) = '--input') and (i < ParamCount) then begin Inc(i); inputFile := ParamStr(i); end
-    else if (ParamStr(i) = '--hd') and (i < ParamCount) then begin Inc(i); hdFile := ParamStr(i); end
-    else if ParamStr(i) = '--hd-log' then hdLog := True
-    else if ParamStr(i) = '--fixed-clock' then fixedClock := True
-    else if (ParamStr(i) = '--clock') and (i < ParamCount) then begin Inc(i); clockArg := ParamStr(i); end
-    else if ParamStr(i) = '--boot-hd' then BootFromHardDisk := True
-    else if (ParamStr(i) = '--speed') and (i < ParamCount) then begin Inc(i); speed := ParamStr(i); end
-    else if (ParamStr(i) = '--sound') and (i < ParamCount) then begin Inc(i); soundFile := ParamStr(i); end
-    else if ParamStr(i) = '--window' then useWindow := True
-    else if (ParamStr(i) = '--scale') and (i < ParamCount) then begin Inc(i); scale := StrToInt(ParamStr(i)); end
-    else if ParamStr(i) = '--no-audio' then noAudio := True
-    else if (ParamStr(i) = '--printer') and (i < ParamCount) then begin Inc(i); printerFile := ParamStr(i); end
-    else if ParamStr(i) = '--cops-log' then M.Bus.IO.Cops.Log := True
-    else if ParamStr(i) = '--fdc-log' then M.Bus.IO.Fdc.Log := True
-    else if (ParamStr(i) = '--watch') and (i < ParamCount) then
-    begin
-      Inc(i);
-      M.Bus.WatchLo := StrToInt('$' + Copy(ParamStr(i), 1, Pos(':', ParamStr(i)) - 1));
-      M.Bus.WatchHi := M.Bus.WatchLo + LongWord(StrToInt('$' + Copy(ParamStr(i), Pos(':', ParamStr(i)) + 1, 255))) - 1;
-      M.Bus.WatchCpu := M.Cpu;
-    end
-    else if ParamStr(i) = '--no-forcing' then forcing := False
-    else if (ParamStr(i) = '--steps') and (i < ParamCount) then begin Inc(i); steps := StrToQWord(ParamStr(i)); stepsGiven := True; end
-    else if (ParamStr(i) = '--disk') and (i < ParamCount) then begin Inc(i); disk := ParamStr(i); diskGiven := True; end
-    else if (ParamStr(i) = '--rom-dir') and (i < ParamCount) then begin Inc(i); romDir := ParamStr(i); end
-    else
-    begin
-      WriteLn(StdErr, 'usage: lisarun [--lisa1] [--macxl] [--pram FILE] [--boot-rom REV] [--io-rom REV] [--disk PATH] [--disk2 PATH] [--steps N] [--trace] [--trace-from N] [--profile] [--dump ADDR:LEN] [--watch ADDR:LEN] [--mmu] [--rom-dir DIR] [--no-forcing] [--no-fdc] [--fdc-log] [--cops-log] [--exceptions] [--screen FILE.pbm] [--input FILE] [--hd FILE] [--hd-log] [--boot-hd] [--fixed-clock] [--clock YYYY-MM-DD[THH:MM]] [--speed turbo|lisa|cycles] [--sound FILE.wav] [--window] [--scale N] [--no-audio]');
-      Halt(2);
-    end;
-    Inc(i);
-  end;
+  ParseCommandLine;
   SetTextBuf(Output, outBuf, SizeOf(outBuf));
   if useWindow then
   begin
@@ -243,12 +374,7 @@ begin
     if not stepsGiven then steps := High(QWord);
   end;
   if speed = 'lisa' then begin M.CycleTiming := True; M.RealTime := True; end
-  else if speed = 'cycles' then M.CycleTiming := True
-  else if (speed <> '') and (speed <> 'turbo') then
-  begin
-    WriteLn(StdErr, 'lisarun: --speed is turbo, lisa or cycles');
-    Halt(2);
-  end;
+  else if speed = 'cycles' then M.CycleTiming := True;
   if (soundFile <> '') or (useWindow and not noAudio) then
   begin
     M.Bus.IO.Speaker := TSpeaker.Create;

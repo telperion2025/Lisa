@@ -64,6 +64,16 @@ against it instruction by instruction, and `pascal/tests/musashi_vectors.c`
 links it to generate the random test vectors that check the Free Pascal
 68000 core. It is a test reference only; the emulator itself does not use it.
 
+### python_to_pascal
+
+`pascal/lisarun.pas` reads its command line with ArgParse, a Free Pascal
+translation of CPython's `argparse` from the project owner's
+[python_to_pascal](https://github.com/telperion2025/python_to_pascal)
+repository, copied unchanged into `third_party/python_to_pascal/` with its
+shared-types unit PyTypes. ArgParse is derived from CPython (Copyright (c)
+Python Software Foundation) and stays under the PSF License Version 2; its
+licence text and change summary are kept alongside it.
+
 ## Documentation and preservation
 
 - **Apple Computer**, for the Lisa hardware manuals, the boot ROM source

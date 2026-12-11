@@ -28,6 +28,8 @@ documentation. It does not cover third-party material stored in this
 repository, which keeps its own terms:
 
 - third_party/musashi/  Musashi 68000 core, (c) Karl Stenerud; see its readme.txt
+- third_party/python_to_pascal/  ArgParse.pas (a translation of CPython's
+  argparse: PSF-2.0) and PyTypes.pas (MIT); see its NOTICE.md
 - images/roms/          Apple boot and I/O ROM images
 - images/source/        Apple Lisa OS and related source code
 - images/ (other)       disk images and other software
