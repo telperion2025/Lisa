@@ -933,7 +933,9 @@ begin
     Cops.Tick;
     if Cops.Crdy then Via2.IrbIn := Via2.IrbIn or $40
     else Via2.IrbIn := Via2.IrbIn and not $40;
-    if ((Via2.Ifr and $02) = 0) and Cops.HasByte then
+    { The gap to the next byte runs once the 68000 has taken this one. }
+    if (Via2.Ifr and $02) <> 0 then Cops.HoldGap
+    else if Cops.HasByte then
     begin
       Via2.IraIn := Cops.Take;
       Via2.Ifr := Via2.Ifr or $02;

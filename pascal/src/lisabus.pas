@@ -28,7 +28,7 @@ unit lisabus;
 
 interface
 
-uses SysUtils, m68k, lisammu, lisaio;
+uses SysUtils, m68k, lisammu, lisaio, floppyctl;
 
 const
   PHYS_SIZE = $1000000;
@@ -126,6 +126,19 @@ begin
   end;
 end;
 
+{ The floppy controller's RAM is on the low (odd) byte lane: a word or
+  long access at an even address reads or writes the byte at the next odd
+  address with D0-D7, and the even byte is not connected [C, hardware
+  manual: the shared RAM is at odd addresses; Xenix's boot loader writes
+  go and command bytes with one long write to $FCC000 and reads the
+  clamped byte with a word read of $FCC040]. Other devices keep the
+  address as it is. }
+function WordLane(Phys: LongWord): LongWord; inline;
+begin
+  if (Phys >= FDC_BASE) and (Phys <= FDC_LAST) and not Odd(Phys) then Result := Phys + 1
+  else Result := Phys;
+end;
+
 function TLisaBus.ReadN(Addr: LongWord; N: Integer; Sup: Boolean; Fetch: Boolean): LongWord;
 var phys, mask, v: LongWord; i: Integer; iov: Integer; dirty: Boolean;
 begin
@@ -144,15 +157,15 @@ begin
         model; the Python reference makes one access. }
       if (N = 4) and IO.FdcEnabled then
       begin
-        iov := IO.Read(phys);
+        iov := IO.Read(WordLane(phys));
         if iov >= 0 then
         begin
           v := LongWord(iov) and $FFFF;
-          iov := IO.Read(phys + 2);
+          iov := IO.Read(WordLane(phys + 2));
           if iov >= 0 then Exit((v shl 16) or (LongWord(iov) and $FFFF));
         end;
       end;
-      iov := IO.Read(phys);
+      if N = 2 then iov := IO.Read(WordLane(phys)) else iov := IO.Read(phys);
       if iov >= 0 then Exit(LongWord(iov) and mask);
     end;
   end
@@ -202,13 +215,14 @@ begin
     raise EM68kBusError.Create(Addr, True);
   if (N = 4) and IO.FdcEnabled and (phys >= $FC0000) then
   begin
-    if IO.Write(phys, Value shr 16) then
+    if IO.Write(WordLane(phys), Value shr 16) then
     begin
-      IO.Write(phys + 2, Value and $FFFF);
+      IO.Write(WordLane(phys + 2), Value and $FFFF);
       Exit;
     end;
   end
-  else if IO.Write(phys, Value) then Exit;
+  else if (N = 2) and IO.Write(WordLane(phys), Value) then Exit
+  else if (N <> 2) and IO.Write(phys, Value) then Exit;
   if (phys >= RamBytes) and (phys < $200000) then Exit;
   { ROM: each 16 KB mirror from $FE0000 is write-protected as a whole. }
   if (phys >= ROM_BASE) and ((phys and $3FFF) + LongWord(N) - 1 <= $3FFF) then Exit;
