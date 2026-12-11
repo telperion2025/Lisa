@@ -545,67 +545,7 @@ add("M9-wrap", [
 ])
 
 # ---------------------------------------------------------------
-# P. M10: Linux release (11)
-# ---------------------------------------------------------------
-add("M10-Linux", [
-    "Linux: lisarun builds with Free Pascal on x86_64 and arm64 (Raspberry Pi)",
-    "Linux: AppImage bundles SDL2 so nothing else needs installing",
-    "Linux: .desktop file and icon; the Lisa window opens with no terminal",
-    "Linux: ROMs and a folder per machine under ~/.local/share, with a clear first-run message if ROMs are missing",
-    "Linux: keyboard mapping for the Apple key (Super), Option (Alt), and the Lisa Clear and Enter keys",
-    "Linux: sound through SDL2 audio on PipeWire, PulseAudio and ALSA",
-    "Linux: tarball and .deb packages alongside the AppImage",
-    "Linux: runs on clean Ubuntu LTS, Debian, Fedora and Raspberry Pi OS installs",
-    "Linux: make linux-release builds the AppImage, tarball and .deb",
-    "Linux: CI builds the Linux release on every tag",
-    "Docs: Linux install guide with screenshots",
-])
-
-# ---------------------------------------------------------------
-# Q. M10: Windows release (12)
-# ---------------------------------------------------------------
-add("M10-Windows", [
-    "Windows: lisarun builds with Free Pascal for win64, natively and cross-compiled from Linux",
-    "Windows: SDL2.dll shipped beside lisarun.exe so nothing else needs installing",
-    "Windows: ROMs and a folder per machine under %APPDATA%, with a clear first-run message if ROMs are missing",
-    "Windows: drive letters, backslashes and spaces work in every disk image path",
-    "Windows: keyboard mapping for the Apple key (Windows key), Option (Alt), and the Lisa Clear and Enter keys",
-    "Windows: sound through SDL2 audio",
-    "Windows: serial ports A and B go to a COM port, TCP or a file (no pty on Windows)",
-    "Windows: installer with a Start menu shortcut and uninstall, plus a portable zip",
-    "Windows: code-signed so SmartScreen does not block it",
-    "Windows: runs on clean Windows 10 and 11 installs (x64, and ARM64 under emulation)",
-    "Windows: make windows-release builds the installer and zip; CI builds them on every tag",
-    "Docs: Windows install guide with screenshots",
-])
-
-# ---------------------------------------------------------------
-# R. M10: BSD release (8)
-# ---------------------------------------------------------------
-add("M10-BSD", [
-    "BSD: lisarun builds with Free Pascal on FreeBSD (amd64 and arm64)",
-    "BSD: lisarun builds and runs on OpenBSD and NetBSD",
-    "BSD: SDL2 window, keyboard, mouse and sound work on each BSD",
-    "BSD: serial ports A and B through the BSD pty interface",
-    "BSD: FreeBSD port (Makefile, pkg-plist) ready for the ports tree",
-    "BSD: release tarballs for FreeBSD, OpenBSD and NetBSD",
-    "BSD: CI builds FreeBSD on every tag",
-    "Docs: BSD install guide",
-])
-
-# ---------------------------------------------------------------
-# S. M10: release wrap for Linux, Windows and BSD (5)
-# ---------------------------------------------------------------
-add("M10-wrap", [
-    "Release: one tag builds the Linux, Windows and BSD releases",
-    "Release: release notes list every download with its checksum",
-    "Real world: an outside tester installs the Linux, Windows and BSD releases and reports back",
-    "Real world: tester reports triaged into the roadmap",
-    "Docs: README downloads section for every platform",
-])
-
-# ---------------------------------------------------------------
-# T. M10: the Mac app, done last on purpose (35)
+# P. M10: the Mac app, first of the releases (35)
 # ---------------------------------------------------------------
 add("M10-MacApp", [
     "Mac app: choose the wrapper (lisarun's SDL2 window in an .app bundle) and record why",
@@ -643,6 +583,66 @@ add("M10-MacApp", [
     "Mac app: make app target builds the bundle and DMG",
     "Docs: Mac app user guide with screenshots",
     "Checkpoint: commit+push+byte-verify after the app bundle launches",
+])
+
+# ---------------------------------------------------------------
+# Q. M10: Linux release (11)
+# ---------------------------------------------------------------
+add("M10-Linux", [
+    "Linux: lisarun builds with Free Pascal on x86_64 and arm64 (Raspberry Pi)",
+    "Linux: AppImage bundles SDL2 so nothing else needs installing",
+    "Linux: .desktop file and icon; the Lisa window opens with no terminal",
+    "Linux: ROMs and a folder per machine under ~/.local/share, with a clear first-run message if ROMs are missing",
+    "Linux: keyboard mapping for the Apple key (Super), Option (Alt), and the Lisa Clear and Enter keys",
+    "Linux: sound through SDL2 audio on PipeWire, PulseAudio and ALSA",
+    "Linux: tarball and .deb packages alongside the AppImage",
+    "Linux: runs on clean Ubuntu LTS, Debian, Fedora and Raspberry Pi OS installs",
+    "Linux: make linux-release builds the AppImage, tarball and .deb",
+    "Linux: CI builds the Linux release on every tag",
+    "Docs: Linux install guide with screenshots",
+])
+
+# ---------------------------------------------------------------
+# R. M10: Windows release (12)
+# ---------------------------------------------------------------
+add("M10-Windows", [
+    "Windows: lisarun builds with Free Pascal for win64, natively and cross-compiled from Linux",
+    "Windows: SDL2.dll shipped beside lisarun.exe so nothing else needs installing",
+    "Windows: ROMs and a folder per machine under %APPDATA%, with a clear first-run message if ROMs are missing",
+    "Windows: drive letters, backslashes and spaces work in every disk image path",
+    "Windows: keyboard mapping for the Apple key (Windows key), Option (Alt), and the Lisa Clear and Enter keys",
+    "Windows: sound through SDL2 audio",
+    "Windows: serial ports A and B go to a COM port, TCP or a file (no pty on Windows)",
+    "Windows: installer with a Start menu shortcut and uninstall, plus a portable zip",
+    "Windows: code-signed so SmartScreen does not block it",
+    "Windows: runs on clean Windows 10 and 11 installs (x64, and ARM64 under emulation)",
+    "Windows: make windows-release builds the installer and zip; CI builds them on every tag",
+    "Docs: Windows install guide with screenshots",
+])
+
+# ---------------------------------------------------------------
+# S. M10: BSD release (8)
+# ---------------------------------------------------------------
+add("M10-BSD", [
+    "BSD: lisarun builds with Free Pascal on FreeBSD (amd64 and arm64)",
+    "BSD: lisarun builds and runs on OpenBSD and NetBSD",
+    "BSD: SDL2 window, keyboard, mouse and sound work on each BSD",
+    "BSD: serial ports A and B through the BSD pty interface",
+    "BSD: FreeBSD port (Makefile, pkg-plist) ready for the ports tree",
+    "BSD: release tarballs for FreeBSD, OpenBSD and NetBSD",
+    "BSD: CI builds FreeBSD on every tag",
+    "Docs: BSD install guide",
+])
+
+# ---------------------------------------------------------------
+# T. M10: release wrap for Linux, Windows and BSD (5)
+# ---------------------------------------------------------------
+add("M10-wrap", [
+    "Release: one tag builds the Linux, Windows and BSD releases",
+    "Release: release notes list every download with its checksum",
+    "Real world: an outside tester installs the Linux, Windows and BSD releases and reports back",
+    "Real world: tester reports triaged into the roadmap",
+    "Docs: README downloads section for every platform",
 ])
 
 # ---------------------------------------------------------------
@@ -1041,8 +1041,8 @@ out.append("")
 out.append("The design-spec milestones (M0-M6), then the Lisa 2 family")
 out.append("models (M7), polish for everyday use (M8: settings, disk swapping")
 out.append("and real-world testing in lisarun's own window), Unix (M9: Xenix")
-out.append("and UniPlus) and releases (M10: Linux, Windows and BSD, then the")
-out.append("Mac app last of all), divided into exactly 1024 bite-sized, checkable steps,")
+out.append("and UniPlus) and releases (M10: the Mac app, then Linux, Windows")
+out.append("and BSD), divided into exactly 1024 bite-sized, checkable steps,")
 out.append("per the house doctrine of one meaningful bite per commit:")
 out.append("**commit and push to GitHub early and often; never let a")
 out.append("milestone exist only in the sandbox.**")

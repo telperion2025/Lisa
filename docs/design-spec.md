@@ -99,7 +99,7 @@ Design decisions:
 - **M7 — Lisa 2 family.** `--model lisa1|2/5|2/10|macxl`, memory sizes, the Widget and the parallel-port card.
 - **M8 — Everyday use.** Settings file, disk swapping in lisarun's window, real-world testing.
 - **M9 — Unix.** Microsoft Xenix and UniPlus.
-- **M10 — Releases.** Linux, Windows and BSD builds and releases, then the Mac app, done last on purpose.
+- **M10 — Releases.** The Mac app, then Linux, Windows and BSD builds and releases.
 
 Step-by-step progress is in `docs/roadmap-1024.md`.
 
