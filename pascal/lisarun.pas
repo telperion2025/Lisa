@@ -8,7 +8,7 @@
             [--screen FILE.pbm] [--input FILE] [--hd FILE] [--hd-log]
             [--boot-hd] [--fixed-clock] [--clock YYYY-MM-DD[THH:MM]]
             [--speed turbo|lisa|cycles] [--sound FILE.wav]
-            [--window] [--scale N] [--no-audio]
+            [--window] [--scale N] [--no-audio] [--printer FILE]
 
   --profile prints the 40 busiest PCs and the exceptions taken; --dump prints
   logical memory (hex ADDR:LEN, supervisor view) after the run; --mmu prints
@@ -50,6 +50,12 @@
   plays in the window first (host input is ignored until its last event),
   then the window stays live. Without --window, nothing needs SDL2.
 
+  --printer attaches a printer to serial port A that is always ready and
+  saves every byte the Lisa sends it to FILE (print to file: the Office
+  System's Imagewriter driver sends ImageWriter codes; see
+  scripts/imagewriter-to-png.py). Without it nothing is on the port, and
+  a print job waits in the queue as it would on a Lisa with no printer.
+
   --trace writes one line per step to standard output (the lockstep format,
   see machine.pas); the summary goes to standard error.
 
@@ -67,7 +73,7 @@ program lisarun;
 
 {$mode objfpc}{$H+}{$R-}{$Q-}
 
-uses SysUtils, DateUtils, Math, m68k, lisammu, machine, bringup, floppyctl, inputscript, speaker,
+uses SysUtils, Classes, DateUtils, Math, m68k, lisammu, machine, bringup, floppyctl, inputscript, speaker,
   display;
 
 var
@@ -87,6 +93,8 @@ var
   ms: Int64;
   outBuf: array[0..1 shl 20 - 1] of Char;
   dumps: array of string;
+  printerFile: string;
+  printer: TFileStream;
   showMmu: Boolean;
 
 procedure DumpMemory(const Spec: string);
@@ -188,6 +196,7 @@ begin
     else if ParamStr(i) = '--window' then useWindow := True
     else if (ParamStr(i) = '--scale') and (i < ParamCount) then begin Inc(i); scale := StrToInt(ParamStr(i)); end
     else if ParamStr(i) = '--no-audio' then noAudio := True
+    else if (ParamStr(i) = '--printer') and (i < ParamCount) then begin Inc(i); printerFile := ParamStr(i); end
     else if ParamStr(i) = '--cops-log' then M.Bus.IO.Cops.Log := True
     else if ParamStr(i) = '--fdc-log' then M.Bus.IO.Fdc.Log := True
     else if (ParamStr(i) = '--watch') and (i < ParamCount) then
@@ -290,6 +299,11 @@ begin
         StrToInt(Copy(clockArg, 6, 2)), StrToInt(Copy(clockArg, 9, 2))) +
         EncodeTime(StrToIntDef(Copy(clockArg, 12, 2), 0), StrToIntDef(Copy(clockArg, 15, 2), 0), 0, 0))
     else if not fixedClock then M.Bus.IO.Cops.SetClockFromHost;
+    if printerFile <> '' then
+    begin
+      printer := TFileStream.Create(printerFile, fmCreate);
+      M.Bus.IO.Scc.Printer := printer;
+    end;
     if hdFile <> '' then
     begin
       M.Bus.IO.AttachHardDisk(hdFile);
@@ -339,6 +353,12 @@ begin
   with M.Bus.IO.Fdc do
     WriteLn(StdErr, Format('floppy controller: %d commands, %d sectors read, %d written; IST %.2x IMSK %.2x',
       [Commands, DiskReads, DiskWrites, Ram[ST_IST], Ram[ST_IMSK]]));
+  if printer <> nil then
+  begin
+    WriteLn(StdErr, Format('printer: %d bytes saved to %s', [printer.Size, printerFile]));
+    M.Bus.IO.Scc.Printer := nil;
+    printer.Free;
+  end;
   if screenFile <> '' then SaveScreen(M, screenFile);
   if M.Profile then DumpProfile;
   for i := 0 to High(dumps) do DumpMemory(dumps[i]);

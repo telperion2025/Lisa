@@ -13,7 +13,7 @@ and often; never let a milestone exist only in the sandbox.**
 - A step is ticked `[x]` only when the code, tests or worklogs on
   main show it done; the evidence for each is listed at the end.
 
-**Progress: 478 of 1024 steps done.**
+**Progress: 501 of 1024 steps done.**
 
 
 ## M0-closure (steps 1-16)
@@ -630,7 +630,7 @@ and often; never let a milestone exist only in the sandbox.**
 592. [x] Desktop: document create via menu
 593. [ ] Desktop: environment switch window
 594. [x] Desktop: shutdown/reboot cycle works
-595. [ ] Kernel: task-switching behaviour sanity (two apps)
+595. [x] Kernel: task-switching behaviour sanity (two apps)
 596. [ ] Kernel: memory-relocation sanity under MMU (with maps observed)
 597. [ ] Perf: desktop interactivity budget
 598. [ ] Docs: M4 notes (Q5 closed)
@@ -644,27 +644,27 @@ and often; never let a milestone exist only in the sandbox.**
 606. [x] M4 app launch: LisaProject
 607. [x] M4 app launch: LisaList
 608. [x] M4 app launch: LisaTerminal
-609. [ ] M4 app exercise: LisaWrite - create and save document
-610. [ ] M4 app exercise: LisaCalc - create and save document
-611. [ ] M4 app exercise: LisaDraw - create and save document
-612. [ ] M4 app exercise: LisaGraph - create and save document
-613. [ ] M4 app exercise: LisaProject - create and save document
-614. [ ] M4 app exercise: LisaList - create and save document
-615. [ ] M4 app exercise: LisaTerminal - create and save document
-616. [ ] M4 app exercise: LisaWrite - reopen saved document
-617. [ ] M4 app exercise: LisaCalc - reopen saved document
-618. [ ] M4 app exercise: LisaDraw - reopen saved document
-619. [ ] M4 app exercise: LisaGraph - reopen saved document
-620. [ ] M4 app exercise: LisaProject - reopen saved document
-621. [ ] M4 app exercise: LisaList - reopen saved document
-622. [ ] M4 app exercise: LisaTerminal - reopen saved document
-623. [ ] M4 app exercise: LisaWrite - quit cleanly
-624. [ ] M4 app exercise: LisaCalc - quit cleanly
-625. [ ] M4 app exercise: LisaDraw - quit cleanly
-626. [ ] M4 app exercise: LisaGraph - quit cleanly
-627. [ ] M4 app exercise: LisaProject - quit cleanly
-628. [ ] M4 app exercise: LisaList - quit cleanly
-629. [ ] M4 app exercise: LisaTerminal - quit cleanly
+609. [x] M4 app exercise: LisaWrite - create and save document
+610. [x] M4 app exercise: LisaCalc - create and save document
+611. [x] M4 app exercise: LisaDraw - create and save document
+612. [x] M4 app exercise: LisaGraph - create and save document
+613. [x] M4 app exercise: LisaProject - create and save document
+614. [x] M4 app exercise: LisaList - create and save document
+615. [x] M4 app exercise: LisaTerminal - create and save document
+616. [x] M4 app exercise: LisaWrite - reopen saved document
+617. [x] M4 app exercise: LisaCalc - reopen saved document
+618. [x] M4 app exercise: LisaDraw - reopen saved document
+619. [x] M4 app exercise: LisaGraph - reopen saved document
+620. [x] M4 app exercise: LisaProject - reopen saved document
+621. [x] M4 app exercise: LisaList - reopen saved document
+622. [x] M4 app exercise: LisaTerminal - reopen saved document
+623. [x] M4 app exercise: LisaWrite - quit cleanly
+624. [x] M4 app exercise: LisaCalc - quit cleanly
+625. [x] M4 app exercise: LisaDraw - quit cleanly
+626. [x] M4 app exercise: LisaGraph - quit cleanly
+627. [x] M4 app exercise: LisaProject - quit cleanly
+628. [x] M4 app exercise: LisaList - quit cleanly
+629. [x] M4 app exercise: LisaTerminal - quit cleanly
 630. [x] M4 Workshop: disk 1 boots
 631. [ ] M4 Workshop: disk 2 boots
 632. [ ] M4 Workshop: disk 3 boots
@@ -719,7 +719,7 @@ and often; never let a milestone exist only in the sandbox.**
 681. [x] M4 checkpoint: interim push 4
 682. [x] M4 checkpoint: interim push 5
 683. [x] M4 checkpoint: interim push 6
-684. [ ] M4 checkpoint: interim push 7
+684. [x] M4 checkpoint: interim push 7
 685. [ ] M4 checkpoint: interim push 8
 686. [ ] M4 checkpoint: interim push 9
 687. [ ] M4 checkpoint: interim push 10
@@ -1080,11 +1080,11 @@ and often; never let a milestone exist only in the sandbox.**
 | M1-wrap | 0 | 4 |
 | M2 | 45 | 87 |
 | M3 | 28 | 101 |
-| M4 | 36 | 115 |
+| M4 | 59 | 115 |
 | M5 | 27 | 125 |
 | M6 | 3 | 89 |
 | Process | 0 | 121 |
-| **Total** | **478** | **1024** |
+| **Total** | **501** | **1024** |
 
 ## Evidence for ticked steps
 
@@ -1098,7 +1098,7 @@ and often; never let a milestone exist only in the sandbox.**
 - Steps 225-232, 234, 242-244, 246-247, 251: lisa_emu/lisa_mmu.py, pascal/src/lisammu.pas, tests/test_m1_mmu*.py, docs/worklog/2026-12-10-mmu-hardware-rules.md
 - Steps 238, 405: docs/worklog/2026-12-10-rom-memory-sizing.md (ROM H MEMSIZ/RSTMMU per RM248.K run unpatched)
 - Steps 256-382: tests/test_m1_mmu_kat.py (all 128 segments map; segments 1-127 fault), tests/test_m1_mmu2.py
-- Steps 222, 254, 427, 468-473, 497, 567-570, 678-683, 783-784: work landed on GitHub main
+- Steps 222, 254, 427, 468-473, 497, 567-570, 678-684, 783-784: work landed on GitHub main
 - Steps 390, 398, 418: pascal/src/lisaio.pas, lisa_emu/core/via.py, docs/worklog/2026-12-10-boot-waits-for-interrupt.md (6522 T1/T2, IFR/IER, IRQ to levels 1/2, 60 Hz retrace)
 - Steps 391-394, 455: lisarun --screen (frame buffer at the video latch $FCE800, 90-byte rows), lisa_emu/core/video.py, tests/test_m2_video.py
 - Steps 400, 408-409, 422, 429, 486-490: docs/worklog/2026-12-10-floppy-controller.md (ROM H POST and boot from the Workshop 3.0 disk, OS mounts it)
@@ -1120,4 +1120,5 @@ and often; never let a milestone exist only in the sandbox.**
 - Steps 421, 591-592, 594, 602-608: scripts/install-office-apps.sh, docs/worklog/2026-12-10-office-apps.md (seven apps installed from TOSEC disks, each opens a new document via Tear Off Stationery; power off via COPS saves the ProFile cleanly)
 - Steps 395, 423: pascal/src/display.pas, pascal/src/sdl2lib.pas (lisarun --window), docs/worklog/2026-12-10-live-window.md (the ROM's self-test and startup menu shown live in an SDL2 window at the Lisa's 4:3 shape; the cursor follows the host pointer)
 - Steps 388, 396: pascal/src/cycles68k.inc, docs/worklog/2026-12-10-timing-sound.md (Musashi cycle counts, 420,000 vectors match on cycles; devices get one E clock per 10 CPU cycles, held to the wall clock with --speed lisa), pascal/src/display.pas (frame buffer drawn to the window 60 times a second)
+- Steps 595, 609-629: scripts/check-office-daily.sh, docs/worklog/2026-12-11-office-daily-use.md (documents in all seven apps saved with Save & Put Away, reopened after power-off; LisaWrite and LisaCalc open at once and switched with the Desk menu; LisaWrite prints to a file through the SCC with interrupts)
 - Steps 491-492, 498-499, 630: scripts/install-workshop.sh, docs/worklog/2026-12-10-shell-code-faults.md and 2026-12-10-profile-hard-disk.md (installer from disk 1, Workshop installed on the ProFile, boots to the command line, FILE-MGR List works)
