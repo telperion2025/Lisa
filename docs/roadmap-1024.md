@@ -16,7 +16,7 @@ milestone exist only in the sandbox.**
 - A step is ticked `[x]` only when the code, tests or worklogs on
   main show it done; the evidence for each is listed at the end.
 
-**Progress: 531 of 1024 steps done.**
+**Progress: 711 of 1024 steps done.**
 
 
 ## M0-closure (steps 1-16)
@@ -463,38 +463,38 @@ milestone exist only in the sandbox.**
 428. [ ] Perf: frame-zero time budget profile
 429. [x] Regression: automated ROM-POST script
 430. [ ] Regression: automated video-screenshot comparison
-431. [ ] M2 VIA unit: port A reads
-432. [ ] M2 VIA unit: port B reads
-433. [ ] M2 VIA unit: port A writes
-434. [ ] M2 VIA unit: port B writes
-435. [ ] M2 VIA unit: data direction registers
-436. [ ] M2 VIA unit: timer 1 free-run
-437. [ ] M2 VIA unit: timer 1 one-shot
-438. [ ] M2 VIA unit: timer 2 counting
-439. [ ] M2 VIA unit: timer interrupts
-440. [ ] M2 VIA unit: CA1/CA2 handshake
-441. [ ] M2 VIA unit: CB1/CB2 handshake
-442. [ ] M2 VIA unit: shift register
-443. [ ] M2 VIA unit: IFR flag set/clear
-444. [ ] M2 VIA unit: IER enable/disable
-445. [ ] M2 VIA unit: peripheral control register
-446. [ ] M2 VIA unit: aux control register
-447. [ ] M2 scheduler unit: cycle budget accounting
+431. [x] M2 VIA unit: port A reads
+432. [x] M2 VIA unit: port B reads
+433. [x] M2 VIA unit: port A writes
+434. [x] M2 VIA unit: port B writes
+435. [x] M2 VIA unit: data direction registers
+436. [x] M2 VIA unit: timer 1 free-run
+437. [x] M2 VIA unit: timer 1 one-shot
+438. [x] M2 VIA unit: timer 2 counting
+439. [x] M2 VIA unit: timer interrupts
+440. [x] M2 VIA unit: CA1/CA2 handshake
+441. [x] M2 VIA unit: CB1/CB2 handshake
+442. [x] M2 VIA unit: shift register
+443. [x] M2 VIA unit: IFR flag set/clear
+444. [x] M2 VIA unit: IER enable/disable
+445. [x] M2 VIA unit: peripheral control register
+446. [x] M2 VIA unit: aux control register
+447. [x] M2 scheduler unit: cycle budget accounting
 448. [x] M2 scheduler unit: event ordering determinism
-449. [ ] M2 scheduler unit: refresh event rate
-450. [ ] M2 scheduler unit: idle catch-up behavior
-451. [ ] M2 scheduler unit: long-run stability (1M cycles)
-452. [ ] M2 scheduler unit: reset mid-run
-453. [ ] M2 scheduler unit: two-CPU interleave sanity
-454. [ ] M2 scheduler unit: clock ratio 10:1 (E clock)
+449. [x] M2 scheduler unit: refresh event rate
+450. [x] M2 scheduler unit: idle catch-up behavior
+451. [x] M2 scheduler unit: long-run stability (1M cycles)
+452. [x] M2 scheduler unit: reset mid-run
+453. [x] M2 scheduler unit: two-CPU interleave sanity
+454. [x] M2 scheduler unit: clock ratio 10:1 (E clock)
 455. [x] M2 video unit: stride math
-456. [ ] M2 video unit: page register switch
-457. [ ] M2 video unit: latch behaviour
-458. [ ] M2 video unit: clear screen
-459. [ ] M2 video unit: inverse video
-460. [ ] M2 video unit: full-frame write
-461. [ ] M2 video unit: partial-line writes
-462. [ ] M2 video unit: refresh vs mid-frame writes
+456. [x] M2 video unit: page register switch
+457. [x] M2 video unit: latch behaviour
+458. [x] M2 video unit: clear screen
+459. [x] M2 video unit: inverse video
+460. [x] M2 video unit: full-frame write
+461. [x] M2 video unit: partial-line writes
+462. [x] M2 video unit: refresh vs mid-frame writes
 463. [x] M2 boot trace: record first 16 ROM PC addresses
 464. [x] M2 boot trace: record first 32 ROM PC addresses
 465. [x] M2 boot trace: record first 64 ROM PC addresses
@@ -512,8 +512,8 @@ milestone exist only in the sandbox.**
 474. [x] Sony: fix 400KB sector/track layout constants from OS driver
 475. [x] Sony: implement DC42 image parser
 476. [x] Sony: implement raw image reader
-477. [ ] Sony: implement GCR decode
-478. [ ] Sony: implement GCR encode (for write tests)
+477. [x] Sony: implement GCR decode
+478. [x] Sony: implement GCR encode (for write tests)
 479. [x] Sony: sector addressing model
 480. [x] Sony: implement IWM-style read/write handshakes at sector level
 481. [ ] Sony: verify read path against LisaEm on identical image
@@ -536,72 +536,72 @@ milestone exist only in the sandbox.**
 498. [x] Checkpoint: commit+push+byte-verify after Workshop prompt reached
 499. [x] Regression: automated boot-to-Workshop script
 500. [x] M3 boot test: Lisa Office System (1984) Disk 1 of 5
-501. [ ] M3 boot test: Lisa Office System (1984) Disk 2 of 5
-502. [ ] M3 boot test: Lisa Office System (1984) Disk 3 of 5
-503. [ ] M3 boot test: Lisa Office System (1984) Disk 4 of 5
-504. [ ] M3 boot test: Lisa Office System (1984) Disk 5 of 5
-505. [ ] M3 boot test: Lisa Office System (1984) Disk 1 of 5 (alt mastering)
-506. [ ] M3 boot test: Lisa Office System (1984) Disk 2 of 5 (alt mastering)
-507. [ ] M3 boot test: Lisa Office System (1984) Disk 3 of 5 (alt mastering)
-508. [ ] M3 boot test: Lisa Office System (1984) Disk 4 of 5 (alt mastering)
-509. [ ] M3 boot test: Lisa Office System (1984) Disk 5 of 5 (alt mastering)
-510. [ ] M3 boot test: Lisa WorkShop (1984) Disk 1 of 9
-511. [ ] M3 boot test: Lisa WorkShop (1984) Disk 2 of 9
-512. [ ] M3 boot test: Lisa WorkShop (1984) Disk 3 of 9
-513. [ ] M3 boot test: Lisa WorkShop (1984) Disk 4 of 9
-514. [ ] M3 boot test: Lisa WorkShop (1984) Disk 5 of 9
-515. [ ] M3 boot test: Lisa WorkShop (1984) Disk 6 of 9
-516. [ ] M3 boot test: Lisa WorkShop (1984) Disk 7 of 9
-517. [ ] M3 boot test: Lisa WorkShop (1984) Disk 8 of 9
-518. [ ] M3 boot test: Lisa WorkShop (1984) Disk 9 of 9
-519. [ ] M3 boot test: LisaWrite (1984) Disk 1 of 2
-520. [ ] M3 boot test: LisaWrite (1984) Disk 2 of 2
-521. [ ] M3 boot test: LisaCalc (1984)
-522. [ ] M3 boot test: LisaDraw (1984)
-523. [ ] M3 boot test: LisaGraph (1984)
-524. [ ] M3 boot test: LisaProject (1984)
-525. [ ] M3 boot test: LisaList (1984)
-526. [ ] M3 boot test: LisaTerminal (1984)
-527. [ ] M3 boot test: LisaTest (1984) Disk 1 of 2
-528. [ ] M3 boot test: LisaTest (1984) Disk 2 of 2
-529. [ ] M3 boot test: LisaGuide (1984)
-530. [ ] M3 boot test: Boot block comparison across Office System disk 1s
-531. [ ] M3 boot test: Boot block comparison across Workshop disk 1
+501. [x] M3 boot test: Lisa Office System (1984) Disk 2 of 5
+502. [x] M3 boot test: Lisa Office System (1984) Disk 3 of 5
+503. [x] M3 boot test: Lisa Office System (1984) Disk 4 of 5
+504. [x] M3 boot test: Lisa Office System (1984) Disk 5 of 5
+505. [x] M3 boot test: Lisa Office System (1984) Disk 1 of 5 (alt mastering)
+506. [x] M3 boot test: Lisa Office System (1984) Disk 2 of 5 (alt mastering)
+507. [x] M3 boot test: Lisa Office System (1984) Disk 3 of 5 (alt mastering)
+508. [x] M3 boot test: Lisa Office System (1984) Disk 4 of 5 (alt mastering)
+509. [x] M3 boot test: Lisa Office System (1984) Disk 5 of 5 (alt mastering)
+510. [x] M3 boot test: Lisa WorkShop (1984) Disk 1 of 9
+511. [x] M3 boot test: Lisa WorkShop (1984) Disk 2 of 9
+512. [x] M3 boot test: Lisa WorkShop (1984) Disk 3 of 9
+513. [x] M3 boot test: Lisa WorkShop (1984) Disk 4 of 9
+514. [x] M3 boot test: Lisa WorkShop (1984) Disk 5 of 9
+515. [x] M3 boot test: Lisa WorkShop (1984) Disk 6 of 9
+516. [x] M3 boot test: Lisa WorkShop (1984) Disk 7 of 9
+517. [x] M3 boot test: Lisa WorkShop (1984) Disk 8 of 9
+518. [x] M3 boot test: Lisa WorkShop (1984) Disk 9 of 9
+519. [x] M3 boot test: LisaWrite (1984) Disk 1 of 2
+520. [x] M3 boot test: LisaWrite (1984) Disk 2 of 2
+521. [x] M3 boot test: LisaCalc (1984)
+522. [x] M3 boot test: LisaDraw (1984)
+523. [x] M3 boot test: LisaGraph (1984)
+524. [x] M3 boot test: LisaProject (1984)
+525. [x] M3 boot test: LisaList (1984)
+526. [x] M3 boot test: LisaTerminal (1984)
+527. [x] M3 boot test: LisaTest (1984) Disk 1 of 2
+528. [x] M3 boot test: LisaTest (1984) Disk 2 of 2
+529. [x] M3 boot test: LisaGuide (1984)
+530. [x] M3 boot test: Boot block comparison across Office System disk 1s
+531. [x] M3 boot test: Boot block comparison across Workshop disk 1
 532. [ ] M3 differential: trace comparison of boot pass 1 vs LisaEm
 533. [ ] M3 differential: trace comparison of boot pass 2 vs LisaEm
 534. [ ] M3 differential: trace comparison of boot pass 3 vs LisaEm
-535. [ ] M3 unit: GCR codec vectors 1
-536. [ ] M3 unit: GCR codec vectors 2
-537. [ ] M3 unit: GCR codec vectors 3
-538. [ ] M3 unit: GCR codec vectors 4
-539. [ ] M3 unit: GCR codec vectors 5
-540. [ ] M3 unit: GCR codec vectors 6
-541. [ ] M3 unit: GCR codec vectors 7
-542. [ ] M3 unit: GCR codec vectors 8
+535. [x] M3 unit: GCR codec vectors 1
+536. [x] M3 unit: GCR codec vectors 2
+537. [x] M3 unit: GCR codec vectors 3
+538. [x] M3 unit: GCR codec vectors 4
+539. [x] M3 unit: GCR codec vectors 5
+540. [x] M3 unit: GCR codec vectors 6
+541. [x] M3 unit: GCR codec vectors 7
+542. [x] M3 unit: GCR codec vectors 8
 543. [x] M3 unit: DC42 header fields 1
-544. [ ] M3 unit: DC42 header fields 2
-545. [ ] M3 unit: DC42 header fields 3
-546. [ ] M3 unit: DC42 header fields 4
-547. [ ] M3 unit: DC42 header fields 5
-548. [ ] M3 unit: DC42 header fields 6
-549. [ ] M3 unit: DC42 header fields 7
-550. [ ] M3 unit: DC42 header fields 8
+544. [x] M3 unit: DC42 header fields 2
+545. [x] M3 unit: DC42 header fields 3
+546. [x] M3 unit: DC42 header fields 4
+547. [x] M3 unit: DC42 header fields 5
+548. [x] M3 unit: DC42 header fields 6
+549. [x] M3 unit: DC42 header fields 7
+550. [x] M3 unit: DC42 header fields 8
 551. [x] M3 unit: sector map consistency 1
 552. [x] M3 unit: sector map consistency 2
 553. [x] M3 unit: sector map consistency 3
-554. [ ] M3 unit: sector map consistency 4
-555. [ ] M3 unit: sector map consistency 5
-556. [ ] M3 unit: sector map consistency 6
-557. [ ] M3 unit: sector map consistency 7
-558. [ ] M3 unit: sector map consistency 8
+554. [x] M3 unit: sector map consistency 4
+555. [x] M3 unit: sector map consistency 5
+556. [x] M3 unit: sector map consistency 6
+557. [x] M3 unit: sector map consistency 7
+558. [x] M3 unit: sector map consistency 8
 559. [x] M3 unit: image write-back integrity 1
-560. [ ] M3 unit: image write-back integrity 2
-561. [ ] M3 unit: image write-back integrity 3
-562. [ ] M3 unit: image write-back integrity 4
-563. [ ] M3 unit: image write-back integrity 5
-564. [ ] M3 unit: image write-back integrity 6
-565. [ ] M3 unit: image write-back integrity 7
-566. [ ] M3 unit: image write-back integrity 8
+560. [x] M3 unit: image write-back integrity 2
+561. [x] M3 unit: image write-back integrity 3
+562. [x] M3 unit: image write-back integrity 4
+563. [x] M3 unit: image write-back integrity 5
+564. [x] M3 unit: image write-back integrity 6
+565. [x] M3 unit: image write-back integrity 7
+566. [x] M3 unit: image write-back integrity 8
 567. [x] M3 checkpoint: interim push 1
 568. [x] M3 checkpoint: interim push 2
 569. [x] M3 checkpoint: interim push 3
@@ -681,38 +681,38 @@ milestone exist only in the sandbox.**
 640. [x] M4 unit: Profile command 2
 641. [x] M4 unit: Profile command 3
 642. [x] M4 unit: Profile command 4
-643. [ ] M4 unit: Profile command 5
-644. [ ] M4 unit: Profile command 6
-645. [ ] M4 unit: Profile command 7
-646. [ ] M4 unit: Profile command 8
-647. [ ] M4 unit: Profile command 9
-648. [ ] M4 unit: Profile command 10
-649. [ ] M4 unit: Profile command 11
-650. [ ] M4 unit: Profile command 12
-651. [ ] M4 unit: Widget command 1
-652. [ ] M4 unit: Widget command 2
-653. [ ] M4 unit: Widget command 3
-654. [ ] M4 unit: Widget command 4
-655. [ ] M4 unit: Widget command 5
-656. [ ] M4 unit: Widget command 6
-657. [ ] M4 unit: Widget command 7
-658. [ ] M4 unit: Widget command 8
-659. [ ] M4 unit: Widget command 9
-660. [ ] M4 unit: Widget command 10
-661. [ ] M4 unit: Widget command 11
-662. [ ] M4 unit: Widget command 12
+643. [x] M4 unit: Profile command 5
+644. [x] M4 unit: Profile command 6
+645. [x] M4 unit: Profile command 7
+646. [x] M4 unit: Profile command 8
+647. [x] M4 unit: Profile command 9
+648. [x] M4 unit: Profile command 10
+649. [x] M4 unit: Profile command 11
+650. [x] M4 unit: Profile command 12
+651. [x] M4 unit: Widget command 1
+652. [x] M4 unit: Widget command 2
+653. [x] M4 unit: Widget command 3
+654. [x] M4 unit: Widget command 4
+655. [x] M4 unit: Widget command 5
+656. [x] M4 unit: Widget command 6
+657. [x] M4 unit: Widget command 7
+658. [x] M4 unit: Widget command 8
+659. [x] M4 unit: Widget command 9
+660. [x] M4 unit: Widget command 10
+661. [x] M4 unit: Widget command 11
+662. [x] M4 unit: Widget command 12
 663. [x] M4 unit: harddisk image integrity 1
 664. [x] M4 unit: harddisk image integrity 2
-665. [ ] M4 unit: harddisk image integrity 3
-666. [ ] M4 unit: harddisk image integrity 4
-667. [ ] M4 unit: harddisk image integrity 5
-668. [ ] M4 unit: harddisk image integrity 6
-669. [ ] M4 unit: harddisk image integrity 7
-670. [ ] M4 unit: harddisk image integrity 8
-671. [ ] M4 unit: harddisk image integrity 9
-672. [ ] M4 unit: harddisk image integrity 10
-673. [ ] M4 unit: harddisk image integrity 11
-674. [ ] M4 unit: harddisk image integrity 12
+665. [x] M4 unit: harddisk image integrity 3
+666. [x] M4 unit: harddisk image integrity 4
+667. [x] M4 unit: harddisk image integrity 5
+668. [x] M4 unit: harddisk image integrity 6
+669. [x] M4 unit: harddisk image integrity 7
+670. [x] M4 unit: harddisk image integrity 8
+671. [x] M4 unit: harddisk image integrity 9
+672. [x] M4 unit: harddisk image integrity 10
+673. [x] M4 unit: harddisk image integrity 11
+674. [x] M4 unit: harddisk image integrity 12
 675. [ ] M4 differential: desktop session trace vs LisaEm, pass 1
 676. [ ] M4 differential: desktop session trace vs LisaEm, pass 2
 677. [ ] M4 differential: desktop session trace vs LisaEm, pass 3
@@ -757,72 +757,72 @@ milestone exist only in the sandbox.**
 713. [x] M5 Twiggy unit: sector 1 read/verify
 714. [x] M5 Twiggy unit: sector 2 read/verify
 715. [x] M5 Twiggy unit: sector 3 read/verify
-716. [ ] M5 Twiggy unit: sector 4 read/verify
-717. [ ] M5 Twiggy unit: sector 5 read/verify
-718. [ ] M5 Twiggy unit: sector 6 read/verify
-719. [ ] M5 Twiggy unit: sector 7 read/verify
-720. [ ] M5 Twiggy unit: sector 8 read/verify
-721. [ ] M5 Twiggy unit: sector 9 read/verify
-722. [ ] M5 Twiggy unit: sector 10 read/verify
-723. [ ] M5 Twiggy unit: sector 11 read/verify
-724. [ ] M5 Twiggy unit: sector 12 read/verify
-725. [ ] M5 Twiggy unit: sector 13 read/verify
-726. [ ] M5 Twiggy unit: sector 14 read/verify
-727. [ ] M5 Twiggy unit: sector 15 read/verify
-728. [ ] M5 Twiggy unit: sector 16 read/verify
-729. [ ] M5 Twiggy unit: sector 17 read/verify
-730. [ ] M5 Twiggy unit: sector 18 read/verify
-731. [ ] M5 Twiggy unit: sector 19 read/verify
-732. [ ] M5 Twiggy unit: sector 20 read/verify
-733. [ ] M5 Twiggy unit: sector 21 read/verify
-734. [ ] M5 Twiggy unit: sector 22 read/verify
-735. [ ] M5 Twiggy unit: sector 23 read/verify
-736. [ ] M5 Twiggy unit: sector 24 read/verify
-737. [ ] M5 Twiggy unit: sector 25 read/verify
-738. [ ] M5 Twiggy unit: sector 26 read/verify
-739. [ ] M5 Twiggy unit: sector 27 read/verify
-740. [ ] M5 Twiggy unit: sector 28 read/verify
-741. [ ] M5 Twiggy unit: sector 29 read/verify
-742. [ ] M5 Twiggy unit: sector 30 read/verify
-743. [ ] M5 Twiggy unit: sector 31 read/verify
-744. [ ] M5 Twiggy unit: sector 32 read/verify
+716. [x] M5 Twiggy unit: sector 4 read/verify
+717. [x] M5 Twiggy unit: sector 5 read/verify
+718. [x] M5 Twiggy unit: sector 6 read/verify
+719. [x] M5 Twiggy unit: sector 7 read/verify
+720. [x] M5 Twiggy unit: sector 8 read/verify
+721. [x] M5 Twiggy unit: sector 9 read/verify
+722. [x] M5 Twiggy unit: sector 10 read/verify
+723. [x] M5 Twiggy unit: sector 11 read/verify
+724. [x] M5 Twiggy unit: sector 12 read/verify
+725. [x] M5 Twiggy unit: sector 13 read/verify
+726. [x] M5 Twiggy unit: sector 14 read/verify
+727. [x] M5 Twiggy unit: sector 15 read/verify
+728. [x] M5 Twiggy unit: sector 16 read/verify
+729. [x] M5 Twiggy unit: sector 17 read/verify
+730. [x] M5 Twiggy unit: sector 18 read/verify
+731. [x] M5 Twiggy unit: sector 19 read/verify
+732. [x] M5 Twiggy unit: sector 20 read/verify
+733. [x] M5 Twiggy unit: sector 21 read/verify
+734. [x] M5 Twiggy unit: sector 22 read/verify
+735. [x] M5 Twiggy unit: sector 23 read/verify
+736. [x] M5 Twiggy unit: sector 24 read/verify
+737. [x] M5 Twiggy unit: sector 25 read/verify
+738. [x] M5 Twiggy unit: sector 26 read/verify
+739. [x] M5 Twiggy unit: sector 27 read/verify
+740. [x] M5 Twiggy unit: sector 28 read/verify
+741. [x] M5 Twiggy unit: sector 29 read/verify
+742. [x] M5 Twiggy unit: sector 30 read/verify
+743. [x] M5 Twiggy unit: sector 31 read/verify
+744. [x] M5 Twiggy unit: sector 32 read/verify
 745. [x] M5 Twiggy unit: command 1
 746. [x] M5 Twiggy unit: command 2
 747. [x] M5 Twiggy unit: command 3
-748. [ ] M5 Twiggy unit: command 4
-749. [ ] M5 Twiggy unit: command 5
-750. [ ] M5 Twiggy unit: command 6
-751. [ ] M5 Twiggy unit: command 7
-752. [ ] M5 Twiggy unit: command 8
-753. [ ] M5 Twiggy unit: command 9
-754. [ ] M5 Twiggy unit: command 10
-755. [ ] M5 Twiggy unit: command 11
-756. [ ] M5 Twiggy unit: command 12
-757. [ ] M5 Twiggy unit: command 13
-758. [ ] M5 Twiggy unit: command 14
-759. [ ] M5 Twiggy unit: command 15
-760. [ ] M5 Twiggy unit: command 16
-761. [ ] M5 Twiggy unit: command 17
-762. [ ] M5 Twiggy unit: command 18
-763. [ ] M5 Twiggy unit: command 19
-764. [ ] M5 Twiggy unit: command 20
-765. [ ] M5 Twiggy unit: command 21
-766. [ ] M5 Twiggy unit: command 22
-767. [ ] M5 Twiggy unit: command 23
-768. [ ] M5 Twiggy unit: command 24
-769. [ ] M5 Twiggy unit: command 25
-770. [ ] M5 Twiggy unit: command 26
-771. [ ] M5 Twiggy unit: command 27
-772. [ ] M5 Twiggy unit: command 28
-773. [ ] M5 Twiggy unit: command 29
-774. [ ] M5 Twiggy unit: command 30
-775. [ ] M5 Twiggy unit: command 31
-776. [ ] M5 Twiggy unit: command 32
+748. [x] M5 Twiggy unit: command 4
+749. [x] M5 Twiggy unit: command 5
+750. [x] M5 Twiggy unit: command 6
+751. [x] M5 Twiggy unit: command 7
+752. [x] M5 Twiggy unit: command 8
+753. [x] M5 Twiggy unit: command 9
+754. [x] M5 Twiggy unit: command 10
+755. [x] M5 Twiggy unit: command 11
+756. [x] M5 Twiggy unit: command 12
+757. [x] M5 Twiggy unit: command 13
+758. [x] M5 Twiggy unit: command 14
+759. [x] M5 Twiggy unit: command 15
+760. [x] M5 Twiggy unit: command 16
+761. [x] M5 Twiggy unit: command 17
+762. [x] M5 Twiggy unit: command 18
+763. [x] M5 Twiggy unit: command 19
+764. [x] M5 Twiggy unit: command 20
+765. [x] M5 Twiggy unit: command 21
+766. [x] M5 Twiggy unit: command 22
+767. [x] M5 Twiggy unit: command 23
+768. [x] M5 Twiggy unit: command 24
+769. [x] M5 Twiggy unit: command 25
+770. [x] M5 Twiggy unit: command 26
+771. [x] M5 Twiggy unit: command 27
+772. [x] M5 Twiggy unit: command 28
+773. [x] M5 Twiggy unit: command 29
+774. [x] M5 Twiggy unit: command 30
+775. [x] M5 Twiggy unit: command 31
+776. [x] M5 Twiggy unit: command 32
 777. [x] M5 Lisa1 unit: drive 1 select behavior
 778. [x] M5 Lisa1 unit: drive 2 select behavior
 779. [x] M5 Lisa1 unit: ROM variant 1 loads
 780. [x] M5 Lisa1 unit: ROM variant 2 loads
-781. [ ] M5 Lisa1 unit: ROM variant 3 loads
+781. [x] M5 Lisa1 unit: ROM variant 3 loads
 782. [ ] M5 Lisa1 unit: ROM variant 4 loads
 783. [x] M5 checkpoint: interim push 1
 784. [x] M5 checkpoint: interim push 2
@@ -893,7 +893,7 @@ milestone exist only in the sandbox.**
 843. [x] Expansion: two ProFiles mounted at once; Office System sees both volumes
 844. [x] Regression: automated boot script per model preset (Lisa 1, 2/5, 2/10, Mac XL)
 845. [x] Docs: model table in the README (ROMs, drives and memory per model)
-846. [ ] Checkpoint: commit+push+byte-verify after the model presets land
+846. [x] Checkpoint: commit+push+byte-verify after the model presets land
 
 ## M8-MacApp (steps 847-878)
 
@@ -1105,12 +1105,12 @@ milestone exist only in the sandbox.**
 | M1-CPU | 185 | 208 |
 | M1-MMU | 145 | 158 |
 | M1-wrap | 0 | 4 |
-| M2 | 47 | 87 |
-| M3 | 29 | 101 |
-| M4 | 63 | 115 |
-| M5 | 30 | 99 |
+| M2 | 77 | 87 |
+| M3 | 89 | 101 |
+| M4 | 93 | 115 |
+| M5 | 89 | 99 |
 | M6 | 8 | 42 |
-| M7-Lisa2 | 15 | 16 |
+| M7-Lisa2 | 16 | 16 |
 | M8-MacApp | 0 | 32 |
 | M8-Settings | 0 | 18 |
 | M8-Disks | 0 | 16 |
@@ -1119,7 +1119,7 @@ milestone exist only in the sandbox.**
 | M9-UniPlus | 0 | 21 |
 | M9-wrap | 0 | 2 |
 | Process | 0 | 46 |
-| **Total** | **531** | **1024** |
+| **Total** | **711** | **1024** |
 
 ## Evidence for ticked steps
 
@@ -1133,7 +1133,7 @@ milestone exist only in the sandbox.**
 - Steps 225-232, 234, 242-244, 246-247, 251: lisa_emu/lisa_mmu.py, pascal/src/lisammu.pas, tests/test_m1_mmu*.py, docs/worklog/2026-12-10-mmu-hardware-rules.md
 - Steps 238, 405: docs/worklog/2026-12-10-rom-memory-sizing.md (ROM H MEMSIZ/RSTMMU per RM248.K run unpatched)
 - Steps 256-382: tests/test_m1_mmu_kat.py (all 128 segments map; segments 1-127 fault), tests/test_m1_mmu2.py
-- Steps 222, 254, 427, 468-473, 497, 567-570, 678-685, 783-785: work landed on GitHub main
+- Steps 222, 254, 427, 468-473, 497, 567-570, 678-685, 783-785, 846: work landed on GitHub main
 - Steps 390, 398, 418: pascal/src/lisaio.pas, lisa_emu/core/via.py, docs/worklog/2026-12-10-boot-waits-for-interrupt.md (6522 T1/T2, IFR/IER, IRQ to levels 1/2, 60 Hz retrace)
 - Steps 391-394, 455: lisarun --screen (frame buffer at the video latch $FCE800, 90-byte rows), lisa_emu/core/video.py, tests/test_m2_video.py
 - Steps 400, 408-409, 422, 429, 486-490: docs/worklog/2026-12-10-floppy-controller.md (ROM H POST and boot from the Workshop 3.0 disk, OS mounts it)
@@ -1160,3 +1160,12 @@ milestone exist only in the sandbox.**
 - Step 553: scripts/macworks-plus.sh, docs/worklog/2026-12-11-macworks-plus-800k.md (lisarun --double-sided fits the 800K Sony drive; 800K images are read in the Mac's cylinder order, checked by make fdctest; MacWorks Plus 1.0 boots from the 800K installer disk, MW+Install puts it on the ProFile, which starts up to the Finder)
 - Steps 491-492, 498-499, 630: scripts/install-workshop.sh, docs/worklog/2026-12-10-shell-code-faults.md and 2026-12-10-profile-hard-disk.md (installer from disk 1, Workshop installed on the ProFile, boots to the command line, FILE-MGR List works)
 - Steps 582-584, 700, 705, 792, 831-845: docs/worklog/2026-12-11-lisa2-models.md, scripts/check-models.sh, README.md Models (lisarun --model lisa1|2/5|2/10|macxl and --ram 512K-2M checked against LisaFAQ 3.3.1, 3.3.2, 3.14.5 and 3.15.2; the boot ROM sizes each memory and reads each model's I/O ROM id; Office System 3.0 boots from the 2/5's external ProFile and from the 2/10's internal 10MB Widget; Workshop and MacWorks XL boot on the 2/5; MacWorks XL on the Mac XL's Widget; a Dual Parallel Port card puts a second ProFile on the desktop; tests/test_machine.py TestModelsAgainstLisaFAQ; the Lisa 1 to Lisa 2 upgrade: the Lisa 1's ProFile and parameter memory on a 2/5, updated in place by the Office System 3.0 installer with Don't Erase, start up to the desktop with the Lisa 1's files)
+- Steps 431-446: pascal/tests/viatest.pas (make viatest, 144 checks: ports A/B and their DDRs, T1 free-run and one-shot, T2 timed and PB6 pulse counting, CA1/CA2 and CB1/CB2 handshake and pulse modes, all seven shift-register modes, IFR/IER/PCR/ACR), docs/worklog/2026-12-11-m2-m4-unit-tests.md
+- Steps 447, 449-454: pascal/tests/schedtest.pas (make schedtest, 33 checks: one E clock per 10 CPU cycles, 60 Hz retrace, catch-up while stopped, 1M-cycle determinism, reset mid-run, 68000 and 6504 interleave), docs/worklog/2026-12-11-m2-m4-unit-tests.md
+- Steps 456-462: pascal/src/videoframe.pas, pascal/tests/videotest.pas (make videotest, 32 checks: page latch, clear, inverse, full and partial frames, writes mid-frame), docs/worklog/2026-12-11-m2-m4-unit-tests.md
+- Steps 477-478, 535-542: pascal/src/gcr.pas, lisa_emu/io/gcr.py, pascal/tests/gcrtest.pas (make gcrtest, 44 checks: the I/O ROM 88 nibble table, address and data fields, fixture vectors shared with tests/test_m3_gcr.py, whole-disk round trips), docs/worklog/2026-12-11-m3-sony-tests.md
+- Steps 544-550, 554-558, 560-566: pascal/src/sonydisk.pas (DC42 checksums and save), pascal/tests/disktest.pas (make disktest, 48 checks over the TOSEC, MacWorks Plus and Twiggy images), tests/test_m3_sony_dc42.py, docs/worklog/2026-12-11-m3-sony-tests.md
+- Steps 501-531: scripts/check-tosec-boots.sh (all 30 TOSEC diskettes through ROM H on a 2/5: the four startup disks leave the ROM and read 200+ sectors; the others are read and refused with the ROM's startup alert; boot blocks compared), docs/worklog/2026-12-11-m3-sony-tests.md
+- Steps 643-662, 665-674: pascal/tests/hdtest.pas (make hdtest, 87 checks: ProFile and Widget commands over the parallel handshake, spare table, state registers, multi-block reads and writes, image load/save, the parallel card's second drive), docs/worklog/2026-12-11-m2-m4-unit-tests.md
+- Steps 716-744, 748-776: pascal/tests/twiggytest.pas (make twiggytest, 371 checks: 29 sector addresses over both drives, both sides and all eight zones read, re-read without checksum, written and read back; every RWTS command and go byte of the Lisa 1 controller and its error paths), docs/worklog/2026-12-11-m5-twiggy-tests.md
+- Step 781: scripts/check-lisa1-roms.sh (a Lisa 1 with boot ROM F, unforced, boots the Office System 1.0 Twiggy to its installer as ROMs H and B do; the C and D dumps fail their own checksum), docs/worklog/2026-12-11-m5-twiggy-tests.md

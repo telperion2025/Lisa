@@ -7,9 +7,9 @@ SRC      := pascal/src
 P2P      := third_party/python_to_pascal
 PASCAL   := $(FPC) $(FPCFLAGS) -FUbuild -FEbuild -Fu$(SRC) -Fu$(P2P)
 
-.PHONY: all test cputest fdctest profiletest serialtest bench lockstep clean
+.PHONY: all test cputest fdctest profiletest serialtest viatest schedtest videotest gcrtest disktest hdtest twiggytest bench lockstep clean
 
-all: build/lisarun build/cpuvec build/cpubench build/fdctest build/profiletest build/serialtest build/musashi_vectors
+all: build/lisarun build/cpuvec build/cpubench build/fdctest build/profiletest build/serialtest build/viatest build/schedtest build/videotest build/gcrtest build/disktest build/hdtest build/twiggytest build/musashi_vectors
 
 build:
 	mkdir -p build
@@ -28,6 +28,31 @@ build/profiletest: pascal/tests/profiletest.pas $(wildcard $(SRC)/*.pas) | build
 
 build/serialtest: pascal/tests/serialtest.pas $(wildcard $(SRC)/*.pas) | build
 	$(PASCAL) $<
+
+build/viatest: pascal/tests/viatest.pas $(wildcard $(SRC)/*.pas) | build
+	$(PASCAL) $<
+
+build/schedtest: pascal/tests/schedtest.pas $(wildcard $(SRC)/*.pas) | build
+	$(PASCAL) $<
+
+build/videotest: pascal/tests/videotest.pas $(wildcard $(SRC)/*.pas) | build
+	$(PASCAL) $<
+
+build/gcrtest: pascal/tests/gcrtest.pas $(wildcard $(SRC)/*.pas) | build
+	$(PASCAL) $<
+
+build/disktest: pascal/tests/disktest.pas $(wildcard $(SRC)/*.pas) | build
+	$(PASCAL) $<
+
+build/hdtest: pascal/tests/hdtest.pas $(wildcard $(SRC)/*.pas) | build
+	$(PASCAL) $<
+
+build/twiggytest: pascal/tests/twiggytest.pas $(wildcard $(SRC)/*.pas) | build
+	$(PASCAL) $<
+
+# The TOSEC disk set, one DC42 image per diskette (M3 tests and boot checks).
+build/disks/tosec/LisaOffice-Disk1of5.image: images/disks/Apple_Lisa_TOSEC_2012_04_23.zip scripts/unpack-tosec.py
+	python3 -I scripts/unpack-tosec.py $< build/disks/tosec
 
 build/cpubench: pascal/tests/cpubench.pas $(SRC)/m68k.pas | build
 	$(PASCAL) $<
@@ -55,7 +80,31 @@ profiletest: build/profiletest
 serialtest: build/serialtest
 	build/serialtest
 
-test: cputest fdctest profiletest serialtest
+# The 6522 VIA, the scheduling of E clocks, and the screen (M2 units).
+viatest: build/viatest
+	build/viatest
+
+schedtest: build/schedtest
+	build/schedtest
+
+videotest: build/videotest
+	build/videotest
+
+# Sony GCR codec, DC42 images and sector maps (M3); ProFile and Widget (M4).
+gcrtest: build/gcrtest build/disks/tosec/LisaOffice-Disk1of5.image
+	build/gcrtest
+
+disktest: build/disktest build/disks/tosec/LisaOffice-Disk1of5.image
+	build/disktest
+
+hdtest: build/hdtest
+	build/hdtest
+
+# The Lisa 1 controller's two Twiggy drives (M5).
+twiggytest: build/twiggytest
+	build/twiggytest
+
+test: cputest fdctest profiletest serialtest viatest schedtest videotest gcrtest disktest hdtest twiggytest
 	python3 -m pytest tests -q -p no:cacheprovider
 
 # Boot trace compared step by step with the Python reference
