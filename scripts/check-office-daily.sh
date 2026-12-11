@@ -10,7 +10,10 @@
 # each driven by a lisarun input script and ended with the power button:
 #
 #   1. Tear off LisaWrite Paper, open it, type a line, Save & Put Away.
-#   2. Open the saved document and Print As Is, to a printer on serial
+#      Tear off LisaList Paper, open it, type two column titles, Show New
+#      List, type two rows, Save & Put Away.
+#   2. Open the saved list and put it away again. Open the saved LisaWrite
+#      document and Print As Is, to a printer on serial
 #      port A that saves what it is sent (lisarun --printer); Set Aside the
 #      document; tear off LisaCalc Paper, open it and type two numbers; go
 #      back to LisaWrite with the Desk menu, which lists both documents as
@@ -66,7 +69,7 @@ run() {                     # run NAME [lisarun options]: script on stdin
 
 cp "$SRC" "$HD"
 
-echo "== 1: write and save a LisaWrite document"
+echo "== 1: write and save a LisaWrite document and a LisaList list"
 {
   echo "60000000 mouseto 0 0"
   tear_off 70 60
@@ -77,13 +80,37 @@ echo "== 1: write and save a LisaWrite document"
   echo "+1 mouseto 0 0"
   menu 100 67               # File/Print, Save & Put Away
   echo "+40000000 screen build/daily-1-saved.pbm"
-  echo "+1 power"
+  # LisaList: a new list opens with the insertion point in the first
+  # column title, and Tab moves to the next. (A click on a title selects
+  # the whole column, which takes no typing; a second click there gives
+  # an insertion point.) After Show New List nothing is selected: click
+  # in the first cell of the first row.
+  echo "+1 mouseto 0 0"
+  tear_off 190 107          # LisaList Paper
+  echo "+80000000 mouseto 400 250"
+  type_text $'Name\tYear'
+  echo "+5000000 mouseto 0 0"
+  menu 310 23               # List, Show New List
+  echo "+30000000 mouseto 40 89"
+  echo "+300000 click"
+  echo "+5000000 mouseto 400 250"
+  type_text $'Lisa\t1983\rMacintosh\t1984\r'
+  echo "+5000000 screen build/daily-1-list.pbm"
+  echo "+1 mouseto 0 0"
+  menu 100 67               # File/Print, Save & Put Away
+  echo "+40000000 power"
 } | run 1
 
-echo "== 2: reopen it, print it, and run LisaCalc beside it"
+echo "== 2: reopen both, print the text, and run LisaCalc beside it"
 rm -f build/daily-print.prn build/daily-print-*.png
 {
-  echo "60000000 mouseto 30 60"   # the saved document, over the pad
+  echo "60000000 mouseto 150 107" # the saved list, over its pad
+  echo "+300000 click"
+  open_selected
+  echo "+100000000 screen build/daily-2-list.pbm"
+  echo "+1 mouseto 0 0"
+  menu 100 67               # File/Print, Save & Put Away
+  echo "+40000000 mouseto 30 60"  # the saved document, over the pad
   echo "+300000 click"
   open_selected
   echo "+100000000 screen build/daily-2-reopened.pbm"

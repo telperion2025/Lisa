@@ -63,7 +63,8 @@ printing checks on a copy of `build/apps-hd.img` in three start-ups
 - LisaList and LisaProject want a selection before typing ("Before
   typing, make a selection"); clicking a LisaList column title at
   60,76 did not make one in these runs, so the LisaList document was
-  saved empty. Worth a look in a later session.
+  saved empty. Worth a look in a later session. (Resolved in
+  2026-12-11-lisalist-lisa1-extras.md: 60,76 is not a title cell.)
 
 ## Checks
 

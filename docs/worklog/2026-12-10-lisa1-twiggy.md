@@ -132,6 +132,8 @@ unchanged.
 
 - The installer's "another diskette with documents and/or tools" step
   ejects the LisaWrite Twiggy at once without copying; not yet looked at.
+  (2026-12-11-lisalist-lisa1-extras.md: it copies when the disk is put in
+  the lower drive at that prompt; master tool disks are still open.)
 - Bit-level Twiggy timing and the real controller ROM (a 6504 core with
   341-0138) [TBD]; where that ROM keeps IMSK, and its drive type byte.
 - Good dumps of boot ROMs C and D.
