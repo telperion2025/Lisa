@@ -3,8 +3,8 @@
 The design-spec milestones (M0-M6), then the Lisa 2 family
 models (M7), polish for everyday use (M8: settings, disk swapping
 and real-world testing in lisarun's own window), Unix (M9: Xenix
-and UniPlus) and releases (M10: Linux, Windows and BSD, then the
-Mac app last of all), divided into exactly 1024 bite-sized, checkable steps,
+and UniPlus) and releases (M10: the Mac app, then Linux, Windows
+and BSD), divided into exactly 1024 bite-sized, checkable steps,
 per the house doctrine of one meaningful bite per commit:
 **commit and push to GitHub early and often; never let a
 milestone exist only in the sandbox.**
@@ -1011,91 +1011,91 @@ milestone exist only in the sandbox.**
 942. [ ] Unix: README section on running Xenix and UniPlus
 943. [ ] Unix: both systems share the hard disk and serial code with Office System (no Unix-only hacks)
 
-## M10-Linux (steps 944-954)
+## M10-MacApp (steps 944-978)
 
-944. [ ] Linux: lisarun builds with Free Pascal on x86_64 and arm64 (Raspberry Pi)
-945. [ ] Linux: AppImage bundles SDL2 so nothing else needs installing
-946. [ ] Linux: .desktop file and icon; the Lisa window opens with no terminal
-947. [ ] Linux: ROMs and a folder per machine under ~/.local/share, with a clear first-run message if ROMs are missing
-948. [ ] Linux: keyboard mapping for the Apple key (Super), Option (Alt), and the Lisa Clear and Enter keys
-949. [ ] Linux: sound through SDL2 audio on PipeWire, PulseAudio and ALSA
-950. [ ] Linux: tarball and .deb packages alongside the AppImage
-951. [ ] Linux: runs on clean Ubuntu LTS, Debian, Fedora and Raspberry Pi OS installs
-952. [ ] Linux: make linux-release builds the AppImage, tarball and .deb
-953. [ ] Linux: CI builds the Linux release on every tag
-954. [ ] Docs: Linux install guide with screenshots
+944. [ ] Mac app: choose the wrapper (lisarun's SDL2 window in an .app bundle) and record why
+945. [ ] Mac app: build lisarun as a universal binary (arm64 + x86_64)
+946. [ ] Mac app: bundle SDL2 inside the .app so nothing else needs installing
+947. [ ] Mac app: Info.plist with bundle id and a version taken from the git tag
+948. [ ] Mac app: app icon
+949. [ ] Mac app: double-click opens the Lisa window with no Terminal
+950. [ ] Mac app: ROMs found in Application Support, with a clear first-run message if missing
+951. [ ] Mac app: a folder per machine in Application Support (hard disk image, PRAM, settings)
+952. [ ] Mac app: File menu (New Machine, Open Machine, Close, Quit)
+953. [ ] Mac app: Disks menu (Insert Floppy, Eject Floppy, Attach Hard Disk, Detach)
+954. [ ] Mac app: Disks menu lists recently used disk images
+955. [ ] Mac app: Speed menu (Lisa speed, 2x, 4x, Unlimited)
+956. [ ] Mac app: Machine menu picks the machine type (Lisa 1, Lisa 2/5, Lisa 2/10, Macintosh XL)
+957. [ ] Mac app: Machine menu Power On, Power Off (soft power through COPS) and Reset
+958. [ ] Mac app: Machine menu sends the interrupt (NMI) key
+959. [ ] Mac app: View menu (1x/2x/3x scale, full screen, Lisa 4:3 or square pixels)
+960. [ ] Mac app: Edit menu pastes host text into the Lisa as keystrokes
+961. [ ] Mac app: Edit menu copies the Lisa screen as an image
+962. [ ] Mac app: File menu saves a screenshot
+963. [ ] Mac app: keyboard mapping for the Apple key, Option, and the Lisa Clear and Enter keys
+964. [ ] Mac app: mouse capture and release; host pointer hidden over the Lisa screen
+965. [ ] Mac app: Lisa sound plays through the host audio device
+966. [ ] Mac app: Quit powers the Lisa off cleanly so the hard disk image is saved
+967. [ ] Mac app: closing the window asks before cutting power
+968. [ ] Mac app: ImageWriter output saved as PDF or PNG in the machine folder
+969. [ ] Mac app: signed with a Developer ID
+970. [ ] Mac app: notarized and stapled
+971. [ ] Mac app: DMG with drag-to-Applications
+972. [ ] Mac app: runs on a clean Mac with no developer tools installed
+973. [ ] Mac app: Settings window edits the per-machine settings file
+974. [ ] Mac app: the release tag builds the DMG along with the other platforms
+975. [ ] Mac app: an outside tester installs the DMG and reports back
+976. [ ] Mac app: make app target builds the bundle and DMG
+977. [ ] Docs: Mac app user guide with screenshots
+978. [ ] Checkpoint: commit+push+byte-verify after the app bundle launches
 
-## M10-Windows (steps 955-966)
+## M10-Linux (steps 979-989)
 
-955. [ ] Windows: lisarun builds with Free Pascal for win64, natively and cross-compiled from Linux
-956. [ ] Windows: SDL2.dll shipped beside lisarun.exe so nothing else needs installing
-957. [ ] Windows: ROMs and a folder per machine under %APPDATA%, with a clear first-run message if ROMs are missing
-958. [ ] Windows: drive letters, backslashes and spaces work in every disk image path
-959. [ ] Windows: keyboard mapping for the Apple key (Windows key), Option (Alt), and the Lisa Clear and Enter keys
-960. [ ] Windows: sound through SDL2 audio
-961. [ ] Windows: serial ports A and B go to a COM port, TCP or a file (no pty on Windows)
-962. [ ] Windows: installer with a Start menu shortcut and uninstall, plus a portable zip
-963. [ ] Windows: code-signed so SmartScreen does not block it
-964. [ ] Windows: runs on clean Windows 10 and 11 installs (x64, and ARM64 under emulation)
-965. [ ] Windows: make windows-release builds the installer and zip; CI builds them on every tag
-966. [ ] Docs: Windows install guide with screenshots
+979. [ ] Linux: lisarun builds with Free Pascal on x86_64 and arm64 (Raspberry Pi)
+980. [ ] Linux: AppImage bundles SDL2 so nothing else needs installing
+981. [ ] Linux: .desktop file and icon; the Lisa window opens with no terminal
+982. [ ] Linux: ROMs and a folder per machine under ~/.local/share, with a clear first-run message if ROMs are missing
+983. [ ] Linux: keyboard mapping for the Apple key (Super), Option (Alt), and the Lisa Clear and Enter keys
+984. [ ] Linux: sound through SDL2 audio on PipeWire, PulseAudio and ALSA
+985. [ ] Linux: tarball and .deb packages alongside the AppImage
+986. [ ] Linux: runs on clean Ubuntu LTS, Debian, Fedora and Raspberry Pi OS installs
+987. [ ] Linux: make linux-release builds the AppImage, tarball and .deb
+988. [ ] Linux: CI builds the Linux release on every tag
+989. [ ] Docs: Linux install guide with screenshots
 
-## M10-BSD (steps 967-974)
+## M10-Windows (steps 990-1001)
 
-967. [ ] BSD: lisarun builds with Free Pascal on FreeBSD (amd64 and arm64)
-968. [ ] BSD: lisarun builds and runs on OpenBSD and NetBSD
-969. [ ] BSD: SDL2 window, keyboard, mouse and sound work on each BSD
-970. [ ] BSD: serial ports A and B through the BSD pty interface
-971. [ ] BSD: FreeBSD port (Makefile, pkg-plist) ready for the ports tree
-972. [ ] BSD: release tarballs for FreeBSD, OpenBSD and NetBSD
-973. [ ] BSD: CI builds FreeBSD on every tag
-974. [ ] Docs: BSD install guide
+990. [ ] Windows: lisarun builds with Free Pascal for win64, natively and cross-compiled from Linux
+991. [ ] Windows: SDL2.dll shipped beside lisarun.exe so nothing else needs installing
+992. [ ] Windows: ROMs and a folder per machine under %APPDATA%, with a clear first-run message if ROMs are missing
+993. [ ] Windows: drive letters, backslashes and spaces work in every disk image path
+994. [ ] Windows: keyboard mapping for the Apple key (Windows key), Option (Alt), and the Lisa Clear and Enter keys
+995. [ ] Windows: sound through SDL2 audio
+996. [ ] Windows: serial ports A and B go to a COM port, TCP or a file (no pty on Windows)
+997. [ ] Windows: installer with a Start menu shortcut and uninstall, plus a portable zip
+998. [ ] Windows: code-signed so SmartScreen does not block it
+999. [ ] Windows: runs on clean Windows 10 and 11 installs (x64, and ARM64 under emulation)
+1000. [ ] Windows: make windows-release builds the installer and zip; CI builds them on every tag
+1001. [ ] Docs: Windows install guide with screenshots
 
-## M10-wrap (steps 975-979)
+## M10-BSD (steps 1002-1009)
 
-975. [ ] Release: one tag builds the Linux, Windows and BSD releases
-976. [ ] Release: release notes list every download with its checksum
-977. [ ] Real world: an outside tester installs the Linux, Windows and BSD releases and reports back
-978. [ ] Real world: tester reports triaged into the roadmap
-979. [ ] Docs: README downloads section for every platform
+1002. [ ] BSD: lisarun builds with Free Pascal on FreeBSD (amd64 and arm64)
+1003. [ ] BSD: lisarun builds and runs on OpenBSD and NetBSD
+1004. [ ] BSD: SDL2 window, keyboard, mouse and sound work on each BSD
+1005. [ ] BSD: serial ports A and B through the BSD pty interface
+1006. [ ] BSD: FreeBSD port (Makefile, pkg-plist) ready for the ports tree
+1007. [ ] BSD: release tarballs for FreeBSD, OpenBSD and NetBSD
+1008. [ ] BSD: CI builds FreeBSD on every tag
+1009. [ ] Docs: BSD install guide
 
-## M10-MacApp (steps 980-1014)
+## M10-wrap (steps 1010-1014)
 
-980. [ ] Mac app: choose the wrapper (lisarun's SDL2 window in an .app bundle) and record why
-981. [ ] Mac app: build lisarun as a universal binary (arm64 + x86_64)
-982. [ ] Mac app: bundle SDL2 inside the .app so nothing else needs installing
-983. [ ] Mac app: Info.plist with bundle id and a version taken from the git tag
-984. [ ] Mac app: app icon
-985. [ ] Mac app: double-click opens the Lisa window with no Terminal
-986. [ ] Mac app: ROMs found in Application Support, with a clear first-run message if missing
-987. [ ] Mac app: a folder per machine in Application Support (hard disk image, PRAM, settings)
-988. [ ] Mac app: File menu (New Machine, Open Machine, Close, Quit)
-989. [ ] Mac app: Disks menu (Insert Floppy, Eject Floppy, Attach Hard Disk, Detach)
-990. [ ] Mac app: Disks menu lists recently used disk images
-991. [ ] Mac app: Speed menu (Lisa speed, 2x, 4x, Unlimited)
-992. [ ] Mac app: Machine menu picks the machine type (Lisa 1, Lisa 2/5, Lisa 2/10, Macintosh XL)
-993. [ ] Mac app: Machine menu Power On, Power Off (soft power through COPS) and Reset
-994. [ ] Mac app: Machine menu sends the interrupt (NMI) key
-995. [ ] Mac app: View menu (1x/2x/3x scale, full screen, Lisa 4:3 or square pixels)
-996. [ ] Mac app: Edit menu pastes host text into the Lisa as keystrokes
-997. [ ] Mac app: Edit menu copies the Lisa screen as an image
-998. [ ] Mac app: File menu saves a screenshot
-999. [ ] Mac app: keyboard mapping for the Apple key, Option, and the Lisa Clear and Enter keys
-1000. [ ] Mac app: mouse capture and release; host pointer hidden over the Lisa screen
-1001. [ ] Mac app: Lisa sound plays through the host audio device
-1002. [ ] Mac app: Quit powers the Lisa off cleanly so the hard disk image is saved
-1003. [ ] Mac app: closing the window asks before cutting power
-1004. [ ] Mac app: ImageWriter output saved as PDF or PNG in the machine folder
-1005. [ ] Mac app: signed with a Developer ID
-1006. [ ] Mac app: notarized and stapled
-1007. [ ] Mac app: DMG with drag-to-Applications
-1008. [ ] Mac app: runs on a clean Mac with no developer tools installed
-1009. [ ] Mac app: Settings window edits the per-machine settings file
-1010. [ ] Mac app: the release tag builds the DMG along with the other platforms
-1011. [ ] Mac app: an outside tester installs the DMG and reports back
-1012. [ ] Mac app: make app target builds the bundle and DMG
-1013. [ ] Docs: Mac app user guide with screenshots
-1014. [ ] Checkpoint: commit+push+byte-verify after the app bundle launches
+1010. [ ] Release: one tag builds the Linux, Windows and BSD releases
+1011. [ ] Release: release notes list every download with its checksum
+1012. [ ] Real world: an outside tester installs the Linux, Windows and BSD releases and reports back
+1013. [ ] Real world: tester reports triaged into the roadmap
+1014. [ ] Docs: README downloads section for every platform
 
 ## Process (steps 1015-1024)
 
@@ -1130,11 +1130,11 @@ milestone exist only in the sandbox.**
 | M9-Xenix | 0 | 21 |
 | M9-UniPlus | 0 | 21 |
 | M9-wrap | 0 | 2 |
+| M10-MacApp | 0 | 35 |
 | M10-Linux | 0 | 11 |
 | M10-Windows | 0 | 12 |
 | M10-BSD | 0 | 8 |
 | M10-wrap | 0 | 5 |
-| M10-MacApp | 0 | 35 |
 | Process | 0 | 10 |
 | **Total** | **741** | **1024** |
 
