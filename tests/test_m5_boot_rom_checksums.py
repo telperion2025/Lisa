@@ -4,8 +4,8 @@ Every boot ROM checks itself at power-on (RM248, and in ROM D at $FE0194):
 the words from $FE0000 are added and rotated left one bit, each in turn,
 and the last word is added without the rotate; the sum must be 0. Dumps
 B, F and H pass. The C and D dumps in images/roms/lisa do not, so they
-are bad dumps (MAME lists Lisa boot ROMs C and D as NO_DUMP), and step 782
-"ROM variant 4 loads" stays open until a good C or D dump turns up.
+are bad dumps (MAME lists Lisa boot ROMs C and D as NO_DUMP). The roadmap
+dropped its fourth Lisa 1 ROM variant step for want of a good dump.
 """
 import sys
 import unittest

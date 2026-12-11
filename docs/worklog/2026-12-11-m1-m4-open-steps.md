@@ -93,3 +93,7 @@ No good dump could be found: MAME's `lisa.cpp` lists boot ROMs C and D as
 Patching the bytes until the sum comes out 0 would be guessing (a single
 changed word can always be found), so the step stays open until someone
 dumps a real C or D pair.
+
+Later the same day the step was dropped from the roadmap at Andrew's
+request: the Lisa 1 now has three ROM variant steps (H, B and F). The
+roadmap stays at 1024 steps, with one more Process bite in its place.

@@ -352,7 +352,7 @@ add("M5", [
 ] + ["M5 Twiggy unit: sector %d read/verify" % i for i in range(1, 33)]
 + ["M5 Twiggy unit: command %d" % i for i in range(1, 33)]
 + ["M5 Lisa1 unit: drive %d select behavior" % i for i in (1, 2)]
-+ ["M5 Lisa1 unit: ROM variant %d loads" % i for i in (1, 2, 3, 4)]
++ ["M5 Lisa1 unit: ROM variant %d loads" % i for i in (1, 2, 3)]
 + ["M5 checkpoint: interim push %d" % i for i in range(1, 7)])
 
 # ---------------------------------------------------------------
