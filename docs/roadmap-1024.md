@@ -16,7 +16,7 @@ milestone exist only in the sandbox.**
 - A step is ticked `[x]` only when the code, tests or worklogs on
   main show it done; the evidence for each is listed at the end.
 
-**Progress: 711 of 1024 steps done.**
+**Progress: 722 of 1024 steps done.**
 
 
 ## M0-closure (steps 1-16)
@@ -32,7 +32,7 @@ milestone exist only in the sandbox.**
 9. [x] Map Profile/Widget driver -> parallel-port protocol in notes
 10. [x] Run scripts/fetch-resources.sh on the dev machine
 11. [x] Collect binary ROM dumps (boot ROM + I/O ROM) into images/roms/
-12. [ ] Record MD5s of all ROM/disk images in docs/checksums.md
+12. [x] Record MD5s of all ROM/disk images in docs/checksums.md
 13. [ ] Build LisaEm locally as the differential runner
 14. [ ] Verify granny-smith boots Lisa OS as second differential runner
 15. [ ] Clear open questions Q1-Q8 or reassign them to owning milestones
@@ -127,7 +127,7 @@ milestone exist only in the sandbox.**
 101. [x] KAT: instruction family - flag rules sweep (X/C/V/N/Z) arithmetic
 102. [x] KAT: instruction family - flag rules sweep for logical ops
 103. [x] KAT: instruction family - byte-order verification (big-endian)
-104. [ ] KAT: instruction family - trace-mode (T-bit) exception
+104. [x] KAT: instruction family - trace-mode (T-bit) exception
 105. [x] KAT: EA matrix MOVE.W Dn -> Dn
 106. [x] KAT: EA matrix MOVE.W Dn -> An
 107. [x] KAT: EA matrix MOVE.W Dn -> (An)
@@ -212,31 +212,31 @@ milestone exist only in the sandbox.**
 186. [x] KAT: EA matrix MOVE.W (d8,PC,Xn) -> -(An)
 187. [x] KAT: EA matrix MOVE.W (d8,PC,Xn) -> (d16,An)
 188. [x] KAT: EA matrix MOVE.W (d8,PC,Xn) -> xxx.W
-189. [ ] KAT: exception/int - Exception: address error
+189. [x] KAT: exception/int - Exception: address error
 190. [x] KAT: exception/int - Exception: illegal instruction
 191. [x] KAT: exception/int - Exception: divide by zero
 192. [x] KAT: exception/int - Exception: CHK trap
 193. [x] KAT: exception/int - Exception: TRAPV
 194. [x] KAT: exception/int - Exception: privilege violation
-195. [ ] KAT: exception/int - Exception: trace
-196. [ ] KAT: exception/int - Interrupt autovectors priority levels 1-7
+195. [x] KAT: exception/int - Exception: trace
+196. [x] KAT: exception/int - Interrupt autovectors priority levels 1-7
 197. [x] KAT: exception/int - SR supervisor-bit transitions
 198. [x] KAT: exception/int - SR interrupt-mask changes
 199. [x] KAT: exception/int - Exception stack frame layout
 200. [x] KAT: exception/int - USP/SSP switching
-201. [ ] KAT: exception/int - PC wrap at 16MB for PC-relative
+201. [x] KAT: exception/int - PC wrap at 16MB for PC-relative
 202. [x] KAT: exception/int - Reset vector SSP/PC load
 203. [ ] KAT pipeline pass 2: rerun full suite, fix fallout
 204. [ ] KAT pipeline pass 3: rerun full suite, fix fallout
-205. [ ] Assembler: verify Asm68k encodes every KAT fixture (cross-check)
+205. [x] Assembler: verify Asm68k encodes every KAT fixture (cross-check)
 206. [ ] Assembler: model-gate tests (68010+ opcodes rejected on 68000)
-207. [ ] Disassembler: round-trip every KAT fixture through disassemble_68k
-208. [ ] Disassembler: negative tests (unknown opcodes -> .byte fallback)
+207. [x] Disassembler: round-trip every KAT fixture through disassemble_68k
+208. [x] Disassembler: negative tests (unknown opcodes -> .byte fallback)
 209. [x] Fuzz: random opcode words through the emulator never crash
-210. [ ] Fuzz: random opcode words through the disassembler never crash
+210. [x] Fuzz: random opcode words through the disassembler never crash
 211. [x] Perf: baseline instructions/sec benchmark for Emu68k
 212. [ ] Perf: profile the decode loop, record hot spots
-213. [ ] Docs: tests/README explaining the KAT fixture format
+213. [x] Docs: tests/README explaining the KAT fixture format
 214. [ ] Docs: M1 CPU coverage summary in docs/
 215. [ ] Review: core/cpu.py against the 68000 PRM
 216. [ ] Review: tools/asm_m68k.py encoder tables
@@ -1101,8 +1101,8 @@ milestone exist only in the sandbox.**
 
 | Area | Done | Steps |
 |---|---|---|
-| M0-closure | 9 | 16 |
-| M1-CPU | 185 | 208 |
+| M0-closure | 10 | 16 |
+| M1-CPU | 195 | 208 |
 | M1-MMU | 145 | 158 |
 | M1-wrap | 0 | 4 |
 | M2 | 77 | 87 |
@@ -1119,7 +1119,7 @@ milestone exist only in the sandbox.**
 | M9-UniPlus | 0 | 21 |
 | M9-wrap | 0 | 2 |
 | Process | 0 | 46 |
-| **Total** | **711** | **1024** |
+| **Total** | **722** | **1024** |
 
 ## Evidence for ticked steps
 
@@ -1169,3 +1169,8 @@ milestone exist only in the sandbox.**
 - Steps 643-662, 665-674: pascal/tests/hdtest.pas (make hdtest, 87 checks: ProFile and Widget commands over the parallel handshake, spare table, state registers, multi-block reads and writes, image load/save, the parallel card's second drive), docs/worklog/2026-12-11-m2-m4-unit-tests.md
 - Steps 716-744, 748-776: pascal/tests/twiggytest.pas (make twiggytest, 371 checks: 29 sector addresses over both drives, both sides and all eight zones read, re-read without checksum, written and read back; every RWTS command and go byte of the Lisa 1 controller and its error paths), docs/worklog/2026-12-11-m5-twiggy-tests.md
 - Step 781: scripts/check-lisa1-roms.sh (a Lisa 1 with boot ROM F, unforced, boots the Office System 1.0 Twiggy to its installer as ROMs H and B do; the C and D dumps fail their own checksum), docs/worklog/2026-12-11-m5-twiggy-tests.md
+- Step 12: docs/checksums.md (MD5s of the ROM files lisarun loads, the TOSEC zip and its 30 diskettes, and the bitsavers disk images the scripts use, added 2026-12-11)
+- Steps 104, 189, 195: pascal/src/m68k.pas trace (vector 9) and address error (vector 3); make cputest with Musashi's trace and address-error emulation on: 100,000 vectors plus 10,000 per line started traced and with odd addresses, Pascal core vs Musashi, 0 failures (musashi_vectors.c VECTORS_EXC, cpuvec.pas), docs/worklog/2026-12-11-m1-trace-address-error.md
+- Steps 196, 201: pascal/tests/cpuexc.pas (make cputest: interrupt levels 1-7 against every mask, frames and STOP wake-up; PC-relative LEA/MOVE/BRA/JSR and the fetch across the 16 MB wrap), docs/worklog/2026-12-11-m1-trace-address-error.md
+- Steps 205, 207-208, 210: tests/test_m1_asm_crosscheck.py (every KAT fixture round-trips through disassemble_68k and reads the same in Musashi's disassembler, build/musashi_dasm; the whole opcode space against Musashi's 68000 and 68040 decoders; random input), docs/worklog/2026-12-11-m1-trace-address-error.md
+- Step 213: tests/README.md (the KAT fixture format, the Musashi vector checks, fixtures on disk)

@@ -648,6 +648,11 @@ EVIDENCE = {
     "hdunit": "pascal/tests/hdtest.pas (make hdtest, 87 checks: ProFile and Widget commands over the parallel handshake, spare table, state registers, multi-block reads and writes, image load/save, the parallel card's second drive), docs/worklog/2026-12-11-m2-m4-unit-tests.md",
     "twiggyunit": "pascal/tests/twiggytest.pas (make twiggytest, 371 checks: 29 sector addresses over both drives, both sides and all eight zones read, re-read without checksum, written and read back; every RWTS command and go byte of the Lisa 1 controller and its error paths), docs/worklog/2026-12-11-m5-twiggy-tests.md",
     "lisa1roms": "scripts/check-lisa1-roms.sh (a Lisa 1 with boot ROM F, unforced, boots the Office System 1.0 Twiggy to its installer as ROMs H and B do; the C and D dumps fail their own checksum), docs/worklog/2026-12-11-m5-twiggy-tests.md",
+    "checksums": "docs/checksums.md (MD5s of the ROM files lisarun loads, the TOSEC zip and its 30 diskettes, and the bitsavers disk images the scripts use, added 2026-12-11)",
+    "traceaerr": "pascal/src/m68k.pas trace (vector 9) and address error (vector 3); make cputest with Musashi's trace and address-error emulation on: 100,000 vectors plus 10,000 per line started traced and with odd addresses, Pascal core vs Musashi, 0 failures (musashi_vectors.c VECTORS_EXC, cpuvec.pas), docs/worklog/2026-12-11-m1-trace-address-error.md",
+    "cpuexc": "pascal/tests/cpuexc.pas (make cputest: interrupt levels 1-7 against every mask, frames and STOP wake-up; PC-relative LEA/MOVE/BRA/JSR and the fetch across the 16 MB wrap), docs/worklog/2026-12-11-m1-trace-address-error.md",
+    "asmcross": "tests/test_m1_asm_crosscheck.py (every KAT fixture round-trips through disassemble_68k and reads the same in Musashi's disassembler, build/musashi_dasm; the whole opcode space against Musashi's 68000 and 68040 decoders; random input), docs/worklog/2026-12-11-m1-trace-address-error.md",
+    "testsreadme": "tests/README.md (the KAT fixture format, the Musashi vector checks, fixtures on disk)",
 }
 DONE = {
     "rm248": [
@@ -924,6 +929,17 @@ DONE = {
     "twiggyunit": ["M5 Twiggy unit: sector %d read/verify" % i for i in range(4, 33)]
       + ["M5 Twiggy unit: command %d" % i for i in range(4, 33)],
     "lisa1roms": ["M5 Lisa1 unit: ROM variant 3 loads"],
+    "checksums": ["Record MD5s of all ROM/disk images in docs/checksums.md"],
+    "traceaerr": ["KAT: instruction family - trace-mode (T-bit) exception",
+                  "KAT: exception/int - Exception: address error",
+                  "KAT: exception/int - Exception: trace"],
+    "cpuexc": ["KAT: exception/int - Interrupt autovectors priority levels 1-7",
+               "KAT: exception/int - PC wrap at 16MB for PC-relative"],
+    "asmcross": ["Assembler: verify Asm68k encodes every KAT fixture (cross-check)",
+                 "Disassembler: round-trip every KAT fixture through disassemble_68k",
+                 "Disassembler: negative tests (unknown opcodes -> .byte fallback)",
+                 "Fuzz: random opcode words through the disassembler never crash"],
+    "testsreadme": ["Docs: tests/README explaining the KAT fixture format"],
 }
 DONE_BY_TEXT = {}
 for key, texts in DONE.items():
