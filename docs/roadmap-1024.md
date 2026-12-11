@@ -1,9 +1,12 @@
 # Lisa Emulator - 1024-Step Roadmap
 
-The design-spec milestones (M0-M6) divided into exactly 1024
-bite-sized, checkable steps, per the house doctrine of one
-meaningful bite per commit: **commit and push to GitHub early
-and often; never let a milestone exist only in the sandbox.**
+The design-spec milestones (M0-M6), then the Lisa 2 family
+models (M7), polish for everyday use (M8: a Mac app, settings,
+disk swapping, real-world testing) and Unix (M9: Xenix and
+UniPlus), divided into exactly 1024 bite-sized, checkable steps,
+per the house doctrine of one meaningful bite per commit:
+**commit and push to GitHub early and often; never let a
+milestone exist only in the sandbox.**
 
 - Every step is independently completable and verifiable.
 - `Process` bites are the recurring cadence: run the suite,
@@ -726,7 +729,7 @@ and often; never let a milestone exist only in the sandbox.**
 688. [ ] M4 checkpoint: interim push 11
 689. [ ] M4 checkpoint: interim push 12
 
-## M5 (steps 690-814)
+## M5 (steps 690-788)
 
 690. [x] Twiggy: fix command set from OS driver source
 691. [x] Twiggy: implement command decode
@@ -827,248 +830,272 @@ and often; never let a milestone exist only in the sandbox.**
 786. [ ] M5 checkpoint: interim push 4
 787. [ ] M5 checkpoint: interim push 5
 788. [ ] M5 checkpoint: interim push 6
-789. [ ] M5 checkpoint: interim push 7
-790. [ ] M5 checkpoint: interim push 8
-791. [ ] M5 checkpoint: interim push 9
-792. [ ] M5 checkpoint: interim push 10
-793. [ ] M5 checkpoint: interim push 11
-794. [ ] M5 checkpoint: interim push 12
-795. [ ] M5 checkpoint: interim push 13
-796. [ ] M5 checkpoint: interim push 14
-797. [ ] M5 checkpoint: interim push 15
-798. [ ] M5 checkpoint: interim push 16
-799. [ ] M5 checkpoint: interim push 17
-800. [ ] M5 checkpoint: interim push 18
-801. [ ] M5 checkpoint: interim push 19
-802. [ ] M5 checkpoint: interim push 20
-803. [ ] M5 checkpoint: interim push 21
-804. [ ] M5 checkpoint: interim push 22
-805. [ ] M5 checkpoint: interim push 23
-806. [ ] M5 checkpoint: interim push 24
-807. [ ] M5 checkpoint: interim push 25
-808. [ ] M5 checkpoint: interim push 26
-809. [ ] M5 checkpoint: interim push 27
-810. [ ] M5 checkpoint: interim push 28
-811. [ ] M5 checkpoint: interim push 29
-812. [ ] M5 checkpoint: interim push 30
-813. [ ] M5 checkpoint: interim push 31
-814. [ ] M5 checkpoint: interim push 32
 
-## M6 (steps 815-903)
+## M6 (steps 789-830)
 
-815. [x] MacWorks: XL disks boot
-816. [x] MacWorks: Mac environment usable
-817. [x] Mac XL: square-pixel screen mode toggle
-818. [ ] Mac XL: model config verified against LisaFAQ
-819. [x] Headless: run machine without display for regression
-820. [x] Headless: scripted input injection
-821. [ ] Headless: golden-session capture format
-822. [ ] Packaging: pip-installable package metadata
-823. [ ] Packaging: console entry point (lisa-emu)
-824. [ ] Packaging: macOS run instructions
-825. [ ] Packaging: Linux run instructions
-826. [ ] Packaging: Raspberry Pi sanity run
-827. [ ] Docs: README end-user quickstart
-828. [ ] Docs: NOTICE file with the abandonware policy
-829. [ ] Docs: full repo documentation pass
-830. [ ] Docs: design-spec final confidence-mark pass
-831. [ ] Docs: campaign progress tracker final update
-832. [ ] Perf: final optimization pass on decode loop if needed
-833. [ ] Perf: final optimization pass on MMU lookup if needed
-834. [ ] Style: final lint pass
-835. [ ] Review: full code read-through pass A
-836. [ ] Review: full code read-through pass B
-837. [ ] Review: test-suite coverage review
-838. [ ] Acceptance: full Lisa Office System session: boot, LisaWrite doc,
-839. [ ] Acceptance: ...save to Profile image, reboot, reopen recorded
-840. [ ] Acceptance: acceptance script committed as regression
-841. [x] Acceptance: Lisa 1 boot acceptance
-842. [x] Acceptance: Mac XL boot acceptance
-843. [ ] Release: tag v0.1.0
-844. [ ] Release: announcement notes
-845. [ ] M6 regression: green run 1 of the full suite
-846. [ ] M6 regression: green run 2 of the full suite
-847. [ ] M6 regression: green run 3 of the full suite
-848. [ ] M6 regression: green run 4 of the full suite
-849. [ ] M6 regression: green run 5 of the full suite
-850. [ ] M6 regression: green run 6 of the full suite
-851. [ ] M6 regression: green run 7 of the full suite
-852. [ ] M6 regression: green run 8 of the full suite
-853. [ ] M6 regression: green run 9 of the full suite
-854. [ ] M6 regression: green run 10 of the full suite
-855. [ ] M6 regression: green run 11 of the full suite
-856. [ ] M6 regression: green run 12 of the full suite
-857. [ ] M6 regression: green run 13 of the full suite
-858. [ ] M6 regression: green run 14 of the full suite
-859. [ ] M6 regression: green run 15 of the full suite
-860. [ ] M6 regression: green run 16 of the full suite
-861. [ ] M6 regression: green run 17 of the full suite
-862. [ ] M6 regression: green run 18 of the full suite
-863. [ ] M6 regression: green run 19 of the full suite
-864. [ ] M6 regression: green run 20 of the full suite
-865. [ ] M6 regression: green run 21 of the full suite
-866. [ ] M6 regression: green run 22 of the full suite
-867. [ ] M6 regression: green run 23 of the full suite
-868. [ ] M6 regression: green run 24 of the full suite
-869. [ ] M6 regression: green run 25 of the full suite
-870. [ ] M6 regression: green run 26 of the full suite
-871. [ ] M6 regression: green run 27 of the full suite
-872. [ ] M6 regression: green run 28 of the full suite
-873. [ ] M6 regression: green run 29 of the full suite
-874. [ ] M6 regression: green run 30 of the full suite
-875. [ ] M6 regression: green run 31 of the full suite
-876. [ ] M6 checkpoint: interim push 1
-877. [ ] M6 checkpoint: interim push 2
-878. [ ] M6 checkpoint: interim push 3
-879. [ ] M6 checkpoint: interim push 4
-880. [ ] M6 checkpoint: interim push 5
-881. [ ] M6 checkpoint: interim push 6
-882. [ ] M6 checkpoint: interim push 7
-883. [ ] M6 checkpoint: interim push 8
-884. [ ] M6 checkpoint: interim push 9
-885. [ ] M6 checkpoint: interim push 10
-886. [ ] M6 checkpoint: interim push 11
-887. [ ] M6 checkpoint: interim push 12
-888. [ ] M6 checkpoint: interim push 13
-889. [ ] M6 checkpoint: interim push 14
-890. [ ] M6 checkpoint: interim push 15
-891. [ ] M6 checkpoint: interim push 16
-892. [ ] M6 checkpoint: interim push 17
-893. [ ] M6 checkpoint: interim push 18
-894. [ ] M6 checkpoint: interim push 19
-895. [ ] M6 checkpoint: interim push 20
-896. [ ] M6 checkpoint: interim push 21
-897. [ ] M6 checkpoint: interim push 22
-898. [ ] M6 checkpoint: interim push 23
-899. [ ] M6 checkpoint: interim push 24
-900. [ ] M6 checkpoint: interim push 25
-901. [ ] M6 checkpoint: interim push 26
-902. [ ] M6 checkpoint: interim push 27
-903. [ ] M6 checkpoint: interim push 28
+789. [x] MacWorks: XL disks boot
+790. [x] MacWorks: Mac environment usable
+791. [x] Mac XL: square-pixel screen mode toggle
+792. [ ] Mac XL: model config verified against LisaFAQ
+793. [x] Headless: run machine without display for regression
+794. [x] Headless: scripted input injection
+795. [ ] Headless: golden-session capture format
+796. [ ] Packaging: pip-installable package metadata
+797. [ ] Packaging: console entry point (lisa-emu)
+798. [ ] Packaging: macOS run instructions
+799. [ ] Packaging: Linux run instructions
+800. [ ] Packaging: Raspberry Pi sanity run
+801. [ ] Docs: README end-user quickstart
+802. [ ] Docs: NOTICE file with the abandonware policy
+803. [ ] Docs: full repo documentation pass
+804. [ ] Docs: design-spec final confidence-mark pass
+805. [ ] Docs: campaign progress tracker final update
+806. [ ] Perf: final optimization pass on decode loop if needed
+807. [ ] Perf: final optimization pass on MMU lookup if needed
+808. [ ] Style: final lint pass
+809. [ ] Review: full code read-through pass A
+810. [ ] Review: full code read-through pass B
+811. [ ] Review: test-suite coverage review
+812. [ ] Acceptance: full Lisa Office System session: boot, LisaWrite doc,
+813. [ ] Acceptance: ...save to Profile image, reboot, reopen recorded
+814. [ ] Acceptance: acceptance script committed as regression
+815. [x] Acceptance: Lisa 1 boot acceptance
+816. [x] Acceptance: Mac XL boot acceptance
+817. [ ] Release: tag v0.1.0
+818. [ ] Release: announcement notes
+819. [ ] M6 regression: green run 1 of the full suite
+820. [ ] M6 regression: green run 2 of the full suite
+821. [ ] M6 regression: green run 3 of the full suite
+822. [ ] M6 regression: green run 4 of the full suite
+823. [ ] M6 regression: green run 5 of the full suite
+824. [ ] M6 regression: green run 6 of the full suite
+825. [ ] M6 checkpoint: interim push 1
+826. [ ] M6 checkpoint: interim push 2
+827. [ ] M6 checkpoint: interim push 3
+828. [ ] M6 checkpoint: interim push 4
+829. [ ] M6 checkpoint: interim push 5
+830. [ ] M6 checkpoint: interim push 6
 
-## Process (steps 904-1024)
+## M7-Lisa2 (steps 831-846)
 
-904. [ ] Process bite 1: run full test suite; if green, commit, push, byte-verify (house doctrine)
-905. [ ] Process bite 2: run full test suite; if green, commit, push, byte-verify (house doctrine)
-906. [ ] Process bite 3: run full test suite; if green, commit, push, byte-verify (house doctrine)
-907. [ ] Process bite 4: run full test suite; if green, commit, push, byte-verify (house doctrine)
-908. [ ] Process bite 5: run full test suite; if green, commit, push, byte-verify (house doctrine)
-909. [ ] Process bite 6: run full test suite; if green, commit, push, byte-verify (house doctrine)
-910. [ ] Process bite 7: run full test suite; if green, commit, push, byte-verify (house doctrine)
-911. [ ] Process bite 8: run full test suite; if green, commit, push, byte-verify (house doctrine)
-912. [ ] Process bite 9: run full test suite; if green, commit, push, byte-verify (house doctrine)
-913. [ ] Process bite 10: run full test suite; if green, commit, push, byte-verify (house doctrine)
-914. [ ] Process bite 11: run full test suite; if green, commit, push, byte-verify (house doctrine)
-915. [ ] Process bite 12: run full test suite; if green, commit, push, byte-verify (house doctrine)
-916. [ ] Process bite 13: run full test suite; if green, commit, push, byte-verify (house doctrine)
-917. [ ] Process bite 14: run full test suite; if green, commit, push, byte-verify (house doctrine)
-918. [ ] Process bite 15: run full test suite; if green, commit, push, byte-verify (house doctrine)
-919. [ ] Process bite 16: run full test suite; if green, commit, push, byte-verify (house doctrine)
-920. [ ] Process bite 17: run full test suite; if green, commit, push, byte-verify (house doctrine)
-921. [ ] Process bite 18: run full test suite; if green, commit, push, byte-verify (house doctrine)
-922. [ ] Process bite 19: run full test suite; if green, commit, push, byte-verify (house doctrine)
-923. [ ] Process bite 20: run full test suite; if green, commit, push, byte-verify (house doctrine)
-924. [ ] Process bite 21: run full test suite; if green, commit, push, byte-verify (house doctrine)
-925. [ ] Process bite 22: run full test suite; if green, commit, push, byte-verify (house doctrine)
-926. [ ] Process bite 23: run full test suite; if green, commit, push, byte-verify (house doctrine)
-927. [ ] Process bite 24: run full test suite; if green, commit, push, byte-verify (house doctrine)
-928. [ ] Process bite 25: run full test suite; if green, commit, push, byte-verify (house doctrine)
-929. [ ] Process bite 26: run full test suite; if green, commit, push, byte-verify (house doctrine)
-930. [ ] Process bite 27: run full test suite; if green, commit, push, byte-verify (house doctrine)
-931. [ ] Process bite 28: run full test suite; if green, commit, push, byte-verify (house doctrine)
-932. [ ] Process bite 29: run full test suite; if green, commit, push, byte-verify (house doctrine)
-933. [ ] Process bite 30: run full test suite; if green, commit, push, byte-verify (house doctrine)
-934. [ ] Process bite 31: run full test suite; if green, commit, push, byte-verify (house doctrine)
-935. [ ] Process bite 32: run full test suite; if green, commit, push, byte-verify (house doctrine)
-936. [ ] Process bite 33: run full test suite; if green, commit, push, byte-verify (house doctrine)
-937. [ ] Process bite 34: run full test suite; if green, commit, push, byte-verify (house doctrine)
-938. [ ] Process bite 35: run full test suite; if green, commit, push, byte-verify (house doctrine)
-939. [ ] Process bite 36: run full test suite; if green, commit, push, byte-verify (house doctrine)
-940. [ ] Process bite 37: run full test suite; if green, commit, push, byte-verify (house doctrine)
-941. [ ] Process bite 38: run full test suite; if green, commit, push, byte-verify (house doctrine)
-942. [ ] Process bite 39: run full test suite; if green, commit, push, byte-verify (house doctrine)
-943. [ ] Process bite 40: run full test suite; if green, commit, push, byte-verify (house doctrine)
-944. [ ] Process bite 41: run full test suite; if green, commit, push, byte-verify (house doctrine)
-945. [ ] Process bite 42: run full test suite; if green, commit, push, byte-verify (house doctrine)
-946. [ ] Process bite 43: run full test suite; if green, commit, push, byte-verify (house doctrine)
-947. [ ] Process bite 44: run full test suite; if green, commit, push, byte-verify (house doctrine)
-948. [ ] Process bite 45: run full test suite; if green, commit, push, byte-verify (house doctrine)
-949. [ ] Process bite 46: run full test suite; if green, commit, push, byte-verify (house doctrine)
-950. [ ] Process bite 47: run full test suite; if green, commit, push, byte-verify (house doctrine)
-951. [ ] Process bite 48: run full test suite; if green, commit, push, byte-verify (house doctrine)
-952. [ ] Process bite 49: run full test suite; if green, commit, push, byte-verify (house doctrine)
-953. [ ] Process bite 50: run full test suite; if green, commit, push, byte-verify (house doctrine)
-954. [ ] Process bite 51: run full test suite; if green, commit, push, byte-verify (house doctrine)
-955. [ ] Process bite 52: run full test suite; if green, commit, push, byte-verify (house doctrine)
-956. [ ] Process bite 53: run full test suite; if green, commit, push, byte-verify (house doctrine)
-957. [ ] Process bite 54: run full test suite; if green, commit, push, byte-verify (house doctrine)
-958. [ ] Process bite 55: run full test suite; if green, commit, push, byte-verify (house doctrine)
-959. [ ] Process bite 56: run full test suite; if green, commit, push, byte-verify (house doctrine)
-960. [ ] Process bite 57: run full test suite; if green, commit, push, byte-verify (house doctrine)
-961. [ ] Process bite 58: run full test suite; if green, commit, push, byte-verify (house doctrine)
-962. [ ] Process bite 59: run full test suite; if green, commit, push, byte-verify (house doctrine)
-963. [ ] Process bite 60: run full test suite; if green, commit, push, byte-verify (house doctrine)
-964. [ ] Process bite 61: run full test suite; if green, commit, push, byte-verify (house doctrine)
-965. [ ] Process bite 62: run full test suite; if green, commit, push, byte-verify (house doctrine)
-966. [ ] Process bite 63: run full test suite; if green, commit, push, byte-verify (house doctrine)
-967. [ ] Process bite 64: run full test suite; if green, commit, push, byte-verify (house doctrine)
-968. [ ] Process bite 65: run full test suite; if green, commit, push, byte-verify (house doctrine)
-969. [ ] Process bite 66: run full test suite; if green, commit, push, byte-verify (house doctrine)
-970. [ ] Process bite 67: run full test suite; if green, commit, push, byte-verify (house doctrine)
-971. [ ] Process bite 68: run full test suite; if green, commit, push, byte-verify (house doctrine)
-972. [ ] Process bite 69: run full test suite; if green, commit, push, byte-verify (house doctrine)
-973. [ ] Process bite 70: run full test suite; if green, commit, push, byte-verify (house doctrine)
-974. [ ] Process bite 71: run full test suite; if green, commit, push, byte-verify (house doctrine)
-975. [ ] Process bite 72: run full test suite; if green, commit, push, byte-verify (house doctrine)
-976. [ ] Process bite 73: run full test suite; if green, commit, push, byte-verify (house doctrine)
-977. [ ] Process bite 74: run full test suite; if green, commit, push, byte-verify (house doctrine)
-978. [ ] Process bite 75: run full test suite; if green, commit, push, byte-verify (house doctrine)
-979. [ ] Process bite 76: run full test suite; if green, commit, push, byte-verify (house doctrine)
-980. [ ] Process bite 77: run full test suite; if green, commit, push, byte-verify (house doctrine)
-981. [ ] Process bite 78: run full test suite; if green, commit, push, byte-verify (house doctrine)
-982. [ ] Process bite 79: run full test suite; if green, commit, push, byte-verify (house doctrine)
-983. [ ] Process bite 80: run full test suite; if green, commit, push, byte-verify (house doctrine)
-984. [ ] Process bite 81: run full test suite; if green, commit, push, byte-verify (house doctrine)
-985. [ ] Process bite 82: run full test suite; if green, commit, push, byte-verify (house doctrine)
-986. [ ] Process bite 83: run full test suite; if green, commit, push, byte-verify (house doctrine)
-987. [ ] Process bite 84: run full test suite; if green, commit, push, byte-verify (house doctrine)
-988. [ ] Process bite 85: run full test suite; if green, commit, push, byte-verify (house doctrine)
-989. [ ] Process bite 86: run full test suite; if green, commit, push, byte-verify (house doctrine)
-990. [ ] Process bite 87: run full test suite; if green, commit, push, byte-verify (house doctrine)
-991. [ ] Process bite 88: run full test suite; if green, commit, push, byte-verify (house doctrine)
-992. [ ] Process bite 89: run full test suite; if green, commit, push, byte-verify (house doctrine)
-993. [ ] Process bite 90: run full test suite; if green, commit, push, byte-verify (house doctrine)
-994. [ ] Process bite 91: run full test suite; if green, commit, push, byte-verify (house doctrine)
-995. [ ] Process bite 92: run full test suite; if green, commit, push, byte-verify (house doctrine)
-996. [ ] Process bite 93: run full test suite; if green, commit, push, byte-verify (house doctrine)
-997. [ ] Process bite 94: run full test suite; if green, commit, push, byte-verify (house doctrine)
-998. [ ] Process bite 95: run full test suite; if green, commit, push, byte-verify (house doctrine)
-999. [ ] Process bite 96: run full test suite; if green, commit, push, byte-verify (house doctrine)
-1000. [ ] Process bite 97: run full test suite; if green, commit, push, byte-verify (house doctrine)
-1001. [ ] Process bite 98: run full test suite; if green, commit, push, byte-verify (house doctrine)
-1002. [ ] Process bite 99: run full test suite; if green, commit, push, byte-verify (house doctrine)
-1003. [ ] Process bite 100: run full test suite; if green, commit, push, byte-verify (house doctrine)
-1004. [ ] Process bite 101: run full test suite; if green, commit, push, byte-verify (house doctrine)
-1005. [ ] Process bite 102: run full test suite; if green, commit, push, byte-verify (house doctrine)
-1006. [ ] Process bite 103: run full test suite; if green, commit, push, byte-verify (house doctrine)
-1007. [ ] Process bite 104: run full test suite; if green, commit, push, byte-verify (house doctrine)
-1008. [ ] Process bite 105: run full test suite; if green, commit, push, byte-verify (house doctrine)
-1009. [ ] Process bite 106: run full test suite; if green, commit, push, byte-verify (house doctrine)
-1010. [ ] Process bite 107: run full test suite; if green, commit, push, byte-verify (house doctrine)
-1011. [ ] Process bite 108: run full test suite; if green, commit, push, byte-verify (house doctrine)
-1012. [ ] Process bite 109: run full test suite; if green, commit, push, byte-verify (house doctrine)
-1013. [ ] Process bite 110: run full test suite; if green, commit, push, byte-verify (house doctrine)
-1014. [ ] Process bite 111: run full test suite; if green, commit, push, byte-verify (house doctrine)
-1015. [ ] Process bite 112: run full test suite; if green, commit, push, byte-verify (house doctrine)
-1016. [ ] Process bite 113: run full test suite; if green, commit, push, byte-verify (house doctrine)
-1017. [ ] Process bite 114: run full test suite; if green, commit, push, byte-verify (house doctrine)
-1018. [ ] Process bite 115: run full test suite; if green, commit, push, byte-verify (house doctrine)
-1019. [ ] Process bite 116: run full test suite; if green, commit, push, byte-verify (house doctrine)
-1020. [ ] Process bite 117: run full test suite; if green, commit, push, byte-verify (house doctrine)
-1021. [ ] Process bite 118: run full test suite; if green, commit, push, byte-verify (house doctrine)
-1022. [ ] Process bite 119: run full test suite; if green, commit, push, byte-verify (house doctrine)
-1023. [ ] Process bite 120: run full test suite; if green, commit, push, byte-verify (house doctrine)
-1024. [ ] Process bite 121: run full test suite; if green, commit, push, byte-verify (house doctrine)
+831. [ ] Lisa 2/5: machine model with ROM H, one 400K Sony and an external ProFile on the parallel port
+832. [ ] Lisa 2/5: --model 2/5 preset in lisarun
+833. [ ] Lisa 2/5: model config verified against the Lisa FAQ
+834. [ ] Lisa 2/5: Office System boots from the external ProFile using the preset alone
+835. [ ] Lisa 2/5: Workshop boots from the external ProFile using the preset alone
+836. [ ] Lisa 2/5: MacWorks XL boots from the external ProFile using the preset alone
+837. [ ] Lisa 2/10: --model 2/10 preset with the internal Widget
+838. [ ] Lisa 2/10: Office System installs to and boots from the Widget
+839. [ ] Lisa 2 (floppy only): Office System runs from Sony disks with no hard disk
+840. [ ] Memory: 512K, 1MB and 2MB RAM configurations; the ROM memory test sizes each one
+841. [ ] Memory: Office System reports the right memory size in each configuration
+842. [ ] Expansion: parallel-port card in an expansion slot with a second ProFile
+843. [ ] Expansion: two ProFiles mounted at once; Office System sees both volumes
+844. [ ] Regression: automated boot script per model preset (Lisa 1, 2/5, 2/10, Mac XL)
+845. [ ] Docs: model table in the README (ROMs, drives and memory per model)
+846. [ ] Checkpoint: commit+push+byte-verify after the model presets land
+
+## M8-MacApp (steps 847-878)
+
+847. [ ] Mac app: choose the wrapper (lisarun's SDL2 window in an .app bundle) and record why
+848. [ ] Mac app: build lisarun as a universal binary (arm64 + x86_64)
+849. [ ] Mac app: bundle SDL2 inside the .app so nothing else needs installing
+850. [ ] Mac app: Info.plist with bundle id and a version taken from the git tag
+851. [ ] Mac app: app icon
+852. [ ] Mac app: double-click opens the Lisa window with no Terminal
+853. [ ] Mac app: ROMs found in Application Support, with a clear first-run message if missing
+854. [ ] Mac app: a folder per machine in Application Support (hard disk image, PRAM, settings)
+855. [ ] Mac app: File menu (New Machine, Open Machine, Close, Quit)
+856. [ ] Mac app: Disks menu (Insert Floppy, Eject Floppy, Attach Hard Disk, Detach)
+857. [ ] Mac app: Disks menu lists recently used disk images
+858. [ ] Mac app: Speed menu (Lisa speed, 2x, 4x, Unlimited)
+859. [ ] Mac app: Machine menu picks the machine type (Lisa 1, Lisa 2/5, Lisa 2/10, Macintosh XL)
+860. [ ] Mac app: Machine menu Power On, Power Off (soft power through COPS) and Reset
+861. [ ] Mac app: Machine menu sends the interrupt (NMI) key
+862. [ ] Mac app: View menu (1x/2x/3x scale, full screen, Lisa 4:3 or square pixels)
+863. [ ] Mac app: Edit menu pastes host text into the Lisa as keystrokes
+864. [ ] Mac app: Edit menu copies the Lisa screen as an image
+865. [ ] Mac app: File menu saves a screenshot
+866. [ ] Mac app: keyboard mapping for the Apple key, Option, and the Lisa Clear and Enter keys
+867. [ ] Mac app: mouse capture and release; host pointer hidden over the Lisa screen
+868. [ ] Mac app: Lisa sound plays through the host audio device
+869. [ ] Mac app: Quit powers the Lisa off cleanly so the hard disk image is saved
+870. [ ] Mac app: closing the window asks before cutting power
+871. [ ] Mac app: ImageWriter output saved as PDF or PNG in the machine folder
+872. [ ] Mac app: signed with a Developer ID
+873. [ ] Mac app: notarized and stapled
+874. [ ] Mac app: DMG with drag-to-Applications
+875. [ ] Mac app: runs on a clean Mac with no developer tools installed
+876. [ ] Mac app: make app target builds the bundle and DMG
+877. [ ] Docs: Mac app user guide with screenshots
+878. [ ] Checkpoint: commit+push+byte-verify after the app bundle launches
+
+## M8-Settings (steps 879-896)
+
+879. [ ] Settings: per-machine settings file format, plain text and documented
+880. [ ] Settings: lisarun reads the settings file; command-line flags override it
+881. [ ] Settings window: machine type
+882. [ ] Settings window: RAM size
+883. [ ] Settings window: boot ROM and I/O ROM choice, with checksums shown
+884. [ ] Settings window: floppy drive type (Twiggy, 400K Sony, 800K double-sided)
+885. [ ] Settings window: hard disks (ProFile/Widget image path, create a blank image)
+886. [ ] Settings window: default speed
+887. [ ] Settings window: display scale and pixel shape
+888. [ ] Settings window: sound on/off and volume
+889. [ ] Settings window: serial ports A and B (off, host pty, TCP or file)
+890. [ ] Settings window: printer (ImageWriter to PDF/PNG, or off)
+891. [ ] Settings window: clock (host time or fixed)
+892. [ ] Settings window: keyboard layout (US, UK, German, French)
+893. [ ] Settings: changes that need a restart say so; the rest apply live
+894. [ ] Settings: errors shown in the window, not only on stderr
+895. [ ] Settings: reset to defaults
+896. [ ] Unit: settings file round-trip and flag-override tests
+
+## M8-Disks (steps 897-912)
+
+897. [ ] Disks: insert a floppy image while the Lisa runs
+898. [ ] Disks: software eject from the Lisa writes changes back to the image
+899. [ ] Disks: eject from the menu; the Lisa sees the disk leave
+900. [ ] Disks: drag an image onto the window to insert it
+901. [ ] Disks: swap Twiggy disks in both drives on the Lisa 1
+902. [ ] Disks: Office System install by swapping disks in the window, no script
+903. [ ] Disks: Workshop 9-disk install by swapping disks in the window
+904. [ ] Disks: MacWorks Plus install by swapping disks in the window
+905. [ ] Disks: write-protect toggle per image
+906. [ ] Disks: locked (read-only) image files insert as write-protected
+907. [ ] Disks: open DC42, raw .image and .dsk images from the dialog
+908. [ ] Disks: status bar shows drive activity and the inserted image names
+909. [ ] Disks: hard disk image changes only while powered off, with a clear message
+910. [ ] Disks: create a blank 400K or 800K floppy image
+911. [ ] Disks: Office System Initialize and Duplicate work on a blank image
+912. [ ] Regression: scripted disk-swap test in make test
+
+## M8-RealWorld (steps 913-934)
+
+913. [ ] Real world: a week of daily Office System use in the Mac app, with a log of problems
+914. [ ] Real world: LisaWrite 20-page document edited, saved and printed
+915. [ ] Real world: LisaCalc sheet charted in LisaGraph
+916. [ ] Real world: LisaDraw drawing with many objects
+917. [ ] Real world: LisaProject schedule
+918. [ ] Real world: cut and paste between apps through the Clipboard
+919. [ ] Real world: LisaTerminal talks to a host over the serial port
+920. [ ] Real world: Workshop edits, compiles and links a Pascal program
+921. [ ] Real world: Workshop builds a ToolKit sample application
+922. [ ] Real world: MacWorks runs MacWrite, MacPaint and a game
+923. [ ] Real world: Mac XL runs software from 400K and 800K Mac disks
+924. [ ] Real world: 8-hour soak run with no crash and no clock drift
+925. [ ] Real world: 50 power off/on cycles with no hard disk damage (Scavenger clean)
+926. [ ] Real world: LisaTest diagnostics pass on each model
+927. [ ] Real world: run on macOS Apple silicon
+928. [ ] Real world: run on macOS Intel
+929. [ ] Real world: run on Linux
+930. [ ] Real world: Raspberry Pi 4/5 speed check
+931. [ ] Real world: under 25% of one host core at Lisa speed on a laptop
+932. [ ] Real world: an outside tester installs the DMG and reports back
+933. [ ] Real world: tester reports triaged into the roadmap
+934. [ ] Docs: compatibility list (disks tried, works or fails)
+
+## M9-Xenix (steps 935-955)
+
+935. [ ] Xenix: find Lisa Xenix disk images and record their MD5s
+936. [ ] Xenix: read the install notes; record RAM and hard disk needs
+937. [ ] Xenix: boot floppy loads the kernel
+938. [ ] Xenix: kernel MMU setup works (watch SORG/SLIM writes under Xenix)
+939. [ ] Xenix: clock interrupt drives the scheduler
+940. [ ] Xenix: console prints text on the Lisa screen
+941. [ ] Xenix: keyboard input reaches the shell
+942. [ ] Xenix: install onto the ProFile from the floppy set
+943. [ ] Xenix: boot from the ProFile to single-user
+944. [ ] Xenix: go multi-user and log in
+945. [ ] Xenix: ls, cat, ed and vi work
+946. [ ] Xenix: cc compiles and runs hello world
+947. [ ] Xenix: fsck is clean after shutdown and reboot
+948. [ ] Xenix: second login on serial port B through a host pty
+949. [ ] Xenix: install onto the Widget on the Lisa 2/10
+950. [ ] Xenix: printing to the ImageWriter
+951. [ ] Xenix: scripts/install-xenix.sh installs unattended
+952. [ ] Xenix: regression boot-to-login script
+953. [ ] Xenix: Mac app machine preset
+954. [ ] Xenix: worklog with screenshots
+955. [ ] Checkpoint: commit+push+byte-verify after the first Xenix login
+
+## M9-UniPlus (steps 956-976)
+
+956. [ ] UniPlus: find Lisa UniPlus disk images and record their MD5s
+957. [ ] UniPlus: read the install notes; record RAM and hard disk needs
+958. [ ] UniPlus: boot floppy loads the kernel
+959. [ ] UniPlus: kernel MMU setup works (watch SORG/SLIM writes under UniPlus)
+960. [ ] UniPlus: clock interrupt drives the scheduler
+961. [ ] UniPlus: console prints text on the Lisa screen
+962. [ ] UniPlus: keyboard input reaches the shell
+963. [ ] UniPlus: install onto the ProFile from the floppy set
+964. [ ] UniPlus: boot from the ProFile to single-user
+965. [ ] UniPlus: go multi-user and log in
+966. [ ] UniPlus: ls, cat, ed and vi work
+967. [ ] UniPlus: cc compiles and runs hello world
+968. [ ] UniPlus: fsck is clean after shutdown and reboot
+969. [ ] UniPlus: second login on serial port B through a host pty
+970. [ ] UniPlus: install onto the Widget on the Lisa 2/10
+971. [ ] UniPlus: printing to the ImageWriter
+972. [ ] UniPlus: scripts/install-uniplus.sh installs unattended
+973. [ ] UniPlus: regression boot-to-login script
+974. [ ] UniPlus: Mac app machine preset
+975. [ ] UniPlus: worklog with screenshots
+976. [ ] Checkpoint: commit+push+byte-verify after the first UniPlus login
+
+## M9-wrap (steps 977-978)
+
+977. [ ] Unix: README section on running Xenix and UniPlus
+978. [ ] Unix: both systems share the hard disk and serial code with Office System (no Unix-only hacks)
+
+## Process (steps 979-1024)
+
+979. [ ] Process bite 1: run full test suite; if green, commit, push, byte-verify (house doctrine)
+980. [ ] Process bite 2: run full test suite; if green, commit, push, byte-verify (house doctrine)
+981. [ ] Process bite 3: run full test suite; if green, commit, push, byte-verify (house doctrine)
+982. [ ] Process bite 4: run full test suite; if green, commit, push, byte-verify (house doctrine)
+983. [ ] Process bite 5: run full test suite; if green, commit, push, byte-verify (house doctrine)
+984. [ ] Process bite 6: run full test suite; if green, commit, push, byte-verify (house doctrine)
+985. [ ] Process bite 7: run full test suite; if green, commit, push, byte-verify (house doctrine)
+986. [ ] Process bite 8: run full test suite; if green, commit, push, byte-verify (house doctrine)
+987. [ ] Process bite 9: run full test suite; if green, commit, push, byte-verify (house doctrine)
+988. [ ] Process bite 10: run full test suite; if green, commit, push, byte-verify (house doctrine)
+989. [ ] Process bite 11: run full test suite; if green, commit, push, byte-verify (house doctrine)
+990. [ ] Process bite 12: run full test suite; if green, commit, push, byte-verify (house doctrine)
+991. [ ] Process bite 13: run full test suite; if green, commit, push, byte-verify (house doctrine)
+992. [ ] Process bite 14: run full test suite; if green, commit, push, byte-verify (house doctrine)
+993. [ ] Process bite 15: run full test suite; if green, commit, push, byte-verify (house doctrine)
+994. [ ] Process bite 16: run full test suite; if green, commit, push, byte-verify (house doctrine)
+995. [ ] Process bite 17: run full test suite; if green, commit, push, byte-verify (house doctrine)
+996. [ ] Process bite 18: run full test suite; if green, commit, push, byte-verify (house doctrine)
+997. [ ] Process bite 19: run full test suite; if green, commit, push, byte-verify (house doctrine)
+998. [ ] Process bite 20: run full test suite; if green, commit, push, byte-verify (house doctrine)
+999. [ ] Process bite 21: run full test suite; if green, commit, push, byte-verify (house doctrine)
+1000. [ ] Process bite 22: run full test suite; if green, commit, push, byte-verify (house doctrine)
+1001. [ ] Process bite 23: run full test suite; if green, commit, push, byte-verify (house doctrine)
+1002. [ ] Process bite 24: run full test suite; if green, commit, push, byte-verify (house doctrine)
+1003. [ ] Process bite 25: run full test suite; if green, commit, push, byte-verify (house doctrine)
+1004. [ ] Process bite 26: run full test suite; if green, commit, push, byte-verify (house doctrine)
+1005. [ ] Process bite 27: run full test suite; if green, commit, push, byte-verify (house doctrine)
+1006. [ ] Process bite 28: run full test suite; if green, commit, push, byte-verify (house doctrine)
+1007. [ ] Process bite 29: run full test suite; if green, commit, push, byte-verify (house doctrine)
+1008. [ ] Process bite 30: run full test suite; if green, commit, push, byte-verify (house doctrine)
+1009. [ ] Process bite 31: run full test suite; if green, commit, push, byte-verify (house doctrine)
+1010. [ ] Process bite 32: run full test suite; if green, commit, push, byte-verify (house doctrine)
+1011. [ ] Process bite 33: run full test suite; if green, commit, push, byte-verify (house doctrine)
+1012. [ ] Process bite 34: run full test suite; if green, commit, push, byte-verify (house doctrine)
+1013. [ ] Process bite 35: run full test suite; if green, commit, push, byte-verify (house doctrine)
+1014. [ ] Process bite 36: run full test suite; if green, commit, push, byte-verify (house doctrine)
+1015. [ ] Process bite 37: run full test suite; if green, commit, push, byte-verify (house doctrine)
+1016. [ ] Process bite 38: run full test suite; if green, commit, push, byte-verify (house doctrine)
+1017. [ ] Process bite 39: run full test suite; if green, commit, push, byte-verify (house doctrine)
+1018. [ ] Process bite 40: run full test suite; if green, commit, push, byte-verify (house doctrine)
+1019. [ ] Process bite 41: run full test suite; if green, commit, push, byte-verify (house doctrine)
+1020. [ ] Process bite 42: run full test suite; if green, commit, push, byte-verify (house doctrine)
+1021. [ ] Process bite 43: run full test suite; if green, commit, push, byte-verify (house doctrine)
+1022. [ ] Process bite 44: run full test suite; if green, commit, push, byte-verify (house doctrine)
+1023. [ ] Process bite 45: run full test suite; if green, commit, push, byte-verify (house doctrine)
+1024. [ ] Process bite 46: run full test suite; if green, commit, push, byte-verify (house doctrine)
 
 ## Progress by area
 
@@ -1081,9 +1108,17 @@ and often; never let a milestone exist only in the sandbox.**
 | M2 | 47 | 87 |
 | M3 | 29 | 101 |
 | M4 | 60 | 115 |
-| M5 | 28 | 125 |
-| M6 | 7 | 89 |
-| Process | 0 | 121 |
+| M5 | 28 | 99 |
+| M6 | 7 | 42 |
+| M7-Lisa2 | 0 | 16 |
+| M8-MacApp | 0 | 32 |
+| M8-Settings | 0 | 18 |
+| M8-Disks | 0 | 16 |
+| M8-RealWorld | 0 | 22 |
+| M9-Xenix | 0 | 21 |
+| M9-UniPlus | 0 | 21 |
+| M9-wrap | 0 | 2 |
+| Process | 0 | 46 |
 | **Total** | **510** | **1024** |
 
 ## Evidence for ticked steps
@@ -1111,16 +1146,16 @@ and often; never let a milestone exist only in the sandbox.**
 - Step 425: docs/research/hardware-notes.md (Q2 partly closed; section 5 floppy controller interface)
 - Steps 580, 663: lisa_emu/io/profile.py, tests/test_m4_profile_image.py
 - Steps 693, 777-778: lisa_emu/io/twiggy.py, tests/test_m5_twiggy_scaffold.py
-- Step 819: pascal/lisarun.pas runs without a display
-- Steps 420, 820: pascal/src/cops.pas, pascal/src/inputscript.pas (lisarun --input), docs/worklog/2026-12-10-profile-hard-disk.md
+- Step 793: pascal/lisarun.pas runs without a display
+- Steps 420, 794: pascal/src/cops.pas, pascal/src/inputscript.pas (lisarun --input), docs/worklog/2026-12-10-profile-hard-disk.md
 - Steps 9, 575-579, 581, 599, 639-642, 664: pascal/src/profile.pas, pascal/tests/profiletest.pas (make profiletest), hardware-notes section 6, docs/worklog/2026-12-10-profile-hard-disk.md
 - Steps 406-407, 590: docs/worklog/2026-12-10-rom-self-tests-clock.md (with --no-forcing, ROM H passes all its self-tests, video and serial number included, and starts up on its own; the cursor follows the mouse)
-- Steps 8, 402, 690-692, 694, 697-699, 701-704, 710-715, 745-747, 779-780, 841: docs/worklog/2026-12-10-lisa1-twiggy.md, pascal/src/floppyctl.pas (Lisa 1 dual Twiggy, I/O ROM 40), pascal/tests/fdctest.pas, scripts/install-office1-lisa1.sh (Office 1.0 boots from Twiggy on ROM H and B, installs to ProFile, boots to the desktop; docs/worklog/2026-12-11-lisalist-lisa1-extras.md: the installer copies an extra documents/tools Twiggy such as LisaWrite onto the ProFile)
+- Steps 8, 402, 690-692, 694, 697-699, 701-704, 710-715, 745-747, 779-780, 815: docs/worklog/2026-12-10-lisa1-twiggy.md, pascal/src/floppyctl.pas (Lisa 1 dual Twiggy, I/O ROM 40), pascal/tests/fdctest.pas, scripts/install-office1-lisa1.sh (Office 1.0 boots from Twiggy on ROM H and B, installs to ProFile, boots to the desktop; docs/worklog/2026-12-11-lisalist-lisa1-extras.md: the installer copies an extra documents/tools Twiggy such as LisaWrite onto the ProFile)
 - Steps 500, 588-589, 600-601: scripts/install-office.sh, docs/worklog/2026-12-10-office-system.md (Office System 3.0 installed from TOSEC LisaOffice disk 1-5 onto the ProFile, boots unassisted to the desktop)
 - Steps 421, 591-592, 594, 602-608: scripts/install-office-apps.sh, docs/worklog/2026-12-10-office-apps.md (seven apps installed from TOSEC disks, each opens a new document via Tear Off Stationery; power off via COPS saves the ProFile cleanly)
 - Steps 395, 423: pascal/src/display.pas, pascal/src/sdl2lib.pas (lisarun --window), docs/worklog/2026-12-10-live-window.md (the ROM's self-test and startup menu shown live in an SDL2 window at the Lisa's 4:3 shape; the cursor follows the host pointer)
 - Steps 388, 396: pascal/src/cycles68k.inc, docs/worklog/2026-12-10-timing-sound.md (Musashi cycle counts, 420,000 vectors match on cycles; devices get one E clock per 10 CPU cycles, held to the wall clock with --speed lisa), pascal/src/display.pas (frame buffer drawn to the window 60 times a second)
 - Steps 595, 609-629: scripts/check-office-daily.sh, docs/worklog/2026-12-11-office-daily-use.md (documents in all seven apps saved with Save & Put Away, reopened after power-off; LisaWrite and LisaCalc open at once and switched with the Desk menu; LisaWrite prints to a file through the SCC with interrupts; docs/worklog/2026-12-11-lisalist-lisa1-extras.md: a LisaList list with titles and rows saved and reopened after power-off)
-- Steps 399, 416, 815-817, 842: scripts/macworks.sh, docs/worklog/2026-12-11-macworks.md (MacWorks XL 3.0 and MacWorks Plus 1.1h boot from floppy to the Mac Finder; lisarun --macxl is a Macintosh XL with the Screen Kit, boot ROM 3A and a 608x431 square-dot screen; Hard Disk Install puts MacWorks on the ProFile, which starts up to the Finder; desk accessories work and a Note Pad page survives Shut Down; pascal/src/cpu6504.pas runs 6504 code MacWorks hands the floppy controller, checked by make fdctest)
+- Steps 399, 416, 789-791, 816: scripts/macworks.sh, docs/worklog/2026-12-11-macworks.md (MacWorks XL 3.0 and MacWorks Plus 1.1h boot from floppy to the Mac Finder; lisarun --macxl is a Macintosh XL with the Screen Kit, boot ROM 3A and a 608x431 square-dot screen; Hard Disk Install puts MacWorks on the ProFile, which starts up to the Finder; desk accessories work and a Note Pad page survives Shut Down; pascal/src/cpu6504.pas runs 6504 code MacWorks hands the floppy controller, checked by make fdctest)
 - Step 553: scripts/macworks-plus.sh, docs/worklog/2026-12-11-macworks-plus-800k.md (lisarun --double-sided fits the 800K Sony drive; 800K images are read in the Mac's cylinder order, checked by make fdctest; MacWorks Plus 1.0 boots from the 800K installer disk, MW+Install puts it on the ProFile, which starts up to the Finder)
 - Steps 491-492, 498-499, 630: scripts/install-workshop.sh, docs/worklog/2026-12-10-shell-code-faults.md and 2026-12-10-profile-hard-disk.md (installer from disk 1, Workshop installed on the ProFile, boots to the command line, FILE-MGR List works)
