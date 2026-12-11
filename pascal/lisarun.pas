@@ -777,9 +777,6 @@ begin
   if M.Bus.IO.Cops.PoweredOff then WriteLn(StdErr, 'powered off by the OS')
   else if M.Cpu.Halted then WriteLn(StdErr, 'halted: double bus fault')
   else if M.Cpu.Stopped then WriteLn(StdErr, 'stopped (STOP instruction)');
-  if GetEnvironmentVariable('LISA_DBG') <> '' then with M.Bus.IO do
-    WriteLn(StdErr, Format('dbg via2 ifr %.2x ier %.2x pcr %.2x ddrb %.2x orb %.2x; cops fifo %d port %s gap %d cmds %d',
-      [Via2.Ifr, Via2.Ier, Via2.Pcr, Via2.DdrB, Via2.Orb, Length(Cops.Fifo), BoolToStr(Cops.PortOn, True), Cops.Gap, Cops.Commands]));
   with M.Bus.IO.Fdc do
     WriteLn(StdErr, Format('floppy controller: %d commands, %d sectors read, %d written; IST %.2x IMSK %.2x',
       [Commands, DiskReads, DiskWrites, Ram[ST_IST], Ram[ST_IMSK]]));

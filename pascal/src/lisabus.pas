@@ -126,17 +126,36 @@ begin
   end;
 end;
 
-{ The floppy controller's RAM is on the low (odd) byte lane: a word or
-  long access at an even address reads or writes the byte at the next odd
-  address with D0-D7, and the even byte is not connected [C, hardware
-  manual: the shared RAM is at odd addresses; Xenix's boot loader writes
-  go and command bytes with one long write to $FCC000 and reads the
-  clamped byte with a word read of $FCC040]. Other devices keep the
-  address as it is. }
-function WordLane(Phys: LongWord): LongWord; inline;
+{ The floppy controller's RAM and the expansion cards are 8-bit devices
+  on the low (odd) byte lane, D0-D7. A word access at an even address
+  moves its low byte to or from the odd address after it; the even byte
+  is the device's even address, which those devices do not answer (the
+  floppy RAM reads 0 there, a card $FF) [C, hardware manual: the shared
+  RAM and the slots' ID ROMs are at odd addresses. Xenix's boot loader
+  writes go and command bytes with one long write to $FCC000 and reads
+  the clamped byte with a word read of $FCC040; its kernel reads each
+  slot's card id with a word read of slot base + 2]. }
+function ByteLane(IO: TLisaIO; Phys: LongWord): Boolean; inline;
 begin
-  if (Phys >= FDC_BASE) and (Phys <= FDC_LAST) and not Odd(Phys) then Result := Phys + 1
-  else Result := Phys;
+  Result := not Odd(Phys) and (((Phys >= FDC_BASE) and (Phys <= FDC_LAST)) or
+    (IO.CardAt(Phys) <> nil));
+end;
+
+function IoReadWord(IO: TLisaIO; Phys: LongWord): Integer;
+var hi, lo: Integer;
+begin
+  if not ByteLane(IO, Phys) then Exit(IO.Read(Phys));
+  hi := IO.Read(Phys);
+  lo := IO.Read(Phys + 1);
+  if (hi < 0) or (lo < 0) then Exit(-1);
+  Result := ((hi and $FF) shl 8) or (lo and $FF);
+end;
+
+function IoWriteWord(IO: TLisaIO; Phys, Value: LongWord): Boolean;
+begin
+  if not ByteLane(IO, Phys) then Exit(IO.Write(Phys, Value));
+  IO.Write(Phys, (Value shr 8) and $FF);
+  Result := IO.Write(Phys + 1, Value and $FF);
 end;
 
 function TLisaBus.ReadN(Addr: LongWord; N: Integer; Sup: Boolean; Fetch: Boolean): LongWord;
@@ -157,15 +176,15 @@ begin
         model; the Python reference makes one access. }
       if (N = 4) and IO.FdcEnabled then
       begin
-        iov := IO.Read(WordLane(phys));
+        iov := IoReadWord(IO, phys);
         if iov >= 0 then
         begin
           v := LongWord(iov) and $FFFF;
-          iov := IO.Read(WordLane(phys + 2));
+          iov := IoReadWord(IO, phys + 2);
           if iov >= 0 then Exit((v shl 16) or (LongWord(iov) and $FFFF));
         end;
       end;
-      if N = 2 then iov := IO.Read(WordLane(phys)) else iov := IO.Read(phys);
+      if N = 2 then iov := IoReadWord(IO, phys) else iov := IO.Read(phys);
       if iov >= 0 then Exit(LongWord(iov) and mask);
     end;
   end
@@ -215,13 +234,13 @@ begin
     raise EM68kBusError.Create(Addr, True);
   if (N = 4) and IO.FdcEnabled and (phys >= $FC0000) then
   begin
-    if IO.Write(WordLane(phys), Value shr 16) then
+    if IoWriteWord(IO, phys, Value shr 16) then
     begin
-      IO.Write(WordLane(phys + 2), Value and $FFFF);
+      IoWriteWord(IO, phys + 2, Value and $FFFF);
       Exit;
     end;
   end
-  else if (N = 2) and IO.Write(WordLane(phys), Value) then Exit
+  else if (N = 2) and IoWriteWord(IO, phys, Value) then Exit
   else if (N <> 2) and IO.Write(phys, Value) then Exit;
   if (phys >= RamBytes) and (phys < $200000) then Exit;
   { ROM: each 16 KB mirror from $FE0000 is write-protected as a whole. }
