@@ -1,7 +1,7 @@
 { lisarun - boot a Lisa 2 from ROM H and a floppy image, or a Lisa 1 with
   its two Twiggy drives.
 
-    lisarun [--lisa1] [--macxl] [--pram FILE] [--boot-rom REV] [--io-rom REV] [--disk PATH]
+    lisarun [--lisa1] [--macxl] [--double-sided] [--pram FILE] [--boot-rom REV] [--io-rom REV] [--disk PATH]
             [--disk2 PATH] [--steps N] [--trace] [--trace-from N] [--profile]
             [--dump ADDR:LEN] [--watch ADDR:LEN] [--mmu] [--rom-dir DIR]
             [--no-forcing] [--no-fdc] [--fdc-log] [--cops-log] [--exceptions]
@@ -89,6 +89,10 @@
   --io-rom F gives the Lisa 1 controller 341-0138-F's id ($52) rather than
   D/E's ($40).
 
+  --double-sided fits a double-sided 800K Sony drive (Sun Remarketing's
+  upgrade): the controller reports two heads, so side 1 can be read, and
+  an 800K image (in the Mac's cylinder order) uses both sides.
+
   Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
 program lisarun;
 
@@ -101,7 +105,7 @@ var
   M: TLisaMachine;
   steps, done: QWord;
   disk, disk2, romDir, screenFile, inputFile, hdFile, clockArg, bootRom, romLo, romHi, soundFile, speed: string;
-  lisa1, diskGiven: Boolean;
+  lisa1, diskGiven, doubleSided: Boolean;
   hdLog, fixedClock: Boolean;
   useWindow, noAudio, stepsGiven: Boolean;
   scale: Integer;
@@ -255,6 +259,7 @@ begin
     Opt('--io-rom', 'REV', 'Lisa 1 I/O ROM: F gives 341-0138-F''s id, others D/E''s');
     Opt('--pram', 'FILE', 'keep the parameter memory in FILE (loaded at power on, saved after)');
     Opt('--disk', 'PATH', 'floppy image (the upper drive on a Lisa 1)');
+    Flag('--double-sided', 'fit a double-sided 800K Sony drive (Sun''s 800K upgrade)');
     Opt('--disk2', 'PATH', 'floppy image for a Lisa 1''s lower drive');
     Opt('--hd', 'FILE', 'attach a 5 MB ProFile, its image in FILE');
     Flag('--hd-log', 'print each ProFile handshake and block');
@@ -305,6 +310,7 @@ begin
       pramFile := Args.GetString('pram');
       if Args.IsSet('disk') then begin disk := Args.GetString('disk'); diskGiven := True; end;
       disk2 := Args.GetString('disk2');
+      doubleSided := Args.GetBoolean('double_sided');
       hdFile := Args.GetString('hd');
       hdLog := Args.GetBoolean('hd_log');
       if Args.GetBoolean('boot_hd') then BootFromHardDisk := True;
@@ -435,6 +441,16 @@ begin
   begin
     WriteLn(StdErr, '--disk2 needs --lisa1 (a Lisa 2 has one floppy drive)');
     Halt(2);
+  end;
+  if doubleSided then
+  begin
+    if lisa1 then
+    begin
+      WriteLn(StdErr, '--double-sided is a Lisa 2 Sony drive; it does not go with --lisa1');
+      Halt(2);
+    end;
+    M.Bus.IO.Fdc.DoubleSided := True;
+    M.Bus.IO.Fdc.Reset;
   end;
   if disk <> '' then M.InsertDisk(disk);
   if disk2 <> '' then M.InsertDisk(disk2, 1);

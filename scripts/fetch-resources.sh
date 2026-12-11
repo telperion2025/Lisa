@@ -12,7 +12,8 @@
 # Default target: --all. Layout:
 #   images/roms/     boot ROM dumps and I/O ROM (from the DTC collection)
 #   images/disks/    TOSEC Lisa OS/Office System set + Lisa Software zip,
-#                    MacWorks XL 3.0 disks (images/disks/macworks_xl/)
+#                    MacWorks XL 3.0 disks (images/disks/macworks_xl/),
+#                    MacWorks Plus 1.0 disks (images/disks/macworks_plus/)
 #   docs/manuals/pdf/  original PDFs of the manuals excerpted in docs/manuals/
 
 set -euo pipefail
@@ -70,6 +71,15 @@ fetch_os() {
         echo "warn: MacWorks XL boot disk not fetched (non-fatal)"
     fetch "$MW/MacWorksXL_Sys_Disk.dc42" "$ROOT/images/disks/macworks_xl/MacWorksXL_Sys_Disk.dc42" ||
         echo "warn: MacWorks XL System Disk not fetched (non-fatal)"
+    # MacWorks Plus 1.0 (the 800K installer needs lisarun --double-sided),
+    # for scripts/macworks-plus.sh.
+    mkdir -p "$ROOT/images/disks/macworks_plus"
+    local MWP="http://bitsavers.org/bits/Apple/Lisa/macworksPlus"
+    local f
+    for f in macworksplus_boot_1988_400k.dc42 macworksplus_install.dc42; do
+        fetch "$MWP/$f" "$ROOT/images/disks/macworks_plus/$f" ||
+            echo "warn: MacWorks Plus $f not fetched (non-fatal)"
+    done
 }
 
 fetch_manuals() {

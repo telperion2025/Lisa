@@ -141,6 +141,9 @@ begin
   if Disk.Twiggy <> Bus.IO.Fdc.Twiggy then
     WriteLn(StdErr, Format('warning: %s is a %s disk in a %s drive',
       [Path, BoolToStr(Disk.Twiggy, 'Twiggy', 'Sony'), BoolToStr(Bus.IO.Fdc.Twiggy, 'Twiggy', 'Sony')]));
+  if not Disk.Twiggy and (Disk.Sides = 2) and not Bus.IO.Fdc.DoubleSided then
+    WriteLn(StdErr, Format('warning: %s is an 800K disk; the drive reads only its ' +
+      'first side (--double-sided fits an 800K drive)', [Path]));
   Bus.IO.Fdc.InsertDisk(Disk, Drive);
 end;
 

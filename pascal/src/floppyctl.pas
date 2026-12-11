@@ -78,7 +78,10 @@ uses SysUtils, sonydisk, cpu6504;
 
 const
   FDC_BASE = $FCC000;
-  FDC_LAST = $FCC7FF;
+  { [S] A11 is not decoded: $FCC800-$FCCFFF repeats the shared RAM.
+    MacWorks Plus 1.0 starts its floppy writes with the go byte at
+    $FCC801 (its copy loop leaves A0 past the buffer). }
+  FDC_LAST = $FCCFFF;
   FDC_RAM_SIZE = $400;
 
   { 6504 RAM addresses (VAR.text) }
@@ -133,6 +136,9 @@ type
     Drives: array[0..1] of TSonyImage;
     { The Twiggy ROM id at $18 ($40 for 341-0138-D/E, $52 for -F). }
     TwiggyRomId: Byte;
+    { A double-sided 800K Sony drive, as Sun Remarketing's upgrade fitted:
+      ChkDrv finds two heads, so the ROM takes side 1. Set it before Reset. }
+    DoubleSided: Boolean;
     State: TFdcState;
     Countdown: Integer;
     { Statistics for the runner. }
@@ -276,8 +282,9 @@ begin
   else
   begin
     for i := 0 to High(ShareRom) do Ram[SHARE_RAM + i] := ShareRom[i];
-    { [S] Lisa 2/5 drive: a single-sided 400K Sony (ChkDrv). }
-    Ram[IOB_NOSIDES] := 1;
+    { [S] ChkDrv: a Lisa 2/5's single-sided 400K Sony, or the double-sided
+      800K drive. }
+    if DoubleSided then Ram[IOB_NOSIDES] := 2 else Ram[IOB_NOSIDES] := 1;
     Ram[ST_DRVCONN] := $FF;
   end;
   State := fsIdle;
@@ -640,7 +647,12 @@ begin
           begin
             if FTwiggy then spt := TwiggySectorsPerTrack(t) else spt := 12 - TrackClass(t);
             for i := 0 to spt - 1 do
-              img.WriteBlock(img.BlockAt(Iiob[IOB_SIDE], t, i), buf, tag);
+              if (Iiob[IOB_COMMAND] = 3) and not FTwiggy and (Ram[IOB_NOSIDES] = 2) then
+              begin                         { a whole disk: both sides }
+                img.WriteBlock(img.BlockAt(0, t, i), buf, tag);
+                img.WriteBlock(img.BlockAt(1, t, i), buf, tag);
+              end
+              else img.WriteBlock(img.BlockAt(Iiob[IOB_SIDE], t, i), buf, tag);
           end;
       end;
     4, 6: ;                                           { verify: always good }

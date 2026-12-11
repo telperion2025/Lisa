@@ -182,7 +182,9 @@ lisa_rom_collection/Lisa_IO_ROM_88_Sources.zip`: `VAR`, `CMD`, `LOOP`,
 `TABLES`, `SEEK`, `WAITROM`) and the OS's Sony code (`OS/SOURCE-SONYASM`,
 `OS/source-ldmicro` = LDSONY) agree on the interface:
 - The 68000 sees the 6504's RAM as the odd bytes of $FCC000-$FCC7FF: 6504
-  address A is at $FCC001 + 2A. Command block: $FCC001 go byte, $03
+  address A is at $FCC001 + 2A. [S] It repeats at $FCC800-$FCCFFF (A11 not
+  decoded): MacWorks Plus 1.0 starts floppy writes with its go byte at
+  $FCC801. Command block: $FCC001 go byte, $03
   command (or mask), $05 drive ($80 = the Lisa 2's one drive), $07 side,
   $09 sector, $0B track, $0F format confirmation ($FF), $11 error status.
   $FCC031 is the ROM id ($88 on ROM 88; the OS reads a negative id as a
