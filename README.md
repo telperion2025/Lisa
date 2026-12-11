@@ -4,7 +4,7 @@ An emulator of the Apple Lisa line (Lisa 1, 1983, and Lisa 2 / Macintosh XL, 198
 
 ## Status
 
-Spec phase; M1 (CPU core) underway. Design spec: [`docs/design-spec.md`](docs/design-spec.md)
+728 of 1024 roadmap steps done ([`docs/roadmap-1024.md`](docs/roadmap-1024.md)). The Free Pascal `lisarun` runs the Lisa Office System 3.0 and its seven applications, the Workshop, MacWorks XL and MacWorks Plus, on the Lisa 1, Lisa 2/5, Lisa 2/10 and Macintosh XL. Still open in the early milestones: Workshop disks 2 to 9, a good Lisa 1 boot ROM C or D dump, assembler model gating and the KAT suite run through the MMU. Next come settings, disk swapping and real-world use (M8), Xenix and UniPlus (M9), and releases for Linux, Windows and BSD, with the Mac app last (M10). Design spec: [`docs/design-spec.md`](docs/design-spec.md)
 
 ## Models
 
@@ -23,8 +23,8 @@ Any model can also have a second ProFile on Apple's Dual Parallel Port card in a
 
 | Document | Contents |
 |---|---|
-| [docs/design-spec.md](docs/design-spec.md) | emulator design spec, milestones M0-M6 |
-| [docs/roadmap-1024.md](docs/roadmap-1024.md) | the M0-M6 milestones divided into exactly 1024 checkable steps |
+| [docs/design-spec.md](docs/design-spec.md) | emulator design spec, milestones M0-M10 |
+| [docs/roadmap-1024.md](docs/roadmap-1024.md) | the M0-M10 milestones divided into exactly 1024 checkable steps, with progress |
 | [docs/research/hardware-notes.md](docs/research/hardware-notes.md) | M0 hardware research: models, MMU (SORG/SLIM), video, I/O board, storage, boot ROM, open questions |
 | [docs/research/software-notes.md](docs/research/software-notes.md) | M0 software research: Lisa OS/Workshop/MacWorks, CHM source status, TOSEC image set |
 | [docs/research/resource-catalog.md](docs/research/resource-catalog.md) | every located ROM/OS/manual resource with URLs |

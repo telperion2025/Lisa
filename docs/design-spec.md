@@ -96,6 +96,12 @@ Design decisions:
 - **M4 — Office System.** Profile/Widget image, full 7/7 desktop.
 - **M5 — Lisa 1 and Twiggy.** The hard floppy work, done last with everything else stable.
 - **M6 — Polish.** Mac XL mode, headless/regression mode, packaging, README/NOTICE per house ROM policy.
+- **M7 — Lisa 2 family.** `--model lisa1|2/5|2/10|macxl`, memory sizes, the Widget and the parallel-port card.
+- **M8 — Everyday use.** Settings file, disk swapping in lisarun's window, real-world testing.
+- **M9 — Unix.** Microsoft Xenix and UniPlus.
+- **M10 — Releases.** Linux, Windows and BSD builds and releases, then the Mac app, done last on purpose.
+
+Step-by-step progress is in `docs/roadmap-1024.md`.
 
 ## 8. Risks and open questions
 
