@@ -16,6 +16,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 HD=${1:-build/workshop-hd.img}
+# MODEL=2/5 or 2/10 picks lisarun --model (see install-office.sh).
+MODEL_ARGS=()
+[ -n "${MODEL:-}" ] && MODEL_ARGS+=(--model "$MODEL")
+TAG=$(basename "$HD" .img)
 WS="$HOME/mirrors/bitsavers-lisa/bits/workshop_3.0"
 TOSEC=images/disks/Apple_Lisa_TOSEC_2012_04_23.zip
 OUT=build/disks
@@ -33,7 +37,7 @@ for n in z.namelist():
             open(os.path.join(sys.argv[2], 'workshop-%d.image' % d), 'wb').write(inner.read(m))
 EOF
 
-SCRIPT=build/install-workshop.input
+SCRIPT=build/install-$TAG.input
 {
   echo "25000000 mouseto 600 208"     # Install
   echo "+500000 click"
@@ -55,11 +59,11 @@ SCRIPT=build/install-workshop.input
   done
   echo "+40000000 mouseto 607 117"    # OK: minimal Workshop installed
   echo "+500000 click"
-  echo "+20000000 screen build/install-done.pbm"
+  echo "+20000000 screen build/$TAG-install-done.pbm"
 } > "$SCRIPT"
 
 rm -f "$HD"
-build/lisarun --hd "$HD" --input "$SCRIPT" --steps 1400000000 2>&1 | grep -v '^input:'
+build/lisarun ${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"} --hd "$HD" --input "$SCRIPT" --steps 1400000000 2>&1 | grep -v '^input:'
 echo "installed onto $HD; starting up from it (boot ROM, no shortcuts):"
-printf '60000000 screen build/workshop-boot.pbm\n' > build/boot-hd.input
-build/lisarun --disk '' --hd "$HD" --no-forcing --input build/boot-hd.input --steps 60000000 2>&1 | grep -v '^input:'
+printf '60000000 screen build/%s-boot.pbm\n' "$TAG" > build/boot-$TAG.input
+build/lisarun ${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"} --disk '' --hd "$HD" --no-forcing --input build/boot-$TAG.input --steps 60000000 2>&1 | grep -v '^input:'

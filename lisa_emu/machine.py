@@ -70,6 +70,21 @@ class MachineModel:
     floppy: FloppyConfig
     hard_disk: HardDiskConfig
     aliases: tuple[str, ...] = field(default_factory=tuple)
+    # The ROMs and the I/O board, as lisarun --model sets them
+    # (docs/worklog/2026-12-11-lisa2-models.md has the LisaFAQ evidence).
+    # boot_rom: the CPU board ROM revision lisarun uses [C, LisaFAQ 3.14.5:
+    # H for the Office System, 3A for the Screen Kit; a Lisa 1 shipped with
+    # A-C, and lisarun runs it on H like an upgraded one].
+    boot_rom: str = "H"
+    # io_rom_id: the floppy controller ROM's id byte at $FCC031 [C, LisaFAQ
+    # 3.14.5; RM248.S SETTYPE]: $40 Lisa 1, $A8 Lisa 2 (slow timers),
+    # $88 Lisa 2/10 and Macintosh XL (fast timers, internal disk).
+    io_rom_id: int = 0xA8
+    # fast_vias: the 2/10 I/O board clocks its VIAs at CPU/4, not E [C].
+    fast_vias: bool = False
+    # screen: (width, height) in dots [C, LisaFAQ 3.3.1: 720x364, or
+    # 608x431 with the Screen Kit's square dots].
+    screen: tuple[int, int] = (720, 364)
 
 
 LISA_MODELS: dict[str, MachineModel] = {
@@ -83,6 +98,7 @@ LISA_MODELS: dict[str, MachineModel] = {
         floppy=FloppyConfig("twiggy", 871 * 1024, 2),
         hard_disk=HardDiskConfig("profile", 5 * 1024 * 1024, internal=False),
         aliases=("lisa", "lisa-1"),
+        io_rom_id=0x40,
     ),
     # Lisa 2, January 1984: one 400 KB Sony 3.5" drive, external
     # ProFile. [C]
@@ -104,6 +120,8 @@ LISA_MODELS: dict[str, MachineModel] = {
         floppy=FloppyConfig("sony", 400 * 1024, 1),
         hard_disk=HardDiskConfig("widget", 10 * 1024 * 1024, internal=True),
         aliases=("lisa2-10",),
+        io_rom_id=0x88,
+        fast_vias=True,
     ),
     # Macintosh XL, January 1985: rebranded Lisa 2/10 sold with
     # MacWorks; commonly 512 KB configurations. [S]
@@ -115,6 +133,10 @@ LISA_MODELS: dict[str, MachineModel] = {
         floppy=FloppyConfig("sony", 400 * 1024, 1),
         hard_disk=HardDiskConfig("widget", 10 * 1024 * 1024, internal=True),
         aliases=("mac-xl", "macintosh-xl"),
+        boot_rom="3A",
+        io_rom_id=0x88,
+        fast_vias=True,
+        screen=(608, 431),
     ),
 }
 

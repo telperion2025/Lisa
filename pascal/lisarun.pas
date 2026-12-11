@@ -1,7 +1,7 @@
 { lisarun - boot a Lisa 2 from ROM H and a floppy image, or a Lisa 1 with
   its two Twiggy drives.
 
-    lisarun [--lisa1] [--macxl] [--double-sided] [--pram FILE] [--boot-rom REV] [--io-rom REV] [--disk PATH]
+    lisarun [--model lisa1|2/5|2/10|macxl] [--ram SIZE] [--lisa1] [--macxl] [--double-sided] [--pram FILE] [--boot-rom REV] [--io-rom REV] [--disk PATH]
             [--disk2 PATH] [--steps N] [--trace] [--trace-from N] [--profile]
             [--dump ADDR:LEN] [--watch ADDR:LEN] [--mmu] [--rom-dir DIR]
             [--no-forcing] [--no-fdc] [--fdc-log] [--cops-log] [--exceptions]
@@ -20,6 +20,15 @@
   range (hex ADDR:LEN) with the step and PC; --fdc-log prints each floppy
   controller command; --cops-log each COPS command; --input runs a script
   of keyboard and mouse events and screen captures (see inputscript.pas);
+  --card-hd puts Apple's Dual Parallel Port card in expansion slot
+  --card-slot (1-3, default 1) with a 5 MB ProFile on its --card-port
+  (upper, the default, or lower); its image in FILE as for --hd. The
+  defaults are where the Office System 3.0 looks when its parameter
+  memory holds no configuration of its own (Preferences, Connect
+  Devices: "Expansion Slot 1, 2 Port Card", "Upper Connector, Profile",
+  which it calls slot 1, connector 2); elsewhere, tell Preferences first
+  [C: LisaFAQ 3.5.1.1]. lisa_parallel_interface_193A.bin (341-0193-A) in
+  the ROM directory is the card's ROM.
   --hd attaches a 5 MB ProFile on the parallel port, its image in FILE
   (532-byte blocks; created blank if missing, saved after the run when
   written); --hd-log prints each ProFile handshake and block; --boot-hd
@@ -94,6 +103,29 @@
   --io-rom F gives the Lisa 1 controller 341-0138-F's id ($52) rather than
   D/E's ($40).
 
+  --model picks one of the Lisa family's models [C: LisaFAQ 3.3.1, 3.3.2,
+  3.8.2, 3.14.5; RM248.S SETTYPE]; the other options can still change a
+  part of it (--boot-rom, --io-rom, --ram, --double-sided):
+    lisa1  Lisa 1 (1983): boot ROM H here (C on the real thing: --boot-rom
+           C), I/O ROM 40, two Twiggy drives; --hd is a ProFile on the
+           parallel port. The same as --lisa1.
+    2/5    Lisa 2 with an external ProFile (1984): boot ROM H, I/O ROM A8
+           (341-0290-B: VIAs on the E clock), one 400K Sony drive; --hd
+           is the 5 MB ProFile on the parallel port.
+    2/10   Lisa 2/10: boot ROM H, I/O ROM 88 (341-0281-D: the VIAs at
+           CPU/4), one 400K Sony drive; --hd is the internal 10 MB Widget,
+           on the parallel port that the 2/10 routes inside.
+    macxl  Macintosh XL: a 2/10 with the Screen Kit (boot ROM 3A and the
+           608x431 square-dot screen; see --macxl); --hd is its Widget.
+  With no --model the machine is the one lisarun has always made: boot ROM
+  H, I/O ROM 88, VIAs on the E clock and --hd a ProFile (hard disks made
+  with it keep working; the Office System shows it as an internal disk).
+  --ram sets the memory: 512K, 1M (the default), 1.5M or 2M; the boot ROM
+  sizes it and the OS reports it [C: LisaFAQ 3.15.2, 2 MB at most].
+  The Lisa 1 to Lisa 2 upgrade (LisaFAQ 3.8.2: I/O ROM 40 to 88 or A8,
+  the Twiggies out and one Sony drive in) is the same hard disk and
+  --pram file run first with --model lisa1 and then with --model 2/5.
+
   --double-sided fits a double-sided 800K Sony drive (Sun Remarketing's
   upgrade): the controller reports two heads, so side 1 can be read, and
   an 800K image (in the Mac's cylinder order) uses both sides.
@@ -110,7 +142,8 @@ var
   M: TLisaMachine;
   steps, done: QWord;
   disk, disk2, romDir, screenFile, inputFile, hdFile, clockArg, bootRom, romLo, romHi, soundFile, speed: string;
-  lisa1, diskGiven, doubleSided: Boolean;
+  lisa1, diskGiven, doubleSided, widget: Boolean;
+  model: string;
   hdLog, fixedClock: Boolean;
   useWindow, noAudio, stepsGiven: Boolean;
   scale: Integer;
@@ -118,12 +151,14 @@ var
   winErr: string;
   script: TInputScript;
   forcing: Boolean;
-  i: Integer;
+  i, k: Integer;
   t0: TDateTime;
   ms: Int64;
   outBuf: array[0..1 shl 20 - 1] of Char;
   dumps: array of string;
   printerFile, pramFile: string;
+  cardHd, cardPort: string;
+  cardSlot: Integer;
   printer: TFileStream;
   showMmu: Boolean;
 
@@ -250,6 +285,16 @@ begin
     'The comment at the top of pascal/lisarun.pas describes each option in full.',
     '', '-', True, False);
   try
+    with P.AddArgument('--model') do
+    begin
+      Choices := Strings(['lisa1', '2/5', '2/10', 'macxl']);
+      HelpText := 'the Lisa model: lisa1, 2/5 (external ProFile), 2/10 (internal Widget) or macxl';
+    end;
+    with P.AddArgument('--ram') do
+    begin
+      Choices := Strings(['512K', '1M', '1.5M', '2M']);
+      HelpText := 'memory: 512K, 1M (default), 1.5M or 2M';
+    end;
     Flag('--lisa1', 'make the machine a Lisa 1 (Twiggy drives, I/O ROM 40)');
     roms := P.AddMutuallyExclusiveGroup;
     with roms.AddArgument('--macxl') do
@@ -266,8 +311,15 @@ begin
     Opt('--disk', 'PATH', 'floppy image (the upper drive on a Lisa 1)');
     Flag('--double-sided', 'fit a double-sided 800K Sony drive (Sun''s 800K upgrade)');
     Opt('--disk2', 'PATH', 'floppy image for a Lisa 1''s lower drive');
-    Opt('--hd', 'FILE', 'attach a 5 MB ProFile, its image in FILE');
+    Opt('--hd', 'FILE', 'attach a 5 MB ProFile (with --model 2/10 or macxl a 10 MB Widget), its image in FILE');
     Flag('--hd-log', 'print each ProFile handshake and block');
+    Opt('--card-hd', 'FILE', 'put a Dual Parallel Port card in a slot with a 5 MB ProFile, its image in FILE');
+    Opt('--card-slot', 'N', 'the card''s slot, 1-3 (default 1)', atInteger);
+    with P.AddArgument('--card-port') do
+    begin
+      Choices := Strings(['lower', 'upper']);
+      HelpText := 'the card''s port the ProFile is on: upper (default) or lower';
+    end;
     Flag('--boot-hd', 'start up from the hard disk, not the floppy');
     Opt('--rom-dir', 'DIR', 'where the ROM images are (default images/roms/lisa)');
     Flag('--no-forcing', 'leave out the boot forcing');
@@ -308,6 +360,22 @@ begin
     Args := P.ParseArgsOrExit(argv);
     try
       lisa1 := Args.GetBoolean('lisa1');
+      model := Args.GetString('model');
+      if model = 'lisa1' then lisa1 := True
+      else if model = '2/5' then M.Bus.IO.Fdc.SonyRomId := SONY_ROM_ID_2_5
+      else if (model = '2/10') or (model = 'macxl') then
+      begin
+        M.Bus.IO.Fdc.SonyRomId := SONY_ROM_ID_2_10;
+        M.Bus.IO.FastVias := True;
+        widget := True;
+        if model = 'macxl' then bootRom := '3A';
+      end;
+      M.Bus.IO.Fdc.Reset;   { takes the new ROM id }
+      if lisa1 and (model <> '') and (model <> 'lisa1') then Fail('--lisa1 goes only with --model lisa1');
+      s := Args.GetString('ram');
+      if s = '512K' then M.Bus.RamBytes := $80000
+      else if s = '1.5M' then M.Bus.RamBytes := $180000
+      else if s = '2M' then M.Bus.RamBytes := $200000;
       if Args.GetBoolean('macxl') then bootRom := '3A';
       if Args.IsSet('boot_rom') then bootRom := UpperCase(Args.GetString('boot_rom'));
       if Args.IsSet('io_rom') then
@@ -319,6 +387,12 @@ begin
       doubleSided := Args.GetBoolean('double_sided');
       hdFile := Args.GetString('hd');
       hdLog := Args.GetBoolean('hd_log');
+      cardHd := Args.GetString('card_hd');
+      cardSlot := 1;
+      if Args.IsSet('card_slot') then cardSlot := Args.GetInteger('card_slot');
+      if (cardSlot < 1) or (cardSlot > 3) then Fail('argument --card-slot: must be 1-3');
+      cardPort := Args.GetString('card_port');
+      if cardPort = '' then cardPort := 'upper';
       if Args.GetBoolean('boot_hd') then BootFromHardDisk := True;
       if Args.IsSet('rom_dir') then romDir := Args.GetString('rom_dir');
       if Args.GetBoolean('no_forcing') then forcing := False;
@@ -491,9 +565,19 @@ begin
     end;
     if hdFile <> '' then
     begin
-      M.Bus.IO.AttachHardDisk(hdFile);
+      M.Bus.IO.AttachHardDisk(hdFile, widget);
       M.Bus.IO.HardDisk.Log := hdLog;
     end;
+    if cardHd <> '' then
+      with M.Bus.IO.AddParallelCard(cardSlot,
+             IncludeTrailingPathDelimiter(romDir) + 'lisa_parallel_interface_193A.bin') do
+      begin
+        { the upper port is connector 2, the card's second VIA [C: the
+          Office System names a drive there "slot 1, connector 2"] }
+        if cardPort = 'upper' then i := 1 else i := 0;
+        Attach(i, cardHd);
+        Drive[i].Log := hdLog;
+      end;
   end;
   if M.Bus.IO.FdcEnabled then
   begin
@@ -563,5 +647,15 @@ begin
     WriteLn(StdErr, Format('profile: %d blocks read, %d written', [M.Bus.IO.HardDisk.Reads, M.Bus.IO.HardDisk.Writes]));
     M.Bus.IO.HardDisk.Save;
   end;
+  for i := 0 to 2 do
+    if M.Bus.IO.Cards[i] <> nil then
+      with M.Bus.IO.Cards[i] do
+        for k := 0 to 1 do
+          if Drive[k] <> nil then
+          begin
+            WriteLn(StdErr, Format('slot %d port %d profile: %d blocks read, %d written',
+              [i + 1, k, Drive[k].Reads, Drive[k].Writes]));
+            Drive[k].Save;
+          end;
   M.Free;
 end.

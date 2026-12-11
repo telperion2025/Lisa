@@ -16,7 +16,7 @@ milestone exist only in the sandbox.**
 - A step is ticked `[x]` only when the code, tests or worklogs on
   main show it done; the evidence for each is listed at the end.
 
-**Progress: 510 of 1024 steps done.**
+**Progress: 528 of 1024 steps done.**
 
 
 ## M0-closure (steps 1-16)
@@ -620,9 +620,9 @@ milestone exist only in the sandbox.**
 579. [x] Profile: implement status commands
 580. [x] Profile: 5MB raw image format
 581. [x] Profile: mount/attach plumbing in machine.py
-582. [ ] Widget: differences from Profile documented
-583. [ ] Widget: implement command deltas
-584. [ ] Widget: 10MB image, internal-drive wiring in Lisa 2/10 model
+582. [x] Widget: differences from Profile documented
+583. [x] Widget: implement command deltas
+584. [x] Widget: 10MB image, internal-drive wiring in Lisa 2/10 model
 585. [ ] Widget: error 84 path modelled (known failure mode)
 586. [ ] Harddisk: cold-format path study from OS source
 587. [ ] Harddisk: DC42 hard-disk images accepted
@@ -741,7 +741,7 @@ milestone exist only in the sandbox.**
 697. [x] Twiggy: verify writes
 698. [x] Lisa 1: boot ROM variant selection in machine.py
 699. [x] Lisa 1: I/O ROM variant wiring
-700. [ ] Lisa 1: dual Twiggy MachineModel already set - verify against LisaFAQ
+700. [x] Lisa 1: dual Twiggy MachineModel already set - verify against LisaFAQ
 701. [x] Lisa 1: source Twiggy-mastered Lisa 1 disk images (rare media)
 702. [x] Lisa 1: source Lisa OS 1.x-era software
 703. [x] Lisa 1: boot block from Twiggy media
@@ -836,7 +836,7 @@ milestone exist only in the sandbox.**
 789. [x] MacWorks: XL disks boot
 790. [x] MacWorks: Mac environment usable
 791. [x] Mac XL: square-pixel screen mode toggle
-792. [ ] Mac XL: model config verified against LisaFAQ
+792. [x] Mac XL: model config verified against LisaFAQ
 793. [x] Headless: run machine without display for regression
 794. [x] Headless: scripted input injection
 795. [ ] Headless: golden-session capture format
@@ -878,21 +878,21 @@ milestone exist only in the sandbox.**
 
 ## M7-Lisa2 (steps 831-846)
 
-831. [ ] Lisa 2/5: machine model with ROM H, one 400K Sony and an external ProFile on the parallel port
-832. [ ] Lisa 2/5: --model 2/5 preset in lisarun
-833. [ ] Lisa 2/5: model config verified against the Lisa FAQ
-834. [ ] Lisa 2/5: Office System boots from the external ProFile using the preset alone
-835. [ ] Lisa 2/5: Workshop boots from the external ProFile using the preset alone
-836. [ ] Lisa 2/5: MacWorks XL boots from the external ProFile using the preset alone
-837. [ ] Lisa 2/10: --model 2/10 preset with the internal Widget
-838. [ ] Lisa 2/10: Office System installs to and boots from the Widget
+831. [x] Lisa 2/5: machine model with ROM H, one 400K Sony and an external ProFile on the parallel port
+832. [x] Lisa 2/5: --model 2/5 preset in lisarun
+833. [x] Lisa 2/5: model config verified against the Lisa FAQ
+834. [x] Lisa 2/5: Office System boots from the external ProFile using the preset alone
+835. [x] Lisa 2/5: Workshop boots from the external ProFile using the preset alone
+836. [x] Lisa 2/5: MacWorks XL boots from the external ProFile using the preset alone
+837. [x] Lisa 2/10: --model 2/10 preset with the internal Widget
+838. [x] Lisa 2/10: Office System installs to and boots from the Widget
 839. [ ] Lisa 2 (floppy only): Office System runs from Sony disks with no hard disk
-840. [ ] Memory: 512K, 1MB and 2MB RAM configurations; the ROM memory test sizes each one
+840. [x] Memory: 512K, 1MB and 2MB RAM configurations; the ROM memory test sizes each one
 841. [ ] Memory: Office System reports the right memory size in each configuration
-842. [ ] Expansion: parallel-port card in an expansion slot with a second ProFile
-843. [ ] Expansion: two ProFiles mounted at once; Office System sees both volumes
-844. [ ] Regression: automated boot script per model preset (Lisa 1, 2/5, 2/10, Mac XL)
-845. [ ] Docs: model table in the README (ROMs, drives and memory per model)
+842. [x] Expansion: parallel-port card in an expansion slot with a second ProFile
+843. [x] Expansion: two ProFiles mounted at once; Office System sees both volumes
+844. [x] Regression: automated boot script per model preset (Lisa 1, 2/5, 2/10, Mac XL)
+845. [x] Docs: model table in the README (ROMs, drives and memory per model)
 846. [ ] Checkpoint: commit+push+byte-verify after the model presets land
 
 ## M8-MacApp (steps 847-878)
@@ -1107,10 +1107,10 @@ milestone exist only in the sandbox.**
 | M1-wrap | 0 | 4 |
 | M2 | 47 | 87 |
 | M3 | 29 | 101 |
-| M4 | 60 | 115 |
-| M5 | 28 | 99 |
-| M6 | 7 | 42 |
-| M7-Lisa2 | 0 | 16 |
+| M4 | 63 | 115 |
+| M5 | 29 | 99 |
+| M6 | 8 | 42 |
+| M7-Lisa2 | 13 | 16 |
 | M8-MacApp | 0 | 32 |
 | M8-Settings | 0 | 18 |
 | M8-Disks | 0 | 16 |
@@ -1119,7 +1119,7 @@ milestone exist only in the sandbox.**
 | M9-UniPlus | 0 | 21 |
 | M9-wrap | 0 | 2 |
 | Process | 0 | 46 |
-| **Total** | **510** | **1024** |
+| **Total** | **528** | **1024** |
 
 ## Evidence for ticked steps
 
@@ -1159,3 +1159,4 @@ milestone exist only in the sandbox.**
 - Steps 399, 416, 789-791, 816: scripts/macworks.sh, docs/worklog/2026-12-11-macworks.md (MacWorks XL 3.0 and MacWorks Plus 1.1h boot from floppy to the Mac Finder; lisarun --macxl is a Macintosh XL with the Screen Kit, boot ROM 3A and a 608x431 square-dot screen; Hard Disk Install puts MacWorks on the ProFile, which starts up to the Finder; desk accessories work and a Note Pad page survives Shut Down; pascal/src/cpu6504.pas runs 6504 code MacWorks hands the floppy controller, checked by make fdctest)
 - Step 553: scripts/macworks-plus.sh, docs/worklog/2026-12-11-macworks-plus-800k.md (lisarun --double-sided fits the 800K Sony drive; 800K images are read in the Mac's cylinder order, checked by make fdctest; MacWorks Plus 1.0 boots from the 800K installer disk, MW+Install puts it on the ProFile, which starts up to the Finder)
 - Steps 491-492, 498-499, 630: scripts/install-workshop.sh, docs/worklog/2026-12-10-shell-code-faults.md and 2026-12-10-profile-hard-disk.md (installer from disk 1, Workshop installed on the ProFile, boots to the command line, FILE-MGR List works)
+- Steps 582-584, 700, 792, 831-838, 840, 842-845: docs/worklog/2026-12-11-lisa2-models.md, scripts/check-models.sh, README.md Models (lisarun --model lisa1|2/5|2/10|macxl and --ram 512K-2M checked against LisaFAQ 3.3.1, 3.3.2, 3.14.5 and 3.15.2; the boot ROM sizes each memory and reads each model's I/O ROM id; Office System 3.0 boots from the 2/5's external ProFile and from the 2/10's internal 10MB Widget; Workshop and MacWorks XL boot on the 2/5; MacWorks XL on the Mac XL's Widget; a Dual Parallel Port card puts a second ProFile on the desktop; tests/test_machine.py TestModelsAgainstLisaFAQ)
