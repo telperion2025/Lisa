@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import copy
 import re
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 from ..defs import AsmError, _read_mem, _write_mem
 
