@@ -443,6 +443,7 @@ EVIDENCE = {
     "window": "pascal/src/display.pas, pascal/src/sdl2lib.pas (lisarun --window), docs/worklog/2026-12-10-live-window.md (the ROM's self-test and startup menu shown live in an SDL2 window at the Lisa's 4:3 shape; the cursor follows the host pointer)",
     "timing": "pascal/src/cycles68k.inc, docs/worklog/2026-12-10-timing-sound.md (Musashi cycle counts, 420,000 vectors match on cycles; devices get one E clock per 10 CPU cycles, held to the wall clock with --speed lisa), pascal/src/display.pas (frame buffer drawn to the window 60 times a second)",
     "daily": "scripts/check-office-daily.sh, docs/worklog/2026-12-11-office-daily-use.md (documents in all seven apps saved with Save & Put Away, reopened after power-off; LisaWrite and LisaCalc open at once and switched with the Desk menu; LisaWrite prints to a file through the SCC with interrupts)",
+    "macworks": "scripts/macworks.sh, docs/worklog/2026-12-11-macworks.md (MacWorks XL 3.0 and MacWorks Plus 1.1h boot from floppy to the Mac Finder; lisarun --macxl is a Macintosh XL with the Screen Kit, boot ROM 3A and a 608x431 square-dot screen; Hard Disk Install puts MacWorks on the ProFile, which starts up to the Finder; desk accessories work and a Note Pad page survives Shut Down; pascal/src/cpu6504.pas runs 6504 code MacWorks hands the floppy controller, checked by make fdctest)",
     "workshop": "scripts/install-workshop.sh, docs/worklog/2026-12-10-shell-code-faults.md and 2026-12-10-profile-hard-disk.md (installer from disk 1, Workshop installed on the ProFile, boots to the command line, FILE-MGR List works)",
 }
 DONE = {
@@ -649,6 +650,14 @@ DONE = {
         "Acceptance: Lisa 1 boot acceptance",
     ] + ["M5 Twiggy unit: sector %d read/verify" % i for i in (1, 2, 3)]
       + ["M5 Twiggy unit: command %d" % i for i in (1, 2, 3)],
+    "macworks": [
+        "MacWorks: XL disks boot",
+        "MacWorks: Mac environment usable",
+        "Mac XL: square-pixel screen mode toggle",
+        "Video: Mac XL square-pixel mode stub (off by default)",
+        "Acceptance: Mac XL boot acceptance",
+        "IO: 6504 core selection (write or port a 6502-family core)",
+    ],
     "timing": [
         "Scheduler: CPU timeslice budget wiring",
         "Video: 1bpp -> host pixels fast path",

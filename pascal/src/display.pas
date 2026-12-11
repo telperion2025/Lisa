@@ -19,7 +19,7 @@
   go. F12 presses the Lisa's power button.
 
   Mouse. The cursor follows the host pointer: each frame the cursor's
-  location as the OS (or the boot ROM) keeps it (osmouse.pas) is compared
+  location as the OS (or the boot ROM, or the Mac under MacWorks) keeps it (osmouse.pas) is compared
   with the pointer and a small relative move is sent, the way the input
   script's mouseto works, so the software's mouse scaling does not matter.
   While neither location is known (the OS loading), the pointer's own
@@ -47,10 +47,6 @@ interface
 uses SysUtils, Math, machine, inputscript, osmouse, sdl2lib, speaker;
 
 const
-  SCREEN_W = 720;
-  SCREEN_H = 364;
-  { The Lisa's screen shape at scale 1: 2:3 dots, x1.5 vertically. }
-  ASPECT_H = 546;
   FRAME_MS = 16;            { host time between screen updates }
   SLICE_STEPS = 5000;       { steps run between checks of the host clock }
   MOUSE_STEP = 24;          { largest tracking move per frame, mouse units }
@@ -58,6 +54,8 @@ const
 
 type
   TLisaWindow = class(TRunHost)
+  private
+    FScrW, FScrH, FAspH: Integer;
   private
     FWin: PSDL_Window;
     FRen: PSDL_Renderer;
@@ -96,6 +94,10 @@ type
     MaxQueueMs: Integer;
     constructor Create;
     destructor Destroy; override;
+    { The screen's shape (TLisaIO ScreenW/H), set before Open: the Lisa's
+      720x364 by default, drawn 720x546 (2:3 dots, x1.5 vertically); the
+      Mac XL Screen Kit's 608x431 with square dots. }
+    procedure SetScreen(W, H: Integer; Square: Boolean);
     { Opens SDL2 and the window; False, with Error set, if it cannot. }
     function Open(out Error: string): Boolean;
     { Handles host events and, if a frame is due (or Force), redraws. }
@@ -184,9 +186,16 @@ begin
   Scale := 1;
   RomMouse := True;
   MaxQueueMs := 150;
+  SetScreen(720, 364, False);
   FMouse := TOsMouse.Create;
   FTitle := 'Lisa';
-  SetLength(FPixels, SCREEN_W * SCREEN_H);
+end;
+
+procedure TLisaWindow.SetScreen(W, H: Integer; Square: Boolean);
+begin
+  FScrW := W; FScrH := H;
+  if Square then FAspH := H else FAspH := H * 3 div 2;
+  SetLength(FPixels, W * H);
 end;
 
 destructor TLisaWindow.Destroy;
@@ -218,7 +227,7 @@ begin
   SDL_SetHint('SDL_MOUSE_FOCUS_CLICKTHROUGH', '1');
   if Scale < 1 then Scale := 1;
   FWin := SDL_CreateWindow(PChar(FTitle), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-    SCREEN_W * Scale, ASPECT_H * Scale,
+    FScrW * Scale, FAspH * Scale,
     SDL_WINDOW_SHOWN or SDL_WINDOW_RESIZABLE or SDL_WINDOW_ALLOW_HIGHDPI);
   if FWin = nil then
   begin
@@ -232,7 +241,7 @@ begin
     Exit;
   end;
   FTex := SDL_CreateTexture(FRen, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING,
-    SCREEN_W, SCREEN_H);
+    FScrW, FScrH);
   if FTex = nil then
   begin
     Error := 'SDL_CreateTexture: ' + SDLError;
@@ -274,15 +283,15 @@ end;
 procedure TLisaWindow.Dest(out R: TSDL_Rect; W, H: Integer);
 { The largest 720:546 rectangle centred in W x H. }
 begin
-  if Int64(W) * ASPECT_H > Int64(H) * SCREEN_W then
+  if Int64(W) * FAspH > Int64(H) * FScrW then
   begin
     R.h := H;
-    R.w := Int64(H) * SCREEN_W div ASPECT_H;
+    R.w := Int64(H) * FScrW div FAspH;
   end
   else
   begin
     R.w := W;
-    R.h := Int64(W) * ASPECT_H div SCREEN_W;
+    R.h := Int64(W) * FAspH div FScrW;
   end;
   R.x := (W - R.w) div 2;
   R.y := (H - R.h) div 2;
@@ -331,6 +340,7 @@ begin
     FMouseFound := FMouse.Find(M);
   end;
   FTracking := RomMouse and FMouse.RomXY(M, x, y);
+  if not FTracking then FTracking := FMouse.MacXY(M, x, y);
   if not FTracking and FMouseFound then FTracking := FMouse.XY(M, x, y);
   if not FTracking then Exit;
   FRelX := 0; FRelY := 0;
@@ -339,8 +349,8 @@ begin
   SDL_GetWindowSize(FWin, @w, @h);
   Dest(r, w, h);
   if (r.w <= 0) or (r.h <= 0) then Exit;
-  tx := EnsureRange((FPtrX - r.x) * SCREEN_W div r.w, 0, SCREEN_W - 1);
-  ty := EnsureRange((FPtrY - r.y) * SCREEN_H div r.h, 0, SCREEN_H - 1);
+  tx := EnsureRange((FPtrX - r.x) * FScrW div r.w, 0, FScrW - 1);
+  ty := EnsureRange((FPtrY - r.y) * FScrH div r.h, 0, FScrH - 1);
   if (tx <> x) or (ty <> y) then
     M.Bus.IO.Cops.MouseMove(Clamp(tx - x, MOUSE_STEP), Clamp(ty - y, MOUSE_STEP));
 end;
@@ -398,8 +408,8 @@ begin
             Dest(r, ww, wh);
             if r.w > 0 then
             begin
-              FRelX := FRelX + ev.motion.xrel * SCREEN_W / r.w;
-              FRelY := FRelY + ev.motion.yrel * SCREEN_H / r.h;
+              FRelX := FRelX + ev.motion.xrel * FScrW / r.w;
+              FRelY := FRelY + ev.motion.yrel * FScrH / r.h;
               dx := Trunc(FRelX); dy := Trunc(FRelY);
               if (dx <> 0) or (dy <> 0) then
               begin
@@ -422,7 +432,7 @@ begin
   base := LongWord(M.Bus.IO.VideoLatch and $3F) shl 15;
   src := @M.Bus.Mem[base];
   p := @FPixels[0];
-  for i := 0 to SCREEN_W * SCREEN_H div 8 - 1 do
+  for i := 0 to FScrW * FScrH div 8 - 1 do
   begin
     bits := src[i];
     for b := 0 to 7 do
@@ -432,7 +442,7 @@ begin
       Inc(p);
     end;
   end;
-  SDL_UpdateTexture(FTex, nil, @FPixels[0], SCREEN_W * 4);
+  SDL_UpdateTexture(FTex, nil, @FPixels[0], FScrW * 4);
   SDL_GetWindowSize(FWin, @ww, @wh);
   w := ww; h := wh;
   if SDL_GetRendererOutputSize(FRen, @ww, @wh) <> 0 then begin ww := w; wh := h; end;

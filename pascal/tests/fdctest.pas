@@ -137,6 +137,37 @@ begin
     if Peek(BUF_DATA + i) <> Byte(B + i + K) then Result := False;
 end;
 
+{ Go byte $84 (Call) with code in the controller's RAM: the routine
+  MacWorks XL 3.0 puts at $0200 to ask whether the disk is locked (JSR to
+  ROM 88's ReadWp at $1302), then a few instructions of the 6504 core. }
+procedure CallTests;
+const
+  MW_WP: array[0..13] of Byte = ($20, $02, $13, $A9, $00, $AA, $B0, $01, $CA,
+    $86, $08, $85, $06, $60);
+  { $0210: LDX #5 / LDA #0 / CLC / loop: ADC #3 / DEX / BNE loop / STA $30 /
+    SED / LDA #$19 / CLC / ADC #$01 / STA $31 / CLD / RTS }
+  LOOP: array[0..22] of Byte = ($A2, $05, $A9, $00, $18, $69, $03, $CA, $D0,
+    $FB, $85, $30, $F8, $A9, $19, $18, $69, $01, $85, $31, $D8, $60, $00);
+var i: Integer;
+begin
+  F := TFloppyController.Create;
+  try
+    F.Reset;
+    for i := 0 to High(MW_WP) do Poke($200 + i, MW_WP[i]);
+    Poke(IOB_ERRSTAT, $55); Poke($06, $55);
+    Poke(IOB_COMMAND, $00); Poke(IOB_DRIVE, $02);
+    Go($84);
+    Check((Peek(IOB_ERRSTAT) = 0) and (Peek($06) = 0), 'call $0200: MacWorks write-protect check');
+    for i := 0 to High(LOOP) do Poke($210 + i, LOOP[i]);
+    Poke(IOB_COMMAND, $10); Poke(IOB_DRIVE, $02);
+    Go($84);
+    Check(Peek($30) = 15, '6504 core: ADC loop');
+    Check(Peek($31) = $20, '6504 core: decimal ADC');
+  finally
+    F.Free;
+  end;
+end;
+
 procedure TwiggyTests;
 var p0, p1: string; up, low: TSonyImage; ok: Boolean; i: Integer;
 begin
@@ -361,6 +392,7 @@ begin
     DeleteFile(path);
   end;
   TwiggyTests;
+  CallTests;
   if Failures = 0 then WriteLn('fdctest: all checks passed')
   else
   begin

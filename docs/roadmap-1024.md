@@ -13,7 +13,7 @@ and often; never let a milestone exist only in the sandbox.**
 - A step is ticked `[x]` only when the code, tests or worklogs on
   main show it done; the evidence for each is listed at the end.
 
-**Progress: 501 of 1024 steps done.**
+**Progress: 507 of 1024 steps done.**
 
 
 ## M0-closure (steps 1-16)
@@ -428,7 +428,7 @@ and often; never let a milestone exist only in the sandbox.**
 396. [x] Video: 1bpp -> host pixels fast path
 397. [ ] Video: palette/inverse video handling
 398. [x] Video: timing: 60Hz refresh driven from scheduler
-399. [ ] Video: Mac XL square-pixel mode stub (off by default)
+399. [x] Video: Mac XL square-pixel mode stub (off by default)
 400. [x] ROM: load boot ROM image into the physical bus
 401. [ ] ROM: checksum/size validation at load
 402. [x] ROM: Lisa 1 vs Lisa 2 boot ROM variant selection
@@ -445,7 +445,7 @@ and often; never let a milestone exist only in the sandbox.**
 413. [x] Debug: register view
 414. [ ] Debug: step/run/stop controls
 415. [ ] Debug: save/restore machine state
-416. [ ] IO: 6504 core selection (write or port a 6502-family core)
+416. [x] IO: 6504 core selection (write or port a 6502-family core)
 417. [ ] IO: I/O ROM loading
 418. [x] IO: 6522 VIA model (timers, ports, control lines)
 419. [x] IO: keyboard stub feeding the VIA
@@ -856,9 +856,9 @@ and often; never let a milestone exist only in the sandbox.**
 
 ## M6 (steps 815-903)
 
-815. [ ] MacWorks: XL disks boot
-816. [ ] MacWorks: Mac environment usable
-817. [ ] Mac XL: square-pixel screen mode toggle
+815. [x] MacWorks: XL disks boot
+816. [x] MacWorks: Mac environment usable
+817. [x] Mac XL: square-pixel screen mode toggle
 818. [ ] Mac XL: model config verified against LisaFAQ
 819. [x] Headless: run machine without display for regression
 820. [x] Headless: scripted input injection
@@ -883,7 +883,7 @@ and often; never let a milestone exist only in the sandbox.**
 839. [ ] Acceptance: ...save to Profile image, reboot, reopen recorded
 840. [ ] Acceptance: acceptance script committed as regression
 841. [x] Acceptance: Lisa 1 boot acceptance
-842. [ ] Acceptance: Mac XL boot acceptance
+842. [x] Acceptance: Mac XL boot acceptance
 843. [ ] Release: tag v0.1.0
 844. [ ] Release: announcement notes
 845. [ ] M6 regression: green run 1 of the full suite
@@ -1078,13 +1078,13 @@ and often; never let a milestone exist only in the sandbox.**
 | M1-CPU | 185 | 208 |
 | M1-MMU | 145 | 158 |
 | M1-wrap | 0 | 4 |
-| M2 | 45 | 87 |
+| M2 | 47 | 87 |
 | M3 | 28 | 101 |
 | M4 | 59 | 115 |
 | M5 | 27 | 125 |
-| M6 | 3 | 89 |
+| M6 | 7 | 89 |
 | Process | 0 | 121 |
-| **Total** | **501** | **1024** |
+| **Total** | **507** | **1024** |
 
 ## Evidence for ticked steps
 
@@ -1121,4 +1121,5 @@ and often; never let a milestone exist only in the sandbox.**
 - Steps 395, 423: pascal/src/display.pas, pascal/src/sdl2lib.pas (lisarun --window), docs/worklog/2026-12-10-live-window.md (the ROM's self-test and startup menu shown live in an SDL2 window at the Lisa's 4:3 shape; the cursor follows the host pointer)
 - Steps 388, 396: pascal/src/cycles68k.inc, docs/worklog/2026-12-10-timing-sound.md (Musashi cycle counts, 420,000 vectors match on cycles; devices get one E clock per 10 CPU cycles, held to the wall clock with --speed lisa), pascal/src/display.pas (frame buffer drawn to the window 60 times a second)
 - Steps 595, 609-629: scripts/check-office-daily.sh, docs/worklog/2026-12-11-office-daily-use.md (documents in all seven apps saved with Save & Put Away, reopened after power-off; LisaWrite and LisaCalc open at once and switched with the Desk menu; LisaWrite prints to a file through the SCC with interrupts)
+- Steps 399, 416, 815-817, 842: scripts/macworks.sh, docs/worklog/2026-12-11-macworks.md (MacWorks XL 3.0 and MacWorks Plus 1.1h boot from floppy to the Mac Finder; lisarun --macxl is a Macintosh XL with the Screen Kit, boot ROM 3A and a 608x431 square-dot screen; Hard Disk Install puts MacWorks on the ProFile, which starts up to the Finder; desk accessories work and a Note Pad page survives Shut Down; pascal/src/cpu6504.pas runs 6504 code MacWorks hands the floppy controller, checked by make fdctest)
 - Steps 491-492, 498-499, 630: scripts/install-workshop.sh, docs/worklog/2026-12-10-shell-code-faults.md and 2026-12-10-profile-hard-disk.md (installer from disk 1, Workshop installed on the ProFile, boots to the command line, FILE-MGR List works)

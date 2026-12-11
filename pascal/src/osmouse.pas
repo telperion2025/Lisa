@@ -30,8 +30,16 @@ type
     { The boot ROM's cursor location, while the ROM is running (PC in
       $FE0000-$FE3FFF): words at physical $486 (x) and $488 (y), copied at
       $496/$498 [S: ROM H, found by moving the mouse in the startup menu
-      and comparing memory; the ROM scales x motion by about 1.5]. }
+      and comparing memory; the ROM scales x motion by about 1.5]. ROM 3A
+      (Mac XL) keeps it at the same place [S, found the same way]. }
     function RomXY(M: TLisaMachine; out X, Y: Integer): Boolean;
+    { Where the Mac thinks the mouse is, under MacWorks: the Mac's low-
+      memory global Mouse ($830: v, then h, words) [C, Inside Macintosh
+      III, "Summary of the Toolbox Event Manager"]. MacWorks keeps the
+      Mac's low memory at logical 0; it is taken to be running when the
+      global ScrnBase ($824) holds the frame buffer's address (the video
+      latch's page), and the location is inside the screen. }
+    function MacXY(M: TLisaMachine; out X, Y: Integer): Boolean;
     { Forgets the address (after a restart, say). }
     procedure Reset;
   end;
@@ -59,9 +67,39 @@ begin
   Result := False;
 end;
 
+{ A long word of RAM at a supervisor logical address, read without going
+  through the bus (no I/O side effects); False if it is not RAM. }
+function PeekRam32(M: TLisaMachine; Addr: LongWord; out V: LongWord): Boolean;
+var phys: LongWord; i: Integer;
+begin
+  V := 0;
+  if M.Bus.Mmu.Setup then Exit(False);
+  try
+    phys := M.Bus.Mmu.Translate(Addr, False, True);
+  except
+    Exit(False);
+  end;
+  if phys + 3 >= M.Bus.RamBytes then Exit(False);
+  for i := 0 to 3 do V := (V shl 8) or M.Bus.Mem[phys + LongWord(i)];
+  Result := True;
+end;
+
+function TOsMouse.MacXY(M: TLisaMachine; out X, Y: Integer): Boolean;
+var base, scrn, v: LongWord;
+begin
+  X := 0; Y := 0;
+  base := LongWord(M.Bus.IO.VideoLatch and $3F) shl 15;
+  if not PeekRam32(M, $824, scrn) or (scrn <> base) then Exit(False);
+  if not PeekRam32(M, $830, v) then Exit(False);
+  Y := SmallInt(v shr 16);
+  X := SmallInt(v and $FFFF);
+  Result := (X >= 0) and (Y >= 0) and (X < M.Bus.IO.ScreenW) and (Y < M.Bus.IO.ScreenH);
+end;
+
 function TOsMouse.XY(M: TLisaMachine; out X, Y: Integer): Boolean;
 var v: LongWord;
 begin
+  if MacXY(M, X, Y) then Exit(True);
   X := 0; Y := 0;
   if (Addr = 0) and not Find(M) then Exit(False);
   try
@@ -80,7 +118,7 @@ begin
   pc := M.Cpu.PC and $FFFFFF;
   X := (M.Bus.Mem[$486] shl 8) or M.Bus.Mem[$487];
   Y := (M.Bus.Mem[$488] shl 8) or M.Bus.Mem[$489];
-  Result := (pc >= $FE0000) and (pc < $FE4000) and (X < 720) and (Y < 364);
+  Result := (pc >= $FE0000) and (pc < $FE4000) and (X < M.Bus.IO.ScreenW) and (Y < M.Bus.IO.ScreenH);
 end;
 
 procedure TOsMouse.Reset;

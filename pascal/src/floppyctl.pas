@@ -74,7 +74,7 @@ unit floppyctl;
 
 interface
 
-uses SysUtils, sonydisk;
+uses SysUtils, sonydisk, cpu6504;
 
 const
   FDC_BASE = $FCC000;
@@ -90,6 +90,14 @@ const
   ST_DRVCONN = $24;  ST_FMTTYPE = $25;   ST_ALIVE = $28;
   ST_IMSK = $2C;     ST_OKTOGO = $2E;    ST_IST = $2F;
   BUF_TAG = $1F4;    BUF_DATA = $200;
+  { Parameter memory: the top 80 bytes of the 6504's page 0, kept by the
+    Lisa's battery while the power is off [C, RM248.E equates: the boot
+    ROM's own area STATSTRT $FCC161 (16 bytes) and the system's PMSTRT
+    $FCC181 (64 bytes, checksum word at $FCC1FD)]. The Lisa OS keeps its
+    settings there; MacWorks keeps the Mac's 20 bytes of parameter RAM at
+    $FCC1D5 (6504 $EA-$FD), with their own checksum, inside the system
+    area [S, MacWorks XL 3.0 boot disk: MOVEP from $FCC1D5]. }
+  PARAM_LO = $B0;    PARAM_HI = $FF;
   { Lisa 1 (Twiggy) controller }
   TW_STST = $0B;     TW_D0IN = $25;      TW_D1IN = $27;     TW_IIOB = $30;
   TW_ROM_ID = $40;   TW_MAX_TRACK = 45;
@@ -111,10 +119,13 @@ type
 
   TFloppyController = class
   private
+    Cpu: TCpu6504;
     FTwiggy: Boolean;
     function GetDisk: TSonyImage;
     procedure SetDisk(ADisk: TSonyImage);
     procedure SetTwiggy(Value: Boolean);
+    procedure CallRoutine(Addr: Word);
+    function Rom6504(C: TCpu6504; Addr: Word): Boolean;
   public
     Ram: array[0..FDC_RAM_SIZE - 1] of Byte;
     { The disks in the drives, not owned; nil = empty. Index 0 is the
@@ -129,6 +140,15 @@ type
     Ticks: QWord;                   { E clocks since power-on }
     Log: Boolean;                   { print each command on stderr }
     constructor Create;
+    destructor Destroy; override;
+    { The parameter memory as a battery that has run down leaves it:
+      every byte $FF, which fails the checksums, so the boot ROM, the OS
+      or MacWorks put in their defaults. }
+    procedure RunDownParamMem;
+    { Loads the parameter memory from a file saved by SaveParamMem; False
+      if there is none. }
+    function LoadParamMem(const Path: string): Boolean;
+    procedure SaveParamMem(const Path: string);
     { Cold start of the 6504 (LOOP.Text Restart), then a DIP check. }
     procedure Reset;
     { Drive -1 is the default drive: the Sony drive on a Lisa 2, the upper
@@ -202,10 +222,50 @@ begin
   Reset;
 end;
 
-procedure TFloppyController.Reset;
-var i: Integer;
+procedure TFloppyController.RunDownParamMem;
 begin
+  FillChar(Ram[PARAM_LO], PARAM_HI - PARAM_LO + 1, $FF);
+end;
+
+function TFloppyController.LoadParamMem(const Path: string): Boolean;
+var f: File; n: Integer;
+begin
+  Result := False;
+  if not FileExists(Path) then Exit;
+  AssignFile(f, Path);
+  System.Reset(f, 1);
+  try
+    if FileSize(f) <> PARAM_HI - PARAM_LO + 1 then Exit;
+    BlockRead(f, Ram[PARAM_LO], PARAM_HI - PARAM_LO + 1, n);
+    Result := n = PARAM_HI - PARAM_LO + 1;
+  finally
+    CloseFile(f);
+  end;
+end;
+
+procedure TFloppyController.SaveParamMem(const Path: string);
+var f: File;
+begin
+  AssignFile(f, Path);
+  Rewrite(f, 1);
+  BlockWrite(f, Ram[PARAM_LO], PARAM_HI - PARAM_LO + 1);
+  CloseFile(f);
+end;
+
+destructor TFloppyController.Destroy;
+begin
+  Cpu.Free;
+  inherited Destroy;
+end;
+
+procedure TFloppyController.Reset;
+var i: Integer; pm: array[PARAM_LO..PARAM_HI] of Byte;
+begin
+  { The parameter memory is kept by the battery: a restart of the 6504
+    leaves it as it was. }
+  Move(Ram[PARAM_LO], pm[PARAM_LO], SizeOf(pm));
   FillChar(Ram, SizeOf(Ram), 0);
+  Move(pm[PARAM_LO], Ram[PARAM_LO], SizeOf(pm));
   FillChar(Iiob, SizeOf(Iiob), 0);
   if FTwiggy then
   begin
@@ -403,6 +463,59 @@ end;
 { Cmd and Rwts (CMD.Text). The IOB is copied to the internal IOB and the go
   byte cleared when the command is taken; disk commands then keep the
   controller busy and end with IST bit 6 (Rwts5). }
+{ Call (go byte $84, CMD.Text): the ROM parks the heads, turns the motor
+  off and jumps to the address in the IOB's command and drive bytes. $1FFB
+  is the jump to the restart code (HIMEM.Text). Code in the RAM is run by
+  the 6504 core (cpu6504.pas), with the ROM routines it calls done here
+  (Rom6504). }
+procedure TFloppyController.CallRoutine(Addr: Word);
+var i: Integer; line: string;
+begin
+  Ram[ST_MOTORON] := 0;
+  if Log then
+  begin
+    line := Format('fdc: call %.4x:', [Addr]);
+    if Addr < FDC_RAM_SIZE then
+      for i := 0 to 15 do
+        line := line + Format(' %.2x', [Ram[(Addr + i) and (FDC_RAM_SIZE - 1)]]);
+    WriteLn(StdErr, line);
+  end;
+  if Addr = $1FFB then
+  begin
+    Reset;
+    Exit;
+  end;
+  if Cpu = nil then
+  begin
+    Cpu := TCpu6504.Create;
+    Cpu.Ram := @Ram[0];
+    Cpu.RamSize := FDC_RAM_SIZE;
+    Cpu.Rom := @Rom6504;
+  end;
+  if not Cpu.Call(Addr) then
+    WriteLn(StdErr, Format('fdc: call %.4x: %s', [Addr, Cpu.Error]))
+  else if Log then
+    WriteLn(StdErr, Format('fdc: call %.4x returned after %d instructions; A=%.2x X=%.2x Y=%.2x P=%.2x',
+      [Addr, Cpu.Steps, Cpu.A, Cpu.X, Cpu.Y, Cpu.P]));
+  Cpu.Steps := 0;
+end;
+
+{ The ROM 88 routines that code run by Call may use, at their ROM 88
+  (341-0281-D) addresses, found by disassembling the ROM against the
+  sources (Interface.Text). A Lisa 2/5's ROM A8 (341-0290-B) has other
+  addresses [TBD]. }
+function TFloppyController.Rom6504(C: TCpu6504; Addr: Word): Boolean;
+begin
+  Result := True;
+  case Addr of
+    { ReadWp: carry set if the disk is not write-protected. Images are
+      never write-protected here. }
+    $1302: C.SetCarry(True);
+  else
+    Result := False;
+  end;
+end;
+
 procedure TFloppyController.StartCommand;
 var go, cmd: Byte; err: Integer;
 begin
@@ -450,9 +563,7 @@ begin
       begin
         Ram[IOB_ERRSTAT] := 0;
         Ram[IOB_GOBYTE] := 0;
-        { $1FFB is the 6504 reset vector's target; any other address would
-          run 6504 code, which is not modelled [TBD]. }
-        if (Iiob[1] or (Word(Iiob[2]) shl 8)) = $1FFB then Reset;
+        CallRoutine(Iiob[1] or (Word(Iiob[2]) shl 8));
         Exit;
       end;
     $85: begin Ram[ST_IST] := Ram[ST_IST] and not Iiob[IOB_COMMAND]; UpdInt; end;
