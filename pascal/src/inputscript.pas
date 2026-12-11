@@ -40,7 +40,7 @@ unit inputscript;
 
 interface
 
-uses SysUtils, Classes, Math, machine, osmouse;
+uses SysUtils, Classes, Math, machine, osmouse, videoframe;
 
 type
   { Something that runs the machine for the script: by default M.Run; the
@@ -110,14 +110,14 @@ const
 procedure SaveScreen(M: TLisaMachine; const Path: string);
 var f: File; hdr: string; base: LongWord;
 begin
-  base := LongWord(M.Bus.IO.VideoLatch and $3F) shl 15;
+  base := FrameBase(M.Bus.IO);
   with M.Bus.IO do
   begin
     hdr := Format('P4'#10'%d %d'#10, [ScreenW, ScreenH]);
     AssignFile(f, Path);
     Rewrite(f, 1);
     BlockWrite(f, hdr[1], Length(hdr));
-    BlockWrite(f, M.Bus.Mem[base], ScreenStride * ScreenH);
+    BlockWrite(f, M.Bus.Mem[base], FrameBytes(M.Bus.IO));
   end;
   CloseFile(f);
   WriteLn(StdErr, Format('screen: latch %.2x, frame buffer at %.6x, saved to %s',

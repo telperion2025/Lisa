@@ -36,9 +36,63 @@ class VIA6522:
         self.t2_latch_lo = 0
         self.t2_armed = False
         self.acr = 0
+        self.pcr = 0
+        # Shift register, as TVIA6522 in pascal/src/lisaio.pas: a read or
+        # write of the SR starts 8 shifts in the modes other than 000 and
+        # 100; IFR bit 2 is set after the eighth. Only the timing and the
+        # flag matter here (no CB1/CB2 lines; shifting in takes 1s).
+        self.sr = 0
+        self.sr_count = 0
+        self.sr_phase = False
+        self.sr_bits = 0
+        self.sr_running = False
+
+    def _port_a_access(self) -> None:
+        # Port A access clears CA1's flag, and CA2's unless CA2 is an
+        # independent input (PCR bits 3-1 = 001 or 011) [C, 6522 data sheet].
+        # The handshake outputs are modelled in pascal/src/lisaio.pas only.
+        self.ifr &= ~(0x02 if (self.pcr & 0x0A) == 0x02 else 0x03)
+
+    def _port_b_access(self) -> None:
+        self.ifr &= ~(0x10 if (self.pcr & 0xA0) == 0x20 else 0x18)
+
+    def _start_shift(self) -> None:
+        mode = (self.acr >> 2) & 7
+        if mode in (0, 4):
+            return
+        self.sr_bits = 0
+        self.sr_running = True
+        self.sr_phase = False
+
+    def _shift_bit(self) -> None:
+        mode = (self.acr >> 2) & 7
+        if mode < 4:
+            self.sr = ((self.sr << 1) | 1) & 0xFF
+        else:
+            self.sr = ((self.sr << 1) | (self.sr >> 7)) & 0xFF
+        self.sr_bits += 1
+        if self.sr_bits >= 8:
+            self.sr_running = False
+            self.ifr |= 0x04
 
     def tick(self) -> None:
         """One E-clock tick."""
+        if self.sr_running:
+            mode = (self.acr >> 2) & 7
+            if mode in (1, 5):
+                if self.sr_count <= 0:
+                    self.sr_count = self.t2_latch_lo + 1
+                    self.sr_phase = not self.sr_phase
+                    if not self.sr_phase:
+                        self._shift_bit()
+                else:
+                    self.sr_count -= 1
+            elif mode == 2:
+                self._shift_bit()
+            elif mode == 6:
+                self.sr_phase = not self.sr_phase
+                if not self.sr_phase:
+                    self._shift_bit()
         if self.t1_counter == 0:
             if self.t1_armed:
                 self.ifr |= 0x40
@@ -78,8 +132,7 @@ class VIA6522:
                 self._cops_polls += 1
                 self.irb_in = (self.irb_in & ~0x40) | (0x40 if (self._cops_polls // 3) % 2 else 0)
             v = (self.orb & self.ddr_b) | (self.irb_in & (~self.ddr_b & 0xFF))
-            # Reading port B clears CB1/CB2 flags in real 6522 (TBD: PCR modes).
-            self.ifr &= ~0x18
+            self._port_b_access()
             return v
         if reg == 1:  # ORA/IRA
             # Direct data queue mode (used for Profile/parallel byte reads via VIA1 reg1).
@@ -95,8 +148,7 @@ class VIA6522:
                 v = self.ira_in & 0xFF
             else:
                 v = (self.ora & self.ddr_a) | (self.ira_in & (~self.ddr_a & 0xFF))
-            # Reading port A clears CA1/CA2 flags in real 6522 (TBD: PCR modes).
-            self.ifr &= ~0x03
+            self._port_a_access()
             self._refresh_input_queue()
             return v
         if reg == 2:
@@ -117,8 +169,16 @@ class VIA6522:
             return self.t2_counter & 0xFF
         if reg == 9:
             return self.t2_counter >> 8
+        if reg == 10:
+            self.ifr &= ~0x04
+            self._start_shift()
+            return self.sr
         if reg == 11:
             return self.acr
+        if reg == 12:
+            return self.pcr
+        if reg == 15:  # port A without handshake: no flags change
+            return (self.ora & self.ddr_a) | (self.ira_in & (~self.ddr_a & 0xFF))
         if reg == 13:  # IFR
             self._refresh_input_queue()
             v = self.ifr & 0x7F
@@ -135,10 +195,14 @@ class VIA6522:
         self.regs[reg] = value
         if reg == 0:
             self.orb = value
-            self.ifr &= ~0x18  # CB1/CB2 cleared by port B write (TBD)
+            self._port_b_access()
         elif reg == 1:
             self.ora = value
-            self.ifr &= ~0x03  # CA1/CA2 cleared by port A write (TBD)
+            self._port_a_access()
+        elif reg == 12:
+            self.pcr = value
+        elif reg == 15:
+            self.ora = value
         elif reg == 2:
             self.ddr_b = value
         elif reg == 3:
@@ -159,8 +223,15 @@ class VIA6522:
             self.t2_counter = (value << 8) | self.t2_latch_lo
             self.ifr &= ~0x20
             self.t2_armed = True
+        elif reg == 10:
+            self.sr = value
+            self.ifr &= ~0x04
+            self.sr_count = self.t2_latch_lo + 1
+            self._start_shift()
         elif reg == 11:
             self.acr = value
+            if (value & 0x1C) in (0, 0x10):
+                self.sr_running = False
         elif reg == 13:  # IFR write clears bits written as 1
             self.ifr &= ~(value & 0x7F)
         elif reg == 14:  # IER set/clear
