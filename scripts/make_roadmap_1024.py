@@ -714,6 +714,10 @@ EVIDENCE = {
     "cpuexc": "pascal/tests/cpuexc.pas (make cputest: interrupt levels 1-7 against every mask, frames and STOP wake-up; PC-relative LEA/MOVE/BRA/JSR and the fetch across the 16 MB wrap), docs/worklog/2026-12-11-m1-trace-address-error.md",
     "asmcross": "tests/test_m1_asm_crosscheck.py (every KAT fixture round-trips through disassemble_68k and reads the same in Musashi's disassembler, build/musashi_dasm; the whole opcode space against Musashi's 68000 and 68040 decoders; random input), docs/worklog/2026-12-11-m1-trace-address-error.md",
     "testsreadme": "tests/README.md (the KAT fixture format, the Musashi vector checks, fixtures on disk)",
+    "asmgate": "lisa_emu/tools/asm_m68k.py (Asm68k() is the whole family; any named model, 68000 included, is strict), tests/test_m1_asm_model_gate.py (32 newer forms rejected on a 68000 and accepted from the model that added them; 24 plain 68000 forms identical on every model), docs/worklog/2026-12-11-m1-m4-open-steps.md",
+    "katmmu": "tests/test_m1_kat_through_mmu.py (the 130 CPU KAT tests run flat, through an identity-mapped LisaMMU and through scrambled maps at shuffled 512-byte-aligned origins in a poisoned 2 MB RAM; every run's memory matches the flat run byte for byte and nothing lands outside the windows), docs/worklog/2026-12-11-m1-m4-open-steps.md",
+    "m1accept": "make test (cputest, cpuexc, the device tests and the Python suite, 264 passed with the MMU tests and the KAT suite through the MMU), docs/worklog/2026-12-11-m1-m4-open-steps.md",
+    "workshopdisks": "scripts/check-workshop-disks.sh, scripts/screen-text.py (Workshop 3.0 disks 2-9 inserted into a 2/5 started up from the Workshop's ProFile: FILE-MGR Online shows each as Workshop Pascal N 3.0 on #13, and List reads every file, each name found in the disk image), docs/worklog/2026-12-11-m1-m4-open-steps.md",
 }
 DONE = {
     "rm248": [
@@ -1005,6 +1009,12 @@ DONE = {
                  "Disassembler: negative tests (unknown opcodes -> .byte fallback)",
                  "Fuzz: random opcode words through the disassembler never crash"],
     "testsreadme": ["Docs: tests/README explaining the KAT fixture format"],
+    "asmgate": ["Assembler: model-gate tests (68010+ opcodes rejected on 68000)"],
+    "katmmu": ["Integration: run KAT suite translated through identity maps",
+               "Integration: run KAT suite with scrambled maps, verify data lands right",
+               "M1 acceptance: MMU-enabled KAT suite green"],
+    "m1accept": ["M1 acceptance: full CPU+MMU suite green"],
+    "workshopdisks": ["M4 Workshop: disk %d boots" % i for i in range(2, 10)],
 }
 DONE_BY_TEXT = {}
 for key, texts in DONE.items():

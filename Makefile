@@ -75,7 +75,7 @@ build/musashi_vectors_exc: pascal/tests/musashi_vectors.c | build
 	$(CC) -O2 -I$(MUSASHI) $(MUSASHI_EXC) -DVECTORS_EXC -o $@ $< $(MUSASHI_SRC) -lm
 
 # CPU check: random vectors over all opcodes, then 20,000 per instruction line.
-cputest: build/cpuvec build/musashi_vectors build/musashi_vectors_exc
+cputest: build/cpuvec build/cpuexc build/musashi_vectors build/musashi_vectors_exc
 	build/musashi_vectors build/vec_all.bin 100000 1 && build/cpuvec build/vec_all.bin
 	build/musashi_vectors_exc build/vec_exc.bin 100000 2 && build/cpuvec build/vec_exc.bin 5
 	@set -o pipefail; for L in 0 1 2 3 4 5 6 7 8 9 A B C D E F; do \
