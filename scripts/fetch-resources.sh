@@ -11,7 +11,8 @@
 # Usage: ./scripts/fetch-resources.sh [--all | --roms | --os | --manuals]
 # Default target: --all. Layout:
 #   images/roms/     boot ROM dumps and I/O ROM (from the DTC collection)
-#   images/disks/    TOSEC Lisa OS/Office System set + Lisa Software zip
+#   images/disks/    TOSEC Lisa OS/Office System set + Lisa Software zip,
+#                    MacWorks XL 3.0 disks (images/disks/macworks_xl/)
 #   docs/manuals/pdf/  original PDFs of the manuals excerpted in docs/manuals/
 
 set -euo pipefail
@@ -60,6 +61,15 @@ fetch_os() {
     # Alternate disk set
     fetch "$IA/lisa-software/Lisa%20Software.zip" "$ROOT/images/disks/Lisa_Software.zip"
     echo "Unzip with: (cd images/disks && unzip -o Apple_Lisa_TOSEC_2012_04_23.zip)"
+    # MacWorks XL 3.0 (Mac software on the Lisa / Macintosh XL), for
+    # scripts/macworks.sh. bitsavers refuses some clients; the
+    # mirror-bitsavers-lisa.sh rsync gets the same files.
+    mkdir -p "$ROOT/images/disks/macworks_xl"
+    local MW="http://bitsavers.org/bits/Apple/Lisa/macworks_xl"
+    fetch "$MW/MacWorksXL_3.0_May1985.dc42" "$ROOT/images/disks/macworks_xl/MacWorksXL_3.0_May1985.dc42" ||
+        echo "warn: MacWorks XL boot disk not fetched (non-fatal)"
+    fetch "$MW/MacWorksXL_Sys_Disk.dc42" "$ROOT/images/disks/macworks_xl/MacWorksXL_Sys_Disk.dc42" ||
+        echo "warn: MacWorks XL System Disk not fetched (non-fatal)"
 }
 
 fetch_manuals() {

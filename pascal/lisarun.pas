@@ -1,7 +1,7 @@
 { lisarun - boot a Lisa 2 from ROM H and a floppy image, or a Lisa 1 with
   its two Twiggy drives.
 
-    lisarun [--lisa1] [--boot-rom REV] [--io-rom REV] [--disk PATH]
+    lisarun [--lisa1] [--macxl] [--pram FILE] [--boot-rom REV] [--io-rom REV] [--disk PATH]
             [--disk2 PATH] [--steps N] [--trace] [--trace-from N] [--profile]
             [--dump ADDR:LEN] [--watch ADDR:LEN] [--mmu] [--rom-dir DIR]
             [--no-forcing] [--no-fdc] [--fdc-log] [--cops-log] [--exceptions]
@@ -50,6 +50,23 @@
   plays in the window first (host input is ignored until its last event),
   then the window stays live. Without --window, nothing needs SDL2.
 
+  --macxl makes the machine a Macintosh XL with the 1985 Screen Kit: boot
+  ROM 3A (--boot-rom 3A says the same) and the kit's 608x431 screen with
+  square dots, 76 bytes a line, which --screen saves and the window shows
+  608x431 at scale 1. This is the machine MacWorks XL 3.0 and MacWorks
+  Plus were made for; see scripts/macworks.sh. There is no boot forcing
+  for ROM 3A: it puts up its Startup From menu, where Apple-2 starts the
+  floppy (the script presses it), or starts up from the ProFile on its own.
+
+  --pram keeps the parameter memory (the 80 bytes of the floppy
+  controller's RAM that the Lisa's battery keeps: the boot ROM's, the
+  OS's and, under MacWorks, the Mac's settings) in FILE: loaded at power
+  on, saved after the run. A missing FILE is a battery that has run down
+  (every byte $FF, so the software puts in its defaults). Without
+  --pram the parameter memory starts as zeros, which pass the checksums,
+  except with --macxl, where it starts run down: MacWorks takes zeros as
+  valid Mac settings, among them a key repeat with no delay.
+
   --printer attaches a printer to serial port A that is always ready and
   saves every byte the Lisa sends it to FILE (print to file: the Office
   System's Imagewriter driver sends ImageWriter codes; see
@@ -93,7 +110,7 @@ var
   ms: Int64;
   outBuf: array[0..1 shl 20 - 1] of Char;
   dumps: array of string;
-  printerFile: string;
+  printerFile, pramFile: string;
   printer: TFileStream;
   showMmu: Boolean;
 
@@ -170,6 +187,8 @@ begin
   begin
     if ParamStr(i) = '--trace' then M.Trace := True
     else if ParamStr(i) = '--lisa1' then lisa1 := True
+    else if ParamStr(i) = '--macxl' then bootRom := '3A'
+    else if (ParamStr(i) = '--pram') and (i < ParamCount) then begin Inc(i); pramFile := ParamStr(i); end
     else if (ParamStr(i) = '--disk2') and (i < ParamCount) then begin Inc(i); disk2 := ParamStr(i); end
     else if (ParamStr(i) = '--boot-rom') and (i < ParamCount) then begin Inc(i); bootRom := UpperCase(ParamStr(i)); end
     else if (ParamStr(i) = '--io-rom') and (i < ParamCount) then
@@ -212,7 +231,7 @@ begin
     else if (ParamStr(i) = '--rom-dir') and (i < ParamCount) then begin Inc(i); romDir := ParamStr(i); end
     else
     begin
-      WriteLn(StdErr, 'usage: lisarun [--lisa1] [--boot-rom REV] [--io-rom REV] [--disk PATH] [--disk2 PATH] [--steps N] [--trace] [--trace-from N] [--profile] [--dump ADDR:LEN] [--watch ADDR:LEN] [--mmu] [--rom-dir DIR] [--no-forcing] [--no-fdc] [--fdc-log] [--cops-log] [--exceptions] [--screen FILE.pbm] [--input FILE] [--hd FILE] [--hd-log] [--boot-hd] [--fixed-clock] [--clock YYYY-MM-DD[THH:MM]] [--speed turbo|lisa|cycles] [--sound FILE.wav] [--window] [--scale N] [--no-audio]');
+      WriteLn(StdErr, 'usage: lisarun [--lisa1] [--macxl] [--pram FILE] [--boot-rom REV] [--io-rom REV] [--disk PATH] [--disk2 PATH] [--steps N] [--trace] [--trace-from N] [--profile] [--dump ADDR:LEN] [--watch ADDR:LEN] [--mmu] [--rom-dir DIR] [--no-forcing] [--no-fdc] [--fdc-log] [--cops-log] [--exceptions] [--screen FILE.pbm] [--input FILE] [--hd FILE] [--hd-log] [--boot-hd] [--fixed-clock] [--clock YYYY-MM-DD[THH:MM]] [--speed turbo|lisa|cycles] [--sound FILE.wav] [--window] [--scale N] [--no-audio]');
       Halt(2);
     end;
     Inc(i);
@@ -235,12 +254,20 @@ begin
     M.Bus.IO.Speaker := TSpeaker.Create;
     M.Bus.IO.Speaker.Keep := soundFile <> '';
   end;
+  { Boot ROM 3A is the Macintosh XL Screen Kit's: it comes with the kit's
+    608x431 square-dot screen. }
+  if (bootRom = '3A') or (bootRom = 'A3') then
+  begin
+    bootRom := '3A';
+    M.Bus.IO.UseMacXLScreen;
+  end;
   if useWindow then
   begin
     win := TLisaWindow.Create;
+    with M.Bus.IO do win.SetScreen(ScreenW, ScreenH, SquarePixels);
     if scale > 0 then win.Scale := scale;
     win.Sound := not noAudio;
-    win.RomMouse := (bootRom = '') or (bootRom = 'H');
+    win.RomMouse := (bootRom = '') or (bootRom = 'H') or (bootRom = '3A') or (bootRom = 'A3');
     if not win.Open(winErr) then
     begin
       WriteLn(StdErr, 'lisarun: --window: ', winErr);
@@ -255,7 +282,11 @@ begin
     WriteLn(StdErr, 'boot ROM ', bootRom, ': no boot forcing (its hooks are for ROM H)');
     forcing := False;
   end;
-  if bootRom[1] in ['B', 'C'] then
+  if bootRom = '3A' then
+  begin
+    romLo := 'macxl_boot_lo_A.bin'; romHi := 'macxl_boot_hi_A.bin';
+  end
+  else if bootRom[1] in ['B', 'C'] then
   begin
     romLo := 'lisa1_boot_lo_' + bootRom + '.bin'; romHi := 'lisa1_boot_hi_' + bootRom + '.bin';
   end
@@ -310,6 +341,14 @@ begin
       M.Bus.IO.HardDisk.Log := hdLog;
     end;
   end;
+  if M.Bus.IO.FdcEnabled then
+  begin
+    if pramFile <> '' then
+    begin
+      if not M.Bus.IO.Fdc.LoadParamMem(pramFile) then M.Bus.IO.Fdc.RunDownParamMem;
+    end
+    else if bootRom = '3A' then M.Bus.IO.Fdc.RunDownParamMem;
+  end;
   M.PowerOn;
 
   t0 := Now;
@@ -359,6 +398,7 @@ begin
     M.Bus.IO.Scc.Printer := nil;
     printer.Free;
   end;
+  if pramFile <> '' then M.Bus.IO.Fdc.SaveParamMem(pramFile);
   if screenFile <> '' then SaveScreen(M, screenFile);
   if M.Profile then DumpProfile;
   for i := 0 to High(dumps) do DumpMemory(dumps[i]);

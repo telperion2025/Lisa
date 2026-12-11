@@ -85,6 +85,14 @@ type
     { Video address latch $FCE800 [C, RM248/LDEQU]: D5-D0 are physical
       address bits 20-15 of the frame buffer (90 bytes a line, 720x364). }
     VideoLatch: Byte;
+    { The screen's shape. A Lisa's: 720x364, 90 bytes a line, dots taller
+      than wide (2:3). The Macintosh XL Screen Kit (1985: boot ROM 3A and a
+      new video state ROM) makes it 608x431, 76 bytes a line, with square
+      dots, still in one 32 KB page [C: ROM 3A draws its menus with a 76-
+      byte stride; Macintosh XL Screen Kit manual; LisaFAQ]. Set by
+      UseMacXLScreen. }
+    ScreenW, ScreenH, ScreenStride: Integer;
+    SquarePixels: Boolean;
     FrameTicks: Integer;
     { COPS reset line, keyboard VIA PB0 (low = reset), as last seen. }
     CopsResetHigh: Boolean;
@@ -124,6 +132,8 @@ type
     procedure RamRead(Phys: LongWord);
     function StatusReg: Byte;
     constructor Create;
+    { The Mac XL Screen Kit's 608x431 square-dot screen. }
+    procedure UseMacXLScreen;
     destructor Destroy; override;
     { One E-clock tick of every device. }
     procedure Tick;
@@ -383,9 +393,16 @@ begin
   SerialPos := (SerialPos + 1) mod 112;
 end;
 
+procedure TLisaIO.UseMacXLScreen;
+begin
+  ScreenW := 608; ScreenH := 431; ScreenStride := 76;
+  SquarePixels := True;
+end;
+
 constructor TLisaIO.Create;
 begin
   inherited Create;
+  ScreenW := 720; ScreenH := 364; ScreenStride := 90;
   InitSerial(SerialBits);
   Via1 := TVIA6522.Create('VIA1');
   Via2 := TVIA6522.Create('VIA2');

@@ -19,7 +19,7 @@ build/lisarun: pascal/lisarun.pas $(wildcard $(SRC)/*.pas) | build
 build/cpuvec: pascal/tests/cpuvec.pas $(SRC)/m68k.pas | build
 	$(PASCAL) $<
 
-build/fdctest: pascal/tests/fdctest.pas $(SRC)/floppyctl.pas $(SRC)/sonydisk.pas | build
+build/fdctest: pascal/tests/fdctest.pas $(SRC)/floppyctl.pas $(SRC)/sonydisk.pas $(SRC)/cpu6504.pas | build
 	$(PASCAL) $<
 
 build/profiletest: pascal/tests/profiletest.pas $(wildcard $(SRC)/*.pas) | build

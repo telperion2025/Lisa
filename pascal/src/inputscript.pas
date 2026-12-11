@@ -111,11 +111,14 @@ procedure SaveScreen(M: TLisaMachine; const Path: string);
 var f: File; hdr: string; base: LongWord;
 begin
   base := LongWord(M.Bus.IO.VideoLatch and $3F) shl 15;
-  hdr := 'P4' + #10 + '720 364' + #10;
-  AssignFile(f, Path);
-  Rewrite(f, 1);
-  BlockWrite(f, hdr[1], Length(hdr));
-  BlockWrite(f, M.Bus.Mem[base], 90 * 364);
+  with M.Bus.IO do
+  begin
+    hdr := Format('P4'#10'%d %d'#10, [ScreenW, ScreenH]);
+    AssignFile(f, Path);
+    Rewrite(f, 1);
+    BlockWrite(f, hdr[1], Length(hdr));
+    BlockWrite(f, M.Bus.Mem[base], ScreenStride * ScreenH);
+  end;
   CloseFile(f);
   WriteLn(StdErr, Format('screen: latch %.2x, frame buffer at %.6x, saved to %s',
     [M.Bus.IO.VideoLatch, base, Path]));
