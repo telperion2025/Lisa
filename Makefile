@@ -7,9 +7,9 @@ SRC      := pascal/src
 P2P      := third_party/python_to_pascal
 PASCAL   := $(FPC) $(FPCFLAGS) -FUbuild -FEbuild -Fu$(SRC) -Fu$(P2P)
 
-.PHONY: all test cputest fdctest profiletest bench lockstep clean
+.PHONY: all test cputest fdctest profiletest serialtest bench lockstep clean
 
-all: build/lisarun build/cpuvec build/cpubench build/fdctest build/profiletest build/musashi_vectors
+all: build/lisarun build/cpuvec build/cpubench build/fdctest build/profiletest build/serialtest build/musashi_vectors
 
 build:
 	mkdir -p build
@@ -24,6 +24,9 @@ build/fdctest: pascal/tests/fdctest.pas $(SRC)/floppyctl.pas $(SRC)/sonydisk.pas
 	$(PASCAL) $<
 
 build/profiletest: pascal/tests/profiletest.pas $(wildcard $(SRC)/*.pas) | build
+	$(PASCAL) $<
+
+build/serialtest: pascal/tests/serialtest.pas $(wildcard $(SRC)/*.pas) | build
 	$(PASCAL) $<
 
 build/cpubench: pascal/tests/cpubench.pas $(SRC)/m68k.pas | build
@@ -48,7 +51,11 @@ fdctest: build/fdctest
 profiletest: build/profiletest
 	build/profiletest
 
-test: cputest fdctest profiletest
+# Serial number: read from the video state PROM as the OS's SERNUM does.
+serialtest: build/serialtest
+	build/serialtest
+
+test: cputest fdctest profiletest serialtest
 	python3 -m pytest tests -q -p no:cacheprovider
 
 # Boot trace compared step by step with the Python reference

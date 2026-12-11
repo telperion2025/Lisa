@@ -60,6 +60,9 @@ ProFile is left clean. With no extras it runs as before.
 
 ## Open: master tool disks on the Lisa 1
 
+*Fixed later the same day: the emulated Lisa's serial number was 0. See
+`2026-12-11-master-tool-first-copy.md`.*
+
 LisaDraw (`t021_Lisa_Draw.dc42`) is a master tool disk. Inserted at the
 same prompt, the installer asks "The Lisa is about to make the first copy
 of LisaDraw ..." (`2026-12-11-lisa1-first-copy-alert.png`). After Copy:
