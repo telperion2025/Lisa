@@ -1,0 +1,53 @@
+;    PWAYF.TEXT   phrase file for Wayfarer
+;
+; Wayfarer is an original web browser for the Lisa Office System, written
+; with the Lisa ToolKit 3.0.  Menus 1, 2, 99, 100 and 1000 come from the
+; ToolKit's standard phrase file; menus 11 and 12 are its own.
+;   Browse     (4201-4212)  back, reload, stop, home, pictures
+;   Connection (4221-4225)  serial port, dialling, hang up
+;
+1
+3
+2300
+$-#boot-tk/PABC
+
+1001 note alert
+Wayfarer cannot open that serial port: another tool may be using it.
+
+0
+
+1
+$-#boot-tk/PABC~File/Print
+
+2
+$-#boot-tk/PABC~Edit
+
+11
+Browse
+Go Back#4201
+Reload#4202
+Stop#4203
+Home Page#4204
+-
+Show Pictures#4211
+Large Pictures and Video#4212
+
+12
+Connection
+Use Serial Port B#4221
+Use Serial Port A#4222
+Dial the Helper With the Modem#4223
+-
+Hang Up#4224
+Open Serial Port Again#4225
+
+99
+$-#boot-tk/PABC~Debug
+
+100
+$-#boot-tk/PABC~Buzzwords
+
+1000
+$-#boot-tk/PABC~Clipboard File/Print
+
+0

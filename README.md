@@ -10,6 +10,17 @@ An emulator of the Apple Lisa line (Lisa 1, 1983, and Lisa 2 / Macintosh XL, 198
 
 `lisarun --port-b modem` puts a modem on the Lisa's serial port B that dials over the internet: `ATDT host[:port]` makes a TCP (telnet) call and `ATDS user@host` an ssh one, done by the host's ssh. `tcp:HOST:PORT`, `exec:COMMAND` (a command in a pseudo-terminal) and `loop` are the other things that can be plugged in, on either port. Switchboard (`apps/switchboard`), a VT100 terminal for the Office System that speaks telnet itself, is built for it and tested against a telnet test server (connect a Serial Cable to Serial B in Preferences first). Details: [docs/worklog/2026-12-12-switchboard.md](docs/worklog/2026-12-12-switchboard.md)
 
+## A web browser
+
+Wayfarer (`apps/wayfarer`) is a graphical web browser for the Office System: styled text, underlined links and dithered one-bit pictures in a Lisa window. The Lisa cannot do TLS or modern web pages, so it dials a helper on the host through the modem on port B, and the helper fetches the page over HTTPS and boils it down:
+
+```
+python3 scripts/wayfarer-helper.py      # on the host; pip3 install pillow for pictures
+lisarun --port-b modem                  # then Preferences: a Serial Cable on Serial B
+```
+
+Open Wayfarer Paper, type an address or words to search for, press Return. YouTube addresses (and `yt` and words, a YouTube search) play as one-bit video in the window with the sound on the Mac (the helper needs ffmpeg and yt-dlp). Port B runs at the baud rate the Lisa sets, up to a real Lisa's 57,600; `--serial-speed turbo` is faster than any real Lisa, for larger pictures and video. `scripts/wayfarer-test.sh` loads a test page, follows a link and goes back; `scripts/wayfarer-video-test.sh` plays a test video. Details: [docs/worklog/2026-12-12-wayfarer.md](docs/worklog/2026-12-12-wayfarer.md)
+
 ## Unix
 
 SCO Xenix 3.0 (1984) runs on the emulated Lisa 2/5 with two ProFiles and on the Lisa 2/10 Widget. With the bitsavers Xenix floppy images in `images/disks/xenix_3.0_rel1.0` (or `$XENIX_DISKS`):

@@ -1,0 +1,1382 @@
+{UWayf2: the implementation of UWayf}
+
+CONST
+    fntBody     = 4;        {tile12 in FontMgr: Modern 12 point}
+    fntBig      = 5;        {tile18: Modern 18 point}
+    fntMono     = 8;        {p12Tile: Modern, 12 characters an inch}
+    helperAt    = '127.0.0.1:8023';
+    picBudget   = 28000;    {wfMaxBit + 1}
+    picWidth    = 544;      {the widest picture: the page less its margins}
+
+VAR
+    portOpen:   BOOLEAN;    {one serial port for the whole process}
+    portRef:    INTEGER;
+    portPath:   pathname;
+    portDev:    e_name;
+    nowCs:      LONGINT;    {the time, in centiseconds, as idling last saw it}
+    inBuf:      PACKED ARRAY [0..255] OF CHAR;
+    inStr:      S255;       {the line arriving: 255 characters, inLen of them used}
+
+
+{---------------------------------------------------------------- small things}
+
+PROCEDURE FillInStr;
+    VAR i: INTEGER;
+BEGIN
+    inStr := '';
+    FOR i := 1 TO 255 DO
+        inStr := CONCAT(inStr, ' ');
+END;
+
+
+FUNCTION HasBit(st, bit: INTEGER): BOOLEAN;
+BEGIN
+    HasBit := ODD(st DIV bit);
+END;
+
+
+PROCEDURE NumStr(n: LONGINT; VAR s: S255);
+    VAR d: STRING[1];
+BEGIN
+    s := '';
+    d := ' ';
+    IF n < 0 THEN n := 0;
+    REPEAT
+        d[1] := CHR(ORD('0') + n MOD 10);
+        s := CONCAT(d, s);
+        n := n DIV 10;
+    UNTIL n = 0;
+END;
+
+
+{the number in s from position i, up to the first character that is not a digit}
+FUNCTION NumVal(VAR s: S255; i: INTEGER): INTEGER;
+    VAR n:      INTEGER;
+        more:   BOOLEAN;
+BEGIN
+    n := 0;
+    more := TRUE;
+    WHILE more DO
+        IF i > LENGTH(s) THEN more := FALSE
+        ELSE IF (s[i] < '0') OR (s[i] > '9') THEN more := FALSE
+        ELSE
+            BEGIN
+            IF n < 3000 THEN n := n * 10 + ORD(s[i]) - ORD('0');
+            i := i + 1;
+            END;
+    NumVal := n;
+END;
+
+
+{Set thePort's font for a style}
+PROCEDURE SetSty(st: INTEGER);
+    VAR f: Style;
+BEGIN
+    f := [];
+    IF HasBit(st, wfHead1) THEN
+        BEGIN
+        TextFont(fntBig);
+        f := [bold];
+        END
+    ELSE IF HasBit(st, wfHead2) THEN
+        TextFont(fntBig)
+    ELSE IF HasBit(st, wfMono) THEN
+        TextFont(fntMono)
+    ELSE
+        TextFont(fntBody);
+    IF HasBit(st, wfBold) THEN f := f + [bold];
+    IF HasBit(st, wfItalic) THEN f := f + [italic];
+    IF HasBit(st, wfLinkSty) THEN f := f + [underline];
+    TextFace(f);
+END;
+
+
+FUNCTION CharsOf(page: TWfPage): Ptr;
+BEGIN
+    {$H-} CharsOf := @page.chars; {$H+}
+END;
+
+
+FUNCTION BitsOf(pics: TWfBits): Ptr;
+BEGIN
+    {$H-} BitsOf := @pics.bits; {$H+}
+END;
+
+
+{Decode the row in s from position first (six bits a character, from 0,
+ character 48, to 63, character 111) into rb bytes at p in the pictures'
+ bits; what the row leaves out is white}
+PROCEDURE DecodeRow(pics: TWfBits; VAR s: S255; first, p, rb: INTEGER);
+    VAR i, n, bi, v0, v1, v2, v3: INTEGER;
+
+    FUNCTION Six(j: INTEGER): INTEGER;
+        VAR v: INTEGER;
+    BEGIN
+        IF j > n THEN Six := 0
+        ELSE
+            BEGIN
+            v := ORD(s[j]) - 48;
+            IF (v < 0) OR (v > 63) THEN v := 0;
+            Six := v;
+            END;
+    END;
+
+    PROCEDURE Put(b: INTEGER);
+    BEGIN
+        IF bi < rb THEN
+            pics.bits[p + bi] := b;
+        bi := bi + 1;
+    END;
+
+BEGIN
+    n := LENGTH(s);
+    bi := 0;
+    IF first <= n THEN
+        IF s[first] <> '-' THEN
+            BEGIN
+            i := first;
+            WHILE (i <= n) AND (bi < rb) DO
+                BEGIN
+                v0 := Six(i);
+                v1 := Six(i + 1);
+                v2 := Six(i + 2);
+                v3 := Six(i + 3);
+                Put(v0 * 4 + v1 DIV 16);
+                Put((v1 MOD 16) * 16 + v2 DIV 4);
+                Put((v2 MOD 4) * 64 + v3);
+                i := i + 4;
+                END;
+            END;
+    WHILE bi < rb DO
+        Put(0);
+END;
+
+
+{---------------------------------------------------------------- the serial port}
+
+PROCEDURE PortCtl(code: INTEGER; d0, d1, d2: LONGINT);
+    VAR dc:     dctype;
+        err:    INTEGER;
+BEGIN
+    dc.dcversion := 2;
+    dc.dccode := code;
+    dc.dcdata[0] := d0;
+    dc.dcdata[1] := d1;
+    dc.dcdata[2] := d2;
+    DEVICE_CONTROL(err, portPath, dc);
+END;
+
+
+PROCEDURE ShutPort;
+    VAR err: INTEGER;
+BEGIN
+    IF portOpen THEN
+        BEGIN
+        CLOSE_OBJECT(err, portRef);
+        UNMOUNT(err, portDev);
+        portOpen := FALSE;
+        END;
+END;
+
+
+{---------------------------------------------------------------- TWfProcess}
+
+METHODS OF TWfProcess;
+
+    FUNCTION  {TWfProcess.}CREATE{: TWfProcess};
+    BEGIN
+        SELF := TWfProcess(TProcess.CREATE(NewObject(mainHeap, THISCLASS), mainHeap));
+    END;
+
+    FUNCTION  {TWfProcess.}NewDocManager{(volumePrefix: TFilePath; openAsTool: BOOLEAN): TDocManager};
+    BEGIN
+        NewDocManager := TWfDocManager.CREATE(NIL, mainHeap, volumePrefix);
+    END;
+
+    PROCEDURE {TWfProcess.}Complete{(allIsWell: BOOLEAN)};
+    BEGIN
+        ShutPort;
+        SUPERSELF.Complete(allIsWell);
+    END;
+
+BEGIN {class initialization}
+    portOpen := FALSE;
+    nowCs := 0;
+    FillInStr;
+END;
+
+
+{---------------------------------------------------------------- TWfDocManager}
+
+METHODS OF TWfDocManager;
+
+    FUNCTION  {TWfDocManager.}CREATE{(object: TObject; heap: THeap; itsPathPrefix: TFilePath)
+                                     : TWfDocManager};
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SELF := TWfDocManager(TDocManager.CREATE(object, heap, itsPathPrefix));
+    END;
+
+    FUNCTION  {TWfDocManager.}NewWindow{(heap: THeap; wmgrID: TWindowID): TWindow};
+    BEGIN
+        NewWindow := TWfWindow.CREATE(NIL, heap, wmgrID);
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TWfPage, TWfBits}
+
+METHODS OF TWfPage;
+
+    FUNCTION  {TWfPage.}CREATE{(object: TObject; heap: THeap): TWfPage};
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SELF := TWfPage(object);
+        SELF.nItems := 0;
+        SELF.nChars := 0;
+        SELF.pageH := 0;
+    END;
+
+END;
+
+
+METHODS OF TWfBits;
+
+    FUNCTION  {TWfBits.}CREATE{(object: TObject; heap: THeap): TWfBits};
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SELF := TWfBits(object);
+        SELF.nBits := 0;
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TWfView}
+
+METHODS OF TWfView;
+
+    FUNCTION  {TWfView.}CREATE{(object: TObject; heap: THeap; itsPanel: TPanel;
+                                itsPage: TWfPage; itsPics: TWfBits): TWfView};
+        VAR extent: LRect;
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SetLRect(extent, 0, 0, wfPageW, itsPage.pageH + 40);
+        SELF := TWfView(itsPanel.NewView(object, extent, TPrintManager.CREATE(NIL, heap),
+                                         stdMargins, TRUE));
+        SELF.page := itsPage;
+        SELF.pics := itsPics;
+    END;
+
+
+    {The link under a point, or 0}
+    FUNCTION  {TWfView.}LinkAt{(lp: LPoint): INTEGER};
+        VAR i, n, top, bot: INTEGER;
+            pg:             TWfPage;
+    BEGIN
+        n := 0;
+        pg := SELF.page;
+        FOR i := 0 TO pg.nItems - 1 DO
+            IF pg.link[i] > 0 THEN
+                BEGIN
+                IF pg.kind[i] = wfText THEN
+                    BEGIN
+                    top := pg.y[i] - 13;
+                    bot := pg.y[i] + 4;
+                    END
+                ELSE
+                    BEGIN
+                    top := pg.y[i];
+                    bot := pg.y[i] + pg.len[i];
+                    END;
+                IF (lp.v >= top) AND (lp.v < bot) AND (lp.h >= pg.x[i]) AND
+                   (lp.h < pg.x[i] + pg.w[i]) THEN
+                    n := pg.link[i];
+                END;
+        LinkAt := n;
+    END;
+
+
+    FUNCTION  {TWfView.}CursorAt{(mouseLPt: LPoint): TCursorNumber};
+    BEGIN
+        IF SELF.LinkAt(mouseLPt) > 0 THEN
+            CursorAt := fingerCursor
+        ELSE
+            CursorAt := arrowCursor;
+    END;
+
+
+    PROCEDURE {TWfView.}MousePress{(mouseLPt: LPoint)};
+        VAR n:  INTEGER;
+            s:  S255;
+            win: TWfWindow;
+    BEGIN
+        n := SELF.LinkAt(mouseLPt);
+        IF n > 0 THEN
+            BEGIN
+            win := TWfWindow(SELF.panel.window);
+            NumStr(n, s);
+            win.Request(CONCAT('LINK ', s));
+            END;
+    END;
+
+
+    PROCEDURE {TWfView.}Draw;
+        VAR win: TWfWindow;
+            n:   INTEGER;
+    BEGIN
+        win := TWfWindow(SELF.panel.window);
+        n := SELF.page.nItems;
+        IF win.busy THEN n := win.lineFirst;
+        SELF.DrawItems(0, n - 1);
+    END;
+
+
+    {Draw items i1 to i2 in the pad that is focused, as far as it shows them}
+    PROCEDURE {TWfView.}DrawItems{(i1, i2: INTEGER)};
+        VAR i, top, bot, rb:    INTEGER;
+            pg:                 TWfPage;
+            lr:                 LRect;
+            dst:                Rect;
+            bm:                 BitMap;
+            vTop, vBot:         LONGINT;
+            oldFont:            INTEGER;
+            oldFace:            Style;
+    BEGIN
+        pg := SELF.page;
+        vTop := thePad.visLRect.top;
+        vBot := thePad.visLRect.bottom;
+        oldFont := thePort^.txFont;
+        oldFace := thePort^.txFace;
+        PenNormal;
+        IF i1 < 0 THEN i1 := 0;
+        IF i2 > pg.nItems - 1 THEN i2 := pg.nItems - 1;
+        FOR i := i1 TO i2 DO
+            BEGIN
+            IF pg.kind[i] = wfText THEN
+                BEGIN
+                top := pg.y[i] - 20;
+                bot := pg.y[i] + 8;
+                END
+            ELSE
+                BEGIN
+                top := pg.y[i];
+                bot := pg.y[i] + pg.len[i] + 1;
+                END;
+            IF (bot >= vTop) AND (top <= vBot) THEN
+                CASE pg.kind[i] OF
+                    wfText:
+                        BEGIN
+                        SetSty(pg.sty[i]);
+                        MoveToL(pg.x[i], pg.y[i]);
+                        DrawLText(CharsOf(pg), pg.off[i], pg.len[i]);
+                        END;
+                    wfPict:
+                        BEGIN
+                        rb := ((pg.w[i] + 15) DIV 16) * 2;
+                        bm.baseAddr := POINTER(ORD(BitsOf(SELF.pics)) + pg.off[i]);
+                        bm.rowBytes := rb;
+                        SetRect(bm.bounds, 0, 0, pg.w[i], pg.len[i]);
+                        SetLRect(lr, pg.x[i], pg.y[i], pg.x[i] + pg.w[i], pg.y[i] + pg.len[i]);
+                        thePad.LRectToRect(lr, dst);
+                        CopyBits(bm, thePort^.portBits, bm.bounds, dst, srcCopy, NIL);
+                        END;
+                    wfRule:
+                        BEGIN
+                        SetLRect(lr, pg.x[i], pg.y[i], pg.x[i] + pg.w[i], pg.y[i] + 1);
+                        PaintLRect(lr);
+                        END;
+                    wfNoPict:
+                        BEGIN
+                        SetLRect(lr, pg.x[i], pg.y[i], pg.x[i] + pg.w[i], pg.y[i] + pg.len[i]);
+                        EraseLRect(lr);
+                        FrameLRect(lr);
+                        MoveToL(pg.x[i], pg.y[i]);
+                        LineToL(pg.x[i] + pg.w[i] - 1, pg.y[i] + pg.len[i] - 1);
+                        MoveToL(pg.x[i] + pg.w[i] - 1, pg.y[i]);
+                        LineToL(pg.x[i], pg.y[i] + pg.len[i] - 1);
+                        END;
+                    OTHERWISE ;
+                    END;
+            END;
+        TextFont(oldFont);
+        TextFace(oldFace);
+    END;
+
+
+    {Draw rows r1 to r2 of picture item i: a video frame's changes}
+    PROCEDURE {TWfView.}DrawBand{(i, r1, r2: INTEGER)};
+        VAR pg:     TWfPage;
+            lr:     LRect;
+            src:    Rect;
+            dst:    Rect;
+            bm:     BitMap;
+    BEGIN
+        pg := SELF.page;
+        bm.baseAddr := POINTER(ORD(BitsOf(SELF.pics)) + pg.off[i]);
+        bm.rowBytes := ((pg.w[i] + 15) DIV 16) * 2;
+        SetRect(bm.bounds, 0, 0, pg.w[i], pg.len[i]);
+        SetRect(src, 0, r1, pg.w[i], r2 + 1);
+        SetLRect(lr, pg.x[i], pg.y[i] + r1, pg.x[i] + pg.w[i], pg.y[i] + r2 + 1);
+        thePad.LRectToRect(lr, dst);
+        CopyBits(bm, thePort^.portBits, src, dst, srcCopy, NIL);
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TWfBar}
+
+METHODS OF TWfBar;
+
+    FUNCTION  {TWfBar.}CREATE{(object: TObject; heap: THeap; itsPanel: TPanel): TWfBar};
+        VAR extent: LRect;
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SetLRect(extent, 0, 0, 720, wfBarH);
+        SELF := TWfBar(itsPanel.NewStatusView(object, extent));
+    END;
+
+
+    FUNCTION  {TWfBar.}CursorAt{(mouseLPt: LPoint): TCursorNumber};
+    BEGIN
+        CursorAt := arrowCursor;
+    END;
+
+
+    {Clicking does nothing: the selection that takes the keys stays.}
+    PROCEDURE {TWfBar.}MousePress{(mouseLPt: LPoint)};
+    BEGIN
+    END;
+
+
+    PROCEDURE {TWfBar.}Draw;
+        VAR win:        TWfWindow;
+            lr:         LRect;
+            s:          S255;
+            i, wd, room: INTEGER;
+            oldFont:    INTEGER;
+            oldFace:    Style;
+    BEGIN
+        win := TWfWindow(SELF.panel.window);
+        oldFont := thePort^.txFont;
+        oldFace := thePort^.txFace;
+        PenNormal;
+        SetLRect(lr, 0, 0, 720, wfBarH);
+        EraseLRect(lr);
+        TextFont(fntBody);
+        TextFace([bold]);
+        MoveToL(6, 14);
+        s := 'Go to:';
+        DrawLText(@s, 1, LENGTH(s));
+        TextFace([]);
+        SetLRect(lr, 58, 2, 610, 19);
+        FrameLRect(lr);
+        {the end of the address, as much as fits}
+        s := win.addr;
+        room := 610 - 58 - 12;
+        i := 1;
+        wd := TextWidth(@s, 1, LENGTH(s));
+        WHILE (wd > room) AND (i < LENGTH(s)) DO
+            BEGIN
+            wd := wd - CharWidth(s[i]);
+            i := i + 1;
+            END;
+        MoveToL(62, 14);
+        IF LENGTH(s) >= i THEN
+            DrawLText(@s, i, LENGTH(s) - i + 1);
+        IF win.addrNew AND (wd > 0) THEN
+            BEGIN
+            {the page's own address: shown selected, as typing replaces it}
+            SetLRect(lr, 60, 4, 64 + wd, 17);
+            InvrtLRect(lr);
+            END
+        ELSE
+            BEGIN
+            MoveToL(63 + wd, 4);
+            LineToL(63 + wd, 16);
+            END;
+        s := win.status;
+        MoveToL(6, 31);
+        IF LENGTH(s) > 0 THEN
+            DrawLText(@s, 1, LENGTH(s));
+        TextFont(oldFont);
+        TextFace(oldFace);
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TWfWindow}
+
+METHODS OF TWfWindow;
+
+    FUNCTION  {TWfWindow.}CREATE{(object: TObject; heap: THeap; itsWmgrID: TWindowID): TWfWindow};
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SELF := TWfWindow(TWindow.CREATE(object, heap, itsWmgrID, TRUE));
+        SELF.page := NIL;
+        SELF.pics := NIL;
+        SELF.pView := NIL;
+        SELF.bar := NIL;
+        SELF.addr := '';
+        SELF.addrNew := FALSE;
+        SELF.status := '';
+        SELF.url := '';
+        SELF.title := '';
+        SELF.portA := FALSE;
+        SELF.dial := TRUE;
+        SELF.showPics := TRUE;
+        SELF.bigPics := FALSE;
+        SELF.vidItem := -1;
+        SELF.vidRows := 0;
+        SELF.playing := FALSE;
+        SELF.conn := 0;
+        SELF.connTime := 0;
+        SELF.pending := '';
+        SELF.busy := FALSE;
+        SELF.received := 0;
+        SELF.lastShown := 0;
+        SELF.inLen := 0;
+        SELF.picRows := 0;
+    END;
+
+
+    PROCEDURE {TWfWindow.}BlankStationery;
+        VAR panel:      TPanel;
+            barPanel:   TPanel;
+            page:       TWfPage;
+            pics:       TWfBits;
+            view:       TWfView;
+            bar:        TWfBar;
+            selection:  TSelection;
+            lp:         LPoint;
+
+        PROCEDURE Feed(s: S255);
+            VAR i: INTEGER;
+        BEGIN
+            FOR i := 1 TO LENGTH(s) DO
+                SELF.Incoming(ORD(s[i]));
+            SELF.Incoming(10);
+        END;
+
+    BEGIN
+        page := TWfPage.CREATE(NIL, SELF.Heap);
+        SELF.page := page;
+        pics := TWfBits.CREATE(NIL, SELF.Heap);
+        SELF.pics := pics;
+        {the welcome page, laid out as if the helper had sent it}
+        Feed('bAbout:Wayfarer');
+        Feed('s4');
+        Feed('xWayfarer');
+        Feed('s0');
+        Feed('p');
+        Feed('xA web browser for the Lisa. Type an address, or words to search for, in the Go To box and press Return. Click an underlined link to follow it.');
+        Feed('p');
+        Feed('xWayfarer talks to a helper on the computer the Lisa runs on, which fetches pages over the internet, makes them simple and dithers their pictures to black and white. On that computer, run:');
+        Feed('p');
+        Feed('s16');
+        Feed('x    python3 scripts/wayfarer-helper.py');
+        Feed('s0');
+        Feed('p');
+        Feed('xand start the Lisa with a modem on serial port B (lisarun --port-b modem). In Preferences, connect a Serial Cable to Serial B. Wayfarer dials the helper at 127.0.0.1:8023 itself.');
+        Feed('p');
+        Feed('xA YouTube address (or yt and words to search YouTube for) shows the video''s page; click Play to watch it here, with the sound on the host computer.');
+        Feed('p');
+        Feed('xThe Browse menu goes back, reloads and turns pictures on and off. Large Pictures and Video suits lisarun --serial-speed turbo, which is faster than any real Lisa.');
+        Feed('e');
+        SELF.addr := '';
+        SELF.addrNew := FALSE;
+        SELF.status := 'Ready.';
+        panel := TPanel.CREATE(NIL, SELF.Heap, SELF, 0, 0, [aScroll, aSplit], [aScroll, aSplit]);
+        view := TWfView.CREATE(NIL, SELF.Heap, panel, page, pics);
+        SELF.pView := view;
+        lp.h := 0;
+        lp.v := 0;
+        selection := panel.selection.FreedAndReplacedBy(TWfSelection.CREATE(NIL, SELF.Heap, view, lp));
+        barPanel := panel.Divide(v, wfBarH, pixelsFromEdge, [], wfBarH, [], []);
+        bar := TWfBar.CREATE(NIL, SELF.Heap, barPanel);
+        SELF.bar := bar;
+        selection := barPanel.selection.FreedAndReplacedBy(TWfSelection.CREATE(NIL, SELF.Heap, bar, lp));
+    END;
+
+
+    PROCEDURE {TWfWindow.}ShowBar;
+
+        PROCEDURE DrawIt;
+        BEGIN
+            SELF.bar.Draw;
+        END;
+
+    BEGIN
+        IF SELF.bar <> NIL THEN
+            SELF.bar.panel.OnAllPadsDo(DrawIt);
+    END;
+
+
+    PROCEDURE {TWfWindow.}Say{(s: S255)};
+    BEGIN
+        IF LENGTH(s) > 100 THEN
+            s := COPY(s, 1, 100);
+        SELF.status := s;
+        SELF.ShowBar;
+    END;
+
+
+    PROCEDURE {TWfWindow.}KeyIn{(ascii: CHAR; shiftKey, appleKey, optionKey: BOOLEAN)};
+        VAR b:  INTEGER;
+            t:  S255;
+            k:  STRING[1];
+    BEGIN
+        b := ORD(ascii);
+        t := SELF.addr;
+        IF (b = ascReturn) OR (b = ascEnter) THEN
+            BEGIN
+            IF LENGTH(t) > 0 THEN
+                BEGIN
+                IF (POS('AT', t) = 1) OR (POS('at', t) = 1) THEN
+                    BEGIN
+                    {a command for the modem}
+                    IF NOT portOpen THEN SELF.OpenLine;
+                    SELF.SendLine(t);
+                    SELF.conn := 0;
+                    SELF.Say(CONCAT('Sent to the modem: ', t));
+                    END
+                ELSE
+                    SELF.Request(CONCAT('GET ', t));
+                END;
+            END
+        ELSE IF b = ascBackspace THEN
+            BEGIN
+            IF LENGTH(t) > 0 THEN
+                DELETE(t, LENGTH(t), 1);
+            END
+        ELSE IF b = ascClear THEN
+            t := ''
+        ELSE IF (b >= 32) AND (b < 127) AND (LENGTH(t) < 200) THEN
+            BEGIN
+            IF SELF.addrNew THEN t := '';
+            k := ' ';
+            k[1] := ascii;
+            t := CONCAT(t, k);
+            END;
+        SELF.addr := t;
+        SELF.addrNew := FALSE;
+        SELF.ShowBar;
+    END;
+
+
+    PROCEDURE {TWfWindow.}OpenLine;
+        VAR err:        INTEGER;
+            vname, pw:  e_name;
+            name, num:  S255;
+    BEGIN
+        ShutPort;
+        SELF.conn := 0;
+        IF SELF.portA THEN
+            BEGIN
+            portDev := '#10#1';
+            name := 'A';
+            END
+        ELSE
+            BEGIN
+            portDev := '#10#2';
+            name := 'B';
+            END;
+        portPath := CONCAT('-', portDev, '-xxx');
+        pw := '';
+        MOUNT(err, vname, pw, portDev);
+        OPEN(err, portPath, portRef, [dread, dwrite, private]);
+        IF err > 0 THEN
+            BEGIN
+            NumStr(err, num);
+            UNMOUNT(err, portDev);
+            SELF.Say(CONCAT('Cannot open serial port ', name, ' (error ', num,
+                            '): connect a Serial Cable to it in Preferences.'));
+            END
+        ELSE
+        BEGIN
+        portOpen := TRUE;
+        PortCtl(1, 0, 0, 0);            {8 bits, no parity, bit 7 kept}
+        PortCtl(11, 0, 0, 0);           {no output handshake}
+        PortCtl(5, 57600, 0, 0);        {57600 baud, the fastest port B goes}
+        PortCtl(6, 1, 0, 0);            {reads do not wait}
+        PortCtl(7, 0, 0, 0);            {DTR off while the type-ahead is full}
+        PortCtl(9, 2048, 256, 1792);    {2K of type-ahead}
+        PortCtl(10, 0, 0, 0);           {no disconnect detection}
+        PortCtl(14, 0, 0, 0);           {no input timeout}
+        PortCtl(17, 0, 0, 0);           {no automatic line feed}
+        END;
+    END;
+
+
+    PROCEDURE {TWfWindow.}SendLine{(s: S255)};
+        VAR err:    INTEGER;
+            actual: LONGINT;
+            cr:     STRING[1];
+    BEGIN
+        IF portOpen THEN
+            BEGIN
+            cr := ' ';
+            cr[1] := CHR(13);
+            s := CONCAT(s, cr);
+            WRITE_DATA(err, portRef, ORD(@s) + 1, LENGTH(s), actual, sequential, 0);
+            END;
+    END;
+
+
+    {Ask the helper for something: call it first if need be}
+    PROCEDURE {TWfWindow.}Request{(s: S255)};
+        VAR t, u: S255;
+    BEGIN
+        IF NOT portOpen THEN
+            SELF.OpenLine;
+        IF portOpen THEN
+            BEGIN
+            IF SELF.conn = 2 THEN
+                BEGIN
+                IF SELF.showPics THEN t := '1' ELSE t := '0';
+                IF SELF.bigPics THEN u := '1' ELSE u := '0';
+                SELF.SendLine(CONCAT('OPT w=544 img=', t, ' bits=28000 big=', u));
+                SELF.playing := FALSE;
+                SELF.SendLine(s);
+                SELF.pending := '';
+                SELF.Say('Asking the helper...');
+                END
+            ELSE
+                BEGIN
+                SELF.pending := s;
+                IF SELF.conn = 0 THEN
+                    BEGIN
+                    IF SELF.dial THEN
+                        BEGIN
+                        SELF.SendLine(CONCAT('ATDT ', helperAt));
+                        SELF.Say(CONCAT('Dialling the helper at ', helperAt, '...'));
+                        END
+                    ELSE
+                        BEGIN
+                        SELF.SendLine('HELLO');
+                        SELF.Say('Calling the helper on the cable...');
+                        END;
+                    SELF.conn := 1;
+                    SELF.connTime := nowCs;
+                    END;
+                END;
+            END;
+    END;
+
+
+    {Draw the lines finished since the last time, making the view long enough}
+    PROCEDURE {TWfWindow.}ShowNew;
+        VAR lim, a: INTEGER;
+
+        PROCEDURE DrawIt;
+        BEGIN
+            SELF.pView.DrawItems(a, lim - 1);
+        END;
+
+    BEGIN
+        lim := SELF.lineFirst;
+        IF NOT SELF.busy THEN lim := SELF.page.nItems;
+        IF SELF.pView <> NIL THEN
+            IF lim > SELF.drawnTo THEN
+                BEGIN
+                SELF.GrowView;
+                a := SELF.drawnTo;
+                SELF.pView.panel.OnAllPadsDo(DrawIt);
+                SELF.drawnTo := lim;
+                END;
+    END;
+
+
+    PROCEDURE {TWfWindow.}GrowView;
+        VAR lr: LRect;
+            h:  LONGINT;
+    BEGIN
+        IF SELF.pView <> NIL THEN
+            BEGIN
+            h := SELF.lineTop + 40;
+            IF h > SELF.pView.extentLRect.bottom THEN
+                BEGIN
+                SetLRect(lr, 0, 0, wfPageW, h + 300);
+                SELF.pView.Resize(lr);
+                END;
+            END;
+    END;
+
+
+    PROCEDURE {TWfWindow.}ClearPage;
+        VAR lr: LRect;
+    BEGIN
+        SELF.page.nItems := 0;
+        SELF.page.nChars := 0;
+        SELF.page.pageH := 0;
+        SELF.pics.nBits := 0;
+        SELF.curSty := 0;
+        SELF.curLink := 0;
+        SELF.leftM := 8;
+        SELF.curX := 8;
+        SELF.lineTop := 6;
+        SELF.lineAsc := 0;
+        SELF.lineDesc := 0;
+        SELF.lineFirst := 0;
+        SELF.gapDone := TRUE;
+        SELF.full := FALSE;
+        SELF.drawnTo := 0;
+        SELF.picRows := 0;
+        SELF.nLinks := 0;
+        SELF.nPics := 0;
+        SELF.vidItem := -1;
+        SELF.vidRows := 0;
+        SELF.playing := FALSE;
+        SELF.title := '';
+        IF SELF.pView <> NIL THEN
+            BEGIN
+            SetLRect(lr, 0, 0, wfPageW, 400);
+            SELF.pView.Resize(lr);
+            SELF.pView.panel.Invalidate;
+            SetLRect(lr, 0, 0, 8, 8);
+            SELF.pView.panel.RevealLRect(lr, 0, 0);
+            END;
+    END;
+
+
+    PROCEDURE {TWfWindow.}AddItem{(k, ix, iy, iw, io, il: INTEGER)};
+        VAR n: INTEGER;
+    BEGIN
+        n := SELF.page.nItems;
+        IF n > wfMaxIt THEN
+            SELF.full := TRUE
+        ELSE
+            BEGIN
+            SELF.page.kind[n] := k;
+            IF SELF.curLink > 0 THEN
+                SELF.page.sty[n] := SELF.curSty + wfLinkSty
+            ELSE
+                SELF.page.sty[n] := SELF.curSty;
+            SELF.page.link[n] := SELF.curLink;
+            SELF.page.x[n] := ix;
+            SELF.page.y[n] := iy;
+            SELF.page.w[n] := iw;
+            SELF.page.off[n] := io;
+            SELF.page.len[n] := il;
+            SELF.page.nItems := n + 1;
+            END;
+    END;
+
+
+    {Finish the line: put its text on a common baseline}
+    PROCEDURE {TWfWindow.}EndLine;
+        VAR i, base: INTEGER;
+    BEGIN
+        IF SELF.page.nItems > SELF.lineFirst THEN
+            BEGIN
+            base := SELF.lineTop + SELF.lineAsc;
+            FOR i := SELF.lineFirst TO SELF.page.nItems - 1 DO
+                IF SELF.page.kind[i] = wfText THEN
+                    SELF.page.y[i] := base;
+            SELF.lineTop := base + SELF.lineDesc;
+            END;
+        SELF.lineFirst := SELF.page.nItems;
+        SELF.curX := SELF.leftM;
+        SELF.lineAsc := 0;
+        SELF.lineDesc := 0;
+        IF SELF.lineTop > SELF.page.pageH THEN
+            SELF.page.pageH := SELF.lineTop;
+        IF SELF.lineTop > 30000 THEN
+            SELF.full := TRUE;
+    END;
+
+
+    {Lay out the text of s from position first: word by word, wrapping at
+     the page's right margin}
+    PROCEDURE {TWfWindow.}AddText{(VAR s: S255; first: INTEGER)};
+        VAR i, j, k, n, c, m:   INTEGER;
+            wordW, spW, st:     INTEGER;
+            asc, desc:          INTEGER;
+            mono, more, merged: BOOLEAN;
+            fi:                 FontInfo;
+            oldFont:            INTEGER;
+            oldFace:            Style;
+    BEGIN
+        IF NOT SELF.full THEN
+        BEGIN
+        oldFont := thePort^.txFont;
+        oldFace := thePort^.txFace;
+        st := SELF.curSty;
+        IF SELF.curLink > 0 THEN st := st + wfLinkSty;
+        SetSty(st);
+        GetFontInfo(fi);
+        asc := fi.ascent;
+        desc := fi.descent + fi.leading;
+        mono := HasBit(SELF.curSty, wfMono);
+        n := LENGTH(s);
+        i := first;
+        WHILE (i <= n) AND NOT SELF.full DO
+            BEGIN
+            {a word: i to j - 1, then its spaces: j to k - 1}
+            j := i;
+            more := TRUE;
+            WHILE more DO
+                IF j > n THEN more := FALSE
+                ELSE IF s[j] = ' ' THEN more := FALSE
+                ELSE j := j + 1;
+            k := j;
+            more := TRUE;
+            WHILE more DO
+                IF k > n THEN more := FALSE
+                ELSE IF s[k] <> ' ' THEN more := FALSE
+                ELSE k := k + 1;
+            {spaces at the start of a line are dropped, but in mono text}
+            IF (j > i) OR (SELF.curX > SELF.leftM) OR mono THEN
+                BEGIN
+                wordW := TextWidth(@s, i, j - i);
+                spW := TextWidth(@s, j, k - j);
+                IF (SELF.curX + wordW > wfPageW - 8) AND (SELF.curX > SELF.leftM) THEN
+                    SELF.EndLine;
+                IF SELF.page.nChars + (k - i) > wfMaxCh + 1 THEN
+                    SELF.full := TRUE
+                ELSE
+                    BEGIN
+                    c := SELF.page.nChars;
+                    FOR m := i TO k - 1 DO
+                        SELF.page.chars[c + m - i] := s[m];
+                    {join the last item when it is the same style on this line}
+                    merged := FALSE;
+                    m := SELF.page.nItems - 1;
+                    IF m >= SELF.lineFirst THEN
+                        IF SELF.page.kind[m] = wfText THEN
+                            IF (SELF.page.sty[m] = st) AND (SELF.page.link[m] = SELF.curLink) THEN
+                                IF SELF.page.off[m] + SELF.page.len[m] = c THEN
+                                    BEGIN
+                                    SELF.page.len[m] := SELF.page.len[m] + (k - i);
+                                    SELF.page.w[m] := SELF.page.w[m] + wordW + spW;
+                                    merged := TRUE;
+                                    END;
+                    IF NOT merged THEN
+                        SELF.AddItem(wfText, SELF.curX, 0, wordW + spW, c, k - i);
+                    IF NOT SELF.full THEN
+                        BEGIN
+                        SELF.page.nChars := c + (k - i);
+                        SELF.curX := SELF.curX + wordW + spW;
+                        IF asc > SELF.lineAsc THEN SELF.lineAsc := asc;
+                        IF desc > SELF.lineDesc THEN SELF.lineDesc := desc;
+                        SELF.gapDone := FALSE;
+                        END;
+                    END;
+                END;
+            i := k;
+            END;
+        TextFont(oldFont);
+        TextFace(oldFace);
+        END;
+    END;
+
+
+    PROCEDURE {TWfWindow.}StartPict{(pw, ph: INTEGER)};
+        VAR rb: INTEGER;
+            need: LONGINT;
+    BEGIN
+        SELF.EndLine;
+        IF pw < 1 THEN pw := 1;
+        IF pw > picWidth THEN pw := picWidth;
+        IF ph < 0 THEN ph := 0;
+        IF ph > 600 THEN ph := 600;
+        rb := ((pw + 15) DIV 16) * 2;
+        need := ORD4(rb) * ph;
+        SELF.picRB := rb;
+        SELF.picRow := 0;
+        SELF.picRows := ph;
+        IF SELF.full OR (ph = 0) THEN
+            SELF.picOff := -1
+        ELSE
+            BEGIN
+            IF SELF.pics.nBits + need <= picBudget THEN
+                BEGIN
+                SELF.picOff := SELF.pics.nBits;
+                SELF.pics.nBits := SELF.pics.nBits + rb * ph;
+                SELF.AddItem(wfPict, SELF.leftM, SELF.lineTop, pw, SELF.picOff, ph);
+                END
+            ELSE
+                BEGIN
+                SELF.picOff := -1;
+                SELF.AddItem(wfNoPict, SELF.leftM, SELF.lineTop, pw, 0, ph);
+                END;
+            SELF.lineTop := SELF.lineTop + ph + 4;
+            SELF.nPics := SELF.nPics + 1;
+            END;
+        IF SELF.lineTop > SELF.page.pageH THEN
+            SELF.page.pageH := SELF.lineTop;
+        {the picture stays undrawn while its rows arrive: lineFirst is before it}
+        SELF.gapDone := FALSE;
+    END;
+
+
+    {A row of a picture: - is white, ! the same as the row above, else six
+     bits a character, from 0 (character 48) to 63 (character 111)}
+    PROCEDURE {TWfWindow.}PictRow{(VAR s: S255)};
+        VAR p, q, rb, i: INTEGER;
+            pics: TWfBits;
+    BEGIN
+        pics := SELF.pics;
+        rb := SELF.picRB;
+        IF SELF.picOff >= 0 THEN
+            BEGIN
+            p := SELF.picOff + SELF.picRow * rb;
+            IF (s = '!') AND (SELF.picRow > 0) THEN
+                BEGIN
+                q := p - rb;
+                FOR i := 0 TO rb - 1 DO
+                    pics.bits[p + i] := pics.bits[q + i];
+                END
+            ELSE
+                DecodeRow(pics, s, 1, p, rb);
+            END;
+        SELF.picRow := SELF.picRow + 1;
+        SELF.picRows := SELF.picRows - 1;
+        IF SELF.picRows = 0 THEN
+            SELF.lineFirst := SELF.page.nItems;
+    END;
+
+
+    {A row of a video frame: its number, a colon, then the row as PictRow
+     has it.  After the frame's last row, draw the rows it changed and tell
+     the helper, which sends the next frame only then.}
+    PROCEDURE {TWfWindow.}VidRow{(VAR s: S255)};
+        VAR r, c, i, rb, n: INTEGER;
+
+        PROCEDURE DrawIt;
+        BEGIN
+            SELF.pView.DrawBand(i, SELF.vidLo, SELF.vidHi);
+        END;
+
+    BEGIN
+        i := SELF.vidItem;
+        r := NumVal(s, 1);
+        c := POS(':', s);
+        IF (i >= 0) AND (c > 0) THEN
+            IF r < SELF.page.len[i] THEN
+                BEGIN
+                rb := ((SELF.page.w[i] + 15) DIV 16) * 2;
+                DecodeRow(SELF.pics, s, c + 1, SELF.page.off[i] + r * rb, rb);
+                IF r < SELF.vidLo THEN SELF.vidLo := r;
+                IF r > SELF.vidHi THEN SELF.vidHi := r;
+                END;
+        n := SELF.vidRows - 1;
+        SELF.vidRows := n;
+        IF n = 0 THEN
+            BEGIN
+            IF (i >= 0) AND (SELF.vidLo <= SELF.vidHi) AND (SELF.pView <> NIL) THEN
+                SELF.pView.panel.OnAllPadsDo(DrawIt);
+            SELF.SendLine('K');
+            END;
+    END;
+
+
+    {A line from the helper (or the modem)}
+    PROCEDURE {TWfWindow.}DoLine;
+        VAR s, t, u:    S255;
+            c:          CHAR;
+            n, m, i:    INTEGER;
+    BEGIN
+        s := COPY(inStr, 1, SELF.inLen);
+        SELF.inLen := 0;
+        n := LENGTH(s);
+        IF s = 'NO CARRIER' THEN
+            BEGIN
+            IF SELF.conn = 1 THEN
+                SELF.Say(CONCAT('No answer from the helper at ', helperAt,
+                                ': is wayfarer-helper.py running?'))
+            ELSE IF SELF.busy THEN
+                SELF.Say('The call ended before the page did.')
+            ELSE
+                SELF.Say('The call has ended. Pressing Return calls again.');
+            SELF.conn := 0;
+            SELF.picRows := 0;
+            SELF.vidRows := 0;
+            SELF.playing := FALSE;
+            IF SELF.busy THEN
+                BEGIN
+                SELF.EndLine;
+                SELF.busy := FALSE;
+                SELF.ShowNew;
+                END;
+            END
+        ELSE IF SELF.vidRows > 0 THEN
+            SELF.VidRow(s)
+        ELSE IF SELF.picRows > 0 THEN
+            SELF.PictRow(s)
+        ELSE IF n > 0 THEN
+            BEGIN
+            c := s[1];
+            IF n > 1 THEN t := COPY(s, 2, n - 1) ELSE t := '';
+            CASE c OF
+                '*':    IF POS('*WAYFARER', s) = 1 THEN
+                            BEGIN
+                            SELF.conn := 2;
+                            IF LENGTH(SELF.pending) > 0 THEN
+                                BEGIN
+                                u := SELF.pending;
+                                SELF.Request(u);
+                                END
+                            ELSE
+                                SELF.Say('The helper answered.');
+                            END;
+                'b':    BEGIN
+                        IF LENGTH(t) > 200 THEN t := COPY(t, 1, 200);
+                        SELF.ClearPage;
+                        SELF.url := t;
+                        SELF.busy := TRUE;
+                        SELF.received := 0;
+                        SELF.Say(CONCAT('Loading ', t));
+                        SELF.addr := t;
+                        SELF.addrNew := TRUE;
+                        END;
+                't':    IF LENGTH(t) <= 80 THEN SELF.title := t ELSE SELF.title := COPY(t, 1, 80);
+                'm':    SELF.Say(t);
+                'e':    IF SELF.busy THEN
+                            BEGIN
+                            SELF.EndLine;
+                            SELF.busy := FALSE;
+                            SELF.ShowNew;
+                            IF SELF.full THEN t := CONCAT(t, ' (too long for the Lisa: cut short)');
+                            IF LENGTH(SELF.title) > 0 THEN
+                                SELF.Say(CONCAT(SELF.title, ' - ', t))
+                            ELSE
+                                SELF.Say(t);
+                            END;
+                's':    BEGIN
+                        m := NumVal(s, 2) MOD wfLinkSty;
+                        SELF.curSty := m;
+                        END;
+                'a':    BEGIN
+                        m := NumVal(s, 2);
+                        SELF.curLink := m;
+                        IF SELF.curLink > SELF.nLinks THEN SELF.nLinks := SELF.curLink;
+                        END;
+                'x':    IF SELF.busy THEN SELF.AddText(s, 2);
+                'n':    IF SELF.busy THEN
+                            BEGIN
+                            IF SELF.page.nItems > SELF.lineFirst THEN
+                                SELF.EndLine
+                            ELSE
+                                SELF.lineTop := SELF.lineTop + 15;
+                            END;
+                'p':    IF SELF.busy THEN
+                            BEGIN
+                            SELF.EndLine;
+                            IF NOT SELF.gapDone THEN
+                                SELF.lineTop := SELF.lineTop + 9;
+                            SELF.gapDone := TRUE;
+                            END;
+                'q':    IF SELF.busy THEN
+                            BEGIN
+                            SELF.EndLine;
+                            m := NumVal(s, 2);
+                            IF m > 8 THEN m := 8;
+                            SELF.leftM := 8 + 24 * m;
+                            SELF.curX := SELF.leftM;
+                            END;
+                'r':    IF SELF.busy THEN
+                            BEGIN
+                            SELF.EndLine;
+                            SELF.AddItem(wfRule, 8, SELF.lineTop + 4, wfPageW - 16, 0, 1);
+                            SELF.lineTop := SELF.lineTop + 10;
+                            SELF.lineFirst := SELF.page.nItems;
+                            SELF.gapDone := TRUE;
+                            END;
+                'i':    IF SELF.busy THEN
+                            BEGIN
+                            m := NumVal(s, 2);
+                            i := POS(',', s);
+                            IF i > 0 THEN
+                                SELF.StartPict(m, NumVal(s, i + 1));
+                            END;
+                'v':    IF SELF.busy THEN
+                            BEGIN
+                            {a video's screen: a picture with no rows yet, white}
+                            m := NumVal(s, 2);
+                            i := POS(',', s);
+                            IF i > 0 THEN
+                                BEGIN
+                                SELF.StartPict(m, NumVal(s, i + 1));
+                                IF SELF.picOff >= 0 THEN
+                                    BEGIN
+                                    FOR m := 0 TO SELF.picRB * SELF.picRows - 1 DO
+                                        SELF.pics.bits[SELF.picOff + m] := 0;
+                                    m := SELF.page.nItems - 1;
+                                    SELF.vidItem := m;
+                                    END;
+                                SELF.picRows := 0;
+                                SELF.lineFirst := SELF.page.nItems;
+                                END;
+                            END;
+                'f':    BEGIN
+                        m := NumVal(s, 2);
+                        SELF.vidRows := m;
+                        SELF.vidLo := 9999;
+                        SELF.vidHi := -1;
+                        IF NOT SELF.busy THEN SELF.playing := TRUE;
+                        IF m = 0 THEN SELF.SendLine('K');
+                        END;
+                'F':    BEGIN
+                        SELF.playing := FALSE;
+                        SELF.Say(t);
+                        END;
+                'E':    IF s = 'ERROR' THEN
+                            BEGIN
+                            SELF.conn := 0;
+                            SELF.Say('The modem said ERROR. Is lisarun started with --port-b modem?');
+                            END;
+                OTHERWISE ;
+                END;
+            END;
+    END;
+
+
+    {A byte from the serial port}
+    PROCEDURE {TWfWindow.}Incoming{(b: INTEGER)};
+    BEGIN
+        IF b = 10 THEN
+            SELF.DoLine
+        ELSE IF b = 13 THEN
+            {modem answers end in CR LF}
+        ELSE
+            BEGIN
+            IF SELF.busy THEN SELF.received := SELF.received + 1;
+            IF SELF.inLen < 255 THEN
+                BEGIN
+                SELF.inLen := SELF.inLen + 1;
+                inStr[SELF.inLen] := CHR(b);
+                END;
+            END;
+    END;
+
+
+    PROCEDURE {TWfWindow.}IdleContinue{(centiSeconds: LONGINT)};
+        VAR err, i, n:  INTEGER;
+            actual:     LONGINT;
+            s:          S255;
+    BEGIN
+        nowCs := centiSeconds;
+        IF (SELF.page <> NIL) AND (SELF.pView <> NIL) AND portOpen THEN
+            BEGIN
+            actual := 0;
+            READ_DATA(err, portRef, ORD(@inBuf), 256, actual, sequential, 0);
+            IF (err > 0) AND (err <> 643) THEN     {643: input was lost}
+                actual := 0;
+            n := actual;
+            FOR i := 0 TO n - 1 DO
+                SELF.Incoming(ORD(inBuf[i]));
+            IF n > 0 THEN
+                SELF.ShowNew;
+            IF SELF.busy AND (nowCs - SELF.lastShown >= 100) THEN
+                BEGIN
+                SELF.lastShown := nowCs;
+                NumStr(SELF.received, s);
+                SELF.Say(CONCAT('Loading ', SELF.url, ' - ', s, ' bytes'));
+                END;
+            IF (SELF.conn = 1) AND (nowCs - SELF.connTime > 4500) THEN
+                BEGIN
+                SELF.conn := 0;
+                SELF.Say('The helper did not answer. Is wayfarer-helper.py running?');
+                END;
+            END;
+        SUPERSELF.IdleContinue(centiSeconds);
+    END;
+
+
+    FUNCTION  {TWfWindow.}CanDoCommand{(cmdNumber: TCmdNumber; VAR checkIt: BOOLEAN): BOOLEAN};
+    BEGIN
+        CASE cmdNumber OF
+            wfBack, wfReload, wfHome:
+                        CanDoCommand := SELF.page <> NIL;
+            wfStop:     CanDoCommand := SELF.busy OR SELF.playing;
+            wfBig:      BEGIN checkIt := SELF.bigPics; CanDoCommand := TRUE; END;
+            wfPicts:    BEGIN checkIt := SELF.showPics; CanDoCommand := TRUE; END;
+            wfPortB:    BEGIN checkIt := NOT SELF.portA; CanDoCommand := TRUE; END;
+            wfPortA:    BEGIN checkIt := SELF.portA; CanDoCommand := TRUE; END;
+            wfDial:     BEGIN checkIt := SELF.dial; CanDoCommand := TRUE; END;
+            wfHangUp:   CanDoCommand := portOpen AND (SELF.conn = 2);
+            wfReopen:   CanDoCommand := TRUE;
+            OTHERWISE
+                CanDoCommand := SUPERSELF.CanDoCommand(cmdNumber, checkIt);
+            END;
+    END;
+
+
+    FUNCTION  {TWfWindow.}NewCommand{(cmdNumber: TCmdNumber): TCommand};
+    BEGIN
+        NewCommand := NIL;
+        CASE cmdNumber OF
+            wfBack:     SELF.Request('BACK');
+            wfReload:   SELF.Request('RELOAD');
+            wfHome:     SELF.Request('HOME');
+            wfStop:     BEGIN
+                        SELF.SendLine('STOP');
+                        SELF.EndLine;
+                        SELF.busy := FALSE;
+                        SELF.picRows := 0;
+                        SELF.playing := FALSE;
+                        SELF.ShowNew;
+                        SELF.Say('Stopped.');
+                        END;
+            wfPicts:    SELF.showPics := NOT SELF.showPics;
+            wfBig:      SELF.bigPics := NOT SELF.bigPics;
+            wfPortB, wfPortA:
+                        IF SELF.portA <> (cmdNumber = wfPortA) THEN
+                            BEGIN
+                            SELF.portA := cmdNumber = wfPortA;
+                            ShutPort;
+                            SELF.conn := 0;
+                            END;
+            wfDial:     BEGIN
+                        SELF.dial := NOT SELF.dial;
+                        SELF.conn := 0;
+                        END;
+            wfHangUp:   BEGIN
+                        SELF.SendLine('BYE');
+                        SELF.conn := 0;
+                        SELF.Say('Hung up.');
+                        END;
+            wfReopen:   BEGIN
+                        SELF.OpenLine;
+                        IF portOpen THEN SELF.Say('The serial port is open.');
+                        END;
+            OTHERWISE
+                NewCommand := SUPERSELF.NewCommand(cmdNumber);
+            END;
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TWfSelection}
+
+METHODS OF TWfSelection;
+
+    FUNCTION  {TWfSelection.}CREATE{(object: TObject; heap: THeap; itsView: TView;
+                                     itsAnchorLPt: LPoint): TWfSelection};
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SELF := TWfSelection(TSelection.CREATE(object, heap, itsView, 1, itsAnchorLPt));
+    END;
+
+
+    PROCEDURE {TWfSelection.}DoKey{(ascii: CHAR; keycap: Byte; shiftKey, appleKey, optionKey: BOOLEAN)};
+    BEGIN
+        IF appleKey THEN
+            SUPERSELF.DoKey(ascii, keycap, shiftKey, appleKey, optionKey)
+        ELSE
+            TWfWindow(SELF.window).KeyIn(ascii, shiftKey, appleKey, optionKey);
+    END;
+
+END;

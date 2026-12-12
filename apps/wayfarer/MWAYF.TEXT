@@ -1,0 +1,23 @@
+PROGRAM MWayf;
+
+{ Wayfarer: a graphical web browser for the Lisa Office System. It talks
+  through a serial port to a helper on the host computer, which fetches
+  pages and makes them simple enough for the Lisa to lay out and draw.
+  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+
+USES
+    {$U UObject     } UObject,
+    {$U QuickDraw   } QuickDraw,
+    {$U UDraw       } UDraw,
+    {$U UABC        } UABC,
+    {$U UWayf       } UWayf;
+
+CONST
+    phraseVersion = 1;
+
+BEGIN
+    process := TWfProcess.CREATE;
+    process.Commence(phraseVersion);
+    process.Run;
+    process.Complete(TRUE);
+END.

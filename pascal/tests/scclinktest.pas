@@ -246,12 +246,41 @@ begin
   Check(r = '', 'loopback: the modem got none of them (nothing echoed afterwards)');
 end;
 
+{ The baud rate generator, set as the OS's RS-232 driver sets it (device
+  control 5): port B, x16, RTxC (3.6864 MHz), TC = 115200 / baud - 2. }
+procedure TestBaud;
+  procedure SetBaud(Baud: Integer);
+  var tc: Integer;
+  begin
+    tc := 115200 div Baud - 2;
+    WReg(14, 0);
+    WReg(12, tc and $FF);
+    WReg(13, tc shr 8);
+    WReg(14, $01);
+  end;
+begin
+  SetUp(1, nil);
+  WReg(4, $44);      { x16, 1 stop bit, no parity }
+  Check(S.CharTicks(1) = TX_TICKS, 'baud: before the generator is on, 520 E clocks a character');
+  SetBaud(9600);
+  Check(S.CharTicks(1) = 521, Format('baud: 9600 is 521 E clocks a character (%d)', [S.CharTicks(1)]));
+  SetBaud(1200);
+  Check(S.CharTicks(1) = 4167, Format('baud: 1200 is 4167 (%d)', [S.CharTicks(1)]));
+  SetBaud(57600);
+  Check(S.CharTicks(1) = 87, Format('baud: 57600 (TC 0) is 87 (%d)', [S.CharTicks(1)]));
+  WReg(4, $4C);      { 2 stop bits }
+  Check(S.CharTicks(1) = 95, Format('baud: 57600 with 2 stop bits is 95 (%d)', [S.CharTicks(1)]));
+  S.Turbo := True;
+  Check(S.CharTicks(1) = TURBO_TICKS, 'baud: turbo, 22 whatever the rate');
+end;
+
 begin
   S := nil;
   TestModemCommands;
   TestModemTcp;
   TestExec;
   TestLoopAndInterrupts;
+  TestBaud;
   S.Free;
   if Failures = 0 then WriteLn('scclinktest: all passed')
   else WriteLn('scclinktest: ', Failures, ' failed');
