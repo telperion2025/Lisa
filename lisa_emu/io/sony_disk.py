@@ -14,7 +14,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable
 
 BYTES_PER_SECTOR = 512
 TAG_BYTES_PER_SECTOR = 12
@@ -81,11 +80,9 @@ def block_to_address(block: int, sides: int = 2) -> SonyAddress:
     if sides == 2 and block >= BLOCKS_PER_SIDE:
         # top side: walk SNYENDT from end
         side = 1
-        zones = _SONY_ZONES_TOP
         # SONYASM starts from SNYENDT (end marker) and scans backward for chunk.
     else:
         side = 0
-        zones = _SONY_ZONES_BOTTOM
 
     # Reconstruct using explicit per-track table (equivalent and clearer).
     b = block - (BLOCKS_PER_SIDE if side == 1 else 0)

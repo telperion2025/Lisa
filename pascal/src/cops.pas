@@ -29,7 +29,14 @@ interface
 const
   CRDY_PERIOD = 40;          { [TBD] E clocks between CRDY low windows }
   CRDY_LOW = 6;              { [TBD] E clocks CRDY stays low }
-  BYTE_GAP = 60;             { [TBD] E clocks between bytes to the 68000 }
+  { [TBD] E clocks between bytes to the 68000, counted from when the
+    68000 has taken the last one (lisaio holds the gap while CA1's flag is
+    set). Counting from when the byte was latched let the next byte land
+    while a reader was still clearing the flag: Xenix's boot loader reads
+    port A and then writes 3 to the IFR, which on a real Lisa, with the
+    COPS's slow byte spacing, never loses a byte [S, Xenix 3.0 boot
+    floppy, the key routine at $022D86]. }
+  BYTE_GAP = 60;
   { Keyboard id [C, LIBHW LEGENDS "Keyboard Identification"]: bits 7-6 the
     maker (10 Keytronics), 5-4 the layout (11 Final US, 10 European),
     3-0 the legends. $BF Final US; $AF UK, $AE German, $AD French (the
@@ -77,6 +84,9 @@ type
     { True when a byte is ready for the 68000 (taken with Take). }
     function HasByte: Boolean;
     function Take: Byte;
+    { Keeps the gap to the next byte full while the last byte is still
+      waiting in port A (see BYTE_GAP). }
+    procedure HoldGap; inline;
     procedure Send(Value: Byte);
     procedure Key(Code: Byte; Down: Boolean);
     procedure MouseMove(Dx, Dy: Integer);
@@ -226,6 +236,11 @@ begin
   end;
 end;
 
+procedure TCops.HoldGap;
+begin
+  if Gap < BYTE_GAP then Gap := BYTE_GAP;
+end;
+
 procedure TCops.Send(Value: Byte);
 begin
   SetLength(Fifo, Length(Fifo) + 1);
@@ -243,6 +258,7 @@ begin
   if Length(Fifo) > 1 then Move(Fifo[1], Fifo[0], Length(Fifo) - 1);
   SetLength(Fifo, Length(Fifo) - 1);
   Gap := BYTE_GAP;
+  if Log then WriteLn(StdErr, Format('cops: byte %.2x to the 68000', [Result]));
 end;
 
 { Clock data: $80 $Ey dd dh hm ms st, decimal digits (manual p.31, LibHW

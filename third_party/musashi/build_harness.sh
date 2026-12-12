@@ -10,5 +10,5 @@ cc -O2 -I. \
   -DM68K_INSTRUCTION_HOOK=M68K_OPT_SPECIFY_HANDLER \
   -D'M68K_INSTRUCTION_CALLBACK(pc)=m68k_instruction_hook(pc)' \
   -include /tmp/musashi_hook_decl.h \
-  -o musashi_harness harness.c m68kcpu.c m68kops.c softfloat/softfloat.c
+  -o musashi_harness harness.c m68kcpu.c m68kops.c softfloat/softfloat.c -lm
 echo "built ./musashi_harness"

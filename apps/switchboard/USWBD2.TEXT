@@ -1,0 +1,1290 @@
+{USwbd2: the implementation of USwbd}
+
+CONST
+    swFont      = 8;        {p12Tile in FontMgr: Modern, 12 characters an inch}
+    tnIAC       = 255;      {telnet, RFC 854}
+    tnDONT      = 254;
+    tnDO        = 253;
+    tnWONT      = 252;
+    tnWILL      = 251;
+    tnSB        = 250;
+    tnSE        = 240;
+    tnEcho      = 1;
+    tnSGA       = 3;
+    tnTType     = 24;
+    tnNAWS      = 31;
+
+VAR
+    portOpen:   BOOLEAN;    {one serial port for the whole process}
+    portTried:  BOOLEAN;    {opening it failed: wait for Open Serial Port Again}
+    portRef:    INTEGER;
+    portPath:   pathname;
+    portDev:    e_name;
+    revealed:   BOOLEAN;    {the cursor has been scrolled into view}
+    nowCs:      LONGINT;    {the time, in centiseconds, as idling last saw it}
+    inBuf:      PACKED ARRAY [0..255] OF CHAR;
+    outBuf:     PACKED ARRAY [0..3] OF CHAR;
+    lineBuf:    PACKED ARRAY [0..79] OF CHAR;
+
+
+{---------------------------------------------------------------- the serial port}
+
+PROCEDURE PortCtl(code: INTEGER; d0, d1, d2: LONGINT);
+    VAR dc:     dctype;
+        err:    INTEGER;
+BEGIN
+    dc.dcversion := 2;
+    dc.dccode := code;
+    dc.dcdata[0] := d0;
+    dc.dcdata[1] := d1;
+    dc.dcdata[2] := d2;
+    DEVICE_CONTROL(err, portPath, dc);
+END;
+
+
+PROCEDURE ShutPort;
+    VAR err: INTEGER;
+BEGIN
+    IF portOpen THEN
+        BEGIN
+        CLOSE_OBJECT(err, portRef);
+        UNMOUNT(err, portDev);
+        portOpen := FALSE;
+        END;
+END;
+
+
+{---------------------------------------------------------------- the text}
+
+FUNCTION Phys(scr: TSwScreen; r: INTEGER): INTEGER;
+BEGIN
+    Phys := (scr.first + swHist + r) MOD swLines;
+END;
+
+
+PROCEDURE CopyRow(scr: TSwScreen; src, dst: INTEGER);
+    VAR c, ps, pd: INTEGER;
+BEGIN
+    ps := Phys(scr, src);
+    pd := Phys(scr, dst);
+    FOR c := 0 TO swCols - 1 DO
+        BEGIN
+        scr.chars[pd, c] := scr.chars[ps, c];
+        scr.attrs[pd, c] := scr.attrs[ps, c];
+        END;
+END;
+
+
+{the n-th CSI parameter, or deflt when it is missing or 0}
+FUNCTION Param(win: TSwWindow; n, deflt: INTEGER): INTEGER;
+BEGIN
+    IF n > win.nParams THEN
+        Param := deflt
+    ELSE IF win.params[n] = 0 THEN
+        Param := deflt
+    ELSE
+        Param := win.params[n];
+END;
+
+
+FUNCTION Clamp(x, lo, hi: INTEGER): INTEGER;
+BEGIN
+    IF x < lo THEN Clamp := lo
+    ELSE IF x > hi THEN Clamp := hi
+    ELSE Clamp := x;
+END;
+
+
+PROCEDURE NumStr(n: INTEGER; VAR s: S255);
+    VAR d: STRING[1];
+BEGIN
+    s := '';
+    d := ' ';
+    REPEAT
+        d[1] := CHR(ORD('0') + n MOD 10);
+        s := CONCAT(d, s);
+        n := n DIV 10;
+    UNTIL n = 0;
+END;
+
+
+{add the character with code b to the end of s}
+PROCEDURE AddCh(VAR s: S255; b: INTEGER);
+BEGIN
+    s := CONCAT(s, ' ');
+    s[LENGTH(s)] := CHR(b);
+END;
+
+
+{s := the characters with codes a, b and c (c < 0: only two)}
+PROCEDURE Seq(VAR s: S255; a, b, c: INTEGER);
+BEGIN
+    s := '';
+    AddCh(s, a);
+    AddCh(s, b);
+    IF c >= 0 THEN AddCh(s, c);
+END;
+
+
+{---------------------------------------------------------------- TSwProcess}
+
+METHODS OF TSwProcess;
+
+    FUNCTION  {TSwProcess.}CREATE{: TSwProcess};
+    BEGIN
+        SELF := TSwProcess(TProcess.CREATE(NewObject(mainHeap, THISCLASS), mainHeap));
+    END;
+
+    FUNCTION  {TSwProcess.}NewDocManager{(volumePrefix: TFilePath; openAsTool: BOOLEAN): TDocManager};
+    BEGIN
+        NewDocManager := TSwDocManager.CREATE(NIL, mainHeap, volumePrefix);
+    END;
+
+    PROCEDURE {TSwProcess.}Complete{(allIsWell: BOOLEAN)};
+    BEGIN
+        ShutPort;
+        SUPERSELF.Complete(allIsWell);
+    END;
+
+BEGIN {class initialization}
+    portOpen := FALSE;
+    portTried := FALSE;
+    revealed := FALSE;
+    nowCs := 0;
+END;
+
+
+{---------------------------------------------------------------- TSwDocManager}
+
+METHODS OF TSwDocManager;
+
+    FUNCTION  {TSwDocManager.}CREATE{(object: TObject; heap: THeap; itsPathPrefix: TFilePath)
+                                     : TSwDocManager};
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SELF := TSwDocManager(TDocManager.CREATE(object, heap, itsPathPrefix));
+    END;
+
+    FUNCTION  {TSwDocManager.}NewWindow{(heap: THeap; wmgrID: TWindowID): TWindow};
+    BEGIN
+        NewWindow := TSwWindow.CREATE(NIL, heap, wmgrID);
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TSwScreen}
+
+METHODS OF TSwScreen;
+
+    FUNCTION  {TSwScreen.}CREATE{(object: TObject; heap: THeap): TSwScreen};
+        VAR r, c: INTEGER;
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SELF := TSwScreen(object);
+        FOR r := 0 TO swLines - 1 DO
+            FOR c := 0 TO swCols - 1 DO
+                BEGIN
+                SELF.chars[r, c] := ' ';
+                SELF.attrs[r, c] := 0;
+                END;
+        SELF.first := 0;
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TSwView}
+
+METHODS OF TSwView;
+
+    FUNCTION  {TSwView.}CREATE{(object: TObject; heap: THeap; itsPanel: TPanel;
+                                itsScreen: TSwScreen; itsCharW, itsLineH, itsAscent: INTEGER)
+                                : TSwView};
+        VAR extent: LRect;
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SetLRect(extent, 0, 0, swCols * itsCharW, swLines * itsLineH);
+        SELF := TSwView(itsPanel.NewView(object, extent, TPrintManager.CREATE(NIL, heap),
+                                         stdMargins, TRUE));
+        SELF.scr := itsScreen;
+        SELF.charW := itsCharW;
+        SELF.lineH := itsLineH;
+        SELF.ascent := itsAscent;
+    END;
+
+
+    FUNCTION  {TSwView.}CursorAt{(mouseLPt: LPoint): TCursorNumber};
+    BEGIN
+        CursorAt := arrowCursor;
+    END;
+
+
+    {Clicking does nothing: the selection that takes the keys stays.}
+    PROCEDURE {TSwView.}MousePress{(mouseLPt: LPoint)};
+    BEGIN
+    END;
+
+
+    PROCEDURE {TSwView.}Draw;
+    BEGIN
+        SELF.DrawRange(0, swLines - 1);
+    END;
+
+
+    {Draw display lines fromD to toD (0 the oldest line kept) in the pad
+     that is focused, as far as it shows them.}
+    PROCEDURE {TSwView.}DrawRange{(fromD, toD: INTEGER)};
+        VAR win:        TSwWindow;
+            scr:        TSwScreen;
+            d, row, c, c0, a, cw, lh, asc: INTEGER;
+            lr:         LRect;
+            vTop, vBot: LONGINT;
+            more:       BOOLEAN;
+    BEGIN
+        win := TSwWindow(SELF.panel.window);
+        scr := SELF.scr;
+        cw := SELF.charW;
+        lh := SELF.lineH;
+        asc := SELF.ascent;
+        vTop := thePad.visLRect.top DIV lh;
+        vBot := (thePad.visLRect.bottom - 1) DIV lh;
+        IF fromD < vTop THEN fromD := vTop;
+        IF toD > vBot THEN toD := vBot;
+        IF fromD < 0 THEN fromD := 0;
+        IF toD > swLines - 1 THEN toD := swLines - 1;
+        TextFont(swFont);
+        TextFace([]);
+        PenNormal;
+        FOR d := fromD TO toD DO
+            BEGIN
+            row := (scr.first + d) MOD swLines;
+            SetLRect(lr, 0, d * lh, swCols * cw, (d + 1) * lh);
+            EraseLRect(lr);
+            FOR c := 0 TO swCols - 1 DO
+                lineBuf[c] := scr.chars[row, c];
+            c := 0;
+            WHILE c < swCols DO
+                BEGIN
+                c0 := c;
+                a := scr.attrs[row, c];
+                {the run of cells with the same attributes; AND does not
+                 stop early in Lisa Pascal, so test the end first}
+                c := c + 1;
+                more := TRUE;
+                WHILE more DO
+                    IF c >= swCols THEN more := FALSE
+                    ELSE IF scr.attrs[row, c] <> a THEN more := FALSE
+                    ELSE c := c + 1;
+                IF (a MOD 2) = 1 THEN
+                    BEGIN
+                    IF ((a DIV swUnder) MOD 2) = 1 THEN TextFace([bold, underline])
+                    ELSE TextFace([bold]);
+                    END
+                ELSE IF ((a DIV swUnder) MOD 2) = 1 THEN
+                    TextFace([underline])
+                ELSE
+                    TextFace([]);
+                MoveToL(c0 * cw, d * lh + asc);
+                DrawLText(@lineBuf, c0, c - c0);
+                IF ((a DIV swInverse) MOD 2) = 1 THEN
+                    BEGIN
+                    SetLRect(lr, c0 * cw, d * lh, c * cw, (d + 1) * lh);
+                    InvrtLRect(lr);
+                    END;
+                END;
+            IF win.showCur AND (d = swHist + win.curRow) THEN
+                BEGIN
+                c := win.curCol;
+                SetLRect(lr, c * cw, d * lh, (c + 1) * cw, (d + 1) * lh);
+                InvrtLRect(lr);
+                END;
+            END;
+        TextFace([]);
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TSwWindow}
+
+METHODS OF TSwWindow;
+
+    FUNCTION  {TSwWindow.}CREATE{(object: TObject; heap: THeap; itsWmgrID: TWindowID): TSwWindow};
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SELF := TSwWindow(TWindow.CREATE(object, heap, itsWmgrID, TRUE));
+        SELF.scr := NIL;
+        SELF.tView := NIL;
+        SELF.tnMode := swTnAuto;
+        SELF.telnet := FALSE;
+        SELF.wantTn := FALSE;
+        SELF.portA := FALSE;
+        SELF.localEcho := FALSE;
+        SELF.bsDel := TRUE;
+        SELF.appleCtl := TRUE;
+        SELF.crlf := FALSE;
+        SELF.typed := '';
+        SELF.matchC := 0;
+        SELF.matchN := 0;
+        SELF.hangState := 0;
+        SELF.hangTime := 0;
+        SELF.lastSent := 0;
+        SELF.tnState := 0;
+        SELF.dirtyLo := 1;
+        SELF.dirtyHi := 0;
+        SELF.allDirty := FALSE;
+        SELF.drawnRow := 0;
+        SELF.drawnCol := 0;
+    END;
+
+
+    PROCEDURE {TSwWindow.}BlankStationery;
+        VAR panel:      TPanel;
+            screen:     TSwScreen;
+            view:       TSwView;
+            selection:  TSelection;
+            fi:         FontInfo;
+            oldFont:    INTEGER;
+            cw, lh:     INTEGER;
+            lp:         LPoint;
+    BEGIN
+        oldFont := thePort^.txFont;
+        TextFont(swFont);
+        TextFace([]);
+        GetFontInfo(fi);
+        cw := CharWidth('M');
+        lh := fi.ascent + fi.descent + fi.leading;
+        TextFont(oldFont);
+        screen := TSwScreen.CREATE(NIL, SELF.Heap);
+        SELF.scr := screen;
+        panel := TPanel.CREATE(NIL, SELF.Heap, SELF, 0, 0, [aScroll, aSplit], [aScroll, aSplit]);
+        view := TSwView.CREATE(NIL, SELF.Heap, panel, screen, cw, lh, fi.ascent);
+        SELF.tView := view;
+        lp.h := 0;
+        lp.v := 0;
+        selection := panel.selection.FreedAndReplacedBy(TSwSelection.CREATE(NIL, SELF.Heap, view, lp));
+        SELF.ResetTerm;
+        SELF.Say('Switchboard, a terminal for the Lisa.');
+        SELF.Say('With a modem on the port: ATDT host to telnet, ATDS user@host to ssh,');
+        SELF.Say('+++ then ATH (or Connection > Hang Up) to hang up.');
+        SELF.Say('The Apple key is Control, Clear is Escape.');
+    END;
+
+
+    PROCEDURE {TSwWindow.}ResetTerm;
+    BEGIN
+        SELF.attr := 0;
+        SELF.curRow := 0;
+        SELF.curCol := 0;
+        SELF.pendWrap := FALSE;
+        SELF.savRow := 0;
+        SELF.savCol := 0;
+        SELF.savAttr := 0;
+        SELF.scrTop := 0;
+        SELF.scrBot := swRows - 1;
+        SELF.showCur := TRUE;
+        SELF.appKeys := FALSE;
+        SELF.autoWrap := TRUE;
+        SELF.escState := 0;
+        SELF.nParams := 0;
+        SELF.privMark := FALSE;
+        SELF.ClearAll;
+    END;
+
+
+    PROCEDURE {TSwWindow.}ClearAll;
+        VAR r: INTEGER;
+    BEGIN
+        FOR r := 0 TO swRows - 1 DO
+            SELF.EraseCells(r, 0, swCols - 1);
+        SELF.curRow := 0;
+        SELF.curCol := 0;
+        SELF.pendWrap := FALSE;
+    END;
+
+
+    PROCEDURE {TSwWindow.}Dirty{(r: INTEGER)};
+    BEGIN
+        IF SELF.dirtyLo > SELF.dirtyHi THEN
+            BEGIN
+            SELF.dirtyLo := r;
+            SELF.dirtyHi := r;
+            END
+        ELSE IF r < SELF.dirtyLo THEN
+            SELF.dirtyLo := r
+        ELSE IF r > SELF.dirtyHi THEN
+            SELF.dirtyHi := r;
+    END;
+
+
+    {Draw what has changed since the last time}
+    PROCEDURE {TSwWindow.}ShowChanges;
+        VAR lo, hi: INTEGER;
+            lr:     LRect;
+            moved:  BOOLEAN;
+
+        PROCEDURE DrawIt;
+        BEGIN
+            SELF.tView.DrawRange(lo, hi);
+        END;
+
+    BEGIN
+        moved := (SELF.drawnRow <> SELF.curRow) OR (SELF.drawnCol <> SELF.curCol);
+        IF moved THEN
+            BEGIN
+            SELF.Dirty(SELF.drawnRow);
+            SELF.Dirty(SELF.curRow);
+            END;
+        IF SELF.allDirty THEN
+            BEGIN
+            lo := 0;
+            hi := swLines - 1;
+            END
+        ELSE
+            BEGIN
+            lo := swHist + SELF.dirtyLo;
+            hi := swHist + SELF.dirtyHi;
+            END;
+        IF (lo <= hi) OR moved THEN
+            revealed := FALSE;
+        IF lo <= hi THEN
+            SELF.tView.panel.OnAllPadsDo(DrawIt);
+        SELF.allDirty := FALSE;
+        SELF.dirtyLo := 1;
+        SELF.dirtyHi := 0;
+        SELF.drawnRow := SELF.curRow;
+        SELF.drawnCol := SELF.curCol;
+        {Keep the cursor's line in view, as a terminal does: when the far
+         end writes or the cursor moves, scroll (if need be) so that the
+         cursor is on the window's bottom line or above it.  Left alone,
+         the window may be scrolled back through the history.}
+        IF NOT revealed THEN
+            BEGIN
+            SetLRect(lr, SELF.curCol * SELF.tView.charW, (swHist + SELF.curRow) * SELF.tView.lineH,
+                     (SELF.curCol + 1) * SELF.tView.charW, (swHist + SELF.curRow + 1) * SELF.tView.lineH);
+            SELF.tView.panel.RevealLRect(lr, SELF.tView.charW, SELF.tView.lineH);
+            revealed := TRUE;
+            END;
+    END;
+
+
+    PROCEDURE {TSwWindow.}EraseCells{(r, c1, c2: INTEGER)};
+        VAR p, c: INTEGER;
+    BEGIN
+        p := Phys(SELF.scr, r);
+        FOR c := c1 TO c2 DO
+            BEGIN
+            SELF.scr.chars[p, c] := ' ';
+            SELF.scr.attrs[p, c] := 0;
+            END;
+        SELF.Dirty(r);
+    END;
+
+
+    {Scroll rows top to bot up one; off the top of the whole screen, a row
+     goes into the history.}
+    PROCEDURE {TSwWindow.}ScrollUp{(top, bot: INTEGER)};
+        VAR r: INTEGER;
+    BEGIN
+        IF (top = 0) AND (bot = swRows - 1) THEN
+            BEGIN
+            SELF.scr.first := (SELF.scr.first + 1) MOD swLines;
+            SELF.allDirty := TRUE;
+            END
+        ELSE
+            FOR r := top TO bot - 1 DO
+                BEGIN
+                CopyRow(SELF.scr, r + 1, r);
+                SELF.Dirty(r);
+                END;
+        SELF.EraseCells(bot, 0, swCols - 1);
+    END;
+
+
+    PROCEDURE {TSwWindow.}ScrollDn{(top, bot: INTEGER)};
+        VAR r: INTEGER;
+    BEGIN
+        FOR r := bot DOWNTO top + 1 DO
+            BEGIN
+            CopyRow(SELF.scr, r - 1, r);
+            SELF.Dirty(r);
+            END;
+        SELF.EraseCells(top, 0, swCols - 1);
+    END;
+
+
+    PROCEDURE {TSwWindow.}LineFeed;
+    BEGIN
+        IF SELF.curRow = SELF.scrBot THEN
+            SELF.ScrollUp(SELF.scrTop, SELF.scrBot)
+        ELSE IF SELF.curRow < swRows - 1 THEN
+            SELF.curRow := SELF.curRow + 1;
+    END;
+
+
+    PROCEDURE {TSwWindow.}PutChar{(ch: CHAR)};
+        VAR p: INTEGER;
+    BEGIN
+        IF SELF.pendWrap THEN
+            BEGIN
+            SELF.curCol := 0;
+            SELF.LineFeed;
+            SELF.pendWrap := FALSE;
+            END;
+        p := Phys(SELF.scr, SELF.curRow);
+        SELF.scr.chars[p, SELF.curCol] := ch;
+        SELF.scr.attrs[p, SELF.curCol] := SELF.attr;
+        SELF.Dirty(SELF.curRow);
+        IF SELF.curCol < swCols - 1 THEN
+            SELF.curCol := SELF.curCol + 1
+        ELSE IF SELF.autoWrap THEN
+            SELF.pendWrap := TRUE;
+    END;
+
+
+    {One byte of what the far end sends, after telnet: the VT100's job}
+    PROCEDURE {TSwWindow.}Feed{(b: INTEGER)};
+        VAR ch: CHAR;
+            v:  INTEGER;
+    BEGIN
+        ch := CHR(b);
+        CASE SELF.escState OF
+            0:  IF b < 32 THEN
+                    CASE b OF
+                        8:  BEGIN
+                            IF SELF.curCol > 0 THEN SELF.curCol := SELF.curCol - 1;
+                            SELF.pendWrap := FALSE;
+                            END;
+                        9:  BEGIN
+                            BEGIN v := Clamp((SELF.curCol DIV 8 + 1) * 8, 0, swCols - 1); SELF.curCol := v; END;
+                            SELF.pendWrap := FALSE;
+                            END;
+                        10, 11, 12:
+                            SELF.LineFeed;
+                        13: BEGIN
+                            SELF.curCol := 0;
+                            SELF.pendWrap := FALSE;
+                            END;
+                        27: SELF.escState := 1;
+                        OTHERWISE ;
+                        END
+                ELSE IF b = 127 THEN
+                    {nothing}
+                ELSE IF b >= 192 THEN
+                    SELF.PutChar('?')      {the start of a UTF-8 character}
+                ELSE IF b >= 128 THEN
+                    {the rest of one}
+                ELSE
+                    SELF.PutChar(ch);
+            1:  BEGIN
+                SELF.escState := 0;
+                SELF.DoEsc(ch);
+                END;
+            2:  IF (ch >= '0') AND (ch <= '9') THEN
+                    BEGIN
+                    IF SELF.nParams = 0 THEN
+                        BEGIN
+                        SELF.nParams := 1;
+                        SELF.params[1] := 0;
+                        END;
+                    IF SELF.params[SELF.nParams] < 1000 THEN
+                        SELF.params[SELF.nParams] := SELF.params[SELF.nParams] * 10 + b - ORD('0');
+                    END
+                ELSE IF ch = ';' THEN
+                    BEGIN
+                    IF SELF.nParams = 0 THEN
+                        BEGIN
+                        SELF.nParams := 1;
+                        SELF.params[1] := 0;
+                        END;
+                    IF SELF.nParams < 8 THEN
+                        BEGIN
+                        SELF.nParams := SELF.nParams + 1;
+                        SELF.params[SELF.nParams] := 0;
+                        END;
+                    END
+                ELSE IF ch = '?' THEN
+                    SELF.privMark := TRUE
+                ELSE IF (b >= 64) AND (b <= 126) THEN
+                    BEGIN
+                    SELF.escState := 0;
+                    SELF.DoCSI(ch);
+                    END
+                ELSE IF b = 27 THEN
+                    SELF.escState := 1
+                ELSE IF b < 32 THEN
+                    BEGIN
+                    SELF.escState := 0;
+                    SELF.Feed(b);
+                    SELF.escState := 2;
+                    END;
+            3:  SELF.escState := 0;
+            END;
+    END;
+
+
+    PROCEDURE {TSwWindow.}DoEsc{(ch: CHAR)};
+    BEGIN
+        CASE ch OF
+            '[':    BEGIN
+                    SELF.escState := 2;
+                    SELF.nParams := 0;
+                    SELF.privMark := FALSE;
+                    END;
+            '7':    BEGIN
+                    SELF.savRow := SELF.curRow;
+                    SELF.savCol := SELF.curCol;
+                    SELF.savAttr := SELF.attr;
+                    END;
+            '8':    BEGIN
+                    SELF.curRow := SELF.savRow;
+                    SELF.curCol := SELF.savCol;
+                    SELF.attr := SELF.savAttr;
+                    SELF.pendWrap := FALSE;
+                    END;
+            'D':    SELF.LineFeed;
+            'E':    BEGIN
+                    SELF.curCol := 0;
+                    SELF.LineFeed;
+                    END;
+            'M':    IF SELF.curRow = SELF.scrTop THEN
+                        SELF.ScrollDn(SELF.scrTop, SELF.scrBot)
+                    ELSE IF SELF.curRow > 0 THEN
+                        SELF.curRow := SELF.curRow - 1;
+            'c':    SELF.ResetTerm;
+            '(', ')', '#', '%':
+                    SELF.escState := 3;
+            OTHERWISE ;
+            END;
+        SELF.pendWrap := FALSE;
+    END;
+
+
+    PROCEDURE {TSwWindow.}DoCSI{(ch: CHAR)};
+        VAR n, i, r, c, p, v: INTEGER;
+            on:         BOOLEAN;
+            s, t, u:    S255;
+    BEGIN
+        n := Param(SELF, 1, 1);
+        SELF.pendWrap := FALSE;
+        CASE ch OF
+            'A':    BEGIN v := Clamp(SELF.curRow - n, 0, swRows - 1); SELF.curRow := v; END;
+            'B', 'e':
+                    BEGIN v := Clamp(SELF.curRow + n, 0, swRows - 1); SELF.curRow := v; END;
+            'C', 'a':
+                    BEGIN v := Clamp(SELF.curCol + n, 0, swCols - 1); SELF.curCol := v; END;
+            'D':    BEGIN v := Clamp(SELF.curCol - n, 0, swCols - 1); SELF.curCol := v; END;
+            'E':    BEGIN
+                    BEGIN v := Clamp(SELF.curRow + n, 0, swRows - 1); SELF.curRow := v; END;
+                    SELF.curCol := 0;
+                    END;
+            'F':    BEGIN
+                    BEGIN v := Clamp(SELF.curRow - n, 0, swRows - 1); SELF.curRow := v; END;
+                    SELF.curCol := 0;
+                    END;
+            'G', '`':
+                    BEGIN v := Clamp(n - 1, 0, swCols - 1); SELF.curCol := v; END;
+            'd':    BEGIN v := Clamp(n - 1, 0, swRows - 1); SELF.curRow := v; END;
+            'H', 'f':
+                    BEGIN
+                    BEGIN v := Clamp(n - 1, 0, swRows - 1); SELF.curRow := v; END;
+                    BEGIN v := Clamp(Param(SELF, 2, 1) - 1, 0, swCols - 1); SELF.curCol := v; END;
+                    END;
+            'J':    BEGIN
+                    IF SELF.nParams = 0 THEN p := 0 ELSE p := SELF.params[1];
+                    IF p = 0 THEN
+                        BEGIN
+                        SELF.EraseCells(SELF.curRow, SELF.curCol, swCols - 1);
+                        FOR r := SELF.curRow + 1 TO swRows - 1 DO
+                            SELF.EraseCells(r, 0, swCols - 1);
+                        END
+                    ELSE IF p = 1 THEN
+                        BEGIN
+                        FOR r := 0 TO SELF.curRow - 1 DO
+                            SELF.EraseCells(r, 0, swCols - 1);
+                        SELF.EraseCells(SELF.curRow, 0, SELF.curCol);
+                        END
+                    ELSE
+                        FOR r := 0 TO swRows - 1 DO
+                            SELF.EraseCells(r, 0, swCols - 1);
+                    END;
+            'K':    BEGIN
+                    IF SELF.nParams = 0 THEN p := 0 ELSE p := SELF.params[1];
+                    IF p = 0 THEN
+                        SELF.EraseCells(SELF.curRow, SELF.curCol, swCols - 1)
+                    ELSE IF p = 1 THEN
+                        SELF.EraseCells(SELF.curRow, 0, SELF.curCol)
+                    ELSE
+                        SELF.EraseCells(SELF.curRow, 0, swCols - 1);
+                    END;
+            'L':    IF (SELF.curRow >= SELF.scrTop) AND (SELF.curRow <= SELF.scrBot) THEN
+                        FOR i := 1 TO Clamp(n, 1, swRows) DO
+                            SELF.ScrollDn(SELF.curRow, SELF.scrBot);
+            'M':    IF (SELF.curRow >= SELF.scrTop) AND (SELF.curRow <= SELF.scrBot) THEN
+                        FOR i := 1 TO Clamp(n, 1, swRows) DO
+                            SELF.ScrollUp(SELF.curRow, SELF.scrBot);
+            'S':    FOR i := 1 TO Clamp(n, 1, swRows) DO
+                        SELF.ScrollUp(SELF.scrTop, SELF.scrBot);
+            'T':    FOR i := 1 TO Clamp(n, 1, swRows) DO
+                        SELF.ScrollDn(SELF.scrTop, SELF.scrBot);
+            '@', 'P', 'X':
+                    BEGIN
+                    p := Phys(SELF.scr, SELF.curRow);
+                    n := Clamp(n, 1, swCols - SELF.curCol);
+                    IF ch = '@' THEN
+                        BEGIN
+                        FOR c := swCols - 1 DOWNTO SELF.curCol + n DO
+                            BEGIN
+                            SELF.scr.chars[p, c] := SELF.scr.chars[p, c - n];
+                            SELF.scr.attrs[p, c] := SELF.scr.attrs[p, c - n];
+                            END;
+                        SELF.EraseCells(SELF.curRow, SELF.curCol, SELF.curCol + n - 1);
+                        END
+                    ELSE IF ch = 'P' THEN
+                        BEGIN
+                        FOR c := SELF.curCol TO swCols - 1 - n DO
+                            BEGIN
+                            SELF.scr.chars[p, c] := SELF.scr.chars[p, c + n];
+                            SELF.scr.attrs[p, c] := SELF.scr.attrs[p, c + n];
+                            END;
+                        SELF.EraseCells(SELF.curRow, swCols - n, swCols - 1);
+                        END
+                    ELSE
+                        SELF.EraseCells(SELF.curRow, SELF.curCol, SELF.curCol + n - 1);
+                    END;
+            'm':    BEGIN
+                    IF SELF.nParams = 0 THEN
+                        SELF.attr := 0;
+                    FOR i := 1 TO SELF.nParams DO
+                        CASE SELF.params[i] OF
+                            0:  SELF.attr := 0;
+                            1:  IF (SELF.attr MOD 2) = 0 THEN SELF.attr := SELF.attr + swBold;
+                            4:  IF ((SELF.attr DIV swUnder) MOD 2) = 0 THEN
+                                    SELF.attr := SELF.attr + swUnder;
+                            7:  IF ((SELF.attr DIV swInverse) MOD 2) = 0 THEN
+                                    SELF.attr := SELF.attr + swInverse;
+                            22: IF (SELF.attr MOD 2) = 1 THEN SELF.attr := SELF.attr - swBold;
+                            24: IF ((SELF.attr DIV swUnder) MOD 2) = 1 THEN
+                                    SELF.attr := SELF.attr - swUnder;
+                            27: IF ((SELF.attr DIV swInverse) MOD 2) = 1 THEN
+                                    SELF.attr := SELF.attr - swInverse;
+                            OTHERWISE ;     {colours: the Lisa has none}
+                            END;
+                    END;
+            'r':    BEGIN
+                    r := Clamp(Param(SELF, 1, 1) - 1, 0, swRows - 1);
+                    p := Clamp(Param(SELF, 2, swRows) - 1, 0, swRows - 1);
+                    IF r < p THEN
+                        BEGIN
+                        SELF.scrTop := r;
+                        SELF.scrBot := p;
+                        SELF.curRow := 0;
+                        SELF.curCol := 0;
+                        END;
+                    END;
+            'h', 'l':
+                    IF SELF.privMark THEN
+                        BEGIN
+                        on := ch = 'h';
+                        FOR i := 1 TO SELF.nParams DO
+                            CASE SELF.params[i] OF
+                                1:  SELF.appKeys := on;
+                                7:  SELF.autoWrap := on;
+                                25: SELF.showCur := on;
+                                OTHERWISE ;
+                                END;
+                        END;
+            'n':    IF n = 6 THEN
+                        BEGIN
+                        NumStr(SELF.curRow + 1, s);
+                        NumStr(SELF.curCol + 1, t);
+                        Seq(u, 27, ORD('['), -1);
+                        SELF.SendStr(CONCAT(u, s, ';', t, 'R'));
+                        END
+                    ELSE IF n = 5 THEN
+                        BEGIN
+                        Seq(u, 27, ORD('['), -1);
+                        SELF.SendStr(CONCAT(u, '0n'));
+                        END;
+            'c':    IF NOT SELF.privMark THEN
+                        BEGIN
+                        Seq(u, 27, ORD('['), -1);
+                        SELF.SendStr(CONCAT(u, '?1;2c'));
+                        END;
+            's':    BEGIN
+                    SELF.savRow := SELF.curRow;
+                    SELF.savCol := SELF.curCol;
+                    END;
+            'u':    BEGIN
+                    SELF.curRow := SELF.savRow;
+                    SELF.curCol := SELF.savCol;
+                    END;
+            OTHERWISE ;
+            END;
+    END;
+
+
+    {Telnet (RFC 854) on the bytes from the far end, when the call is to a
+     telnet port: answer the option negotiation, as a VT100 of 80 x 24.}
+    PROCEDURE {TSwWindow.}TelnetIn{(b: INTEGER)};
+        VAR s: S255;
+    BEGIN
+        CASE SELF.tnState OF
+            0:  IF b = tnIAC THEN SELF.tnState := 1 ELSE SELF.Feed(b);
+            1:  IF b = tnIAC THEN
+                    BEGIN
+                    SELF.Feed(b);
+                    SELF.tnState := 0;
+                    END
+                ELSE IF (b >= tnWILL) AND (b <= tnDONT) THEN
+                    BEGIN
+                    SELF.tnVerb := b;
+                    SELF.tnState := 2;
+                    END
+                ELSE IF b = tnSB THEN
+                    BEGIN
+                    SELF.tnSbLen := 0;
+                    SELF.tnState := 3;
+                    END
+                ELSE
+                    SELF.tnState := 0;
+            2:  BEGIN
+                SELF.tnState := 0;
+                IF SELF.tnVerb = tnWILL THEN
+                    BEGIN
+                    IF (b = tnEcho) OR (b = tnSGA) THEN
+                        Seq(s, tnIAC, tnDO, b)
+                    ELSE
+                        Seq(s, tnIAC, tnDONT, b);
+                    SELF.SendStr(s);
+                    END
+                ELSE IF SELF.tnVerb = tnDO THEN
+                    BEGIN
+                    IF (b = tnTType) OR (b = tnSGA) THEN
+                        Seq(s, tnIAC, tnWILL, b)
+                    ELSE IF b = tnNAWS THEN
+                        BEGIN
+                        {WILL NAWS, then the size: 80 columns, 24 rows}
+                        Seq(s, tnIAC, tnWILL, tnNAWS);
+                        AddCh(s, tnIAC);
+                        AddCh(s, tnSB);
+                        AddCh(s, tnNAWS);
+                        AddCh(s, 0);
+                        AddCh(s, swCols);
+                        AddCh(s, 0);
+                        AddCh(s, swRows);
+                        AddCh(s, tnIAC);
+                        AddCh(s, tnSE);
+                        END
+                    ELSE
+                        Seq(s, tnIAC, tnWONT, b);
+                    SELF.SendStr(s);
+                    END;
+                {WONT and DONT need no answer: the option stays off}
+                END;
+            3:  IF b = tnIAC THEN
+                    SELF.tnState := 4
+                ELSE
+                    BEGIN
+                    IF SELF.tnSbLen = 0 THEN SELF.tnSb0 := b
+                    ELSE IF SELF.tnSbLen = 1 THEN SELF.tnSb1 := b;
+                    SELF.tnSbLen := SELF.tnSbLen + 1;
+                    END;
+            4:  IF b = tnSE THEN
+                    BEGIN
+                    SELF.tnState := 0;
+                    IF (SELF.tnSb0 = tnTType) AND (SELF.tnSb1 = 1) AND (SELF.tnSbLen >= 2) THEN
+                        BEGIN
+                        Seq(s, tnIAC, tnSB, tnTType);
+                        AddCh(s, 0);
+                        s := CONCAT(s, 'VT100');
+                        AddCh(s, tnIAC);
+                        AddCh(s, tnSE);
+                        SELF.SendStr(s);
+                        END;
+                    END
+                ELSE IF b = tnIAC THEN
+                    BEGIN
+                    SELF.tnSbLen := SELF.tnSbLen + 1;
+                    SELF.tnState := 3;
+                    END
+                ELSE
+                    SELF.tnState := 0;
+            END;
+    END;
+
+
+    {A byte from the serial port: watch for the modem's CONNECT and NO
+     CARRIER, which turn telnet on and off, then show it.}
+    PROCEDURE {TSwWindow.}Incoming{(b: INTEGER)};
+        VAR ch:     CHAR;
+            conStr: STRING[10];
+            ncStr:  STRING[10];
+            done:   BOOLEAN;
+    BEGIN
+        conStr := 'CONNECT';
+        ncStr := 'NO CARRIER';
+        done := FALSE;
+        ch := CHR(b);
+        IF ch = conStr[SELF.matchC + 1] THEN
+            SELF.matchC := SELF.matchC + 1
+        ELSE IF ch = 'C' THEN
+            SELF.matchC := 1
+        ELSE
+            SELF.matchC := 0;
+        IF SELF.matchC = LENGTH(conStr) THEN
+            BEGIN
+            SELF.matchC := 0;
+            SELF.telnet := (SELF.tnMode = swTnOn) OR ((SELF.tnMode = swTnAuto) AND SELF.wantTn);
+            SELF.tnState := 0;
+            done := TRUE;
+            END;
+        IF ch = ncStr[SELF.matchN + 1] THEN
+            SELF.matchN := SELF.matchN + 1
+        ELSE IF ch = 'N' THEN
+            SELF.matchN := 1
+        ELSE
+            SELF.matchN := 0;
+        IF SELF.matchN = LENGTH(ncStr) THEN
+            BEGIN
+            SELF.matchN := 0;
+            SELF.telnet := SELF.tnMode = swTnOn;
+            SELF.tnState := 0;
+            done := TRUE;
+            END;
+        IF done THEN
+            SELF.Feed(b)
+        ELSE IF SELF.telnet THEN
+            SELF.TelnetIn(b)
+        ELSE
+            SELF.Feed(b);
+    END;
+
+
+    {A line of Switchboard's own on the screen}
+    PROCEDURE {TSwWindow.}Say{(s: S255)};
+        VAR i: INTEGER;
+    BEGIN
+        IF SELF.curCol > 0 THEN
+            BEGIN
+            SELF.Feed(13);
+            SELF.Feed(10);
+            END;
+        FOR i := 1 TO LENGTH(s) DO
+            SELF.Feed(ORD(s[i]));
+        SELF.Feed(13);
+        SELF.Feed(10);
+    END;
+
+
+    PROCEDURE {TSwWindow.}SendCh{(b: INTEGER)};
+        VAR err:    INTEGER;
+            actual: LONGINT;
+            n:      INTEGER;
+    BEGIN
+        IF portOpen THEN
+            BEGIN
+            outBuf[0] := CHR(b);
+            n := 1;
+            IF SELF.telnet AND (b = tnIAC) THEN
+                BEGIN
+                outBuf[1] := CHR(b);
+                n := 2;
+                END;
+            WRITE_DATA(err, portRef, ORD(@outBuf), n, actual, sequential, 0);
+            SELF.lastSent := nowCs;
+            END;
+    END;
+
+
+    PROCEDURE {TSwWindow.}SendStr{(s: S255)};
+        VAR err:    INTEGER;
+            actual: LONGINT;
+    BEGIN
+        IF portOpen AND (LENGTH(s) > 0) THEN
+            BEGIN
+            WRITE_DATA(err, portRef, ORD(@s) + 1, LENGTH(s), actual, sequential, 0);
+            SELF.lastSent := nowCs;
+            END;
+    END;
+
+
+    {A key: Apple and a letter is a control character, Clear is Escape,
+     the arrows send VT100 cursor keys.}
+    PROCEDURE {TSwWindow.}KeyIn{(ascii: CHAR; shiftKey, appleKey, optionKey: BOOLEAN)};
+        VAR b, u, i:    INTEGER;
+            t:          STRING[40];
+            k:          STRING[1];
+            s:          S255;
+    BEGIN
+        b := ORD(ascii);
+        IF appleKey THEN
+            BEGIN
+            IF (ascii >= 'a') AND (ascii <= 'z') THEN b := b - 96
+            ELSE IF (ascii >= '@') AND (ascii <= '_') THEN b := b - 64
+            ELSE IF (ascii = ' ') OR (ascii = '2') THEN b := 0
+            ELSE IF ascii = '6' THEN b := 30
+            ELSE IF ascii = '-' THEN b := 31
+            ELSE b := -1;
+            END
+        ELSE
+            CASE b OF
+                ascArwUp, ascArwDown, ascArwRight, ascArwLeft:
+                    BEGIN
+                    IF b = ascArwUp THEN u := ORD('A')
+                    ELSE IF b = ascArwDown THEN u := ORD('B')
+                    ELSE IF b = ascArwRight THEN u := ORD('C')
+                    ELSE u := ORD('D');
+                    IF SELF.appKeys THEN
+                        Seq(s, 27, ORD('O'), u)
+                    ELSE
+                        Seq(s, 27, ORD('['), u);
+                    SELF.SendStr(s);
+                    b := -1;
+                    END;
+                ascBackspace:
+                    IF SELF.bsDel THEN b := 127;
+                ascEnter:
+                    b := 13;
+                OTHERWISE ;
+                END;
+        IF b >= 0 THEN
+        BEGIN
+        {Remember the line, to see the modem dialled: ATDT is telnet}
+        t := SELF.typed;
+        IF b = 13 THEN
+            BEGIN
+            FOR i := 1 TO LENGTH(t) DO
+                IF (t[i] >= 'a') AND (t[i] <= 'z') THEN
+                    t[i] := CHR(ORD(t[i]) - 32);
+            IF POS('ATD', t) = 1 THEN
+                SELF.wantTn := (POS('ATDS', t) <> 1) AND (POS('ATD SSH', t) <> 1);
+            t := '';
+            END
+        ELSE IF (b = 8) OR (b = 127) THEN
+            BEGIN
+            IF LENGTH(t) > 0 THEN
+                DELETE(t, LENGTH(t), 1);
+            END
+        ELSE IF (b >= 32) AND (b < 127) AND (LENGTH(t) < 40) THEN
+            BEGIN
+            k := ' ';
+            k[1] := CHR(b);
+            t := CONCAT(t, k);
+            END;
+        SELF.typed := t;
+        IF SELF.localEcho THEN
+            BEGIN
+            SELF.Feed(b);
+            IF (b = 13) THEN SELF.Feed(10);
+            END;
+        IF b = 13 THEN
+            BEGIN
+            IF SELF.crlf THEN
+                BEGIN
+                Seq(s, 13, 10, -1);
+                SELF.SendStr(s);
+                END
+            ELSE IF SELF.telnet THEN
+                BEGIN
+                Seq(s, 13, 0, -1);
+                SELF.SendStr(s);
+                END
+            ELSE
+                SELF.SendCh(13);
+            END
+        ELSE
+            SELF.SendCh(b);
+        IF NOT portOpen AND (b = 13) THEN
+            SELF.Say('(The serial port is not open: Connection > Open Serial Port Again.)');
+        SELF.ShowChanges;
+        END;
+    END;
+
+
+    PROCEDURE {TSwWindow.}OpenLine;
+        VAR err:        INTEGER;
+            vname, pw:  e_name;
+            name, num:  S255;
+    BEGIN
+        ShutPort;
+        portTried := TRUE;
+        IF SELF.portA THEN
+            BEGIN
+            portDev := '#10#1';
+            name := 'A';
+            END
+        ELSE
+            BEGIN
+            portDev := '#10#2';
+            name := 'B';
+            END;
+        portPath := CONCAT('-', portDev, '-xxx');
+        pw := '';
+        MOUNT(err, vname, pw, portDev);
+        OPEN(err, portPath, portRef, [dread, dwrite, private]);
+        IF err > 0 THEN
+            BEGIN
+            NumStr(err, num);
+            UNMOUNT(err, portDev);
+            SELF.Say(CONCAT('Switchboard cannot open serial port ', name, ' (error ', num, ').'));
+            END
+        ELSE
+        BEGIN
+        portOpen := TRUE;
+        PortCtl(1, 0, 0, 0);            {8 bits, no parity, bit 7 kept}
+        PortCtl(11, 0, 0, 0);           {no output handshake}
+        PortCtl(5, 9600, 0, 0);         {9600 baud}
+        PortCtl(6, 1, 0, 0);            {reads do not wait}
+        PortCtl(7, 0, 0, 0);            {DTR off while the type-ahead is full}
+        PortCtl(9, 2048, 256, 1792);    {2K of type-ahead}
+        PortCtl(10, 0, 0, 0);           {no disconnect detection}
+        PortCtl(14, 0, 0, 0);           {no input timeout}
+        PortCtl(17, 0, 0, 0);           {no automatic line feed}
+        SELF.telnet := SELF.tnMode = swTnOn;
+        SELF.tnState := 0;
+        SELF.escState := 0;
+        SELF.Say(CONCAT('Serial port ', name, ' is open at 9600 baud.'));
+        END;
+    END;
+
+
+    PROCEDURE {TSwWindow.}IdleContinue{(centiSeconds: LONGINT)};
+        VAR err, i, n:  INTEGER;
+            actual:     LONGINT;
+            s:          S255;
+    BEGIN
+        nowCs := centiSeconds;
+        IF (SELF.scr <> NIL) AND (SELF.tView <> NIL) THEN
+            BEGIN
+            IF NOT portOpen AND NOT portTried THEN
+                SELF.OpenLine;
+            IF portOpen THEN
+                BEGIN
+                actual := 0;
+                READ_DATA(err, portRef, ORD(@inBuf), 256, actual, sequential, 0);
+                IF (err > 0) AND (err <> 643) THEN     {643: input was lost}
+                    actual := 0;
+                n := actual;
+                FOR i := 0 TO n - 1 DO
+                    SELF.Incoming(ORD(inBuf[i]));
+                CASE SELF.hangState OF
+                    1:  IF nowCs - SELF.lastSent >= 120 THEN
+                            BEGIN
+                            SELF.SendStr('+++');
+                            SELF.hangTime := nowCs;
+                            SELF.hangState := 2;
+                            END;
+                    2:  IF nowCs - SELF.hangTime >= 150 THEN
+                            BEGIN
+                            s := 'ATH';
+                            AddCh(s, 13);
+                            SELF.SendStr(s);
+                            SELF.hangState := 0;
+                            END;
+                    OTHERWISE ;
+                    END;
+                END;
+            SELF.ShowChanges;
+            END;
+        SUPERSELF.IdleContinue(centiSeconds);
+    END;
+
+
+    FUNCTION  {TSwWindow.}CanDoCommand{(cmdNumber: TCmdNumber; VAR checkIt: BOOLEAN): BOOLEAN};
+    BEGIN
+        CASE cmdNumber OF
+            swPortB:    BEGIN checkIt := NOT SELF.portA; CanDoCommand := TRUE; END;
+            swPortA:    BEGIN checkIt := SELF.portA; CanDoCommand := TRUE; END;
+            swReopen:   CanDoCommand := TRUE;
+            swHangUp:   CanDoCommand := portOpen AND (SELF.hangState = 0);
+            swTnAuto, swTnOn, swTnOff:
+                        BEGIN checkIt := SELF.tnMode = cmdNumber; CanDoCommand := TRUE; END;
+            swClear, swReset:
+                        CanDoCommand := SELF.scr <> NIL;
+            swEcho:     BEGIN checkIt := SELF.localEcho; CanDoCommand := TRUE; END;
+            swBSDel:    BEGIN checkIt := SELF.bsDel; CanDoCommand := TRUE; END;
+            swAppCtl:   BEGIN checkIt := SELF.appleCtl; CanDoCommand := TRUE; END;
+            swCRLF:     BEGIN checkIt := SELF.crlf; CanDoCommand := TRUE; END;
+            OTHERWISE
+                CanDoCommand := SUPERSELF.CanDoCommand(cmdNumber, checkIt);
+            END;
+    END;
+
+
+    FUNCTION  {TSwWindow.}NewCommand{(cmdNumber: TCmdNumber): TCommand};
+    BEGIN
+        NewCommand := NIL;
+        CASE cmdNumber OF
+            swPortB, swPortA:
+                IF SELF.portA <> (cmdNumber = swPortA) THEN
+                    BEGIN
+                    SELF.portA := cmdNumber = swPortA;
+                    ShutPort;
+                    portTried := FALSE;
+                    END;
+            swReopen:
+                BEGIN
+                ShutPort;
+                portTried := FALSE;
+                END;
+            swHangUp:
+                SELF.hangState := 1;
+            swTnAuto, swTnOn, swTnOff:
+                BEGIN
+                SELF.tnMode := cmdNumber;
+                IF cmdNumber = swTnOn THEN SELF.telnet := TRUE
+                ELSE IF cmdNumber = swTnOff THEN SELF.telnet := FALSE;
+                SELF.tnState := 0;
+                END;
+            swClear:
+                BEGIN
+                SELF.ClearAll;
+                SELF.ShowChanges;
+                END;
+            swReset:
+                BEGIN
+                SELF.ResetTerm;
+                SELF.ShowChanges;
+                END;
+            swEcho:     SELF.localEcho := NOT SELF.localEcho;
+            swBSDel:    SELF.bsDel := NOT SELF.bsDel;
+            swAppCtl:   SELF.appleCtl := NOT SELF.appleCtl;
+            swCRLF:     SELF.crlf := NOT SELF.crlf;
+            OTHERWISE
+                NewCommand := SUPERSELF.NewCommand(cmdNumber);
+            END;
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TSwSelection}
+
+METHODS OF TSwSelection;
+
+    FUNCTION  {TSwSelection.}CREATE{(object: TObject; heap: THeap; itsView: TSwView;
+                                     itsAnchorLPt: LPoint): TSwSelection};
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SELF := TSwSelection(TSelection.CREATE(object, heap, itsView, 1, itsAnchorLPt));
+    END;
+
+
+    PROCEDURE {TSwSelection.}DoKey{(ascii: CHAR; keycap: Byte; shiftKey, appleKey, optionKey: BOOLEAN)};
+        VAR win: TSwWindow;
+    BEGIN
+        win := TSwWindow(SELF.window);
+        IF appleKey AND NOT win.appleCtl THEN
+            SUPERSELF.DoKey(ascii, keycap, shiftKey, appleKey, optionKey)
+        ELSE
+            win.KeyIn(ascii, shiftKey, appleKey, optionKey);
+    END;
+
+END;

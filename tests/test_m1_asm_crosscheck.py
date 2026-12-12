@@ -166,6 +166,38 @@ class TestOpcodeSpace(unittest.TestCase):
         self.assertEqual(missing, [])
 
 
+class TestWholeOpcodeSpaceRoundTrip(unittest.TestCase):
+    """Step 216/217 review: every opcode word, with fixed extension words,
+    that the disassembler decodes and Asm68k('68000') accepts reassembles
+    to the same bytes. The rest are .word rows or 68010+ forms the 68000
+    model refuses; d16(PC) was the one 68000 mode the assembler lacked."""
+
+    def test_every_68000_opcode_round_trips(self):
+        asm = Asm68k("68000")
+        ext = bytes.fromhex("00120034005600780000")
+        mem = bytearray(0x2000)
+        ok, wrong = 0, []
+        for op in range(0x10000):
+            mem[0x1000:0x1002] = op.to_bytes(2, "big")
+            mem[0x1002:0x100C] = ext
+            _, raw, text = disassemble_68k(mem, 0x1000, 1)[0]
+            if text.startswith(".word"):
+                continue
+            try:
+                obj = bytes(asm.assemble([text], 0x1000)[0])
+            except Exception as e:
+                if (op & 0xF000) == 0xF000 or "or later" in str(e):
+                    continue
+                wrong.append((hex(op), text, str(e)))
+                continue
+            if obj != bytes(raw):
+                wrong.append((hex(op), text, bytes(raw).hex(), obj.hex()))
+            else:
+                ok += 1
+        self.assertEqual(wrong[:20], [])
+        self.assertGreater(ok, 45000)
+
+
 class TestFuzz(unittest.TestCase):
     def test_random_words_never_crash(self):
         rnd = random.Random(7)

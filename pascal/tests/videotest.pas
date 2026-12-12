@@ -214,7 +214,11 @@ begin
   IO := Bus.IO;
   { MMU: segments 0-15 map the 2 MB of RAM 1:1, segment $7E the I/O space }
   Bus.Mmu.Setup := False;
-  for seg := 0 to 15 do Bus.Mmu.Regs[0, seg].Sorg := seg * $100;
+  for seg := 0 to 15 do
+  begin
+    Bus.Mmu.Regs[0, seg].Sorg := seg * $100;
+    Bus.Mmu.Regs[0, seg].Slim := $0700;   { read/write; $0000 is invalid }
+  end;
   Bus.Mmu.Regs[0, $7E].Slim := $0900;
   StrideMath;
   PageSwitch;

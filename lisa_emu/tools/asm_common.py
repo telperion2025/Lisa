@@ -10,7 +10,7 @@ import copy
 import re
 from typing import Any, Literal, cast
 
-from ..defs import AsmError, _read_mem, _write_mem
+from ..defs import AsmError
 
 
 

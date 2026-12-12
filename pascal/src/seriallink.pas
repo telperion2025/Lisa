@@ -1,0 +1,566 @@
+{ seriallink.pas - what is plugged into a Lisa serial port, on the host.
+
+  The Lisa's Z8530 (scc.pas) moves bytes to and from a TSerialLink, one
+  per port. The links are the host end of a serial cable:
+
+    modem          a Hayes-style modem that dials out over the internet,
+                   like the WiFi modems people plug into old computers:
+                     ATDT host[:port]       a TCP connection (port 23,
+                                            telnet, by default); the bytes
+                                            go through unchanged, so the
+                                            Lisa side speaks telnet itself
+                     ATDS [user@]host[:port] ssh to the host, run by the
+                                            host's own ssh in a
+                                            pseudo-terminal (a terminal
+                                            server does the encryption;
+                                            a 68000 never could)
+                     ATH hang up, ATZ reset, ATE0/ATE1 echo, ATI, AT
+                   and +++ (a second of quiet either side) back to
+                   command mode. Answers OK, CONNECT 9600, NO CARRIER,
+                   ERROR, each on its own line. Carrier (DCD) is on while
+                   connected.
+    tcp:HOST:PORT  a null-modem cable straight to a TCP port
+    exec:COMMAND   a null-modem cable to COMMAND run by /bin/sh in a
+                   pseudo-terminal (exec:ssh me@mac.local, exec:bash -l)
+    loop           a loopback plug: every byte comes straight back
+
+  All of them are polled, never blocking the emulation, except the TCP
+  connect and the name lookup, which the modem does while the Lisa waits
+  for its answer, as a real modem would make it wait.
+
+  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+unit seriallink;
+
+{$mode objfpc}{$H+}
+
+interface
+
+uses SysUtils, Classes;
+
+type
+  TSerialLink = class
+  protected
+    FIn: array of Byte;
+    FInHead: Integer;
+    procedure Receive(const Buf; Count: Integer);
+    procedure ReceiveStr(const S: string);
+  public
+    { A byte the Lisa sent. }
+    procedure Send(B: Byte); virtual; abstract;
+    { Collects what the far end has sent since the last call. }
+    procedure Poll; virtual;
+    function Available: Boolean;
+    { The next byte for the Lisa; only when Available. }
+    function Take: Byte;
+    { Data carrier detect: something is connected. }
+    function Carrier: Boolean; virtual;
+    function Description: string; virtual;
+  end;
+
+  TLoopLink = class(TSerialLink)
+  public
+    procedure Send(B: Byte); override;
+    function Description: string; override;
+  end;
+
+  { A file descriptor read without blocking: a TCP socket or the master
+    side of a pseudo-terminal. }
+  TFdLink = class(TSerialLink)
+  private
+    FFd: LongInt;
+    FPid: LongInt;
+    FOut: array of Byte;
+    FClosed: Boolean;
+    FWhat: string;
+    procedure Flush;
+  public
+    constructor CreateTcp(const Host: string; Port: Word);
+    constructor CreateExec(const Command: string);
+    destructor Destroy; override;
+    procedure Close;
+    procedure Send(B: Byte); override;
+    procedure Poll; override;
+    function Carrier: Boolean; override;
+    function Description: string; override;
+    property Closed: Boolean read FClosed;
+  end;
+
+  THayesModem = class(TSerialLink)
+  private
+    FLine: string;
+    FEcho: Boolean;
+    FCall: TFdLink;
+    FOnline: Boolean;
+    FPlus: Integer;
+    FLastSent: QWord;       { host milliseconds }
+    FPlusAt: QWord;
+    procedure Answer(const S: string);
+    procedure Command(const Cmd: string);
+    procedure Dial(const Number: string; Ssh: Boolean);
+    procedure HangUp;
+  public
+    constructor Create;
+    destructor Destroy; override;
+    procedure Send(B: Byte); override;
+    procedure Poll; override;
+    function Carrier: Boolean; override;
+    function Description: string; override;
+  end;
+
+  ESerialLink = class(Exception);
+
+{ Makes the link a port specification names ('' is nothing: nil). }
+function OpenSerialLink(const Spec: string): TSerialLink;
+{ Splits host[:port], with Default when there is no port. }
+procedure SplitHostPort(const S: string; Default: Word; out Host: string; out Port: Word);
+
+implementation
+
+uses BaseUnix, Unix, Sockets, ssockets, ctypes;
+
+{$linklib c}
+function posix_openpt(flags: cint): cint; cdecl; external 'c';
+function grantpt(fd: cint): cint; cdecl; external 'c';
+function unlockpt(fd: cint): cint; cdecl; external 'c';
+function ptsname(fd: cint): PChar; cdecl; external 'c';
+
+const
+{$ifdef darwin}
+  TIOCSWINSZ_ = $80087467;
+  TIOCSCTTY_ = $20007461;
+{$else}
+  TIOCSWINSZ_ = $5414;
+  TIOCSCTTY_ = $540E;
+{$endif}
+
+type
+  TWinSize = record
+    Rows, Cols, XPixel, YPixel: Word;
+  end;
+
+{ TSerialLink }
+
+procedure TSerialLink.Receive(const Buf; Count: Integer);
+var n: Integer;
+begin
+  if Count <= 0 then Exit;
+  if FInHead > 4096 then
+  begin
+    Delete(FIn, 0, FInHead);
+    FInHead := 0;
+  end;
+  n := Length(FIn);
+  SetLength(FIn, n + Count);
+  Move(Buf, FIn[n], Count);
+end;
+
+procedure TSerialLink.ReceiveStr(const S: string);
+begin
+  if S <> '' then Receive(S[1], Length(S));
+end;
+
+procedure TSerialLink.Poll;
+begin
+end;
+
+function TSerialLink.Available: Boolean;
+begin
+  Result := FInHead < Length(FIn);
+end;
+
+function TSerialLink.Take: Byte;
+begin
+  Result := FIn[FInHead];
+  Inc(FInHead);
+  if FInHead = Length(FIn) then
+  begin
+    SetLength(FIn, 0);
+    FInHead := 0;
+  end;
+end;
+
+function TSerialLink.Carrier: Boolean;
+begin
+  Result := True;
+end;
+
+function TSerialLink.Description: string;
+begin
+  Result := ClassName;
+end;
+
+{ TLoopLink }
+
+procedure TLoopLink.Send(B: Byte);
+begin
+  Receive(B, 1);
+end;
+
+function TLoopLink.Description: string;
+begin
+  Result := 'loopback plug';
+end;
+
+{ TFdLink }
+
+procedure SetNonBlocking(Fd: LongInt);
+begin
+  FpFcntl(Fd, F_SETFL, FpFcntl(Fd, F_GETFL) or O_NONBLOCK);
+end;
+
+constructor TFdLink.CreateTcp(const Host: string; Port: Word);
+var s: TInetSocket;
+begin
+  inherited Create;
+  FFd := -1;
+  FPid := -1;
+  try
+    s := TInetSocket.Create(Host, Port);
+  except
+    on E: Exception do
+      raise ESerialLink.CreateFmt('cannot connect to %s port %d: %s', [Host, Port, E.Message]);
+  end;
+  { Keep the descriptor; the TInetSocket object would close it. }
+  FFd := FpDup(s.Handle);
+  s.Free;
+  SetNonBlocking(FFd);
+  FWhat := Format('%s port %d', [Host, Port]);
+end;
+
+constructor TFdLink.CreateExec(const Command: string);
+var
+  slave: string;
+  ws: TWinSize;
+  sfd: LongInt;
+  args: array[0..3] of PChar;
+begin
+  inherited Create;
+  FWhat := Command;
+  FPid := -1;
+  FFd := posix_openpt(O_RDWR or O_NOCTTY);
+  if (FFd < 0) or (grantpt(FFd) <> 0) or (unlockpt(FFd) <> 0) then
+    raise ESerialLink.Create('cannot open a pseudo-terminal');
+  slave := StrPas(ptsname(FFd));
+  ws.Rows := 24; ws.Cols := 80; ws.XPixel := 0; ws.YPixel := 0;
+  FpIOCtl(FFd, TIOCSWINSZ_, @ws);
+  FPid := FpFork;
+  if FPid < 0 then raise ESerialLink.Create('cannot start ' + Command);
+  if FPid = 0 then
+  begin
+    { The child: a session of its own with the pseudo-terminal as its
+      controlling terminal, as getty would give a serial line. }
+    FpClose(FFd);
+    FpSetsid;
+    sfd := FpOpen(slave, O_RDWR);
+    if sfd < 0 then FpExit(127);
+    FpIOCtl(sfd, TIOCSCTTY_, nil);
+    FpDup2(sfd, 0); FpDup2(sfd, 1); FpDup2(sfd, 2);
+    if sfd > 2 then FpClose(sfd);
+    args[0] := '/bin/sh';
+    args[1] := '-c';
+    args[2] := PChar('TERM=vt100; LINES=24; COLUMNS=80; export TERM LINES COLUMNS; exec ' + Command);
+    args[3] := nil;
+    FpExecv('/bin/sh', @args[0]);
+    FpExit(127);
+  end;
+  SetNonBlocking(FFd);
+end;
+
+destructor TFdLink.Destroy;
+begin
+  Close;
+  inherited Destroy;
+end;
+
+procedure TFdLink.Close;
+var status: cint;
+begin
+  if FFd >= 0 then FpClose(FFd);
+  FFd := -1;
+  FClosed := True;
+  if FPid > 0 then
+  begin
+    if FpWaitPid(FPid, @status, WNOHANG) = 0 then
+    begin
+      FpKill(FPid, SIGHUP);
+      Sleep(20);
+      if FpWaitPid(FPid, @status, WNOHANG) = 0 then
+      begin
+        FpKill(FPid, SIGKILL);
+        FpWaitPid(FPid, @status, 0);
+      end;
+    end;
+    FPid := -1;
+  end;
+end;
+
+procedure TFdLink.Send(B: Byte);
+var n: Integer;
+begin
+  if FClosed then Exit;
+  n := Length(FOut);
+  SetLength(FOut, n + 1);
+  FOut[n] := B;
+  if n + 1 >= 64 then Flush;
+end;
+
+procedure TFdLink.Flush;
+var n: TSsize;
+begin
+  if FClosed or (Length(FOut) = 0) then Exit;
+  n := FpWrite(FFd, FOut[0], Length(FOut));
+  if n > 0 then Delete(FOut, 0, n)
+  else if (n < 0) and (FpGetErrno <> ESysEAGAIN) and (FpGetErrno <> ESysEINTR) then Close;
+end;
+
+procedure TFdLink.Poll;
+var
+  buf: array[0..1023] of Byte;
+  n: TSsize;
+  status: cint;
+begin
+  if FClosed then Exit;
+  Flush;
+  repeat
+    n := FpRead(FFd, buf, SizeOf(buf));
+    if n > 0 then Receive(buf, n);
+  until n < SizeOf(buf);
+  if n = 0 then Close   { the far end closed }
+  else if (n < 0) and (FpGetErrno <> ESysEAGAIN) and (FpGetErrno <> ESysEINTR) then
+    Close                { EIO: the command run in the pty has exited }
+  else if (FPid > 0) and (FpWaitPid(FPid, @status, WNOHANG) = FPid) then
+  begin
+    FPid := -1;
+    { Its last output may still be in the pty; read it next time. }
+  end;
+end;
+
+function TFdLink.Carrier: Boolean;
+begin
+  Result := not FClosed;
+end;
+
+function TFdLink.Description: string;
+begin
+  Result := FWhat;
+end;
+
+{ THayesModem }
+
+constructor THayesModem.Create;
+begin
+  inherited Create;
+  FEcho := True;
+end;
+
+destructor THayesModem.Destroy;
+begin
+  FCall.Free;
+  inherited Destroy;
+end;
+
+procedure THayesModem.Answer(const S: string);
+begin
+  ReceiveStr(#13#10 + S + #13#10);
+end;
+
+procedure THayesModem.HangUp;
+begin
+  FreeAndNil(FCall);
+  FOnline := False;
+end;
+
+procedure SplitHostPort(const S: string; Default: Word; out Host: string; out Port: Word);
+var p: Integer;
+begin
+  Host := Trim(S);
+  Port := Default;
+  p := LastDelimiter(':', Host);
+  if p > 0 then
+  begin
+    Port := StrToIntDef(Copy(Host, p + 1, 5), 0);
+    Host := Copy(Host, 1, p - 1);
+  end;
+end;
+
+procedure THayesModem.Dial(const Number: string; Ssh: Boolean);
+var
+  host, cmd: string;
+  port: Word;
+  i: Integer;
+begin
+  HangUp;
+  if Ssh then SplitHostPort(Number, 22, host, port)
+  else SplitHostPort(Number, 23, host, port);
+  { Only the characters a host name, a user name or a port has: what is
+    dialled never reaches the shell as anything else. }
+  for i := 1 to Length(host) do
+    if not (host[i] in ['A'..'Z', 'a'..'z', '0'..'9', '.', '-', '_', '@']) then
+    begin
+      Answer('ERROR');
+      Exit;
+    end;
+  if (host = '') or (port = 0) then
+  begin
+    Answer('ERROR');
+    Exit;
+  end;
+  try
+    if Ssh then
+    begin
+      cmd := 'ssh -e none';
+      if port <> 22 then cmd := cmd + ' -p ' + IntToStr(port);
+      FCall := TFdLink.CreateExec(cmd + ' ' + host);
+    end
+    else
+      FCall := TFdLink.CreateTcp(host, port);
+  except
+    on E: ESerialLink do
+    begin
+      Answer('NO CARRIER');
+      Exit;
+    end;
+  end;
+  FOnline := True;
+  FPlus := 0;
+  Answer('CONNECT 9600');
+end;
+
+procedure THayesModem.Command(const Cmd: string);
+var
+  c: string;
+  i: Integer;
+begin
+  c := Trim(Cmd);
+  if c = '' then Exit;
+  if UpperCase(Copy(c, 1, 2)) <> 'AT' then
+  begin
+    Answer('ERROR');
+    Exit;
+  end;
+  Delete(c, 1, 2);
+  if c = '' then begin Answer('OK'); Exit; end;
+  case UpCase(c[1]) of
+    'D':
+      begin
+        { ATDT and ATDP dial a TCP host, ATDS an ssh host, ATD either
+          by the word ssh: ATD ssh me@mac. }
+        Delete(c, 1, 1);
+        c := TrimLeft(c);
+        if (c <> '') and (UpCase(c[1]) in ['T', 'P']) then Dial(Copy(c, 2, MaxInt), False)
+        else if (c <> '') and (UpCase(c[1]) = 'S') and (LowerCase(Copy(c, 1, 4)) <> 'ssh ') then
+          Dial(Copy(c, 2, MaxInt), True)
+        else if LowerCase(Copy(c, 1, 4)) = 'ssh ' then Dial(Copy(c, 5, MaxInt), True)
+        else Dial(c, False);
+        Exit;
+      end;
+    'O':
+      if FCall <> nil then
+      begin
+        FOnline := True;
+        Answer('CONNECT 9600');
+        Exit;
+      end
+      else begin Answer('NO CARRIER'); Exit; end;
+  end;
+  i := 1;
+  while i <= Length(c) do
+  begin
+    case UpCase(c[i]) of
+      'E': begin FEcho := (i < Length(c)) and (c[i + 1] = '1'); if i < Length(c) then Inc(i); end;
+      'H': begin HangUp; if (i < Length(c)) and (c[i + 1] in ['0', '1']) then Inc(i); end;
+      'Z': begin HangUp; FEcho := True; end;
+      'I': ReceiveStr(#13#10'Lisa emulator modem: ATDT host[:port] telnet, ATDS [user@]host ssh');
+      { The rest (Q, V, X, M, L, S registers, &C, &D, ...) set things a
+        connection over the internet has no use for. }
+      ' ', '&', '\', '%', 'A'..'D', 'F', 'G', 'J'..'Y', '0'..'9', '=', '?', ',': ;
+    else
+      begin Answer('ERROR'); Exit; end;
+    end;
+    Inc(i);
+  end;
+  Answer('OK');
+end;
+
+procedure THayesModem.Send(B: Byte);
+var now: QWord;
+begin
+  now := GetTickCount64;
+  if FOnline then
+  begin
+    { +++ after a second of quiet, then a second more, is the escape. }
+    if (B = Ord('+')) and ((FPlus > 0) or (now - FLastSent >= 1000)) and (FPlus < 3) then
+    begin
+      Inc(FPlus);
+      FPlusAt := now;
+    end
+    else FPlus := 0;
+    FLastSent := now;
+    if FCall <> nil then FCall.Send(B);
+    Exit;
+  end;
+  FLastSent := now;
+  if FEcho then Receive(B, 1);
+  case B of
+    13: begin Command(FLine); FLine := ''; end;
+    8, 127: if FLine <> '' then SetLength(FLine, Length(FLine) - 1);
+    10: ;
+  else
+    if Length(FLine) < 80 then FLine := FLine + Chr(B);
+  end;
+end;
+
+procedure THayesModem.Poll;
+begin
+  if FCall = nil then Exit;
+  FCall.Poll;
+  while FCall.Available do
+  begin
+    { What the far end sends only goes to the Lisa while online; in
+      command mode a real modem holds the call but not the data. }
+    if FOnline then
+    begin
+      SetLength(FIn, Length(FIn) + 1);
+      FIn[High(FIn)] := FCall.Take;
+    end
+    else FCall.Take;
+  end;
+  if FOnline and (FPlus = 3) and (GetTickCount64 - FPlusAt >= 1000) then
+  begin
+    FOnline := False;
+    FPlus := 0;
+    Answer('OK');
+  end;
+  if FCall.Closed then
+  begin
+    HangUp;
+    Answer('NO CARRIER');
+  end;
+end;
+
+function THayesModem.Carrier: Boolean;
+begin
+  Result := (FCall <> nil) and not FCall.Closed;
+end;
+
+function THayesModem.Description: string;
+begin
+  Result := 'modem';
+end;
+
+function OpenSerialLink(const Spec: string): TSerialLink;
+var host: string; port: Word;
+begin
+  if Spec = '' then Exit(nil);
+  if Spec = 'modem' then Exit(THayesModem.Create);
+  if Spec = 'loop' then Exit(TLoopLink.Create);
+  if Copy(Spec, 1, 4) = 'tcp:' then
+  begin
+    SplitHostPort(Copy(Spec, 5, MaxInt), 23, host, port);
+    Exit(TFdLink.CreateTcp(host, port));
+  end;
+  if Copy(Spec, 1, 5) = 'exec:' then Exit(TFdLink.CreateExec(Copy(Spec, 6, MaxInt)));
+  raise ESerialLink.Create('expected modem, tcp:HOST:PORT, exec:COMMAND or loop, got ''' + Spec + '''');
+end;
+
+end.

@@ -17,6 +17,10 @@
                                         run ends when the OS turns the
                                         power off)
     <step> screen <file.pbm>           save the screen
+    <step> wait                        nothing: a step to time the next
+                                        +N event from
+    <step> end                         end the run here (without it the
+                                        run goes on to --steps)
     <step> insert <disk image>         put a floppy in the drive, once the
                                         OS has ejected the last one and
                                         INSERT_SETTLE more steps have run
@@ -73,6 +77,8 @@ type
     Events: array of TInputEvent;
     Log: Boolean;
     procedure LoadFromFile(const Path: string);
+    { The same from lines in memory (lisarun --install makes its own). }
+    procedure LoadFromStrings(Lines: TStrings);
     { Runs the machine for N steps, firing the events on the way. }
     function Run(M: TLisaMachine; N: QWord): QWord;
   public
@@ -129,13 +135,37 @@ begin
     [M.Bus.IO.VideoLatch, base, Path]));
 end;
 
+{ The line after its first two words (the step and the event): a file
+  name, which may have spaces in it. }
+function AfterTwoWords(const S: string): string;
+var i, w: Integer;
+begin
+  i := 1;
+  for w := 1 to 2 do
+  begin
+    while (i <= Length(S)) and (S[i] in [' ', #9]) do Inc(i);
+    while (i <= Length(S)) and not (S[i] in [' ', #9]) do Inc(i);
+  end;
+  Result := Trim(Copy(S, i, Length(S)));
+end;
+
 procedure TInputScript.LoadFromFile(const Path: string);
-var lines, parts: TStringList; i: Integer; e: TInputEvent; s: string;
+var lines: TStringList;
 begin
   lines := TStringList.Create;
-  parts := TStringList.Create;
   try
     lines.LoadFromFile(Path);
+    LoadFromStrings(lines);
+  finally
+    lines.Free;
+  end;
+end;
+
+procedure TInputScript.LoadFromStrings(Lines: TStrings);
+var parts: TStringList; i: Integer; e: TInputEvent; s: string;
+begin
+  parts := TStringList.Create;
+  try
     parts.Delimiter := ' ';
     parts.StrictDelimiter := False;
     for i := 0 to lines.Count - 1 do
@@ -160,10 +190,10 @@ begin
         e.B := StrToInt(parts[3]);
       end
       else if e.Kind = 'button' then e.B := Ord(LowerCase(parts[2]) = 'down')
-      else if (e.Kind = 'screen') or (e.Kind = 'insert') then begin e.Arg := parts[2]; e.A := -1; end
+      else if (e.Kind = 'screen') or (e.Kind = 'insert') then begin e.Arg := AfterTwoWords(s); e.A := -1; end
       else if (e.Kind = 'insert-upper') or (e.Kind = 'insert-lower') then
       begin
-        e.Arg := parts[2];
+        e.Arg := AfterTwoWords(s);
         e.A := Ord(e.Kind = 'insert-lower');
         e.Kind := 'insert';
       end
@@ -173,7 +203,7 @@ begin
         if (parts.Count > 2) and (LowerCase(parts[2]) = 'upper') then e.A := 0
         else if (parts.Count > 2) and (LowerCase(parts[2]) = 'lower') then e.A := 1;
       end
-      else if (e.Kind <> 'click') and (e.Kind <> 'power') then
+      else if (e.Kind <> 'click') and (e.Kind <> 'power') and (e.Kind <> 'end') and (e.Kind <> 'wait') then
         raise Exception.CreateFmt('input line %d: unknown event %s', [i + 1, parts[1]]);
       SetLength(Events, Length(Events) + 1);
       Events[High(Events)] := e;
@@ -188,7 +218,6 @@ begin
     end;
   finally
     parts.Free;
-    lines.Free;
   end;
 end;
 
@@ -264,6 +293,7 @@ begin
     begin
       e := Events[k];
       Inc(k);
+      if e.Kind = 'end' then Break;
       if e.Kind = 'mouseto' then
       begin
         tries := 0;
