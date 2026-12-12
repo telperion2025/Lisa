@@ -114,7 +114,7 @@ that the 030 and 060 build on, and no on-chip MMU to keep switched off.
 18. [ ] Accel: card ROM is assembled from source in the repo by `make`, with the cpu_cabinet assembler
 19. [ ] Accel: boot ROM self-test, slot scan and Office System 3.0 boot to the desktop with a 68020
 20. [ ] Accel: Workshop, LisaWrite, LisaCalc and LisaDraw run with a 68020
-21. [ ] Accel: Xenix and Lisa BSD boot with a 68020 (once M9 is done)
+21. [ ] Accel: Xenix and Carthage boot with a 68020 (once M9 is done)
 22. [ ] Accel: 68881/68882 FPU as a coprocessor on the card (F-line), 80-bit extended, FSAVE/FRESTORE frames
 23. [ ] Accel: 68030: data cache, burst fill, on-chip MMU present but held off (TC E=0); PMOVE to TC traps to the shim
 24. [ ] Accel: 68030 known-answer and lockstep tests; Office System boots with a 68030

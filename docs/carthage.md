@@ -1,13 +1,16 @@
-# Lisa BSD: a Pascal Unix for the Lisa (draft)
+# Carthage: a Pascal Unix for the Lisa (draft)
 
-Status: draft design, roadmap M9-LisaBSD (steps 921-941). Nothing is built
+Carthage is a Unix written in Pascal: a PUNIX, and Carthage was the Punic
+city.
+
+Status: draft design, roadmap M9-Carthage (steps 921-941). Nothing is built
 yet. This replaces the UniPlus milestone: no complete Lisa UniPlus floppy set
 is available, and a Unix of our own can be kept, changed and shipped with the
 emulator, which UniSoft's could not.
 
 ## What it is
 
-Lisa BSD is a BSD-style Unix written entirely in Pascal: the kernel, the
+Carthage is a BSD-style Unix written entirely in Pascal: the kernel, the
 runtime library, the shell and the tools. It runs on the Lisa's 68000 and its
 segment MMU, and boots from a ProFile or the Widget like the Office System and
 Xenix do, through the Lisa boot ROM, so it runs on the emulator and would run
@@ -49,24 +52,24 @@ V7 and 2.11BSD, with the 4.4BSD system call interface and commands.
 Everything is built by Free Pascal on the host, cross-compiling for the
 `m68k-embedded` target with `-Cp68000`.
 
-- `lisabsd/sys/`: the kernel, plus a little 68000 assembly for traps, context
+- `carthage/sys/`: the kernel, plus a little 68000 assembly for traps, context
   switch and the boot block. Units follow the classic kernel split: `proc`,
   `sched`, `swap`, `trap`, `sysent`, `bio`, `ffs`, `tty`, and one unit per
   device driver.
-- `lisabsd/boot/`: the ProFile boot block and second-stage loader.
-- `lisabsd/rtl/`: the Lisa BSD runtime library, a Free Pascal `system` unit
+- `carthage/boot/`: the ProFile boot block and second-stage loader.
+- `carthage/rtl/`: the Carthage runtime library, a Free Pascal `system` unit
   and a `unix` unit for this target, so ordinary Free Pascal programs
-  (`WriteLn`, files, the heap, `ParamStr`) build for Lisa BSD unchanged. It
+  (`WriteLn`, files, the heap, `ParamStr`) build for Carthage unchanged. It
   takes the place of libc.
-- `lisabsd/bin/`, `lisabsd/usr.bin/`, `lisabsd/sbin/`: `init`, `getty`,
+- `carthage/bin/`, `carthage/usr.bin/`, `carthage/sbin/`: `init`, `getty`,
   `login`, the shell (`psh`, with pipes, redirection and job control) and the
   commands, each a Pascal program.
-- `scripts/lisabsd-mkroot`: builds a Berkeley fast file system root disk
+- `scripts/carthage-mkroot`: builds a Berkeley fast file system root disk
   image on the host, so no install floppies are needed.
-- `lisarun --install lisabsd`: writes that image to a ProFile or Widget file.
+- `lisarun --install carthage`: writes that image to a ProFile or Widget file.
 
 The system call interface is the 4.4BSD one (numbers, argument layout and
-`errno` values), declared once in `lisabsd/sys/sysent.pas` and shared by the
+`errno` values), declared once in `carthage/sys/sysent.pas` and shared by the
 kernel and the runtime library.
 
 ## Sources and licences
@@ -82,10 +85,10 @@ kernel and the runtime library.
 ## Choices
 
 1. **All Pascal** (decided 2026-12-12): kernel, runtime library, shell and
-   commands. No C compiler is needed to build or run Lisa BSD.
+   commands. No C compiler is needed to build or run Carthage.
 2. **The shell** is our own Bourne-style shell with csh-style job control,
    not a translation of `sh` or `csh`.
 3. **Native compiler.** The first target is programs cross-compiled on the
    host. A Pascal compiler running on the Lisa itself is after the 1024.
-4. **Graphics.** Lisa BSD starts as a text console. A windowing layer on the
+4. **Graphics.** Carthage starts as a text console. A windowing layer on the
    Lisa's bitmap screen is also after the 1024.

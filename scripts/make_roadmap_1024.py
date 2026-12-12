@@ -514,37 +514,37 @@ add("M9-Xenix", [
 ])
 
 # ---------------------------------------------------------------
-# N. M9: Unix - Lisa BSD, our own Pascal Unix for the Lisa (21)
+# N. M9: Unix - Carthage, our own Pascal Unix for the Lisa (21)
 #    A BSD-style Unix written entirely in Free Pascal (kernel, runtime
 #    library, shell and commands) for the Lisa's 68000 and segment MMU. It swaps whole processes rather than
 #    paging, because a 68000 cannot restart an instruction after a bus
-#    error. See docs/lisabsd.md.
+#    error. See docs/carthage.md.
 # ---------------------------------------------------------------
-add("M9-LisaBSD", [
-    "LisaBSD: design note docs/lisabsd.md (all-Pascal layout, swapping not paging, one MMU context per process, sources and their licences)",
-    "LisaBSD: Free Pascal cross toolchain for the 68000 (m68k-embedded, -Cp68000) set up by make lisabsd-tools",
-    "LisaBSD: boot block on the ProFile that the boot ROM loads, which loads the kernel",
-    "LisaBSD: kernel sets up the MMU (SORG/SLIM for the kernel and a user context)",
-    "LisaBSD: console driver prints text on the Lisa screen, with scrolling",
-    "LisaBSD: keyboard driver through the COPS feeds a tty with line editing",
-    "LisaBSD: clock interrupt drives a process table and scheduler",
-    "LisaBSD: fork, exec, exit and wait, each process in its own MMU context",
-    "LisaBSD: swapping whole processes to the hard disk when memory is full",
-    "LisaBSD: ProFile and Widget block driver with a buffer cache",
-    "LisaBSD: Berkeley fast file system on the hard disk; host tool builds the root disk image",
-    "LisaBSD: Pascal runtime library (system and unix units over the system calls); init and the Pascal shell reach single-user",
-    "LisaBSD: go multi-user and log in (getty, login, /etc/passwd)",
-    "LisaBSD: ls, cat, cp, mv, rm, ed and vi written in Pascal",
-    "LisaBSD: pipes, signals and job control in the Pascal shell",
-    "LisaBSD: a Pascal hello world cross-compiled on the host runs on the Lisa",
-    "LisaBSD: fsck is clean after shutdown and reboot",
-    "LisaBSD: second login on serial port B through a host pty",
-    "LisaBSD: runs on the Lisa 2/5, the Lisa 2/10 Widget and the Macintosh XL; lpr prints to the ImageWriter",
-    "LisaBSD: lisarun --install lisabsd builds a bootable disk unattended; machine preset; regression boot-to-login script",
-    "Checkpoint: commit+push+byte-verify after the first Lisa BSD login, with a worklog and screenshots",
+add("M9-Carthage", [
+    "Carthage: design note docs/carthage.md (all-Pascal layout, swapping not paging, one MMU context per process, sources and their licences)",
+    "Carthage: Free Pascal cross toolchain for the 68000 (m68k-embedded, -Cp68000) set up by make carthage-tools",
+    "Carthage: boot block on the ProFile that the boot ROM loads, which loads the kernel",
+    "Carthage: kernel sets up the MMU (SORG/SLIM for the kernel and a user context)",
+    "Carthage: console driver prints text on the Lisa screen, with scrolling",
+    "Carthage: keyboard driver through the COPS feeds a tty with line editing",
+    "Carthage: clock interrupt drives a process table and scheduler",
+    "Carthage: fork, exec, exit and wait, each process in its own MMU context",
+    "Carthage: swapping whole processes to the hard disk when memory is full",
+    "Carthage: ProFile and Widget block driver with a buffer cache",
+    "Carthage: Berkeley fast file system on the hard disk; host tool builds the root disk image",
+    "Carthage: Pascal runtime library (system and unix units over the system calls); init and the Pascal shell reach single-user",
+    "Carthage: go multi-user and log in (getty, login, /etc/passwd)",
+    "Carthage: ls, cat, cp, mv, rm, ed and vi written in Pascal",
+    "Carthage: pipes, signals and job control in the Pascal shell",
+    "Carthage: a Pascal hello world cross-compiled on the host runs on the Lisa",
+    "Carthage: fsck is clean after shutdown and reboot",
+    "Carthage: second login on serial port B through a host pty",
+    "Carthage: runs on the Lisa 2/5, the Lisa 2/10 Widget and the Macintosh XL; lpr prints to the ImageWriter",
+    "Carthage: lisarun --install carthage builds a bootable disk unattended; machine preset; regression boot-to-login script",
+    "Checkpoint: commit+push+byte-verify after the first Carthage login, with a worklog and screenshots",
 ])
 add("M9-wrap", [
-    "Unix: README section on running Xenix and Lisa BSD",
+    "Unix: README section on running Xenix and Carthage",
     "Unix: both systems share the hard disk and serial code with Office System (no Unix-only hacks)",
 ])
 
@@ -1137,7 +1137,7 @@ out.append("")
 out.append("The design-spec milestones (M0-M6), then the Lisa 2 family")
 out.append("models (M7), polish for everyday use (M8: settings, disk swapping")
 out.append("and real-world testing in lisarun's own window), Unix (M9: Xenix")
-out.append("and Lisa BSD, our own Pascal Unix) and releases (M10: the Mac app, then Linux, Windows")
+out.append("and Carthage, our own Pascal Unix) and releases (M10: the Mac app, then Linux, Windows")
 out.append("and BSD), divided into exactly 1024 bite-sized, checkable steps,")
 out.append("per the house doctrine of one meaningful bite per commit:")
 out.append("**commit and push to GitHub early and often; never let a")
