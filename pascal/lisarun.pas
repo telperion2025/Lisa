@@ -473,6 +473,7 @@ begin
     Opt('--printer', 'FILE', 'attach a printer to serial port A that saves what it gets to FILE');
     Opt('--port-a', 'SPEC', 'plug modem, tcp:HOST:PORT, exec:COMMAND or loop into serial port A');
     Opt('--port-b', 'SPEC', 'plug modem, tcp:HOST:PORT, exec:COMMAND or loop into serial port B');
+    Opt('--serial-speed', 'lisa|turbo', 'lisa: the baud rate the Lisa sets (up to 57600); turbo: about 230,000 baud, which no real Lisa has');
     Flag('--window', 'show the screen live in a window (SDL2)');
     Opt('--scale', 'N', 'window size (1 = 720x546)', atInteger);
     Flag('--no-audio', 'keep the window quiet');
@@ -570,6 +571,7 @@ begin
       if Args.IsSet('printer') then Put('printer', Args.GetString('printer'));
       if Args.IsSet('port_a') then Put('port-a', Args.GetString('port_a'));
       if Args.IsSet('port_b') then Put('port-b', Args.GetString('port_b'));
+      if Args.IsSet('serial_speed') then Put('serial-speed', Args.GetString('serial_speed'));
       if Args.IsSet('scale') then
       begin
         if Args.GetInteger('scale') < 1 then Fail('argument --scale: must be 1 or more');
@@ -827,6 +829,7 @@ begin
     try
       M.Bus.IO.Scc.Link[0] := OpenSerialLink(Cfg['port-a']);
       M.Bus.IO.Scc.Link[1] := OpenSerialLink(Cfg['port-b']);
+      M.Bus.IO.Scc.Turbo := Cfg['serial-speed'] = 'turbo';
     except
       on E: ESerialLink do
       begin

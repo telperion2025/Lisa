@@ -41,7 +41,7 @@ type
   end;
 
 const
-  SETTING_COUNT = 25;
+  SETTING_COUNT = 26;
   SETTING_DEFS: array[0..SETTING_COUNT - 1] of TSettingDef = (
     (Key: 'model'; Title: 'Model'; Default: 'default';
      Choices: 'default|lisa1|2/5|2/10|macxl'; Kind: skChoice; Restart: True),
@@ -83,6 +83,8 @@ const
      Choices: ''; Kind: skText; Restart: True),
     (Key: 'port-b'; Title: 'Serial port B'; Default: '';
      Choices: ''; Kind: skText; Restart: True),
+    (Key: 'serial-speed'; Title: 'Serial speed'; Default: 'lisa';
+     Choices: 'lisa|turbo'; Kind: skChoice; Restart: False),
     (Key: 'clock'; Title: 'Clock'; Default: 'host';
      Choices: ''; Kind: skText; Restart: True),
     (Key: 'keyboard'; Title: 'Keyboard'; Default: 'us';

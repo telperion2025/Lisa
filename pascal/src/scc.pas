@@ -50,7 +50,21 @@
   lost while WR1 was 0; the zero count interrupt comes ZC_TICKS later if
   the transmitter is then idle with no transmit interrupt pending.
   A change of DCD with WR15 bit 3 set raises one too. WR0 command 2
-  ($10) resets it. Not modelled [TBD]: baud rates, CTS changes, break.
+  ($10) resets it. Not modelled [TBD]: CTS changes, break.
+
+  Baud rates [C, Z8530 data sheet; LISA_OS rs232 device control 5, RM248]:
+  with the baud rate generator on (WR14 bit 0), a character takes
+  10 bits / (clock / (2 x mode x (TC + 2))), TC from WR12-13, the clock
+  mode from WR4 (x1, x16, x32, x64) and the clock from WR14 bit 1: PCLK
+  (4 MHz; the OS's port A constant 125000 = 4 MHz / 32) or the RTxC
+  oscillator (3.6864 MHz; port B's 115200 = 3.6864 MHz / 32). So port B
+  can run at up to 57600 baud, as a real Lisa's can (TC 0), and 9600 is
+  TC 10, the 520 E clocks a character that was the fixed rate before.
+  With the generator off (the boot ROM's own tests) a character takes
+  CHAR_TICKS. Turbo (lisarun --serial-speed turbo), which no real Lisa
+  has, moves a character every TURBO_TICKS whatever the rate, about
+  230,000 baud: the OS's driver takes them as fast as it can, and the
+  link holds the rest.
 
   Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
 unit scc;
@@ -100,11 +114,20 @@ type
     procedure WriteReg(C, R: Integer; Value: Byte);
     function StatusCode: Integer;
     function ExtOn(c: Integer): Boolean;
+  public
+    { No real Lisa's speed: a character every TURBO_TICKS. }
+    Turbo: Boolean;
+    { E clocks a character takes on channel c, from its registers. }
+    function CharTicks(c: Integer): Integer;
   end;
 
 const
-  TX_TICKS = 520;
+  TX_TICKS = 520;      { a character at 9600 baud, 10 bits }
   RX_TICKS = 520;
+  E_HZ = 500000;       { the E clock, CPU / 10 }
+  PCLK_HZ = 4000000;
+  RTXC_HZ = 3686400;
+  TURBO_TICKS = 22;
   ZC_TICKS = 32;
   POLL_TICKS = 1024;   { E clocks between looks at the host links }
 
@@ -146,6 +169,38 @@ begin
   Result := (Ch[c].WR[14] and $10) <> 0;
 end;
 
+
+function TScc.CharTicks(c: Integer): Integer;
+var
+  tc, mode, clk, bits: Integer;
+  baud: Double;
+begin
+  if Turbo then Exit(TURBO_TICKS);
+  if (Ch[c].WR[14] and $01) = 0 then Exit(TX_TICKS);
+  tc := Ch[c].WR[12] or (Ch[c].WR[13] shl 8);
+  case (Ch[c].WR[4] shr 6) and 3 of
+    0: mode := 1;
+    1: mode := 16;
+    2: mode := 32;
+  else
+    mode := 64;
+  end;
+  if (Ch[c].WR[14] and $02) <> 0 then clk := PCLK_HZ else clk := RTXC_HZ;
+  { start bit, data bits (WR5 bits 5-6), parity (WR4 bit 0), stop bits }
+  case (Ch[c].WR[5] shr 5) and 3 of
+    0: bits := 5;
+    1: bits := 7;
+    2: bits := 6;
+  else
+    bits := 8;
+  end;
+  bits := bits + 1 + (Ch[c].WR[4] and 1);
+  if ((Ch[c].WR[4] shr 2) and 3) = 3 then bits := bits + 2 else bits := bits + 1;
+  baud := clk / (2.0 * mode * (tc + 2));
+  Result := Round(E_HZ * bits / baud);
+  if Result < TURBO_TICKS then Result := TURBO_TICKS;
+end;
+
 procedure TScc.Tick;
 var
   c: Integer;
@@ -182,7 +237,7 @@ begin
       SetLength(Ch[c].Rx, 1);
       Ch[c].Rx[0] := Link[c].Take;
       Inc(BytesReceived[c]);
-      Ch[c].RxGap := RX_TICKS;
+      Ch[c].RxGap := CharTicks(c);
     end;
   end;
   Inc(PollCount);
@@ -332,7 +387,7 @@ begin
       if (Link[c] <> nil) and not Looped(c) then Link[c].Send(Ch[c].TxByte);
     end;
     Ch[c].TxByte := Value;
-    Ch[c].TxCount := TX_TICKS;
+    Ch[c].TxCount := CharTicks(c);
     Ch[c].TxIP := False;
     Exit;
   end;
