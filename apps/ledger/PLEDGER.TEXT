@@ -1,0 +1,72 @@
+;    PLEDGER.TEXT   phrase file for Ledger
+;
+; Ledger is an original spreadsheet with charts for the Lisa Office
+; System, written with the Lisa ToolKit 3.0.  Menus 1, 2, 99, 100 and
+; 1000 come from the ToolKit's standard phrase file; menus 11 to 14 are
+; Ledger's own.
+;   Format   (4001-4008)  number formats and alignment
+;   Sheet    (4021-4025)  fill, clear, recalculate, show formulas
+;   Chart    (4041-4044)  bar, line and pie charts of the selected cells
+; Alerts are numbered from 1001.
+;
+1
+3
+2300
+$-#boot-tk/PABC
+
+1001 stop alert
+Ledger cannot hold any more cells in this sheet.
+
+1002 stop alert
+Ledger cannot hold any more charts in this sheet.
+
+1003 note alert
+Select the cells to chart first: labels in the first column, numbers beside them.
+
+0
+
+1
+$-#boot-tk/PABC~File/Print
+
+2
+$-#boot-tk/PABC~Edit
+
+11
+Format
+General#4001
+Fixed Two Places#4002
+Dollars and Cents#4003
+Percent#4004
+Whole Numbers#4005
+-
+Align Left#4006
+Align Center#4007
+Align Right#4008
+
+12
+Sheet
+Fill Down/D#4021
+Fill Right/R#4022
+Clear Cells#4023
+-
+Recalculate/=#4024
+Show Formulas#4025
+
+13
+Chart
+Bar Chart#4041
+Line Chart#4042
+Pie Chart#4043
+-
+Delete Chart#4044
+
+99
+$-#boot-tk/PABC~Debug
+
+100
+$-#boot-tk/PABC~Buzzwords
+
+1000
+$-#boot-tk/PABC~Clipboard File/Print
+
+0
