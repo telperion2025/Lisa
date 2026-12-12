@@ -7,7 +7,7 @@ SRC      := pascal/src
 P2P      := third_party/python_to_pascal
 PASCAL   := $(FPC) $(FPCFLAGS) -FUbuild -FEbuild -Fu$(SRC) -Fu$(P2P)
 
-.PHONY: all test swaptest swapcheck cputest fdctest profiletest serialtest viatest schedtest videotest gcrtest disktest hdtest twiggytest cpuexc bench lockstep clean
+.PHONY: all test swaptest swapcheck envcheck cputest fdctest profiletest serialtest viatest schedtest videotest gcrtest disktest hdtest twiggytest cpuexc bench lockstep clean
 
 all: build/lisarun build/cpuvec build/cpubench build/fdctest build/profiletest build/serialtest build/viatest build/schedtest build/videotest build/gcrtest build/disktest build/hdtest build/twiggytest build/swaptest build/cpuexc build/musashi_dasm build/musashi_vectors build/musashi_vectors_exc
 
@@ -132,6 +132,11 @@ swaptest: build/swaptest
 
 swapcheck: build/lisarun build/disks/tosec/LisaOffice-Disk1of5.image
 	scripts/check-disk-swap.sh
+
+# The Office System and the Workshop on one hard disk, the Environments
+# window choosing between them (about 3 minutes; not in make test).
+envcheck: build/lisarun
+	scripts/check-environments.sh
 
 test: cputest fdctest profiletest serialtest viatest schedtest videotest gcrtest disktest hdtest twiggytest swaptest swapcheck build/musashi_dasm
 	python3 -m pytest tests -q -p no:cacheprovider

@@ -19,7 +19,7 @@ milestone exist only in the sandbox.**
 - Theorised expansion cards (an accelerator and a colour graphics
   card) are planned after the 1024, in docs/roadmap-cards.md (M11).
 
-**Progress: 788 of 1024 steps done.**
+**Progress: 789 of 1024 steps done.**
 
 
 ## M0-closure (steps 1-16)
@@ -634,7 +634,7 @@ milestone exist only in the sandbox.**
 590. [x] Desktop: mouse moves pointer
 591. [x] Desktop: menus open and select
 592. [x] Desktop: document create via menu
-593. [ ] Desktop: environment switch window
+593. [x] Desktop: Environments window (Office System and Workshop on one hard disk)
 594. [x] Desktop: shutdown/reboot cycle works
 595. [x] Kernel: task-switching behaviour sanity (two apps)
 596. [ ] Kernel: memory-relocation sanity under MMU (with maps observed)
@@ -1122,7 +1122,7 @@ milestone exist only in the sandbox.**
 | M1-wrap | 2 | 4 |
 | M2 | 77 | 87 |
 | M3 | 89 | 101 |
-| M4 | 101 | 115 |
+| M4 | 102 | 115 |
 | M5 | 90 | 98 |
 | M6 | 13 | 42 |
 | M7-Lisa2 | 16 | 16 |
@@ -1138,7 +1138,7 @@ milestone exist only in the sandbox.**
 | M10-BSD | 0 | 8 |
 | M10-wrap | 0 | 5 |
 | Process | 0 | 10 |
-| **Total** | **788** | **1024** |
+| **Total** | **789** | **1024** |
 
 ## Evidence for ticked steps
 
@@ -1198,5 +1198,6 @@ milestone exist only in the sandbox.**
 - Step 383: make test (cputest, cpuexc, the device tests and the Python suite, 264 passed with the MMU tests and the KAT suite through the MMU), docs/worklog/2026-12-11-m1-m4-open-steps.md
 - Steps 846-855, 858-863: pascal/src/settings.pas, docs/settings.md, lisarun --settings/--print-settings, the window's Settings page (pascal/src/winmenu.pas: each change saved at once, * marks the ones that take effect at the next start-up, boot and I/O ROM file CRC-32s, Reset to defaults, settings-file errors shown in the menu), pascal/tests/swaptest.pas (round trip, errors, choices), scripts/check-disk-swap.sh (a flag overrides the file), docs/worklog/2026-12-11-settings-disk-swapping.md
 - Steps 864-866, 869-870, 872-877, 879: pascal/src/winmenu.pas and display.pas (Disks page, F8 insert, F9 eject, the title with the disks and drive activity, the hard disk only while off), floppyctl.pas (OnEject, PressButton, ForceEject, write protect error 20), machine.pas (SaveDisk on eject), pascal/tests/swaptest.pas, scripts/check-disk-swap.sh in make test (the Office System installed headless by swapping its five disks, each saved back as a good DC42 image, then the hard disk starts up); in the window under Xvfb: the Office System 3.0 installed by swapping its five disks through the menu, a blank 400K disk made in the menu and initialized by the Office System, the Workshop installed from its disks and disks 7-9 inserted and listed, docs/worklog/2026-12-11-settings-disk-swapping.md
-- Steps 631-638: scripts/check-workshop-disks.sh, scripts/screen-text.py (Workshop 3.0 disks 2-9 inserted into a 2/5 started up from the Workshop's ProFile: FILE-MGR Online shows each as Workshop Pascal N 3.0 on #13, and List reads every file, each name found in the disk image), docs/worklog/2026-12-11-m1-m4-open-steps.md
 - Steps 900-912, 914, 916-920: scripts/xenix.sh (install, start, check; WIDGET=1 for the 2/10 Widget), docs/checksums.md (the Xenix disk MD5s), pascal/src/cops.pas and lisaio.pas (a COPS byte waits while the VIA flag is set), pascal/src/lisabus.pas (word and long accesses to the floppy RAM and cards a byte at a time), pascal/src/inputscript.pas (wait, end); Xenix 3.0 installed from its eleven floppies on a 2/5 with two ProFiles and on a 2/10 Widget, ed, vi, cc hello world, haltsys and fsck clean after a restart, docs/worklog/2026-12-11-xenix.md
+- Step 593: pascal/src/hdinstall.pas, lisarun --install office|workshop|office+workshop, the window's Disks page (New hard disk: Office System and Workshop; Add the Workshop / the Office System to this hard disk), scripts/check-environments.sh (both installed onto one ProFile, the Workshop with Don't Erase; the Environments window lists both; Set Default; the Workshop's editor started and exited; Another_shell back to the window; the Office System desktop; the default Workshop starts on its own), pascal/tests/swaptest.pas (installs), docs/worklog/2026-12-12-environments.md
+- Steps 631-638: scripts/check-workshop-disks.sh, scripts/screen-text.py (Workshop 3.0 disks 2-9 inserted into a 2/5 started up from the Workshop's ProFile: FILE-MGR Online shows each as Workshop Pascal N 3.0 on #13, and List reads every file, each name found in the disk image), docs/worklog/2026-12-11-m1-m4-open-steps.md

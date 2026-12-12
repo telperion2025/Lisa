@@ -302,7 +302,7 @@ add("M4", [
     "Desktop: mouse moves pointer",
     "Desktop: menus open and select",
     "Desktop: document create via menu",
-    "Desktop: environment switch window",
+    "Desktop: Environments window (Office System and Workshop on one hard disk)",
     "Desktop: shutdown/reboot cycle works",
     "Kernel: task-switching behaviour sanity (two apps)",
     "Kernel: memory-relocation sanity under MMU (with maps observed)",
@@ -506,7 +506,7 @@ add("M9-Xenix", [
     "Xenix: second login on serial port B through a host pty",
     "Xenix: install onto the Widget on the Lisa 2/10",
     "Xenix: printing to the ImageWriter",
-    "Xenix: scripts/install-xenix.sh installs unattended",
+    "Xenix: scripts/xenix.sh install installs unattended",
     "Xenix: regression boot-to-login script",
     "Xenix: machine preset in the settings file",
     "Xenix: worklog with screenshots",
@@ -719,6 +719,8 @@ EVIDENCE = {
     "m1accept": "make test (cputest, cpuexc, the device tests and the Python suite, 264 passed with the MMU tests and the KAT suite through the MMU), docs/worklog/2026-12-11-m1-m4-open-steps.md",
 "m8settings": "pascal/src/settings.pas, docs/settings.md, lisarun --settings/--print-settings, the window's Settings page (pascal/src/winmenu.pas: each change saved at once, * marks the ones that take effect at the next start-up, boot and I/O ROM file CRC-32s, Reset to defaults, settings-file errors shown in the menu), pascal/tests/swaptest.pas (round trip, errors, choices), scripts/check-disk-swap.sh (a flag overrides the file), docs/worklog/2026-12-11-settings-disk-swapping.md",
     "m8disks": "pascal/src/winmenu.pas and display.pas (Disks page, F8 insert, F9 eject, the title with the disks and drive activity, the hard disk only while off), floppyctl.pas (OnEject, PressButton, ForceEject, write protect error 20), machine.pas (SaveDisk on eject), pascal/tests/swaptest.pas, scripts/check-disk-swap.sh in make test (the Office System installed headless by swapping its five disks, each saved back as a good DC42 image, then the hard disk starts up); in the window under Xvfb: the Office System 3.0 installed by swapping its five disks through the menu, a blank 400K disk made in the menu and initialized by the Office System, the Workshop installed from its disks and disks 7-9 inserted and listed, docs/worklog/2026-12-11-settings-disk-swapping.md",
+    "xenix": 'scripts/xenix.sh (install, start, check; WIDGET=1 for the 2/10 Widget), docs/checksums.md (the Xenix disk MD5s), pascal/src/cops.pas and lisaio.pas (a COPS byte waits while the VIA flag is set), pascal/src/lisabus.pas (word and long accesses to the floppy RAM and cards a byte at a time), pascal/src/inputscript.pas (wait, end); Xenix 3.0 installed from its eleven floppies on a 2/5 with two ProFiles and on a 2/10 Widget, ed, vi, cc hello world, haltsys and fsck clean after a restart, docs/worklog/2026-12-11-xenix.md',
+    "environments": "pascal/src/hdinstall.pas, lisarun --install office|workshop|office+workshop, the window's Disks page (New hard disk: Office System and Workshop; Add the Workshop / the Office System to this hard disk), scripts/check-environments.sh (both installed onto one ProFile, the Workshop with Don't Erase; the Environments window lists both; Set Default; the Workshop's editor started and exited; Another_shell back to the window; the Office System desktop; the default Workshop starts on its own), pascal/tests/swaptest.pas (installs), docs/worklog/2026-12-12-environments.md",
     "workshopdisks": "scripts/check-workshop-disks.sh, scripts/screen-text.py (Workshop 3.0 disks 2-9 inserted into a 2/5 started up from the Workshop's ProFile: FILE-MGR Online shows each as Workshop Pascal N 3.0 on #13, and List reads every file, each name found in the disk image), docs/worklog/2026-12-11-m1-m4-open-steps.md",
 }
 DONE = {
@@ -1049,6 +1051,8 @@ DONE = {
         "Regression: scripted disk-swap test in make test",
     ],
     "workshopdisks": ["M4 Workshop: disk %d boots" % i for i in range(2, 10)],
+    "xenix": ['Xenix: find Lisa Xenix disk images and record their MD5s', 'Xenix: read the install notes; record RAM and hard disk needs', 'Xenix: boot floppy loads the kernel', 'Xenix: kernel MMU setup works (watch SORG/SLIM writes under Xenix)', 'Xenix: clock interrupt drives the scheduler', 'Xenix: console prints text on the Lisa screen', 'Xenix: keyboard input reaches the shell', 'Xenix: install onto the ProFile from the floppy set', 'Xenix: boot from the ProFile to single-user', 'Xenix: go multi-user and log in', 'Xenix: ls, cat, ed and vi work', 'Xenix: cc compiles and runs hello world', 'Xenix: fsck is clean after shutdown and reboot', 'Xenix: install onto the Widget on the Lisa 2/10', 'Xenix: scripts/xenix.sh install installs unattended', 'Xenix: regression boot-to-login script', 'Xenix: machine preset in the settings file', 'Xenix: worklog with screenshots', 'Checkpoint: commit+push+byte-verify after the first Xenix login'],
+    "environments": ["Desktop: Environments window (Office System and Workshop on one hard disk)"],
 }
 DONE_BY_TEXT = {}
 for key, texts in DONE.items():

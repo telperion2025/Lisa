@@ -52,6 +52,29 @@ For each floppy drive: the disk in it (its file name, `[write-protected]`,
 The hard disk changes only while the Lisa is off (**Choose another hard
 disk...**, **New blank hard disk**); while it runs these items say so.
 
+### Installing the Office System and the Workshop
+
+While the Lisa is off, the Disks page can also build a hard disk by
+running Apple's installers, as a person would at the Lisa:
+
+- **New hard disk: Office System and Workshop**: both on one new disk.
+  At start-up the Lisa's Environments window lists both; choose one and
+  Start, or Set Default to have it start on its own.
+- **New hard disk: Office System** / **New hard disk: Workshop**.
+- **Add the Workshop to this hard disk** / **Add the Office System to
+  this hard disk**: the installer's Don't Erase, so what is on the disk
+  stays.
+
+The diskettes are looked for in the disk folder (`disk-folder`), and
+the folders in it, else in `build/disks`: the Office System 3.0's five
+and the Workshop 3.0's disks 1-6, by their TOSEC or bitsavers names or as
+`office-N.image` and `workshop-N.image`. If any is missing the menu says
+which. lisarun then starts again, the installers run in the window at
+turbo speed (about a minute each), and the Lisa starts up from the new
+disk. `lisarun --install office+workshop --hd FILE [--install-disks DIR]`
+does the same without the window. Details:
+[worklog](worklog/2026-12-12-environments.md).
+
 ### Saving floppies
 
 The Lisa's writes to a floppy are saved to the image file when the disk
