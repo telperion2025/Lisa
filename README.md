@@ -6,6 +6,10 @@ An emulator of the Apple Lisa line (Lisa 1, 1983, and Lisa 2 / Macintosh XL, 198
 
 788 of 1024 roadmap steps done ([`docs/roadmap-1024.md`](docs/roadmap-1024.md)). The Free Pascal `lisarun` runs the Lisa Office System 3.0 and its seven applications, the Workshop, MacWorks XL and MacWorks Plus, on the Lisa 1, Lisa 2/5, Lisa 2/10 and Macintosh XL. Xenix 3.0 installs from its floppies onto a ProFile or the Widget, and compiles and runs C programs. Workshop disks 2 to 9 mount and list inside the Workshop, and the CPU test suite passes through the MMU. The window has its own menu for swapping floppies and changing settings, kept in a plain text settings file ([docs/settings.md](docs/settings.md)). Next come the rest of M8 (real-world use), UniPlus and the rest of Xenix (M9), and releases (M10): the Mac app, then Linux, Windows and BSD. Design spec: [`docs/design-spec.md`](docs/design-spec.md)
 
+## Serial ports and a modem
+
+`lisarun --port-b modem` puts a modem on the Lisa's serial port B that dials over the internet: `ATDT host[:port]` makes a TCP (telnet) call and `ATDS user@host` an ssh one, done by the host's ssh. `tcp:HOST:PORT`, `exec:COMMAND` (a command in a pseudo-terminal) and `loop` are the other things that can be plugged in, on either port. Switchboard (`apps/switchboard`), a VT100 terminal for the Office System that speaks telnet itself, is written for it but not yet compiled. Details: [docs/worklog/2026-12-12-switchboard.md](docs/worklog/2026-12-12-switchboard.md)
+
 ## Unix
 
 SCO Xenix 3.0 (1984) runs on the emulated Lisa 2/5 with two ProFiles and on the Lisa 2/10 Widget. With the bitsavers Xenix floppy images in `images/disks/xenix_3.0_rel1.0` (or `$XENIX_DISKS`):
