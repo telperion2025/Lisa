@@ -1,6 +1,6 @@
 # Checksums
 
-Generated: 2026-12-06; disk images and the ROM files under images/roms/lisa added 2026-12-11; the Xenix and UniPlus disks added 2026-12-11.
+Generated: 2026-12-06; disk images and the ROM files under images/roms/lisa added 2026-12-11; the Xenix disks added 2026-12-11.
 Note: MD5 used for provenance tracking of fetched reference files (not cryptographic assurance).
 
 ## images/roms
@@ -198,9 +198,4 @@ MD5 (xenix_3.0_rel1.0/Xenix_Sys_#7118/os_04.dc42) = 565b702dee77daf3a02a3198f157
 MD5 (xenix_3.0_rel1.0/Xenix_Sys_#7118/os_05.dc42) = 41e7b318aa9ec2e90662432125c43b40
 MD5 (xenix_3.0_rel1.0/Xenix_Sys_#7118/os_06.dc42) = 6f5ce314921c6aa484957e9fb1d9225c
 MD5 (xenix_3.0_rel1.0/Xenix_Sys_#7118/os_07.dc42) = ae126c3ebe57b5c7919fb5034a39360b
-```
-
-## UniPlus+ System V serialized boot floppy (github.com/arcanebyte/uniplus, boot-serialization-a-serialized.image.zip; not in git)
-```
-MD5 (boot-serialization-a-serialized.image) = 45f1a24211736c5877b005c1f4c37ece
 ```

@@ -514,33 +514,37 @@ add("M9-Xenix", [
 ])
 
 # ---------------------------------------------------------------
-# N. M9: Unix - UniSoft UniPlus (21)
+# N. M9: Unix - Lisa BSD, our own BSD-style Unix for the Lisa (21)
+#    An original kernel written for the Lisa's 68000 and segment MMU,
+#    with a BSD-licensed userland. It swaps whole processes rather than
+#    paging, because a 68000 cannot restart an instruction after a bus
+#    error. See docs/lisabsd.md.
 # ---------------------------------------------------------------
-add("M9-UniPlus", [
-    "UniPlus: find Lisa UniPlus disk images and record their MD5s",
-    "UniPlus: read the install notes; record RAM and hard disk needs",
-    "UniPlus: boot floppy loads the kernel",
-    "UniPlus: kernel MMU setup works (watch SORG/SLIM writes under UniPlus)",
-    "UniPlus: clock interrupt drives the scheduler",
-    "UniPlus: console prints text on the Lisa screen",
-    "UniPlus: keyboard input reaches the shell",
-    "UniPlus: install onto the ProFile from the floppy set",
-    "UniPlus: boot from the ProFile to single-user",
-    "UniPlus: go multi-user and log in",
-    "UniPlus: ls, cat, ed and vi work",
-    "UniPlus: cc compiles and runs hello world",
-    "UniPlus: fsck is clean after shutdown and reboot",
-    "UniPlus: second login on serial port B through a host pty",
-    "UniPlus: install onto the Widget on the Lisa 2/10",
-    "UniPlus: printing to the ImageWriter",
-    "UniPlus: scripts/install-uniplus.sh installs unattended",
-    "UniPlus: regression boot-to-login script",
-    "UniPlus: machine preset in the settings file",
-    "UniPlus: worklog with screenshots",
-    "Checkpoint: commit+push+byte-verify after the first UniPlus login",
+add("M9-LisaBSD", [
+    "LisaBSD: design note docs/lisabsd.md (kernel layout, swapping not paging, one MMU context per process, sources and their licences)",
+    "LisaBSD: host cross toolchain for the 68000 (gcc -m68000, binutils) set up by make lisabsd-tools",
+    "LisaBSD: boot block on the ProFile that the boot ROM loads, which loads the kernel",
+    "LisaBSD: kernel sets up the MMU (SORG/SLIM for the kernel and a user context)",
+    "LisaBSD: console driver prints text on the Lisa screen, with scrolling",
+    "LisaBSD: keyboard driver through the COPS feeds a tty with line editing",
+    "LisaBSD: clock interrupt drives a process table and scheduler",
+    "LisaBSD: fork, exec, exit and wait, each process in its own MMU context",
+    "LisaBSD: swapping whole processes to the hard disk when memory is full",
+    "LisaBSD: ProFile and Widget block driver with a buffer cache",
+    "LisaBSD: Berkeley fast file system on the hard disk; host tool builds the root disk image",
+    "LisaBSD: libc and system calls; init and sh reach single-user",
+    "LisaBSD: go multi-user and log in (getty, login, /etc/passwd)",
+    "LisaBSD: ls, cat, cp, mv, rm, ed and vi from the BSD sources",
+    "LisaBSD: pipes, signals and job control in csh",
+    "LisaBSD: hello world cross-compiled on the host runs on the Lisa",
+    "LisaBSD: fsck is clean after shutdown and reboot",
+    "LisaBSD: second login on serial port B through a host pty",
+    "LisaBSD: runs on the Lisa 2/5, the Lisa 2/10 Widget and the Macintosh XL; lpr prints to the ImageWriter",
+    "LisaBSD: lisarun --install lisabsd builds a bootable disk unattended; machine preset; regression boot-to-login script",
+    "Checkpoint: commit+push+byte-verify after the first Lisa BSD login, with a worklog and screenshots",
 ])
 add("M9-wrap", [
-    "Unix: README section on running Xenix and UniPlus",
+    "Unix: README section on running Xenix and Lisa BSD",
     "Unix: both systems share the hard disk and serial code with Office System (no Unix-only hacks)",
 ])
 
@@ -1133,7 +1137,7 @@ out.append("")
 out.append("The design-spec milestones (M0-M6), then the Lisa 2 family")
 out.append("models (M7), polish for everyday use (M8: settings, disk swapping")
 out.append("and real-world testing in lisarun's own window), Unix (M9: Xenix")
-out.append("and UniPlus) and releases (M10: the Mac app, then Linux, Windows")
+out.append("and our own Lisa BSD) and releases (M10: the Mac app, then Linux, Windows")
 out.append("and BSD), divided into exactly 1024 bite-sized, checkable steps,")
 out.append("per the house doctrine of one meaningful bite per commit:")
 out.append("**commit and push to GitHub early and often; never let a")
