@@ -7,9 +7,9 @@ SRC      := pascal/src
 P2P      := third_party/python_to_pascal
 PASCAL   := $(FPC) $(FPCFLAGS) -FUbuild -FEbuild -Fu$(SRC) -Fu$(P2P)
 
-.PHONY: all test cputest fdctest profiletest serialtest viatest schedtest videotest gcrtest disktest hdtest twiggytest cpuexc bench lockstep clean
+.PHONY: all test swaptest swapcheck cputest fdctest profiletest serialtest viatest schedtest videotest gcrtest disktest hdtest twiggytest cpuexc bench lockstep clean
 
-all: build/lisarun build/cpuvec build/cpubench build/fdctest build/profiletest build/serialtest build/viatest build/schedtest build/videotest build/gcrtest build/disktest build/hdtest build/twiggytest build/cpuexc build/musashi_dasm build/musashi_vectors build/musashi_vectors_exc
+all: build/lisarun build/cpuvec build/cpubench build/fdctest build/profiletest build/serialtest build/viatest build/schedtest build/videotest build/gcrtest build/disktest build/hdtest build/twiggytest build/swaptest build/cpuexc build/musashi_dasm build/musashi_vectors build/musashi_vectors_exc
 
 build:
 	mkdir -p build
@@ -48,6 +48,9 @@ build/hdtest: pascal/tests/hdtest.pas $(wildcard $(SRC)/*.pas) | build
 	$(PASCAL) $<
 
 build/twiggytest: pascal/tests/twiggytest.pas $(wildcard $(SRC)/*.pas) | build
+	$(PASCAL) $<
+
+build/swaptest: pascal/tests/swaptest.pas $(wildcard $(SRC)/*.pas) | build
 	$(PASCAL) $<
 
 build/cpuexc: pascal/tests/cpuexc.pas $(SRC)/m68k.pas | build
@@ -122,7 +125,15 @@ hdtest: build/hdtest
 twiggytest: build/twiggytest
 	build/twiggytest
 
-test: cputest fdctest profiletest serialtest viatest schedtest videotest gcrtest disktest hdtest twiggytest build/musashi_dasm
+# Settings files and floppy swapping (M8 units), then the Office System
+# installed by swapping its five disks, saving them back (M8 regression).
+swaptest: build/swaptest
+	build/swaptest
+
+swapcheck: build/lisarun build/disks/tosec/LisaOffice-Disk1of5.image
+	scripts/check-disk-swap.sh
+
+test: cputest fdctest profiletest serialtest viatest schedtest videotest gcrtest disktest hdtest twiggytest swaptest swapcheck build/musashi_dasm
 	python3 -m pytest tests -q -p no:cacheprovider
 
 # Boot trace compared step by step with the Python reference

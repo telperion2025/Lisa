@@ -23,6 +23,11 @@
     <step> insert-upper <disk image>   the same for a Lisa 1's upper or
     <step> insert-lower <disk image>   lower Twiggy drive (insert is the
                                         upper drive on a Lisa 1)
+    <step> eject [upper|lower]          press a Lisa 1 Twiggy drive's eject
+                                        button (the OS ejects the disk)
+    <step> pull [upper|lower]           take the disk out without the
+                                        Lisa asking, as the window's F9
+                                        does on a Sony drive
 
   A step written +N counts from the previous event (from when it finished,
   for mouseto and insert, which wait).
@@ -162,6 +167,12 @@ begin
         e.A := Ord(e.Kind = 'insert-lower');
         e.Kind := 'insert';
       end
+      else if (e.Kind = 'eject') or (e.Kind = 'pull') then
+      begin
+        e.A := -1;
+        if (parts.Count > 2) and (LowerCase(parts[2]) = 'upper') then e.A := 0
+        else if (parts.Count > 2) and (LowerCase(parts[2]) = 'lower') then e.A := 1;
+      end
       else if (e.Kind <> 'click') and (e.Kind <> 'power') then
         raise Exception.CreateFmt('input line %d: unknown event %s', [i + 1, parts[1]]);
       SetLength(Events, Length(Events) + 1);
@@ -217,7 +228,9 @@ begin
     else if E.Kind = 'button' then MouseButton(E.B <> 0)
     else if E.Kind = 'power' then SoftPower;
   if E.Kind = 'screen' then SaveScreen(M, E.Arg)
-  else if E.Kind = 'insert' then M.InsertDisk(E.Arg, E.A);
+  else if E.Kind = 'insert' then M.InsertDisk(E.Arg, E.A)
+  else if E.Kind = 'eject' then M.Bus.IO.Fdc.PressButton(E.A)
+  else if E.Kind = 'pull' then M.Bus.IO.Fdc.ForceEject(E.A);
 end;
 
 function Clamp(V, Lim: Integer): Integer;

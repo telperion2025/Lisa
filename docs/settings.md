@@ -1,0 +1,160 @@
+# Settings and disk swapping in lisarun's window
+
+M8 (roadmap steps 846-879). `lisarun --window` has its own menu, drawn over
+the Lisa's screen, for the floppy and hard disks and for the machine's
+settings. It works the same on every host: it is drawn by lisarun with SDL2,
+not by the host's toolkit.
+
+## Opening the menu
+
+| Key or action | What it does |
+|---|---|
+| F10, or the right mouse button | open or close the menu |
+| F8 | insert a disk: the file browser for the floppy drive |
+| F9 | eject. On a Lisa 1, the Twiggy drive's eject button (Shift-F9 the lower drive): the OS puts the disk's files away and ejects it. The Lisa 2's Sony drive has no button [C, OS SOURCE-SONY: "SONY has no button"], so F9 pulls the disk out, as a paper clip in the eject hole does; it asks for a second press within 3 seconds |
+| drop an image file on the window | insert it (the default drive; on a Lisa 1, the lower drive if the upper one is full) |
+| F12 | the Lisa's power button (as before) |
+
+The left button is the Lisa's one mouse button. While the menu is open the
+keyboard and mouse go to it, not to the Lisa, and the host's pointer shows.
+In the menu: Up and Down choose, Return or a click acts, Left and Right step
+a setting back and on, Tab changes page, Page Up and Page Down scroll, a
+letter or digit jumps to the next item starting with it, and Escape goes
+back or closes it.
+
+Messages (a disk inserted, an error) show at the foot of the menu, and for a
+few seconds in the window's title when the menu is shut.
+
+## The Disks page
+
+For each floppy drive: the disk in it (its file name, `[write-protected]`,
+`[changed]` once the Lisa has written to it), then
+
+- **Insert a disk...**: a file browser. Folders open with a click or
+  Return; `..` goes up. It starts in the folder of the last disk inserted
+  (kept as `disk-folder`).
+- **Eject (the drive's button)**: Lisa 1 only.
+- **Pull the disk out**: takes it out at once. Do this only when the Lisa is
+  not using the disk: the OS keeps parts of a mounted disk in memory and
+  writes them back later, so a disk pulled out while mounted can be damaged,
+  and the next disk put in that drive can be written with the first one's
+  catalog. Eject from the Lisa's own software first (Housekeeping, Eject
+  Micro Diskette in the Office System; FILE-MGR `?`, Unmount `#13` in the
+  Workshop).
+- **Write protect**: the disk's write-protect tab. The controller then
+  refuses writes and formats with error 20 [C, RM248.E WRPERR, new
+  firmware].
+- **New blank 400K disk** / **New blank 800K disk**: an empty DC42 image
+  (`blank-400K-1.dc42` and so on) in the disk folder, inserted if the drive
+  is empty; the Office System offers to initialize it. An 800K disk needs
+  the 800K drive (`floppy = 800K`).
+
+The hard disk changes only while the Lisa is off (**Choose another hard
+disk...**, **New blank hard disk**); while it runs these items say so.
+
+### Saving floppies
+
+The Lisa's writes to a floppy are saved to the image file when the disk
+leaves the drive (the OS ejects it, or it is pulled out), when the OS turns
+the power off, and when lisarun ends. A DC42 image is written back as DC42
+with its checksums recomputed; a raw image (`.image`, `.dsk` with no
+header) stays raw. The file is written to a temporary name first and then
+renamed over the old one.
+
+A read-only file (or one locked in the macOS Finder) goes in
+write-protected, and is never written. This is the default in the window
+(`save-floppies = on`); without `--window` the writes stay in memory as
+before, unless `--save-floppies` is given, so scripted runs leave their
+images alone.
+
+## The Settings page
+
+Every setting in the table below, with its value. Settings marked `*` take
+effect when the Lisa starts up again; the rest apply at once. Each change is
+saved to the settings file straight away. **Reset to defaults** puts every
+setting back except the disk and file names.
+
+When the OS turns the power off (Shut Down in the Office System, or F12),
+the window stays open with the menu: **Start up again** (or F12) starts
+lisarun again with the saved settings and the disks that are in the drives;
+**Quit**, or closing the window, ends it. With no floppy in the drive, the
+start-up goes to the hard disk.
+
+## The settings file
+
+Plain text, one setting a line:
+
+```
+# lines starting with # are comments
+model = 2/10
+ram = 2M
+hd = /Users/me/Lisa/office-hd.img
+speed = lisa
+```
+
+Spaces round the key and the value are ignored; keys are lower case; an
+empty value means none. A line lisarun cannot take (an unknown key, a value
+not allowed) is reported, on standard error and in the window's menu, and
+that setting keeps its default; the rest of the file still loads.
+
+`lisarun --settings FILE` reads it. With `--window` and no `--settings`,
+lisarun uses `HD.settings` beside the hard disk (`--hd HD`), else
+`lisa.settings` in the current folder, if it is there. Flags on the command
+line override the file. The window saves the settings it is running with,
+flags included, to the same file. `lisarun --print-settings` prints the
+settings a run would use and stops.
+
+| Key | Values | Default | Flag | Applies |
+|---|---|---|---|---|
+| `model` | `default`, `lisa1`, `2/5`, `2/10`, `macxl` | `default` (lisarun's own machine) | `--model`, `--lisa1` | start-up |
+| `ram` | `512K`, `1M`, `1.5M`, `2M` | `1M` | `--ram` | start-up |
+| `boot-rom` | `model`, `B`, `C`, `D`, `F`, `H`, `3A` | `model` | `--boot-rom`, `--macxl` | start-up |
+| `io-rom` | `model`, `D`, `E`, `F` (the Lisa 1 Twiggy ROM's revision) | `model` | `--io-rom` | start-up |
+| `floppy` | `400K`, `800K` (a Lisa 1 always has two Twiggies) | `400K` | `--double-sided` | start-up |
+| `disk` | a floppy image (the upper drive on a Lisa 1) | none | `--disk` | start-up |
+| `disk2` | a Lisa 1's lower drive | none | `--disk2` | start-up |
+| `hd` | the hard disk image (made blank if missing) | none | `--hd` | start-up |
+| `card-hd` | a ProFile on a Dual Parallel Port card | none | `--card-hd` | start-up |
+| `card-slot` | `1`, `2`, `3` | `1` | `--card-slot` | start-up |
+| `card-port` | `upper`, `lower` | `upper` | `--card-port` | start-up |
+| `pram` | the parameter memory file | none | `--pram` | start-up |
+| `speed` | `lisa`, `turbo`, `cycles` | `lisa` (`turbo` without `--window`) | `--speed` | now |
+| `scale` | `1`-`4` (1 = 720x546) | `1` | `--scale` | now |
+| `pixels` | `lisa` (2:3 dots, as the Lisa's screen), `square` | `lisa` | | now |
+| `sound` | `on`, `off` | `on` | `--no-audio` | now |
+| `volume` | `0`-`100` in tens | `100` | | now |
+| `printer` | a file for the printer on serial port A | none | `--printer` | start-up |
+| `clock` | `host`, `fixed`, `YYYY-MM-DD[THH:MM]` (1980-1995) | `host` | `--fixed-clock`, `--clock` | start-up |
+| `keyboard` | `us`, `uk`, `de`, `fr` | `us` | `--keyboard` | now |
+| `serial-number` | `0`-`99999999` | `1234567` | `--serial` | start-up |
+| `save-floppies` | `on`, `off` | `on` | `--save-floppies` | now |
+| `disk-folder` | where Insert a disk starts | the last disk's folder | | now |
+
+The Settings page shows the CRC-32 of the boot ROM files (hi and lo) and of
+the I/O board's floppy controller ROM file for the model chosen. lisarun
+models the floppy controller in code, so the I/O ROM file is shown for
+comparison with a real board; only its revision (the id the boot ROM reads)
+changes what the Lisa sees.
+
+### Keyboard
+
+`keyboard` is the keyboard the Lisa is told it has: the COPS sends its id at
+power-on and when a keyboard is plugged in, and LibHW picks the legends from
+it [C, LIBHW LEGENDS, Keyboard Identification]: `$BF` Final US, `$AF` UK,
+`$AE` German, `$AD` French (Keytronics, the European layout for the last
+three). Changing it in the window plugs in the new keyboard: the COPS sends
+the reset code and the new id, so the OS switches at once. Host keys are
+still taken by position; the key beside the left Shift on an ISO keyboard is
+the European layout's extra key (keycode `$43`).
+
+## Not yet
+
+- Serial ports on a host pty, TCP or a file (step 856), and printing
+  straight to PDF or PNG (step 857: `printer` saves the ImageWriter codes;
+  `scripts/imagewriter-to-png.py` draws them).
+- Dragging a file onto the window is handled (SDL's drop event), but the
+  check here could not drag a file onto the window, so step 867 waits for a
+  check on a Mac.
+- At `turbo` speed a host key held for a moment lasts many times longer in
+  the Lisa's time, so the OS may repeat it, and a host double-click may be
+  too slow for MacWorks. Use `lisa` speed for typing.

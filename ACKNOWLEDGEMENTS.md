@@ -74,6 +74,14 @@ shared-types unit PyTypes. ArgParse is derived from CPython (Copyright (c)
 Python Software Foundation) and stays under the PSF License Version 2; its
 licence text and change summary are kept alongside it.
 
+### font8x8
+
+The window's menu (`pascal/src/winmenu.pas`) draws its text with the 8x8
+font in `pascal/src/font8x8.inc`, taken from Daniel Hepper's
+`font8x8_basic.h` (https://github.com/dhepper/font8x8), which is public
+domain; it comes from Marcel Sondaar's `font8_8.asm` and IBM's public
+domain VGA fonts.
+
 ## Documentation and preservation
 
 - **Apple Computer**, for the Lisa hardware manuals, the boot ROM source

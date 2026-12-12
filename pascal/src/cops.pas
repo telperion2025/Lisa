@@ -30,9 +30,12 @@ const
   CRDY_PERIOD = 40;          { [TBD] E clocks between CRDY low windows }
   CRDY_LOW = 6;              { [TBD] E clocks CRDY stays low }
   BYTE_GAP = 60;             { [TBD] E clocks between bytes to the 68000 }
-  { Keyboard id [S]: low 6 bits $3F = US layout (boot ROM DSPSTRING, RM248.G),
-    top bits the maker. }
+  { Keyboard id [C, LIBHW LEGENDS "Keyboard Identification"]: bits 7-6 the
+    maker (10 Keytronics), 5-4 the layout (11 Final US, 10 European),
+    3-0 the legends. $BF Final US; $AF UK, $AE German, $AD French (the
+    European layout, with the extra >< key, keycode $43). }
   KEYBOARD_ID = $BF;
+  KEYBOARD_US = $BF; KEYBOARD_UK = $AF; KEYBOARD_GERMAN = $AE; KEYBOARD_FRENCH = $AD;
   KEY_MOUSE_BUTTON = $06;
   KEY_MOUSE_PLUG = $05;
 
@@ -51,7 +54,14 @@ type
     { The OS has sent the power-off command: $2x with the set (bit 3) and
       p (bit 2, 1 = stay on) bits clear [C, LibHW MACHINE PowerDown]. }
     PoweredOff: Boolean;
+    { The id this keyboard reports (KEYBOARD_US by default). }
+    KeyboardId: Byte;
     constructor Create;
+    { Plugs in a keyboard with another id: the COPS sends its reset code
+      and the new id, as when a keyboard is attached, and LibHW switches
+      its legends [C, LIBHW LEGENDS: "The keyboards self identify when the
+      machine is turned on and when a new keyboard is attached"]. }
+    procedure ChangeKeyboard(Id: Byte);
     { Power-on: keyboard id reset code and the mouse plug. }
     procedure PowerOn;
     { The reset line (keyboard VIA PB0) released: the COPS restarts and
@@ -104,6 +114,7 @@ constructor TCops.Create;
 begin
   inherited Create;
   PortOn := True;
+  KeyboardId := KEYBOARD_ID;
   SetClock(4, 1, 0, 0, 0);
 end;
 
@@ -172,9 +183,16 @@ begin
   PowerOn;
 end;
 
+procedure TCops.ChangeKeyboard(Id: Byte);
+begin
+  if Id = KeyboardId then Exit;
+  KeyboardId := Id;
+  Send($80); Send(KeyboardId);
+end;
+
 procedure TCops.PowerOn;
 begin
-  Send($80); Send(KEYBOARD_ID);
+  Send($80); Send(KeyboardId);
   Key(KEY_MOUSE_PLUG, True);
 end;
 

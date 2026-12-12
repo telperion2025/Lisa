@@ -4,7 +4,7 @@ An emulator of the Apple Lisa line (Lisa 1, 1983, and Lisa 2 / Macintosh XL, 198
 
 ## Status
 
-741 of 1024 roadmap steps done ([`docs/roadmap-1024.md`](docs/roadmap-1024.md)). The Free Pascal `lisarun` runs the Lisa Office System 3.0 and its seven applications, the Workshop, MacWorks XL and MacWorks Plus, on the Lisa 1, Lisa 2/5, Lisa 2/10 and Macintosh XL. Workshop disks 2 to 9 mount and list inside the Workshop, and the CPU test suite passes through the MMU. Next come settings, disk swapping and real-world use (M8), Xenix and UniPlus (M9), and releases (M10): the Mac app, then Linux, Windows and BSD. Design spec: [`docs/design-spec.md`](docs/design-spec.md)
+769 of 1024 roadmap steps done ([`docs/roadmap-1024.md`](docs/roadmap-1024.md)). The Free Pascal `lisarun` runs the Lisa Office System 3.0 and its seven applications, the Workshop, MacWorks XL and MacWorks Plus, on the Lisa 1, Lisa 2/5, Lisa 2/10 and Macintosh XL. Workshop disks 2 to 9 mount and list inside the Workshop, and the CPU test suite passes through the MMU. The window has its own menu for swapping floppies and changing settings, kept in a plain text settings file ([docs/settings.md](docs/settings.md)). Next come the rest of M8 (real-world use), Xenix and UniPlus (M9), and releases (M10): the Mac app, then Linux, Windows and BSD. Design spec: [`docs/design-spec.md`](docs/design-spec.md)
 
 ## Models
 
@@ -24,6 +24,7 @@ Any model can also have a second ProFile on Apple's Dual Parallel Port card in a
 | Document | Contents |
 |---|---|
 | [docs/design-spec.md](docs/design-spec.md) | emulator design spec, milestones M0-M10 |
+| [docs/settings.md](docs/settings.md) | the window's menu (disks, settings), the settings file and its keys |
 | [docs/roadmap-1024.md](docs/roadmap-1024.md) | the M0-M10 milestones divided into exactly 1024 checkable steps, with progress |
 | [docs/research/hardware-notes.md](docs/research/hardware-notes.md) | M0 hardware research: models, MMU (SORG/SLIM), video, I/O board, storage, boot ROM, open questions |
 | [docs/research/software-notes.md](docs/research/software-notes.md) | M0 software research: Lisa OS/Workshop/MacWorks, CHM source status, TOSEC image set |

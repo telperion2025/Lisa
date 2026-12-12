@@ -43,6 +43,9 @@ const
   SDL_MOUSEBUTTONDOWN = $401;
   SDL_MOUSEBUTTONUP = $402;
   SDL_DROPFILE = $1000;
+  SDL_MOUSEWHEEL = $403;
+  SDL_BLENDMODE_BLEND = 1;
+  KMOD_SHIFT = $0003;
 
   SDL_WINDOWEVENT_ENTER = 10;
   SDL_WINDOWEVENT_LEAVE = 11;
@@ -88,6 +91,11 @@ type
     x, y: LongInt;
   end;
 
+  TSDL_MouseWheelEvent = record
+    type_, timestamp, windowID, which: LongWord;
+    x, y: LongInt;
+  end;
+
   TSDL_WindowEvent = record
     type_, timestamp, windowID: LongWord;
     event, padding1, padding2, padding3: Byte;
@@ -108,6 +116,7 @@ type
       3: (button: TSDL_MouseButtonEvent);
       4: (window: TSDL_WindowEvent);
       5: (drop: TSDL_DropEvent);
+      7: (wheel: TSDL_MouseWheelEvent);
       6: (padding: array[0..55] of Byte);
   end;
 
@@ -148,6 +157,8 @@ var
   SDL_UpdateTexture: function(texture: PSDL_Texture; rect: PSDL_Rect; pixels: Pointer; pitch: LongInt): LongInt; cdecl;
   SDL_PollEvent: function(event: Pointer): LongInt; cdecl;
   SDL_ShowCursor: function(toggle: LongInt): LongInt; cdecl;
+  SDL_SetTextureBlendMode: function(texture: PSDL_Texture; mode: LongInt): LongInt; cdecl;
+  SDL_SetWindowSize: procedure(window: PSDL_Window; w, h: LongInt); cdecl;
   { Audio, for the speaker (optional: nil when the library lacks them). }
   SDL_OpenAudioDevice: function(device: PChar; iscapture: LongInt; desired, obtained: Pointer;
     allowed_changes: LongInt): TSDL_AudioDeviceID; cdecl;
@@ -244,6 +255,8 @@ begin
   Bind(SDL_UpdateTexture, 'SDL_UpdateTexture');
   Bind(SDL_PollEvent, 'SDL_PollEvent');
   Bind(SDL_ShowCursor, 'SDL_ShowCursor');
+  Bind(SDL_SetTextureBlendMode, 'SDL_SetTextureBlendMode');
+  Bind(SDL_SetWindowSize, 'SDL_SetWindowSize');
   Bind(SDL_OpenAudioDevice, 'SDL_OpenAudioDevice', False);
   Bind(SDL_CloseAudioDevice, 'SDL_CloseAudioDevice', False);
   Bind(SDL_PauseAudioDevice, 'SDL_PauseAudioDevice', False);

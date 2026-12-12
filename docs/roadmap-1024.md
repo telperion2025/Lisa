@@ -17,7 +17,7 @@ milestone exist only in the sandbox.**
 - A step is ticked `[x]` only when the code, tests or worklogs on
   main show it done; the evidence for each is listed at the end.
 
-**Progress: 741 of 1024 steps done.**
+**Progress: 769 of 1024 steps done.**
 
 
 ## M0-closure (steps 1-16)
@@ -897,43 +897,43 @@ milestone exist only in the sandbox.**
 
 ## M8-Settings (steps 846-863)
 
-846. [ ] Settings: per-machine settings file format, plain text and documented
-847. [ ] Settings: lisarun reads the settings file; command-line flags override it
-848. [ ] Settings: machine type
-849. [ ] Settings: RAM size
-850. [ ] Settings: boot ROM and I/O ROM choice, with checksums shown
-851. [ ] Settings: floppy drive type (Twiggy, 400K Sony, 800K double-sided)
-852. [ ] Settings: hard disks (ProFile/Widget image path, create a blank image)
-853. [ ] Settings: default speed
-854. [ ] Settings: display scale and pixel shape
-855. [ ] Settings: sound on/off and volume
+846. [x] Settings: per-machine settings file format, plain text and documented
+847. [x] Settings: lisarun reads the settings file; command-line flags override it
+848. [x] Settings: machine type
+849. [x] Settings: RAM size
+850. [x] Settings: boot ROM and I/O ROM choice, with checksums shown
+851. [x] Settings: floppy drive type (Twiggy, 400K Sony, 800K double-sided)
+852. [x] Settings: hard disks (ProFile/Widget image path, create a blank image)
+853. [x] Settings: default speed
+854. [x] Settings: display scale and pixel shape
+855. [x] Settings: sound on/off and volume
 856. [ ] Settings: serial ports A and B (off, host pty, TCP or file)
 857. [ ] Settings: printer (ImageWriter to PDF/PNG, or off)
-858. [ ] Settings: clock (host time or fixed)
-859. [ ] Settings: keyboard layout (US, UK, German, French)
-860. [ ] Settings: changes that need a restart say so; the rest apply live
-861. [ ] Settings: errors shown in the window, not only on stderr
-862. [ ] Settings: reset to defaults
-863. [ ] Unit: settings file round-trip and flag-override tests
+858. [x] Settings: clock (host time or fixed)
+859. [x] Settings: keyboard layout (US, UK, German, French)
+860. [x] Settings: changes that need a restart say so; the rest apply live
+861. [x] Settings: errors shown in the window, not only on stderr
+862. [x] Settings: reset to defaults
+863. [x] Unit: settings file round-trip and flag-override tests
 
 ## M8-Disks (steps 864-879)
 
-864. [ ] Disks: insert a floppy image while the Lisa runs
-865. [ ] Disks: software eject from the Lisa writes changes back to the image
-866. [ ] Disks: eject with a key command; the Lisa sees the disk leave
+864. [x] Disks: insert a floppy image while the Lisa runs
+865. [x] Disks: software eject from the Lisa writes changes back to the image
+866. [x] Disks: eject with a key command; the Lisa sees the disk leave
 867. [ ] Disks: drag an image onto the window to insert it
 868. [ ] Disks: swap Twiggy disks in both drives on the Lisa 1
-869. [ ] Disks: Office System install by swapping disks in the window, no script
-870. [ ] Disks: Workshop 9-disk install by swapping disks in the window
+869. [x] Disks: Office System install by swapping disks in the window, no script
+870. [x] Disks: Workshop 9-disk install by swapping disks in the window
 871. [ ] Disks: MacWorks Plus install by swapping disks in the window
-872. [ ] Disks: write-protect toggle per image
-873. [ ] Disks: locked (read-only) image files insert as write-protected
-874. [ ] Disks: DC42, raw .image and .dsk images all insert by key command or drag
-875. [ ] Disks: the window title shows drive activity and the inserted image names
-876. [ ] Disks: hard disk image changes only while powered off, with a clear message
-877. [ ] Disks: create a blank 400K or 800K floppy image
+872. [x] Disks: write-protect toggle per image
+873. [x] Disks: locked (read-only) image files insert as write-protected
+874. [x] Disks: DC42, raw .image and .dsk images all insert by key command or drag
+875. [x] Disks: the window title shows drive activity and the inserted image names
+876. [x] Disks: hard disk image changes only while powered off, with a clear message
+877. [x] Disks: create a blank 400K or 800K floppy image
 878. [ ] Disks: Office System Initialize and Duplicate work on a blank image
-879. [ ] Regression: scripted disk-swap test in make test
+879. [x] Regression: scripted disk-swap test in make test
 
 ## M8-RealWorld (steps 880-899)
 
@@ -1124,8 +1124,8 @@ milestone exist only in the sandbox.**
 | M5 | 90 | 98 |
 | M6 | 13 | 42 |
 | M7-Lisa2 | 16 | 16 |
-| M8-Settings | 0 | 18 |
-| M8-Disks | 0 | 16 |
+| M8-Settings | 16 | 18 |
+| M8-Disks | 12 | 16 |
 | M8-RealWorld | 0 | 20 |
 | M9-Xenix | 0 | 21 |
 | M9-UniPlus | 0 | 21 |
@@ -1136,7 +1136,7 @@ milestone exist only in the sandbox.**
 | M10-BSD | 0 | 8 |
 | M10-wrap | 0 | 5 |
 | Process | 0 | 10 |
-| **Total** | **741** | **1024** |
+| **Total** | **769** | **1024** |
 
 ## Evidence for ticked steps
 
@@ -1194,4 +1194,6 @@ milestone exist only in the sandbox.**
 - Step 206: lisa_emu/tools/asm_m68k.py (Asm68k() is the whole family; any named model, 68000 included, is strict), tests/test_m1_asm_model_gate.py (32 newer forms rejected on a 68000 and accepted from the model that added them; 24 plain 68000 forms identical on every model), docs/worklog/2026-12-11-m1-m4-open-steps.md
 - Steps 248-249, 384: tests/test_m1_kat_through_mmu.py (the 130 CPU KAT tests run flat, through an identity-mapped LisaMMU and through scrambled maps at shuffled 512-byte-aligned origins in a poisoned 2 MB RAM; every run's memory matches the flat run byte for byte and nothing lands outside the windows), docs/worklog/2026-12-11-m1-m4-open-steps.md
 - Step 383: make test (cputest, cpuexc, the device tests and the Python suite, 264 passed with the MMU tests and the KAT suite through the MMU), docs/worklog/2026-12-11-m1-m4-open-steps.md
+- Steps 846-855, 858-863: pascal/src/settings.pas, docs/settings.md, lisarun --settings/--print-settings, the window's Settings page (pascal/src/winmenu.pas: each change saved at once, * marks the ones that take effect at the next start-up, boot and I/O ROM file CRC-32s, Reset to defaults, settings-file errors shown in the menu), pascal/tests/swaptest.pas (round trip, errors, choices), scripts/check-disk-swap.sh (a flag overrides the file), docs/worklog/2026-12-11-settings-disk-swapping.md
+- Steps 864-866, 869-870, 872-877, 879: pascal/src/winmenu.pas and display.pas (Disks page, F8 insert, F9 eject, the title with the disks and drive activity, the hard disk only while off), floppyctl.pas (OnEject, PressButton, ForceEject, write protect error 20), machine.pas (SaveDisk on eject), pascal/tests/swaptest.pas, scripts/check-disk-swap.sh in make test (the Office System installed headless by swapping its five disks, each saved back as a good DC42 image, then the hard disk starts up); in the window under Xvfb: the Office System 3.0 installed by swapping its five disks through the menu, a blank 400K disk made in the menu and initialized by the Office System, the Workshop installed from its disks and disks 7-9 inserted and listed, docs/worklog/2026-12-11-settings-disk-swapping.md
 - Steps 631-638: scripts/check-workshop-disks.sh, scripts/screen-text.py (Workshop 3.0 disks 2-9 inserted into a 2/5 started up from the Workshop's ProFile: FILE-MGR Online shows each as Workshop Pascal N 3.0 on #13, and List reads every file, each name found in the disk image), docs/worklog/2026-12-11-m1-m4-open-steps.md

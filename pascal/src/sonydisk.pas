@@ -68,14 +68,23 @@ type
     RawHeader: array[0..83] of Byte;
     HaveRawHeader: Boolean;
     Trailer: array of Byte;
-    constructor LoadFromFile(const Path: string);
+    { The file it was read from (for saving it back), whether a block has
+      been written since it was read or saved, and whether it is
+      write-protected (the controller then refuses writes and formats,
+      as a disk with its tab open). }
+    Path: string;
+    Dirty: Boolean;
+    WriteProtected: Boolean;
+    constructor LoadFromFile(const APath: string);
+    { A blank (all zero) DC42 Sony disk: one side (400K) or two (800K). }
+    constructor CreateBlank(ASides: Integer; const AName: string);
     { The header's checksums match the data and tags. }
     function ChecksumsOk: Boolean;
     { Writes the image back: a DC42 file (header rebuilt, checksums
       recomputed) when it was read from one, else raw data then tags.
-      Written to a temporary file and renamed over Path, so a failed write
+      Written to a temporary file and renamed over FileName, so a failed write
       leaves the old file. }
-    procedure SaveToFile(const Path: string);
+    procedure SaveToFile(const FileName: string);
     { A blank Twiggy disk (all zeros), for tests. }
     constructor CreateTwiggy;
     { The block at side/track/sector in this disk's geometry, or -1. }
@@ -171,10 +180,11 @@ begin
             (LongWord(B[Off + 2]) shl 8) or B[Off + 3];
 end;
 
-constructor TSonyImage.LoadFromFile(const Path: string);
+constructor TSonyImage.LoadFromFile(const APath: string);
 var f: TFileStream; raw: array of Byte; dataSize, tagSize: LongWord; n: Int64;
 begin
   inherited Create;
+  Path := APath;
   f := TFileStream.Create(Path, fmOpenRead or fmShareDenyNone);
   try
     n := f.Size;
@@ -249,10 +259,10 @@ begin
   B[Off] := V shr 24; B[Off + 1] := V shr 16; B[Off + 2] := V shr 8; B[Off + 3] := V;
 end;
 
-procedure TSonyImage.SaveToFile(const Path: string);
+procedure TSonyImage.SaveToFile(const FileName: string);
 var hdr: array[0..83] of Byte; f: TFileStream; tmp: string; n: Integer;
 begin
-  tmp := Path + '.saving';
+  tmp := FileName + '.saving';
   f := TFileStream.Create(tmp, fmCreate);
   try
     if IsDC42 then
@@ -287,10 +297,29 @@ begin
   finally
     f.Free;
   end;
-  if FileExists(Path) and not DeleteFile(Path) then
-    raise ESonyDisk.CreateFmt('cannot replace %s', [Path]);
-  if not RenameFile(tmp, Path) then
-    raise ESonyDisk.CreateFmt('cannot rename %s to %s', [tmp, Path]);
+  if FileExists(FileName) and not DeleteFile(FileName) then
+    raise ESonyDisk.CreateFmt('cannot replace %s', [FileName]);
+  if not RenameFile(tmp, FileName) then
+    raise ESonyDisk.CreateFmt('cannot rename %s to %s', [tmp, FileName]);
+  if FileName = Path then Dirty := False;
+end;
+
+constructor TSonyImage.CreateBlank(ASides: Integer; const AName: string);
+begin
+  inherited Create;
+  Name := AName;
+  IsDC42 := True;
+  if ASides = 2 then
+  begin
+    Encoding := 1; Format := $22;            { 800K GCR, two-sided }
+  end
+  else
+  begin
+    ASides := 1; Encoding := 0; Format := 2; { 400K GCR, one-sided }
+  end;
+  SetLength(Data, ASides * BLOCKS_PER_SIDE * BYTES_PER_SECTOR);
+  SetLength(Tags, ASides * BLOCKS_PER_SIDE * TAG_BYTES);
+  Dirty := True;
 end;
 
 constructor TSonyImage.CreateTwiggy;
@@ -339,6 +368,7 @@ begin
   if not Result then Exit;
   Move(Buf[0], Data[Block * BYTES_PER_SECTOR], BYTES_PER_SECTOR);
   if Length(Tags) > 0 then Move(Tag[0], Tags[Block * TAG_BYTES], TAG_BYTES);
+  Dirty := True;
 end;
 
 end.
