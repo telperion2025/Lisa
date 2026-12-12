@@ -68,13 +68,18 @@ build/cpubench: pascal/tests/cpubench.pas $(SRC)/m68k.pas | build
 # address registers.
 MUSASHI_SRC := $(MUSASHI)/m68kcpu.c $(MUSASHI)/m68kops.c $(MUSASHI)/softfloat/softfloat.c
 MUSASHI_EXC := -DM68K_EMULATE_TRACE=M68K_OPT_ON -DM68K_EMULATE_ADDRESS_ERROR=M68K_OPT_ON
-build/musashi_vectors: pascal/tests/musashi_vectors.c | build
+
+# m68kops.c/.h are generated (and git-ignored), so a fresh clone makes them here.
+$(MUSASHI)/m68kops.c $(MUSASHI)/m68kops.h &: $(MUSASHI)/m68kmake.c $(MUSASHI)/m68k_in.c | build
+	$(CC) -O2 -o build/m68kmake $(MUSASHI)/m68kmake.c
+	build/m68kmake $(MUSASHI) $(MUSASHI)/m68k_in.c || { rm -f $(MUSASHI)/m68kops.[ch]; exit 1; }
+build/musashi_vectors: pascal/tests/musashi_vectors.c $(MUSASHI)/m68kops.c | build
 	$(CC) -O2 -I$(MUSASHI) $(MUSASHI_EXC) -o $@ $< $(MUSASHI_SRC) -lm
 
-build/musashi_dasm: pascal/tests/musashi_dasm.c | build
+build/musashi_dasm: pascal/tests/musashi_dasm.c $(MUSASHI)/m68kops.c | build
 	$(CC) -O2 -I$(MUSASHI) -o $@ $< $(MUSASHI_SRC) $(MUSASHI)/m68kdasm.c -lm
 
-build/musashi_vectors_exc: pascal/tests/musashi_vectors.c | build
+build/musashi_vectors_exc: pascal/tests/musashi_vectors.c $(MUSASHI)/m68kops.c | build
 	$(CC) -O2 -I$(MUSASHI) $(MUSASHI_EXC) -DVECTORS_EXC -o $@ $< $(MUSASHI_SRC) -lm
 
 # CPU check: random vectors over all opcodes, then 20,000 per instruction line.
