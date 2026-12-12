@@ -1,0 +1,1369 @@
+{UStacks2: the stack's data, its pictures, and drawing a card}
+
+{$S SStkData}
+
+TYPE
+    TCharArr = PACKED ARRAY [1..maxEdit] OF CHAR;
+    TCharPtr = ^TCharArr;
+    TPoolArr = PACKED ARRAY [1..paintPool] OF 0..255;
+    TPoolPtr = ^TPoolArr;
+
+CONST
+    {part flags}
+    fVisible    = 1;
+    fShowName   = 2;
+    fAutoHi     = 4;
+    fHilite     = 8;
+    fLocked     = 16;
+    fLines      = 32;
+
+    {character style bits, as Quill keeps them}
+    bClassic    = 8;
+    bBold       = 16;
+    bItalic     = 32;
+    bUnder      = 64;
+
+    chCR        = 13;
+    maxFLines   = 80;
+
+VAR
+    offPort:    GrafPort;   {draws into a picture's bits}
+    bitOf:      ARRAY [0..7] OF INTEGER;
+    stackH:     ARRAY [1..1200] OF INTEGER;     {the paint bucket's seeds}
+    stackV:     ARRAY [1..1200] OF INTEGER;
+    fbuf:       TCharArr;   {a field's text, read for drawing or searching}
+    fbufLen:    INTEGER;
+
+    {the lines of the field last laid out}
+    flN:        INTEGER;
+    flS:        ARRAY [1..maxFLines] OF INTEGER;    {first character}
+    flL:        ARRAY [1..maxFLines] OF INTEGER;    {characters, less an ending return}
+    flH:        INTEGER;    {line height}
+    flA:        INTEGER;    {ascent}
+
+    fontSt:     INTEGER;
+    fAsc:       INTEGER;
+    fDesc:      INTEGER;
+    fLead:      INTEGER;
+
+    clipSave:   RgnHandle;  {the clipping a field's drawing restores}
+    run:        TStkRun;    {the interpreter's state}
+    gWin:       TStkWindow; {the stack the interpreter works on}
+
+
+{---------------------------------------------------------------- strings}
+
+PROCEDURE SClear(VAR s: TStr);
+BEGIN
+    s.len := 0;
+END;
+
+
+PROCEDURE SAddCh(VAR s: TStr; c: CHAR);
+BEGIN
+    IF s.len < maxStr THEN
+        BEGIN
+        s.len := s.len + 1;
+        s.c[s.len] := c;
+        END;
+END;
+
+
+PROCEDURE SAddLit(VAR s: TStr; t: S255);
+    VAR i: INTEGER;
+BEGIN
+    FOR i := 1 TO LENGTH(t) DO
+        SAddCh(s, t[i]);
+END;
+
+
+PROCEDURE SLit(VAR s: TStr; t: S255);
+BEGIN
+    s.len := 0;
+    SAddLit(s, t);
+END;
+
+
+PROCEDURE SAddS(VAR s: TStr; VAR t: TStr);
+    VAR i: INTEGER;
+BEGIN
+    FOR i := 1 TO t.len DO
+        SAddCh(s, t.c[i]);
+END;
+
+
+FUNCTION UpC(c: CHAR): CHAR;
+BEGIN
+    IF (c >= 'a') AND (c <= 'z') THEN
+        UpC := CHR(ORD(c) - 32)
+    ELSE
+        UpC := c;
+END;
+
+
+FUNCTION SEqCI(VAR a, b: TStr): BOOLEAN;
+    VAR i: INTEGER;
+BEGIN
+    SEqCI := FALSE;
+    IF a.len <> b.len THEN EXIT(SEqCI);
+    FOR i := 1 TO a.len DO
+        IF UpC(a.c[i]) <> UpC(b.c[i]) THEN EXIT(SEqCI);
+    SEqCI := TRUE;
+END;
+
+
+FUNCTION SEqLit(VAR a: TStr; t: S255): BOOLEAN;
+    VAR i: INTEGER;
+BEGIN
+    SEqLit := FALSE;
+    IF a.len <> LENGTH(t) THEN EXIT(SEqLit);
+    FOR i := 1 TO a.len DO
+        IF UpC(a.c[i]) <> UpC(t[i]) THEN EXIT(SEqLit);
+    SEqLit := TRUE;
+END;
+
+
+PROCEDURE SAddInt(VAR s: TStr; n: LONGINT);
+    VAR d:  ARRAY [1..12] OF CHAR;
+        i:  INTEGER;
+BEGIN
+    IF n < 0 THEN
+        BEGIN
+        SAddCh(s, '-');
+        n := -n;
+        END;
+    i := 0;
+    REPEAT
+        i := i + 1;
+        d[i] := CHR(ORD('0') + n MOD 10);
+        n := n DIV 10;
+    UNTIL n = 0;
+    WHILE i > 0 DO
+        BEGIN
+        SAddCh(s, d[i]);
+        i := i - 1;
+        END;
+END;
+
+
+FUNCTION IsDig(c: CHAR): BOOLEAN;
+BEGIN
+    IsDig := (c >= '0') AND (c <= '9');
+END;
+
+
+{The number s holds, if it holds one (spaces around it are allowed)}
+FUNCTION SToNum(VAR s: TStr; VAR v: REAL): BOOLEAN;
+    VAR i, n: INTEGER;
+        neg, any, more: BOOLEAN;
+        f:  REAL;
+BEGIN
+    SToNum := FALSE;
+    v := 0;
+    n := s.len;
+    i := 1;
+    more := i <= n;
+    WHILE more DO
+        IF s.c[i] = ' ' THEN
+            BEGIN
+            i := i + 1;
+            more := i <= n;
+            END
+        ELSE
+            more := FALSE;
+    more := n >= i;
+    WHILE more DO
+        IF s.c[n] = ' ' THEN
+            BEGIN
+            n := n - 1;
+            more := n >= i;
+            END
+        ELSE
+            more := FALSE;
+    IF i > n THEN EXIT(SToNum);
+    neg := FALSE;
+    IF s.c[i] = '-' THEN
+        BEGIN
+        neg := TRUE;
+        i := i + 1;
+        END
+    ELSE IF s.c[i] = '+' THEN
+        i := i + 1;
+    any := FALSE;
+    more := i <= n;
+    WHILE more DO
+        IF IsDig(s.c[i]) THEN
+            BEGIN
+            v := v * 10 + (ORD(s.c[i]) - ORD('0'));
+            any := TRUE;
+            i := i + 1;
+            more := i <= n;
+            END
+        ELSE
+            more := FALSE;
+    IF i <= n THEN
+        IF s.c[i] = '.' THEN
+            BEGIN
+            i := i + 1;
+            f := 1;
+            more := i <= n;
+            WHILE more DO
+                IF IsDig(s.c[i]) THEN
+                    BEGIN
+                    f := f / 10;
+                    v := v + f * (ORD(s.c[i]) - ORD('0'));
+                    any := TRUE;
+                    i := i + 1;
+                    more := i <= n;
+                    END
+                ELSE
+                    more := FALSE;
+            END;
+    IF (i <= n) OR NOT any THEN EXIT(SToNum);
+    IF neg THEN v := -v;
+    SToNum := TRUE;
+END;
+
+
+PROCEDURE NumToS(v: REAL; VAR s: TStr);
+    VAR a, scale: REAL;
+        n, ip, fp: LONGINT;
+        dp, i: INTEGER;
+        fd: ARRAY [0..7] OF CHAR;
+BEGIN
+    SClear(s);
+    a := ABS(v);
+    IF a >= 2.0E9 THEN
+        BEGIN
+        SLit(s, 'INF');
+        EXIT(NumToS);
+        END;
+    dp := 6;
+    scale := 1000000;
+    WHILE (dp > 0) AND (a * scale >= 2.0E9) DO
+        BEGIN
+        dp := dp - 1;
+        scale := scale / 10;
+        END;
+    n := ROUND(a * scale);
+    ip := TRUNC(n / scale);
+    fp := n - ROUND(ip * scale);
+    IF (v < 0) AND (n > 0) THEN SAddCh(s, '-');
+    SAddInt(s, ip);
+    FOR i := dp DOWNTO 1 DO
+        BEGIN
+        fd[i] := CHR(ORD('0') + fp MOD 10);
+        fp := fp DIV 10;
+        END;
+    fd[0] := '.';
+    WHILE (dp > 0) AND (fd[dp] = '0') DO dp := dp - 1;
+    IF dp > 0 THEN
+        FOR i := 0 TO dp DO SAddCh(s, fd[i]);
+END;
+
+
+{---------------------------------------------------------------- the text pool}
+
+FUNCTION TextIdx(win: TStkWindow; k1, k2: INTEGER): INTEGER;
+    VAR core: TStkCore;
+        i:    INTEGER;
+BEGIN
+    TextIdx := 0;
+    core := win.core;
+    FOR i := 1 TO core.nTexts DO
+        IF (core.text[i].k1 = k1) AND (core.text[i].k2 = k2) THEN
+            BEGIN
+            TextIdx := i;
+            EXIT(TextIdx);
+            END;
+END;
+
+
+PROCEDURE DelTextAt(win: TStkWindow; t: INTEGER);
+    VAR core:   TStkCore;
+        pool:   TStkText;
+        i, off, n: INTEGER;
+BEGIN
+    core := win.core;
+    pool := win.tPool;
+    off := core.text[t].off;
+    n := core.text[t].len;
+    FOR i := off + n TO core.textUsed DO
+        pool.c[i - n] := pool.c[i];
+    core.textUsed := core.textUsed - n;
+    FOR i := t TO core.nTexts - 1 DO
+        core.text[i] := core.text[i + 1];
+    core.nTexts := core.nTexts - 1;
+    FOR i := 1 TO core.nTexts DO
+        IF core.text[i].off > off THEN
+            core.text[i].off := core.text[i].off - n;
+END;
+
+
+{Keep n characters from src as text (k1, k2); FALSE if the pool is full}
+FUNCTION PutText(win: TStkWindow; k1, k2: INTEGER; src: TCharPtr; n: INTEGER): BOOLEAN;
+    VAR core:   TStkCore;
+        dst:    TCharPtr;
+        t, i, off: INTEGER;
+BEGIN
+    PutText := TRUE;
+    t := TextIdx(win, k1, k2);
+    IF t > 0 THEN DelTextAt(win, t);
+    IF n <= 0 THEN EXIT(PutText);
+    core := win.core;
+    IF (core.textUsed + n > textPool) OR (core.nTexts >= maxTexts) THEN
+        BEGIN
+        PutText := FALSE;
+        EXIT(PutText);
+        END;
+    off := core.textUsed + 1;
+    {$H-} dst := @win.tPool.c; {$H+}
+    FOR i := 1 TO n DO
+        dst^[off + i - 1] := src^[i];
+    core.textUsed := core.textUsed + n;
+    core.nTexts := core.nTexts + 1;
+    t := core.nTexts;
+    core.text[t].k1 := k1;
+    core.text[t].k2 := k2;
+    core.text[t].off := off;
+    core.text[t].len := n;
+END;
+
+
+PROCEDURE GetTextP(win: TStkWindow; k1, k2: INTEGER; dst: TCharPtr; max: INTEGER;
+                   VAR n: INTEGER);
+    VAR core:   TStkCore;
+        src:    TCharPtr;
+        t, i, off: INTEGER;
+BEGIN
+    n := 0;
+    t := TextIdx(win, k1, k2);
+    IF t = 0 THEN EXIT(GetTextP);
+    core := win.core;
+    off := core.text[t].off;
+    n := core.text[t].len;
+    IF n > max THEN n := max;
+    {$H-} src := @win.tPool.c; {$H+}
+    FOR i := 1 TO n DO
+        dst^[i] := src^[off + i - 1];
+END;
+
+
+PROCEDURE GetStr(win: TStkWindow; k1, k2: INTEGER; VAR s: TStr);
+    VAR n: INTEGER;
+BEGIN
+    GetTextP(win, k1, k2, @s.c, maxStr, n);
+    s.len := n;
+END;
+
+
+FUNCTION PutStr(win: TStkWindow; k1, k2: INTEGER; VAR s: TStr): BOOLEAN;
+BEGIN
+    PutStr := PutText(win, k1, k2, @s.c, s.len);
+END;
+
+
+{Remove every text of owner k1; with k2 >= 0, only slots of that value mod 4
+ at or above k2}
+PROCEDURE DelOwner(win: TStkWindow; k1, k2: INTEGER);
+    VAR t: INTEGER;
+        core: TStkCore;
+BEGIN
+    t := 1;
+    core := win.core;
+    WHILE t <= core.nTexts DO
+        IF (core.text[t].k1 = k1) AND ((k2 < 0) OR (core.text[t].k2 = k2)) THEN
+            DelTextAt(win, t)
+        ELSE
+            t := t + 1;
+END;
+
+
+{---------------------------------------------------------------- pictures}
+
+PROCEDURE InitTables;
+    VAR i, k: INTEGER;
+BEGIN
+    k := 128;
+    FOR i := 0 TO 7 DO
+        BEGIN
+        bitOf[i] := k;
+        k := k DIV 2;
+        END;
+END;
+
+
+FUNCTION BitsPtr(b: TStkBits): TBitPtr;
+BEGIN
+    {$H-} BitsPtr := @b.bits; {$H+}
+END;
+
+
+FUNCTION GetBit(p: TBitPtr; h, v: INTEGER): INTEGER;
+BEGIN
+    IF (h < 0) OR (h >= cardW) OR (v < 0) OR (v >= cardH) THEN
+        GetBit := 0
+    ELSE IF ODD(p^[v * rowB + h DIV 8] DIV bitOf[h MOD 8]) THEN
+        GetBit := 1
+    ELSE
+        GetBit := 0;
+END;
+
+
+PROCEDURE PutBit(p: TBitPtr; h, v, value: INTEGER);
+    VAR i, b: INTEGER;
+BEGIN
+    i := v * rowB + h DIV 8;
+    b := p^[i];
+    IF ODD(b DIV bitOf[h MOD 8]) THEN
+        BEGIN
+        IF value = 0 THEN p^[i] := b - bitOf[h MOD 8];
+        END
+    ELSE IF value <> 0 THEN
+        p^[i] := b + bitOf[h MOD 8];
+END;
+
+
+PROCEDURE ClearBits(b: TStkBits);
+    VAR p: TBitPtr;
+        i: INTEGER;
+BEGIN
+    p := BitsPtr(b);
+    FOR i := 0 TO bitBytes - 1 DO p^[i] := 0;
+END;
+
+
+PROCEDURE BitsMap(b: TStkBits; VAR bm: BitMap);
+BEGIN
+    bm.baseAddr := QDPtr(BitsPtr(b));
+    bm.rowBytes := rowB;
+    SetRect(bm.bounds, 0, 0, cardW, cardH);
+END;
+
+
+{Draw into a picture with QuickDraw: BeginPicDraw, the drawing, EndPicDraw.
+ Nothing in between may allocate from the document's heap.}
+PROCEDURE BeginPicDraw(b: TStkBits; VAR savePort: GrafPtr);
+    VAR bm: BitMap;
+        r:  Rect;
+BEGIN
+    GetPort(savePort);
+    SetPort(@offPort);
+    BitsMap(b, bm);
+    SetPortBits(bm);
+    SetRect(r, 0, 0, cardW, cardH);
+    offPort.portRect := r;
+    RectRgn(offPort.visRgn, r);
+    ClipRect(r);
+    PenNormal;
+END;
+
+
+PROCEDURE EndPicDraw(savePort: GrafPtr);
+BEGIN
+    SetPort(savePort);
+END;
+
+
+PROCEDURE PatOf(cmd: INTEGER; VAR pat: Pattern);
+BEGIN
+    CASE cmd OF
+        skDkGray: pat := dkGray;
+        skGray:   pat := gray;
+        skLtGray: pat := ltGray;
+        skWhite:  pat := white;
+        OTHERWISE pat := black;
+        END;
+END;
+
+
+{Pack a picture into the paint pool, after what is used; FALSE if it does
+ not fit.  A blank picture packs to nothing.}
+FUNCTION PackPic(win: TStkWindow; b: TStkBits; VAR off, len: INTEGER): BOOLEAN;
+    VAR src:    TBitPtr;
+        dst:    TPoolPtr;
+        core:   TStkCore;
+        i, j, n, k, w: INTEGER;
+        blank, more: BOOLEAN;
+BEGIN
+    PackPic := TRUE;
+    off := 0;
+    len := 0;
+    src := BitsPtr(b);
+    blank := TRUE;
+    FOR i := 0 TO bitBytes - 1 DO
+        IF src^[i] <> 0 THEN blank := FALSE;
+    IF blank THEN EXIT(PackPic);
+    core := win.core;
+    w := core.paintUsed + 1;
+    {$H-} dst := @win.pPool.b; {$H+}
+    i := 0;
+    WHILE i < bitBytes DO
+        BEGIN
+        {a run of one byte value?}
+        j := i + 1;
+        more := j < bitBytes;
+        WHILE more DO
+            IF (src^[j] = src^[i]) AND (j - i < 129) THEN
+                BEGIN
+                j := j + 1;
+                more := j < bitBytes;
+                END
+            ELSE
+                more := FALSE;
+        n := j - i;
+        IF n >= 3 THEN
+            BEGIN
+            IF w + 1 > paintPool THEN
+                BEGIN
+                PackPic := FALSE;
+                EXIT(PackPic);
+                END;
+            dst^[w] := 126 + n;         {128 .. 255 for 2 .. 129}
+            dst^[w + 1] := src^[i];
+            w := w + 2;
+            i := j;
+            END
+        ELSE
+            BEGIN
+            {literal bytes until a run of three begins}
+            j := i;
+            more := TRUE;
+            WHILE more DO
+                BEGIN
+                j := j + 1;
+                IF (j >= bitBytes) OR (j - i >= 128) THEN
+                    more := FALSE
+                ELSE IF j + 2 < bitBytes THEN
+                    IF (src^[j] = src^[j + 1]) AND (src^[j] = src^[j + 2]) THEN
+                        more := FALSE;
+                END;
+            n := j - i;
+            IF w + n > paintPool THEN
+                BEGIN
+                PackPic := FALSE;
+                EXIT(PackPic);
+                END;
+            dst^[w] := n - 1;           {0 .. 127 for 1 .. 128}
+            FOR k := 0 TO n - 1 DO
+                dst^[w + 1 + k] := src^[i + k];
+            w := w + n + 1;
+            i := j;
+            END;
+        END;
+    off := core.paintUsed + 1;
+    len := w - off;
+    core.paintUsed := w - 1;
+END;
+
+
+PROCEDURE UnpackPic(win: TStkWindow; off, len: INTEGER; b: TStkBits);
+    VAR dst:    TBitPtr;
+        src:    TPoolPtr;
+        i, o, n, k, v: INTEGER;
+BEGIN
+    ClearBits(b);
+    IF len <= 0 THEN EXIT(UnpackPic);
+    dst := BitsPtr(b);
+    {$H-} src := @win.pPool.b; {$H+}
+    i := off;
+    o := 0;
+    WHILE (i < off + len) AND (o < bitBytes) DO
+        BEGIN
+        n := src^[i];
+        IF n >= 128 THEN
+            BEGIN
+            v := src^[i + 1];
+            FOR k := 1 TO n - 126 DO
+                IF o < bitBytes THEN
+                    BEGIN
+                    dst^[o] := v;
+                    o := o + 1;
+                    END;
+            i := i + 2;
+            END
+        ELSE
+            BEGIN
+            FOR k := 1 TO n + 1 DO
+                IF o < bitBytes THEN
+                    BEGIN
+                    dst^[o] := src^[i + k];
+                    o := o + 1;
+                    END;
+            i := i + n + 2;
+            END;
+        END;
+END;
+
+
+{Remove a packed picture from the paint pool}
+PROCEDURE DelPaint(win: TStkWindow; off, len: INTEGER);
+    VAR core:   TStkCore;
+        p:      TPoolPtr;
+        i:      INTEGER;
+BEGIN
+    IF len <= 0 THEN EXIT(DelPaint);
+    core := win.core;
+    {$H-} p := @win.pPool.b; {$H+}
+    FOR i := off + len TO core.paintUsed DO
+        p^[i - len] := p^[i];
+    core.paintUsed := core.paintUsed - len;
+    FOR i := 1 TO core.nCards DO
+        IF core.card[i].pOff > off THEN
+            core.card[i].pOff := core.card[i].pOff - len;
+    FOR i := 1 TO core.nBgs DO
+        IF core.bg[i].pOff > off THEN
+            core.bg[i].pOff := core.bg[i].pOff - len;
+END;
+
+
+{Pack the pictures shown, if they changed}
+PROCEDURE SavePics(win: TStkWindow);
+    VAR core:   TStkCore;
+        off, len, oOff, oLen, c: INTEGER;
+BEGIN
+    core := win.core;
+    IF win.cardDirty THEN
+        BEGIN
+        c := win.cur;
+        IF PackPic(win, win.cardBits, off, len) THEN
+            BEGIN
+            oOff := core.card[c].pOff;
+            oLen := core.card[c].pLen;
+            core.card[c].pOff := off;
+            core.card[c].pLen := len;
+            DelPaint(win, oOff, oLen);
+            END
+        ELSE
+            process.Stop(phFull);
+        win.cardDirty := FALSE;
+        END;
+    IF win.bgDirty THEN
+        BEGIN
+        c := win.shownBg;
+        IF PackPic(win, win.bgBits, off, len) THEN
+            BEGIN
+            oOff := core.bg[c].pOff;
+            oLen := core.bg[c].pLen;
+            core.bg[c].pOff := off;
+            core.bg[c].pLen := len;
+            DelPaint(win, oOff, oLen);
+            END
+        ELSE
+            process.Stop(phFull);
+        win.bgDirty := FALSE;
+        END;
+END;
+
+
+{Unpack the pictures of the card shown and its background}
+PROCEDURE LoadPics(win: TStkWindow; forceBg: BOOLEAN);
+    VAR core:   TStkCore;
+        c, g:   INTEGER;
+BEGIN
+    core := win.core;
+    c := win.cur;
+    UnpackPic(win, core.card[c].pOff, core.card[c].pLen, win.cardBits);
+    g := core.card[c].bg;
+    IF forceBg OR (g <> win.shownBg) THEN
+        BEGIN
+        UnpackPic(win, core.bg[g].pOff, core.bg[g].pLen, win.bgBits);
+        win.shownBg := g;
+        END;
+END;
+
+
+{---------------------------------------------------------------- cards and parts}
+
+FUNCTION CardIdx(win: TStkWindow; cid: INTEGER): INTEGER;
+    VAR core: TStkCore;
+        i:    INTEGER;
+BEGIN
+    CardIdx := 0;
+    core := win.core;
+    FOR i := 1 TO core.nCards DO
+        IF core.card[i].cid = cid THEN
+            BEGIN
+            CardIdx := i;
+            EXIT(CardIdx);
+            END;
+END;
+
+
+FUNCTION PartIdx(win: TStkWindow; pid: INTEGER): INTEGER;
+    VAR core: TStkCore;
+        i:    INTEGER;
+BEGIN
+    PartIdx := 0;
+    core := win.core;
+    FOR i := 1 TO core.nParts DO
+        IF core.part[i].pid = pid THEN
+            BEGIN
+            PartIdx := i;
+            EXIT(PartIdx);
+            END;
+END;
+
+
+{Is part i on the card at place c?}
+FUNCTION PartOn(win: TStkWindow; i, c: INTEGER): BOOLEAN;
+    VAR core: TStkCore;
+BEGIN
+    core := win.core;
+    IF core.part[i].layer = lyBg THEN
+        PartOn := core.part[i].owner = core.card[c].bg
+    ELSE
+        PartOn := core.part[i].owner = core.card[c].cid;
+END;
+
+
+{Part i's number among the parts of its kind in its layer, on the card shown}
+FUNCTION PartNum(win: TStkWindow; i: INTEGER): INTEGER;
+    VAR core: TStkCore;
+        j, n: INTEGER;
+BEGIN
+    core := win.core;
+    n := 0;
+    FOR j := 1 TO i DO
+        IF (core.part[j].kind = core.part[i].kind) AND (core.part[j].layer = core.part[i].layer) THEN
+            IF PartOn(win, j, win.cur) THEN
+                n := n + 1;
+    PartNum := n;
+END;
+
+
+{The n-th part of a kind in a layer on the card shown, or 0}
+FUNCTION NthPart(win: TStkWindow; kind, layer, n: INTEGER): INTEGER;
+    VAR core: TStkCore;
+        j, k: INTEGER;
+BEGIN
+    NthPart := 0;
+    core := win.core;
+    k := 0;
+    FOR j := 1 TO core.nParts DO
+        IF (core.part[j].kind = kind) AND (core.part[j].layer = layer) THEN
+            IF PartOn(win, j, win.cur) THEN
+                BEGIN
+                k := k + 1;
+                IF k = n THEN
+                    BEGIN
+                    NthPart := j;
+                    EXIT(NthPart);
+                    END;
+                END;
+END;
+
+
+{The part of a kind in a layer on the card shown with this name, or 0}
+FUNCTION PartNamed(win: TStkWindow; kind, layer: INTEGER; VAR name: TStr): INTEGER;
+    VAR core: TStkCore;
+        j, pid: INTEGER;
+        s:    TStr;
+BEGIN
+    PartNamed := 0;
+    core := win.core;
+    FOR j := 1 TO core.nParts DO
+        IF (core.part[j].kind = kind) AND (core.part[j].layer = layer) THEN
+            IF PartOn(win, j, win.cur) THEN
+                BEGIN
+                pid := core.part[j].pid;
+                GetStr(win, 3000 + pid, tsName, s);
+                IF SEqCI(s, name) THEN
+                    BEGIN
+                    PartNamed := j;
+                    EXIT(PartNamed);
+                    END;
+                core := win.core;
+                END;
+END;
+
+
+{A new part on the card shown (or its background); its place, or 0 if full}
+FUNCTION NewPart(win: TStkWindow; kind, layer: INTEGER): INTEGER;
+    VAR core: TStkCore;
+        n, k, pid: INTEGER;
+        p:    TPartRec;
+        s:    TStr;
+        ok:   BOOLEAN;
+BEGIN
+    NewPart := 0;
+    core := win.core;
+    IF core.nParts >= maxParts THEN EXIT(NewPart);
+    pid := core.nextPid;
+    core.nextPid := pid + 1;
+    p.pid := pid;
+    p.kind := kind;
+    p.layer := layer;
+    IF layer = lyBg THEN
+        p.owner := core.card[win.cur].bg
+    ELSE
+        p.owner := core.card[win.cur].cid;
+    k := core.nParts MOD 6;
+    IF kind = pkButton THEN
+        BEGIN
+        SetRect(p.r, 170 + 8 * k, 90 + 8 * k, 278 + 8 * k, 112 + 8 * k);
+        p.style := 4;
+        p.flags := fVisible + fShowName + fAutoHi;
+        p.font := 4 + bBold;
+        END
+    ELSE
+        BEGIN
+        SetRect(p.r, 120 + 8 * k, 60 + 8 * k, 320 + 8 * k, 140 + 8 * k);
+        p.style := 2;
+        p.flags := fVisible;
+        p.font := 4 + bClassic;
+        END;
+    n := core.nParts + 1;
+    core.nParts := n;
+    core.part[n] := p;
+    IF kind = pkButton THEN
+        BEGIN
+        SLit(s, 'New Button');
+        ok := PutStr(win, 3000 + pid, tsName, s);
+        END;
+    NewPart := n;
+END;
+
+
+PROCEDURE DelPartAt(win: TStkWindow; i: INTEGER);
+    VAR core: TStkCore;
+        j:    INTEGER;
+BEGIN
+    core := win.core;
+    DelOwner(win, 3000 + core.part[i].pid, -1);
+    core := win.core;
+    FOR j := i TO core.nParts - 1 DO
+        core.part[j] := core.part[j + 1];
+    core.nParts := core.nParts - 1;
+END;
+
+
+{A new card after place c, with background g; its place, or 0 if full}
+FUNCTION AddCard(win: TStkWindow; c, g: INTEGER): INTEGER;
+    VAR core: TStkCore;
+        j:    INTEGER;
+BEGIN
+    AddCard := 0;
+    core := win.core;
+    IF core.nCards >= maxCards THEN EXIT(AddCard);
+    FOR j := core.nCards DOWNTO c + 1 DO
+        core.card[j + 1] := core.card[j];
+    core.nCards := core.nCards + 1;
+    core.card[c + 1].cid := core.nextCid;
+    core.nextCid := core.nextCid + 1;
+    core.card[c + 1].bg := g;
+    core.card[c + 1].pOff := 0;
+    core.card[c + 1].pLen := 0;
+    AddCard := c + 1;
+END;
+
+
+{Remove the card at place c, with its parts, texts and picture}
+PROCEDURE DelCardAt(win: TStkWindow; c: INTEGER);
+    VAR core: TStkCore;
+        j, cid, i: INTEGER;
+BEGIN
+    core := win.core;
+    cid := core.card[c].cid;
+    DelPaint(win, core.card[c].pOff, core.card[c].pLen);
+    {its card parts}
+    i := 1;
+    core := win.core;
+    WHILE i <= core.nParts DO
+        IF (core.part[i].layer = lyCard) AND (core.part[i].owner = cid) THEN
+            BEGIN
+            DelPartAt(win, i);
+            core := win.core;
+            END
+        ELSE
+            i := i + 1;
+    DelOwner(win, 1000 + cid, -1);
+    {its texts in background fields}
+    core := win.core;
+    FOR i := 1 TO core.nParts DO
+        IF core.part[i].layer = lyBg THEN
+            BEGIN
+            DelOwner(win, 3000 + core.part[i].pid, tsText + 4 * cid);
+            core := win.core;
+            END;
+    FOR j := c TO core.nCards - 1 DO
+        core.card[j] := core.card[j + 1];
+    core.nCards := core.nCards - 1;
+END;
+
+
+{---------------------------------------------------------------- type}
+
+PROCEDURE UseSt(st: INTEGER);
+    VAR ts:     TTypeStyle;
+        info:   FontInfo;
+        fam, size: INTEGER;
+        face:   Style;
+BEGIN
+    IF st = fontSt THEN EXIT(UseSt);
+    fontSt := st;
+    size := st MOD 8 + 1;
+    IF ODD(st DIV bClassic) AND (size > 2) THEN fam := famClassic ELSE fam := famModern;
+    MakeTypeStyle(fam, size, [], ts);
+    SetQDTypeStyle(ts);
+    face := [];
+    IF ODD(st DIV bBold) THEN face := face + [bold];
+    IF ODD(st DIV bItalic) THEN face := face + [italic];
+    IF ODD(st DIV bUnder) THEN face := face + [underline];
+    TextFace(face);
+    GetFontInfo(info);
+    fAsc := info.ascent;
+    fDesc := info.descent;
+    fLead := info.leading;
+    IF fLead < 1 THEN fLead := 1;
+END;
+
+
+PROCEDURE PlainFont;
+BEGIN
+    SetQDTypeStyle(sysTypeStyle);
+    TextFace([]);
+    fontSt := -1;
+END;
+
+
+{---------------------------------------------------------------- coordinates}
+
+PROCEDURE ToPort(r: Rect; VAR q: Rect);
+    VAR lr: LRect;
+BEGIN
+    SetLRect(lr, r.left, r.top, r.right, r.bottom);
+    thePad.LRectToRect(lr, q);
+END;
+
+
+PROCEDURE PtToPort(h, v: INTEGER; VAR q: Point);
+    VAR lp: LPoint;
+BEGIN
+    SetLPt(lp, h, v);
+    thePad.LPtToPt(lp, q);
+END;
+
+
+{---------------------------------------------------------------- fields}
+
+{Lay out n characters of p in a field's rectangle r, in font st}
+PROCEDURE FLayout(p: TCharPtr; n: INTEGER; r: Rect; st: INTEGER);
+    VAR pos, i, w, cw, brk, last, next, avail: INTEGER;
+        c:  CHAR;
+BEGIN
+    UseSt(st);
+    flH := fAsc + fDesc + fLead;
+    flA := fAsc;
+    flN := 0;
+    avail := r.right - r.left - 8;
+    pos := 1;
+    WHILE (pos <= n + 1) AND (flN < maxFLines) DO
+        BEGIN
+        i := pos;
+        w := 0;
+        brk := 0;
+        next := 0;
+        last := 0;
+        WHILE (next = 0) AND (i <= n) DO
+            BEGIN
+            c := p^[i];
+            IF ORD(c) = chCR THEN
+                BEGIN
+                last := i - 1;
+                next := i + 1;
+                END
+            ELSE
+                BEGIN
+                cw := CharWidth(c);
+                IF (w + cw > avail) AND (i > pos) THEN
+                    BEGIN
+                    IF brk > 0 THEN
+                        BEGIN
+                        last := brk;
+                        next := brk + 1;
+                        END
+                    ELSE
+                        BEGIN
+                        last := i - 1;
+                        next := i;
+                        END;
+                    END
+                ELSE
+                    BEGIN
+                    IF c = ' ' THEN brk := i;
+                    w := w + cw;
+                    i := i + 1;
+                    END;
+                END;
+            END;
+        IF next = 0 THEN
+            BEGIN
+            last := n;
+            next := n + 2;
+            END;
+        flN := flN + 1;
+        flS[flN] := pos;
+        flL[flN] := last - pos + 1;
+        pos := next;
+        END;
+END;
+
+
+{The line holding insertion point pos, in the field last laid out}
+FUNCTION FLineOf(pos: INTEGER): INTEGER;
+    VAR i, l: INTEGER;
+BEGIN
+    l := 1;
+    FOR i := 1 TO flN DO
+        IF flS[i] - 1 <= pos THEN l := i;
+    FLineOf := l;
+END;
+
+
+{The insertion point nearest to (h, v) in the field last laid out}
+FUNCTION FPosAt(p: TCharPtr; r: Rect; h, v: INTEGER): INTEGER;
+    VAR l, x, k, cw: INTEGER;
+BEGIN
+    l := (v - r.top - 2) DIV flH + 1;
+    IF l < 1 THEN l := 1;
+    IF l > flN THEN l := flN;
+    x := r.left + 4;
+    k := flS[l];
+    WHILE k < flS[l] + flL[l] DO
+        BEGIN
+        cw := CharWidth(p^[k]);
+        IF x + cw DIV 2 > h THEN
+            BEGIN
+            FPosAt := k - 1;
+            EXIT(FPosAt);
+            END;
+        x := x + cw;
+        k := k + 1;
+        END;
+    FPosAt := k - 1;
+END;
+
+
+{Read a field's text, on the card at place c, into fbuf}
+PROCEDURE ReadFld(win: TStkWindow; i, c: INTEGER);
+    VAR core: TStkCore;
+        k2, n: INTEGER;
+BEGIN
+    core := win.core;
+    k2 := tsText;
+    IF core.part[i].layer = lyBg THEN
+        k2 := tsText + 4 * core.card[c].cid;
+    GetTextP(win, 3000 + core.part[i].pid, k2, @fbuf, maxEdit, n);
+    fbufLen := n;
+END;
+
+
+FUNCTION FldKey2(win: TStkWindow; i, c: INTEGER): INTEGER;
+    VAR core: TStkCore;
+BEGIN
+    core := win.core;
+    IF core.part[i].layer = lyBg THEN
+        FldKey2 := tsText + 4 * core.card[c].cid
+    ELSE
+        FldKey2 := tsText;
+END;
+
+
+{---------------------------------------------------------------- drawing}
+
+PROCEDURE DrawName(VAR s: TStr; r: Rect; st: INTEGER; center: BOOLEAN);
+    VAR w, x, y, n: INTEGER;
+        q:  Point;
+BEGIN
+    IF s.len = 0 THEN EXIT(DrawName);
+    UseSt(st);
+    n := s.len;
+    w := TextWidth(@s.c, 0, n);
+    WHILE (n > 0) AND (w > r.right - r.left - 4) DO
+        BEGIN
+        n := n - 1;
+        w := TextWidth(@s.c, 0, n);
+        END;
+    IF center THEN
+        x := r.left + (r.right - r.left - w) DIV 2
+    ELSE
+        x := r.left;
+    y := r.top + (r.bottom - r.top + fAsc - fDesc) DIV 2;
+    PtToPort(x, y, q);
+    MoveTo(q.h, q.v);
+    DrawText(@s.c, 0, n);
+END;
+
+
+PROCEDURE DrawBtn(win: TStkWindow; i: INTEGER);
+    VAR core:   TStkCore;
+        p:      TPartRec;
+        r, q, b: Rect;
+        s:      TStr;
+        hi:     BOOLEAN;
+BEGIN
+    core := win.core;
+    p := core.part[i];
+    IF NOT ODD(p.flags DIV fVisible) THEN EXIT(DrawBtn);
+    hi := ODD(p.flags DIV fHilite);
+    r := p.r;
+    ToPort(r, q);
+    PenNormal;
+    SClear(s);
+    IF ODD(p.flags DIV fShowName) THEN
+        GetStr(win, 3000 + p.pid, tsName, s);
+    CASE p.style OF
+        1:  EraseRect(q);
+        2:  BEGIN EraseRect(q); FrameRect(q); END;
+        3:  BEGIN
+            EraseRect(q);
+            FrameRect(q);
+            MoveTo(q.left + 2, q.bottom);  LineTo(q.right, q.bottom);
+            MoveTo(q.right, q.top + 2);    LineTo(q.right, q.bottom);
+            END;
+        4:  BEGIN EraseRoundRect(q, 14, 10); FrameRoundRect(q, 14, 10); END;
+        5, 6:
+            BEGIN
+            SetRect(b, r.left + 2, (r.top + r.bottom) DIV 2 - 5,
+                       r.left + 14, (r.top + r.bottom) DIV 2 + 5);
+            ToPort(b, q);
+            EraseRect(q);
+            IF p.style = 5 THEN
+                BEGIN
+                FrameRect(q);
+                IF hi THEN
+                    BEGIN
+                    MoveTo(q.left, q.top);  LineTo(q.right - 1, q.bottom - 1);
+                    MoveTo(q.right - 1, q.top);  LineTo(q.left, q.bottom - 1);
+                    END;
+                END
+            ELSE
+                BEGIN
+                FrameOval(q);
+                IF hi THEN
+                    BEGIN
+                    InsetRect(q, 3, 2);
+                    PaintOval(q);
+                    END;
+                END;
+            r.left := r.left + 18;
+            DrawName(s, r, p.font, FALSE);
+            EXIT(DrawBtn);
+            END;
+        OTHERWISE ;
+        END;
+    DrawName(s, r, p.font, TRUE);
+    IF hi THEN
+        BEGIN
+        r := p.r;
+        InsetRect(r, 1, 1);
+        ToPort(r, q);
+        IF p.style = 4 THEN InvertRoundRect(q, 14, 10) ELSE InvertRect(q);
+        END;
+END;
+
+
+PROCEDURE DrawFld(win: TStkWindow; i: INTEGER);
+    VAR core:   TStkCore;
+        p:      TPartRec;
+        r, q:   Rect;
+        src:    TCharPtr;
+        n, l, y, x, k: INTEGER;
+        a, b:   Point;
+        focused: BOOLEAN;
+        box:    Rect;
+BEGIN
+    core := win.core;
+    p := core.part[i];
+    IF NOT ODD(p.flags DIV fVisible) THEN EXIT(DrawFld);
+    r := p.r;
+    ToPort(r, q);
+    PenNormal;
+    CASE p.style OF
+        1:  EraseRect(q);
+        2:  BEGIN EraseRect(q); FrameRect(q); END;
+        3:  BEGIN
+            EraseRect(q);
+            FrameRect(q);
+            MoveTo(q.left + 2, q.bottom);  LineTo(q.right, q.bottom);
+            MoveTo(q.right, q.top + 2);    LineTo(q.right, q.bottom);
+            END;
+        OTHERWISE ;
+        END;
+    focused := win.typeIn = p.pid;
+    IF focused THEN
+        BEGIN
+        {$H-} src := @win.edit.c; {$H+}
+        n := win.edit.len;
+        END
+    ELSE
+        BEGIN
+        ReadFld(win, i, win.cur);
+        src := @fbuf;
+        n := fbufLen;
+        END;
+    FLayout(src, n, r, p.font);
+    y := r.top + 2;
+    {clip to the field}
+    InsetRect(q, 1, 1);
+    GetClip(clipSave);
+    box := clipSave^^.rgnBBox;
+    IF SectRect(q, box, q) THEN ;
+    ClipRect(q);
+    FOR l := 1 TO flN DO
+        BEGIN
+        IF ODD(p.flags DIV fLines) THEN
+            BEGIN
+            PenPat(gray);
+            PtToPort(r.left + 2, y + flH - 1, a);
+            PtToPort(r.right - 2, y + flH - 1, b);
+            MoveTo(a.h, a.v);
+            LineTo(b.h, b.v);
+            PenNormal;
+            END;
+        IF flL[l] > 0 THEN
+            BEGIN
+            PtToPort(r.left + 4, y + flA, a);
+            MoveTo(a.h, a.v);
+            DrawText(QDPtr(src), flS[l] - 1, flL[l]);
+            END;
+        y := y + flH;
+        END;
+    {what Find found}
+    IF win.foundPid = p.pid THEN
+        BEGIN
+        l := FLineOf(win.foundPos);
+        x := r.left + 4 + TextWidth(QDPtr(src), flS[l] - 1, win.foundPos - flS[l] + 1);
+        k := TextWidth(QDPtr(src), win.foundPos, win.foundLen);
+        y := r.top + 2 + (l - 1) * flH;
+        SetRect(q, x - 1, y, x + k + 1, y + flH);
+        ToPort(q, q);
+        FrameRect(q);
+        END;
+    {the insertion point}
+    IF focused AND (win.mode = 0) THEN
+        BEGIN
+        l := FLineOf(win.caret);
+        x := r.left + 4 + TextWidth(QDPtr(src), flS[l] - 1, win.caret - flS[l] + 1);
+        y := r.top + 2 + (l - 1) * flH;
+        PtToPort(x, y + 1, a);
+        PtToPort(x, y + flH - 1, b);
+        MoveTo(a.h, a.v);
+        LineTo(b.h, b.v);
+        END;
+    SetClip(clipSave);
+END;
+
+
+{The parts of one layer on the card shown}
+PROCEDURE DrawLayer(win: TStkWindow; layer: INTEGER);
+    VAR core: TStkCore;
+        i, n: INTEGER;
+BEGIN
+    core := win.core;
+    n := core.nParts;
+    FOR i := 1 TO n DO
+        BEGIN
+        core := win.core;
+        IF core.part[i].layer = layer THEN
+            IF PartOn(win, i, win.cur) THEN
+                IF core.part[i].kind = pkButton THEN
+                    DrawBtn(win, i)
+                ELSE
+                    DrawFld(win, i);
+        END;
+END;
+
+
+{The card shown: background picture and parts, then card picture and parts}
+PROCEDURE DrawCardImg(win: TStkWindow);
+    VAR bm:     BitMap;
+        r, q:   Rect;
+        core:   TStkCore;
+        i, k:   INTEGER;
+BEGIN
+    SetRect(r, 0, 0, cardW, cardH);
+    ToPort(r, q);
+    EraseRect(q);
+    BitsMap(win.bgBits, bm);
+    CopyBits(bm, thePort^.portBits, r, q, srcOr, NIL);
+    DrawLayer(win, lyBg);
+    IF NOT win.bgMode THEN
+        BEGIN
+        BitsMap(win.cardBits, bm);
+        CopyBits(bm, thePort^.portBits, r, q, srcOr, NIL);
+        DrawLayer(win, lyCard);
+        END;
+    PenNormal;
+
+    {the authoring tools show every button or field}
+    IF (win.tool = skButton) OR (win.tool = skField) THEN
+        BEGIN
+        IF win.tool = skButton THEN k := pkButton ELSE k := pkField;
+        core := win.core;
+        FOR i := 1 TO core.nParts DO
+            IF (core.part[i].kind = k) AND PartOn(win, i, win.cur) THEN
+                IF (core.part[i].layer = lyBg) OR NOT win.bgMode THEN
+                    BEGIN
+                    r := core.part[i].r;
+                    ToPort(r, q);
+                    PenPat(gray);
+                    FrameRect(q);
+                    PenNormal;
+                    IF core.part[i].pid = win.selPart THEN
+                        BEGIN
+                        PenSize(2, 2);
+                        FrameRect(q);
+                        PenNormal;
+                        SetRect(q, q.right - 4, q.bottom - 4, q.right + 2, q.bottom + 2);
+                        PaintRect(q);
+                        END;
+                    END;
+        END;
+
+    {a hatched border says the background is being edited}
+    IF win.bgMode THEN
+        BEGIN
+        SetRect(r, 0, 0, cardW, cardH);
+        ToPort(r, q);
+        PenPat(gray);
+        PenSize(3, 3);
+        FrameRect(q);
+        PenNormal;
+        END
+    ELSE
+        BEGIN
+        SetRect(r, 0, 0, cardW, cardH);
+        ToPort(r, q);
+        FrameRect(q);
+        END;
+END;
+
+
+PROCEDURE DrawMsg(win: TStkWindow);
+    VAR r, q:   Rect;
+        s:      TStr;
+        a, b:   Point;
+        x:      INTEGER;
+BEGIN
+    IF NOT win.msgOn THEN EXIT(DrawMsg);
+    SetRect(r, 0, msgTop, cardW, msgTop + msgH);
+    ToPort(r, q);
+    EraseRect(q);
+    PenNormal;
+    FrameRect(q);
+    UseSt(2);
+    s := win.msg;
+    PtToPort(4, msgTop + 13, a);
+    MoveTo(a.h, a.v);
+    DrawText(@s.c, 0, s.len);
+    IF win.typeIn = -1 THEN
+        BEGIN
+        x := 4 + TextWidth(@s.c, 0, win.caret);
+        PtToPort(x, msgTop + 3, a);
+        PtToPort(x, msgTop + msgH - 3, b);
+        MoveTo(a.h, a.v);
+        LineTo(b.h, b.v);
+        END;
+END;

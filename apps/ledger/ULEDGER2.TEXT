@@ -1,0 +1,1826 @@
+{ULedger2: the implementation of ULedger}
+
+CONST
+    chNul       = 0;
+    maxPasses   = 25;   {recalculation passes before giving up on a cycle}
+    maxCat      = 24;   {categories in a chart}
+    maxSer      = 4;    {series in a chart}
+
+VAR
+    {the formula being evaluated}
+    eD:         TLedPtr;
+    eBuf:       TLedText;
+    ePos:       INTEGER;
+    eErr:       BOOLEAN;
+
+
+{---------------------------------------------------------------- cells}
+
+FUNCTION DataOf(sheet: TLedSheet): TLedPtr;
+BEGIN
+    {$H-} DataOf := @sheet.data; {$H+}
+END;
+
+
+FUNCTION CellAt(d: TLedPtr; r, c: INTEGER): INTEGER;
+BEGIN
+    IF (r < 1) OR (r > nRows) OR (c < 1) OR (c > nCols) THEN
+        CellAt := 0
+    ELSE
+        CellAt := d^.idx[r, c];
+END;
+
+
+{The cell at r, c, made if need be; 0 if the sheet is full}
+FUNCTION NewCell(d: TLedPtr; r, c: INTEGER): INTEGER;
+    VAR n: INTEGER;
+BEGIN
+    n := CellAt(d, r, c);
+    IF (n = 0) AND (d^.nCells < maxCells) THEN
+        BEGIN
+        d^.nCells := d^.nCells + 1;
+        n := d^.nCells;
+        WITH d^.cell[n] DO
+            BEGIN
+            row := r;
+            col := c;
+            kind := ckEmpty;
+            fmt := 0;
+            align := 0;
+            err := FALSE;
+            val := 0;
+            txt.len := 0;
+            END;
+        d^.idx[r, c] := n;
+        END;
+    NewCell := n;
+END;
+
+
+PROCEDURE DelCell(d: TLedPtr; n: INTEGER);
+BEGIN
+    d^.idx[d^.cell[n].row, d^.cell[n].col] := 0;
+    IF n < d^.nCells THEN
+        BEGIN
+        d^.cell[n] := d^.cell[d^.nCells];
+        d^.idx[d^.cell[n].row, d^.cell[n].col] := n;
+        END;
+    d^.nCells := d^.nCells - 1;
+END;
+
+
+PROCEDURE SwapSheets(a, b: TLedSheet);
+    VAR pa, pb: TLedPtr;
+        cr:     TCellRec;
+        ch:     TChartRec;
+        i, j, n: INTEGER;
+BEGIN
+    pa := DataOf(a);
+    pb := DataOf(b);
+    FOR i := 1 TO maxCells DO
+        BEGIN
+        cr := pa^.cell[i];
+        pa^.cell[i] := pb^.cell[i];
+        pb^.cell[i] := cr;
+        END;
+    FOR i := 1 TO nRows DO
+        FOR j := 1 TO nCols DO
+            BEGIN
+            n := pa^.idx[i, j];
+            pa^.idx[i, j] := pb^.idx[i, j];
+            pb^.idx[i, j] := n;
+            END;
+    FOR i := 1 TO maxCharts DO
+        BEGIN
+        ch := pa^.chart[i];
+        pa^.chart[i] := pb^.chart[i];
+        pb^.chart[i] := ch;
+        END;
+    n := pa^.nCells;  pa^.nCells := pb^.nCells;  pb^.nCells := n;
+    n := pa^.nCharts; pa^.nCharts := pb^.nCharts; pb^.nCharts := n;
+END;
+
+
+{The value of a cell, for formulas and charts: empty and text cells are 0}
+FUNCTION CellVal(d: TLedPtr; r, c: INTEGER; VAR v: REAL): BOOLEAN;
+    VAR n: INTEGER;
+BEGIN
+    v := 0;
+    CellVal := TRUE;
+    n := CellAt(d, r, c);
+    IF n > 0 THEN
+        IF (d^.cell[n].kind = ckNumber) OR (d^.cell[n].kind = ckFormula) THEN
+            BEGIN
+            v := d^.cell[n].val;
+            CellVal := NOT d^.cell[n].err;
+            END;
+END;
+
+
+FUNCTION IsNumCell(d: TLedPtr; r, c: INTEGER): BOOLEAN;
+    VAR n: INTEGER;
+BEGIN
+    n := CellAt(d, r, c);
+    IsNumCell := FALSE;
+    IF n > 0 THEN
+        IsNumCell := (d^.cell[n].kind = ckNumber) OR (d^.cell[n].kind = ckFormula);
+END;
+
+
+{---------------------------------------------------------------- text}
+
+FUNCTION UpCh(ch: CHAR): CHAR;
+BEGIN
+    IF (ch >= 'a') AND (ch <= 'z') THEN
+        UpCh := CHR(ORD(ch) - 32)
+    ELSE
+        UpCh := ch;
+END;
+
+
+FUNCTION IsLetter(ch: CHAR): BOOLEAN;
+BEGIN
+    ch := UpCh(ch);
+    IsLetter := (ch >= 'A') AND (ch <= 'Z');
+END;
+
+
+FUNCTION IsDigit(ch: CHAR): BOOLEAN;
+BEGIN
+    IsDigit := (ch >= '0') AND (ch <= '9');
+END;
+
+
+PROCEDURE AddCh(VAR t: TLedText; ch: CHAR);
+BEGIN
+    IF t.len < maxText THEN
+        BEGIN
+        t.len := t.len + 1;
+        t.c[t.len] := ch;
+        END;
+END;
+
+
+PROCEDURE AddInt(VAR t: TLedText; n: LONGINT; commas: BOOLEAN);
+    VAR dg:     ARRAY [1..12] OF CHAR;
+        k, i:   INTEGER;
+BEGIN
+    k := 0;
+    REPEAT
+        k := k + 1;
+        dg[k] := CHR(ORD('0') + (n MOD 10));
+        n := n DIV 10;
+    UNTIL n = 0;
+    FOR i := k DOWNTO 1 DO
+        BEGIN
+        AddCh(t, dg[i]);
+        IF commas AND (i > 1) AND ((i - 1) MOD 3 = 0) THEN
+            AddCh(t, ',');
+        END;
+END;
+
+
+{The name of the cell at r, c, like B12}
+PROCEDURE CellName(r, c: INTEGER; VAR t: TLedText);
+BEGIN
+    t.len := 0;
+    AddCh(t, CHR(ORD('A') + c - 1));
+    AddInt(t, r, FALSE);
+END;
+
+
+{Show v in format fmt: 0 general, 1 fixed, 2 dollars, 3 percent, 4 whole}
+PROCEDURE FormatVal(v: REAL; fmt: INTEGER; VAR t: TLedText);
+    VAR neg:    BOOLEAN;
+        a:      REAL;
+        dp, i:  INTEGER;
+        scale, n, ip, fp: LONGINT;
+        fd:     ARRAY [0..6] OF CHAR;
+BEGIN
+    t.len := 0;
+    IF fmt = 3 THEN v := v * 100;
+    CASE fmt OF
+        1, 2: dp := 2;
+        3:    dp := 1;
+        4:    dp := 0;
+        OTHERWISE dp := 4;
+        END;
+    neg := v < 0;
+    a := ABS(v);
+    scale := 1;
+    FOR i := 1 TO dp DO scale := scale * 10;
+    WHILE (dp > 0) AND (a * scale >= 2.0E9) DO
+        BEGIN
+        dp := dp - 1;
+        scale := scale DIV 10;
+        END;
+    IF a * scale >= 2.0E9 THEN
+        BEGIN
+        AddCh(t, '#'); AddCh(t, 'B'); AddCh(t, 'I'); AddCh(t, 'G');
+        EXIT(FormatVal);
+        END;
+    n := ROUND(a * scale);
+    ip := n DIV scale;
+    fp := n MOD scale;
+    IF neg AND (n > 0) THEN AddCh(t, '-');
+    IF fmt = 2 THEN AddCh(t, '$');
+    AddInt(t, ip, fmt = 2);
+    IF dp > 0 THEN
+        BEGIN
+        FOR i := dp DOWNTO 1 DO
+            BEGIN
+            fd[i] := CHR(ORD('0') + (fp MOD 10));
+            fp := fp DIV 10;
+            END;
+        IF fmt = 0 THEN
+            WHILE (dp > 0) AND (fd[dp] = '0') DO dp := dp - 1;
+        IF dp > 0 THEN
+            BEGIN
+            AddCh(t, '.');
+            FOR i := 1 TO dp DO AddCh(t, fd[i]);
+            END;
+        END;
+    IF fmt = 3 THEN AddCh(t, '%');
+END;
+
+
+{Read t as a number: digits with an optional sign, dollar sign, commas,
+ decimal point and percent sign}
+FUNCTION ParseNum(VAR t: TLedText; VAR v: REAL): BOOLEAN;
+    VAR i, nd:  INTEGER;
+        neg, pct, dot: BOOLEAN;
+        f:      REAL;
+        ch:     CHAR;
+BEGIN
+    ParseNum := FALSE;
+    v := 0;
+    neg := FALSE;
+    pct := FALSE;
+    dot := FALSE;
+    nd := 0;
+    f := 1;
+    i := 1;
+    WHILE (i <= t.len) DO
+        BEGIN
+        ch := t.c[i];
+        IF IsDigit(ch) THEN
+            BEGIN
+            nd := nd + 1;
+            IF dot THEN
+                BEGIN
+                f := f / 10;
+                v := v + f * (ORD(ch) - ORD('0'));
+                END
+            ELSE
+                v := v * 10 + (ORD(ch) - ORD('0'));
+            END
+        ELSE IF (ch = '-') AND (nd = 0) AND NOT neg THEN neg := TRUE
+        ELSE IF (ch = '$') AND (nd = 0) THEN
+        ELSE IF (ch = ',') AND (nd > 0) AND NOT dot THEN
+        ELSE IF (ch = '.') AND NOT dot THEN dot := TRUE
+        ELSE IF (ch = '%') AND (nd > 0) AND (i = t.len) THEN pct := TRUE
+        ELSE IF ch = ' ' THEN
+        ELSE
+            EXIT(ParseNum);
+        i := i + 1;
+        END;
+    IF nd = 0 THEN EXIT(ParseNum);
+    IF pct THEN v := v / 100;
+    IF neg THEN v := -v;
+    ParseNum := TRUE;
+END;
+
+
+{Copy a formula moved dr rows and dc columns: each reference without a $
+ moves with it}
+PROCEDURE ShiftRefs(VAR src: TLedText; dr, dc: INTEGER; VAR dst: TLedText);
+    VAR i, j, r, c: INTEGER;
+        absC, absR, isRef, startOk, more: BOOLEAN;
+BEGIN
+    dst.len := 0;
+    i := 1;
+    WHILE i <= src.len DO
+        BEGIN
+        isRef := FALSE;
+        startOk := i = 1;
+        IF i > 1 THEN startOk := NOT IsLetter(src.c[i - 1]);
+        IF startOk THEN
+            BEGIN
+            j := i;
+            absC := src.c[j] = '$';
+            IF absC THEN j := j + 1;
+            IF j <= src.len THEN
+                IF (UpCh(src.c[j]) >= 'A') AND (UpCh(src.c[j]) <= 'P') THEN
+                    BEGIN
+                    c := ORD(UpCh(src.c[j])) - ORD('A') + 1;
+                    j := j + 1;
+                    absR := FALSE;
+                    IF j <= src.len THEN
+                        IF src.c[j] = '$' THEN
+                            BEGIN
+                            absR := TRUE;
+                            j := j + 1;
+                            END;
+                    IF j <= src.len THEN
+                        IF IsDigit(src.c[j]) THEN
+                            BEGIN
+                            r := 0;
+                            more := TRUE;
+                            WHILE more DO
+                                BEGIN
+                                r := r * 10 + ORD(src.c[j]) - ORD('0');
+                                j := j + 1;
+                                IF j > src.len THEN
+                                    more := FALSE
+                                ELSE
+                                    more := IsDigit(src.c[j]);
+                                END;
+                            isRef := TRUE;
+                            IF NOT absC THEN c := c + dc;
+                            IF NOT absR THEN r := r + dr;
+                            IF c < 1 THEN c := 1;
+                            IF c > nCols THEN c := nCols;
+                            IF r < 1 THEN r := 1;
+                            IF r > nRows THEN r := nRows;
+                            IF absC THEN AddCh(dst, '$');
+                            AddCh(dst, CHR(ORD('A') + c - 1));
+                            IF absR THEN AddCh(dst, '$');
+                            AddInt(dst, r, FALSE);
+                            i := j;
+                            END;
+                    END;
+            END;
+        IF NOT isRef THEN
+            BEGIN
+            AddCh(dst, src.c[i]);
+            i := i + 1;
+            END;
+        END;
+END;
+
+
+{---------------------------------------------------------------- formulas}
+
+FUNCTION Peek: CHAR;
+BEGIN
+    WHILE (ePos <= eBuf.len) AND (eBuf.c[ePos] = ' ') DO
+        ePos := ePos + 1;
+    IF ePos <= eBuf.len THEN
+        Peek := UpCh(eBuf.c[ePos])
+    ELSE
+        Peek := CHR(chNul);
+END;
+
+
+{A cell reference at ePos, like B3 or $B$3}
+FUNCTION ParseRef(VAR r, c: INTEGER): BOOLEAN;
+    VAR save: INTEGER;
+        ch:   CHAR;
+BEGIN
+    ParseRef := FALSE;
+    save := ePos;
+    ch := Peek;
+    IF ch = '$' THEN BEGIN ePos := ePos + 1; ch := Peek; END;
+    IF (ch >= 'A') AND (ch <= 'P') THEN
+        BEGIN
+        c := ORD(ch) - ORD('A') + 1;
+        ePos := ePos + 1;
+        IF ePos <= eBuf.len THEN
+            IF eBuf.c[ePos] = '$' THEN ePos := ePos + 1;
+        r := 0;
+        IF ePos <= eBuf.len THEN
+            WHILE IsDigit(eBuf.c[ePos]) DO
+                BEGIN
+                r := r * 10 + ORD(eBuf.c[ePos]) - ORD('0');
+                ePos := ePos + 1;
+                IF ePos > eBuf.len THEN
+                    BEGIN
+                    IF (r >= 1) AND (r <= nRows) THEN ParseRef := TRUE;
+                    EXIT(ParseRef);
+                    END;
+                END;
+        IF (r >= 1) AND (r <= nRows) THEN
+            BEGIN
+            ParseRef := TRUE;
+            EXIT(ParseRef);
+            END;
+        END;
+    ePos := save;
+END;
+
+
+FUNCTION Expr: REAL; FORWARD;
+
+
+{Accumulate the values of SUM, AVG, MIN, MAX and COUNT}
+PROCEDURE Gather(v: REAL; VAR sum, lo, hi: REAL; VAR n: INTEGER);
+BEGIN
+    IF n = 0 THEN
+        BEGIN
+        lo := v;
+        hi := v;
+        END
+    ELSE
+        BEGIN
+        IF v < lo THEN lo := v;
+        IF v > hi THEN hi := v;
+        END;
+    sum := sum + v;
+    n := n + 1;
+END;
+
+
+FUNCTION CallFn(VAR nm: TLedText): REAL;
+    VAR sum, lo, hi, v: REAL;
+        n, r1, c1, r2, c2, r, c, save: INTEGER;
+        done:   BOOLEAN;
+        fn:     INTEGER;
+
+    FUNCTION Named(a, b, c, d: CHAR; len: INTEGER): BOOLEAN;
+    BEGIN
+        Named := FALSE;
+        IF nm.len = len THEN
+            IF (nm.c[1] = a) AND (nm.c[2] = b) AND ((len < 3) OR (nm.c[3] = c))
+               AND ((len < 4) OR (nm.c[4] = d)) THEN
+                Named := TRUE;
+    END;
+
+BEGIN
+    CallFn := 0;
+    fn := 0;
+    IF Named('S', 'U', 'M', ' ', 3) THEN fn := 1
+    ELSE IF Named('A', 'V', 'G', ' ', 3) THEN fn := 2
+    ELSE IF Named('M', 'I', 'N', ' ', 3) THEN fn := 3
+    ELSE IF Named('M', 'A', 'X', ' ', 3) THEN fn := 4
+    ELSE IF Named('C', 'N', 'T', ' ', 3) THEN fn := 5
+    ELSE IF Named('A', 'B', 'S', ' ', 3) THEN fn := 6
+    ELSE IF Named('S', 'Q', 'R', 'T', 4) THEN fn := 7
+    ELSE IF Named('I', 'N', 'T', ' ', 3) THEN fn := 8;
+    IF fn = 0 THEN
+        BEGIN
+        eErr := TRUE;
+        EXIT(CallFn);
+        END;
+    ePos := ePos + 1;   {the parenthesis}
+    sum := 0; lo := 0; hi := 0; n := 0;
+    done := Peek = ')';
+    WHILE NOT done AND NOT eErr DO
+        BEGIN
+        save := ePos;
+        IF ParseRef(r1, c1) THEN
+            IF Peek = ':' THEN
+                BEGIN
+                ePos := ePos + 1;
+                IF NOT ParseRef(r2, c2) THEN
+                    BEGIN
+                    eErr := TRUE;
+                    EXIT(CallFn);
+                    END;
+                IF r2 < r1 THEN BEGIN r := r1; r1 := r2; r2 := r; END;
+                IF c2 < c1 THEN BEGIN c := c1; c1 := c2; c2 := c; END;
+                FOR r := r1 TO r2 DO
+                    FOR c := c1 TO c2 DO
+                        IF IsNumCell(eD, r, c) THEN
+                            BEGIN
+                            IF NOT CellVal(eD, r, c, v) THEN eErr := TRUE;
+                            Gather(v, sum, lo, hi, n);
+                            END;
+                save := -1;
+                END
+            ELSE
+                ePos := save;
+        IF save >= 0 THEN
+            Gather(Expr, sum, lo, hi, n);
+        IF (Peek = ',') OR (Peek = ';') THEN
+            ePos := ePos + 1
+        ELSE
+            done := TRUE;
+        END;
+    IF Peek <> ')' THEN
+        BEGIN
+        eErr := TRUE;
+        EXIT(CallFn);
+        END;
+    ePos := ePos + 1;
+    CASE fn OF
+        1: CallFn := sum;
+        2: IF n > 0 THEN CallFn := sum / n ELSE eErr := TRUE;
+        3: CallFn := lo;
+        4: CallFn := hi;
+        5: CallFn := n;
+        6: CallFn := ABS(sum);
+        7: IF sum >= 0 THEN CallFn := SQRT(sum) ELSE eErr := TRUE;
+        8: IF ABS(sum) < 2.0E9 THEN CallFn := TRUNC(sum) ELSE eErr := TRUE;
+        END;
+END;
+
+
+FUNCTION Primary: REAL;
+    VAR v, f:   REAL;
+        r, c, save: INTEGER;
+        ch:     CHAR;
+        nm:     TLedText;
+BEGIN
+    Primary := 0;
+    ch := Peek;
+    IF IsDigit(ch) OR (ch = '.') THEN
+        BEGIN
+        v := 0;
+        WHILE (ePos <= eBuf.len) AND IsDigit(eBuf.c[ePos]) DO
+            BEGIN
+            v := v * 10 + ORD(eBuf.c[ePos]) - ORD('0');
+            ePos := ePos + 1;
+            END;
+        IF ePos <= eBuf.len THEN
+            IF eBuf.c[ePos] = '.' THEN
+                BEGIN
+                ePos := ePos + 1;
+                f := 1;
+                WHILE (ePos <= eBuf.len) AND IsDigit(eBuf.c[ePos]) DO
+                    BEGIN
+                    f := f / 10;
+                    v := v + f * (ORD(eBuf.c[ePos]) - ORD('0'));
+                    ePos := ePos + 1;
+                    END;
+                END;
+        Primary := v;
+        END
+    ELSE IF ch = '(' THEN
+        BEGIN
+        ePos := ePos + 1;
+        Primary := Expr;
+        IF Peek = ')' THEN ePos := ePos + 1 ELSE eErr := TRUE;
+        END
+    ELSE IF (ch = '$') OR IsLetter(ch) THEN
+        BEGIN
+        save := ePos;
+        nm.len := 0;
+        WHILE (ePos <= eBuf.len) AND IsLetter(eBuf.c[ePos]) DO
+            BEGIN
+            AddCh(nm, UpCh(eBuf.c[ePos]));
+            ePos := ePos + 1;
+            END;
+        IF (nm.len > 0) AND (Peek = '(') THEN
+            Primary := CallFn(nm)
+        ELSE
+            BEGIN
+            ePos := save;
+            IF ParseRef(r, c) THEN
+                BEGIN
+                IF NOT CellVal(eD, r, c, v) THEN eErr := TRUE;
+                Primary := v;
+                END
+            ELSE
+                eErr := TRUE;
+            END;
+        END
+    ELSE
+        eErr := TRUE;
+END;
+
+
+FUNCTION Unary: REAL;
+BEGIN
+    IF Peek = '-' THEN
+        BEGIN
+        ePos := ePos + 1;
+        Unary := -Unary;
+        END
+    ELSE IF Peek = '+' THEN
+        BEGIN
+        ePos := ePos + 1;
+        Unary := Unary;
+        END
+    ELSE
+        Unary := Primary;
+END;
+
+
+FUNCTION Power: REAL;
+    VAR b, e, p: REAL;
+        k, i:   INTEGER;
+BEGIN
+    b := Unary;
+    IF Peek = '^' THEN
+        BEGIN
+        ePos := ePos + 1;
+        e := Power;
+        IF (ABS(e) <= 30) AND (e = TRUNC(e)) THEN
+            BEGIN
+            k := TRUNC(ABS(e));
+            p := 1;
+            FOR i := 1 TO k DO p := p * b;
+            IF e < 0 THEN
+                IF p = 0 THEN eErr := TRUE ELSE p := 1 / p;
+            b := p;
+            END
+        ELSE IF b > 0 THEN
+            b := EXP(e * LN(b))
+        ELSE
+            eErr := TRUE;
+        END;
+    Power := b;
+END;
+
+
+FUNCTION Term: REAL;
+    VAR v, w: REAL;
+        op:   CHAR;
+BEGIN
+    v := Power;
+    op := Peek;
+    WHILE ((op = '*') OR (op = '/')) AND NOT eErr DO
+        BEGIN
+        ePos := ePos + 1;
+        w := Power;
+        IF op = '*' THEN
+            v := v * w
+        ELSE IF w = 0 THEN
+            eErr := TRUE
+        ELSE
+            v := v / w;
+        op := Peek;
+        END;
+    Term := v;
+END;
+
+
+FUNCTION Expr{: REAL};
+    VAR v, w: REAL;
+        op:   CHAR;
+BEGIN
+    v := Term;
+    op := Peek;
+    WHILE ((op = '+') OR (op = '-')) AND NOT eErr DO
+        BEGIN
+        ePos := ePos + 1;
+        w := Term;
+        IF op = '+' THEN v := v + w ELSE v := v - w;
+        op := Peek;
+        END;
+    Expr := v;
+END;
+
+
+{Work out every formula, again and again until nothing changes}
+PROCEDURE Recalc(d: TLedPtr);
+    VAR pass, i: INTEGER;
+        changed: BOOLEAN;
+        v:       REAL;
+BEGIN
+    eD := d;
+    pass := 0;
+    REPEAT
+        changed := FALSE;
+        pass := pass + 1;
+        FOR i := 1 TO d^.nCells DO
+            IF d^.cell[i].kind = ckFormula THEN
+                BEGIN
+                eBuf := d^.cell[i].txt;
+                ePos := 2;
+                eErr := FALSE;
+                v := Expr;
+                IF Peek <> CHR(chNul) THEN eErr := TRUE;
+                IF eErr THEN v := 0;
+                IF (v <> d^.cell[i].val) OR (eErr <> d^.cell[i].err) THEN
+                    BEGIN
+                    changed := TRUE;
+                    d^.cell[i].val := v;
+                    d^.cell[i].err := eErr;
+                    END;
+                END;
+    UNTIL NOT changed OR (pass >= maxPasses);
+END;
+
+
+{Put what was typed into the cell at r, c}
+FUNCTION SetCell(d: TLedPtr; r, c: INTEGER; VAR t: TLedText): BOOLEAN;
+    VAR n: INTEGER;
+        v: REAL;
+BEGIN
+    SetCell := TRUE;
+    n := CellAt(d, r, c);
+    IF t.len = 0 THEN
+        BEGIN
+        IF n > 0 THEN
+            IF (d^.cell[n].fmt = 0) AND (d^.cell[n].align = 0) THEN
+                DelCell(d, n)
+            ELSE
+                BEGIN
+                d^.cell[n].kind := ckEmpty;
+                d^.cell[n].txt.len := 0;
+                END;
+        EXIT(SetCell);
+        END;
+    n := NewCell(d, r, c);
+    IF n = 0 THEN
+        BEGIN
+        SetCell := FALSE;
+        EXIT(SetCell);
+        END;
+    d^.cell[n].txt := t;
+    d^.cell[n].err := FALSE;
+    d^.cell[n].val := 0;
+    IF t.c[1] = '=' THEN
+        d^.cell[n].kind := ckFormula
+    ELSE IF ParseNum(t, v) THEN
+        BEGIN
+        d^.cell[n].kind := ckNumber;
+        d^.cell[n].val := v;
+        END
+    ELSE
+        d^.cell[n].kind := ckText;
+END;
+
+
+{What a cell shows}
+PROCEDURE ShowText(d: TLedPtr; n: INTEGER; showForm: BOOLEAN; VAR t: TLedText);
+BEGIN
+    WITH d^.cell[n] DO
+        IF (kind = ckText) OR ((kind = ckFormula) AND showForm) THEN
+            t := txt
+        ELSE IF kind = ckEmpty THEN
+            t.len := 0
+        ELSE IF err THEN
+            BEGIN
+            t.len := 0;
+            AddCh(t, '#'); AddCh(t, 'E'); AddCh(t, 'R'); AddCh(t, 'R');
+            END
+        ELSE
+            FormatVal(val, fmt, t);
+END;
+
+
+{---------------------------------------------------------------- drawing}
+
+PROCEDURE ToPort(r: Rect; VAR q: Rect);
+    VAR lr: LRect;
+BEGIN
+    SetLRect(lr, r.left, r.top, r.right, r.bottom);
+    thePad.LRectToRect(lr, q);
+END;
+
+
+PROCEDURE PtToPort(h, v: INTEGER; VAR q: Point);
+    VAR lp: LPoint;
+BEGIN
+    SetLPt(lp, h, v);
+    thePad.LPtToPt(lp, q);
+END;
+
+
+PROCEDURE CellRect(r, c: INTEGER; VAR q: Rect);
+BEGIN
+    SetRect(q, headW + (c - 1) * colW, gridTop + (r - 1) * rowH,
+               headW + c * colW, gridTop + r * rowH);
+END;
+
+
+PROCEDURE UseFont(small: BOOLEAN);
+    VAR ts: TTypeStyle;
+BEGIN
+    IF small THEN
+        MakeTypeStyle(famModern, size15Pitch, [], ts)
+    ELSE
+        MakeTypeStyle(famModern, size12Pitch, [], ts);
+    SetQDTypeStyle(ts);
+    TextFace([]);
+END;
+
+
+{Draw t in view rectangle r: align 1 left, 2 center, 3 right; cut to fit}
+PROCEDURE DrawIn(VAR t: TLedText; r: Rect; align: INTEGER);
+    VAR n, w, x, room: INTEGER;
+        q:      Point;
+        tt:     TLedText;
+BEGIN
+    tt := t;
+    room := r.right - r.left - 4;
+    n := tt.len;
+    w := TextWidth(@tt.c, 0, n);
+    WHILE (n > 0) AND (w > room) DO
+        BEGIN
+        n := n - 1;
+        w := TextWidth(@tt.c, 0, n);
+        END;
+    IF n = 0 THEN EXIT(DrawIn);
+    CASE align OF
+        2: x := r.left + (r.right - r.left - w) DIV 2;
+        3: x := r.right - 2 - w;
+        OTHERWISE x := r.left + 2;
+        END;
+    PtToPort(x, r.bottom - 3, q);
+    MoveTo(q.h, q.v);
+    DrawText(@tt.c, 0, n);
+END;
+
+
+PROCEDURE SerPat(k: INTEGER; VAR pat: Pattern);
+BEGIN
+    CASE k MOD 5 OF
+        0: pat := black;
+        1: pat := gray;
+        2: pat := white;
+        3: pat := dkGray;
+        OTHERWISE pat := ltGray;
+        END;
+END;
+
+
+PROCEDURE PaintChart(d: TLedPtr; k: INTEGER; selected: BOOLEAN);
+    VAR ch:     TChartRec;
+        q, pl, r, lr: Rect;
+        hasLab, hasHead: BOOLEAN;
+        dr1, dc1, nCat, nSer, i, j, n, x, y, y0, gw, bw, start, arc, total, sz: INTEGER;
+        v, lo, hi, sum: REAL;
+        pat:    Pattern;
+        t:      TLedText;
+        p:      Point;
+
+    FUNCTION YOf(v: REAL): INTEGER;
+    BEGIN
+        YOf := pl.bottom - ROUND((v - lo) / (hi - lo) * (pl.bottom - pl.top));
+    END;
+
+    FUNCTION Val(i, j: INTEGER): REAL;
+        VAR v: REAL;
+            ok: BOOLEAN;
+    BEGIN
+        ok := CellVal(d, dr1 + i - 1, dc1 + j - 1, v);
+        Val := v;
+    END;
+
+BEGIN
+    ch := d^.chart[k];
+    r := ch.box;
+    ToPort(r, q);
+    EraseRect(q);
+    PenNormal;
+    FrameRect(q);
+    IF selected THEN
+        BEGIN
+        InsetRect(q, 2, 2);
+        FrameRect(q);
+        InsetRect(q, -2, -2);
+        END;
+    {labels in the first column if it holds any text}
+    hasLab := FALSE;
+    FOR i := ch.r1 TO ch.r2 DO
+        BEGIN
+        n := CellAt(d, i, ch.c1);
+        IF n > 0 THEN
+            IF d^.cell[n].kind = ckText THEN hasLab := TRUE;
+        END;
+    dc1 := ch.c1;
+    IF hasLab AND (ch.c2 > ch.c1) THEN dc1 := ch.c1 + 1;
+    {series names in the first row if its cells hold only text}
+    hasHead := FALSE;
+    dr1 := ch.r1;
+    IF ch.r2 > ch.r1 THEN
+        BEGIN
+        FOR j := dc1 TO ch.c2 DO
+            BEGIN
+            n := CellAt(d, ch.r1, j);
+            IF n > 0 THEN
+                IF d^.cell[n].kind = ckText THEN
+                    hasHead := TRUE
+                ELSE
+                    dr1 := -1;
+            END;
+        IF dr1 < 0 THEN hasHead := FALSE;
+        dr1 := ch.r1;
+        IF hasHead THEN dr1 := ch.r1 + 1;
+        END;
+    nCat := ch.r2 - dr1 + 1;
+    IF nCat > maxCat THEN nCat := maxCat;
+    nSer := ch.c2 - dc1 + 1;
+    IF nSer > maxSer THEN nSer := maxSer;
+    IF nSer < 1 THEN EXIT(PaintChart);
+    UseFont(TRUE);
+
+    IF ch.kind = lgPie THEN
+        BEGIN
+        sum := 0;
+        FOR i := 1 TO nCat DO
+            IF Val(i, 1) > 0 THEN sum := sum + Val(i, 1);
+        IF sum <= 0 THEN EXIT(PaintChart);
+        sz := r.bottom - r.top - 20;
+        SetRect(pl, r.left + 10, r.top + 10, r.left + 10 + (sz * 3) DIV 2, r.top + 10 + sz);
+        ToPort(pl, q);
+        start := 0;
+        total := 0;
+        FOR i := 1 TO nCat DO
+            IF Val(i, 1) > 0 THEN
+                BEGIN
+                total := total + ROUND(Val(i, 1) / sum * 360);
+                arc := total - start;
+                IF i = nCat THEN arc := 360 - start;
+                SerPat(i - 1, pat);
+                FillArc(q, start, arc, pat);
+                FrameArc(q, start, arc);
+                start := start + arc;
+                END;
+        FrameOval(q);
+        {a key beside the pie}
+        y := r.top + 12;
+        FOR i := 1 TO nCat DO
+            IF y + 10 < r.bottom THEN
+                BEGIN
+                SetRect(lr, pl.right + 10, y, pl.right + 22, y + 8);
+                ToPort(lr, q);
+                SerPat(i - 1, pat);
+                FillRect(q, pat);
+                FrameRect(q);
+                IF hasLab THEN
+                    BEGIN
+                    n := CellAt(d, dr1 + i - 1, ch.c1);
+                    IF n > 0 THEN
+                        BEGIN
+                        t := d^.cell[n].txt;
+                        SetRect(lr, pl.right + 24, y - 2, r.right - 4, y + 10);
+                        DrawIn(t, lr, 1);
+                        END;
+                    END;
+                y := y + 12;
+                END;
+        EXIT(PaintChart);
+        END;
+
+    {bar and line charts}
+    lo := 0;
+    hi := 0;
+    FOR i := 1 TO nCat DO
+        FOR j := 1 TO nSer DO
+            BEGIN
+            v := Val(i, j);
+            IF v < lo THEN lo := v;
+            IF v > hi THEN hi := v;
+            END;
+    IF hi = lo THEN hi := lo + 1;
+    SetRect(pl, r.left + 44, r.top + 10, r.right - 8, r.bottom - 18);
+    IF hasHead THEN
+        BEGIN
+        {a key along the top, naming each series}
+        pl.top := r.top + 24;
+        x := pl.left;
+        FOR j := 1 TO nSer DO
+            BEGIN
+            n := CellAt(d, ch.r1, dc1 + j - 1);
+            IF (n > 0) AND (x + 20 < r.right) THEN
+                BEGIN
+                SetRect(lr, x, r.top + 6, x + 12, r.top + 14);
+                ToPort(lr, q);
+                SerPat(j - 1, pat);
+                FillRect(q, pat);
+                FrameRect(q);
+                t := d^.cell[n].txt;
+                SetRect(lr, x + 14, r.top + 2, x + 80, r.top + 16);
+                DrawIn(t, lr, 1);
+                x := x + 84;
+                END;
+            END;
+        END;
+    gw := (pl.right - pl.left) DIV nCat;
+    IF gw < 2 THEN EXIT(PaintChart);
+    {the scale: top and bottom values}
+    FormatVal(hi, 0, t);
+    SetRect(lr, r.left + 2, pl.top - 4, pl.left - 2, pl.top + 8);
+    DrawIn(t, lr, 3);
+    FormatVal(lo, 0, t);
+    SetRect(lr, r.left + 2, pl.bottom - 8, pl.left - 2, pl.bottom + 4);
+    DrawIn(t, lr, 3);
+    y0 := YOf(0);
+    PtToPort(pl.left, pl.top, p);   MoveTo(p.h, p.v);
+    PtToPort(pl.left, pl.bottom, p); LineTo(p.h, p.v);
+    PtToPort(pl.left, y0, p);       MoveTo(p.h, p.v);
+    PtToPort(pl.right, y0, p);      LineTo(p.h, p.v);
+
+    IF ch.kind = lgBar THEN
+        BEGIN
+        bw := ((gw * 3) DIV 4) DIV nSer;
+        IF bw < 1 THEN bw := 1;
+        FOR i := 1 TO nCat DO
+            FOR j := 1 TO nSer DO
+                BEGIN
+                x := pl.left + (i - 1) * gw + gw DIV 8 + (j - 1) * bw;
+                y := YOf(Val(i, j));
+                IF y < y0 THEN SetRect(lr, x, y, x + bw, y0 + 1)
+                ELSE SetRect(lr, x, y0, x + bw, y + 1);
+                ToPort(lr, q);
+                SerPat(j - 1, pat);
+                FillRect(q, pat);
+                FrameRect(q);
+                END;
+        END
+    ELSE
+        FOR j := 1 TO nSer DO
+            BEGIN
+            FOR i := 1 TO nCat DO
+                BEGIN
+                x := pl.left + (i - 1) * gw + gw DIV 2;
+                y := YOf(Val(i, j));
+                PtToPort(x, y, p);
+                IF i = 1 THEN MoveTo(p.h, p.v) ELSE LineTo(p.h, p.v);
+                END;
+            FOR i := 1 TO nCat DO
+                BEGIN
+                x := pl.left + (i - 1) * gw + gw DIV 2;
+                y := YOf(Val(i, j));
+                SetRect(lr, x - 2, y - 2, x + 3, y + 3);
+                ToPort(lr, q);
+                SerPat(j - 1, pat);
+                FillRect(q, pat);
+                FrameRect(q);
+                PtToPort(x, y, p);
+                MoveTo(p.h, p.v);
+                END;
+            END;
+
+    IF hasLab THEN
+        FOR i := 1 TO nCat DO
+            BEGIN
+            n := CellAt(d, dr1 + i - 1, ch.c1);
+            IF n > 0 THEN
+                BEGIN
+                t := d^.cell[n].txt;
+                x := pl.left + (i - 1) * gw;
+                SetRect(lr, x, pl.bottom + 2, x + gw, pl.bottom + 14);
+                DrawIn(t, lr, 2);
+                END;
+            END;
+END;
+
+
+{---------------------------------------------------------------- commands}
+
+PROCEDURE ApplyCmd(win: TLedWindow; sheet: TLedSheet; cmd: INTEGER);
+    VAR d:      TLedPtr;
+        r1, c1, r2, c2, r, c, n, m: INTEGER;
+        t:      TLedText;
+        ok:     BOOLEAN;
+BEGIN
+    d := DataOf(sheet);
+    win.GetRange(r1, c1, r2, c2);
+    CASE cmd OF
+        lgGeneral, lgFixed, lgDollars, lgPercent, lgWhole, lgLeft, lgCenter, lgRight:
+            FOR r := r1 TO r2 DO
+                FOR c := c1 TO c2 DO
+                    BEGIN
+                    n := NewCell(d, r, c);
+                    IF n > 0 THEN
+                        IF cmd <= lgWhole THEN
+                            d^.cell[n].fmt := cmd - lgGeneral
+                        ELSE
+                            d^.cell[n].align := cmd - lgLeft + 1;
+                    END;
+        lgFillDn:
+            FOR c := c1 TO c2 DO
+                BEGIN
+                m := CellAt(d, r1, c);
+                FOR r := r1 + 1 TO r2 DO
+                    BEGIN
+                    IF m = 0 THEN
+                        BEGIN
+                        n := CellAt(d, r, c);
+                        IF n > 0 THEN DelCell(d, n);
+                        END
+                    ELSE
+                        BEGIN
+                        IF d^.cell[m].kind = ckFormula THEN
+                            ShiftRefs(d^.cell[m].txt, r - r1, 0, t)
+                        ELSE
+                            t := d^.cell[m].txt;
+                        ok := SetCell(d, r, c, t);
+                        n := CellAt(d, r, c);
+                        IF n > 0 THEN
+                            BEGIN
+                            d^.cell[n].fmt := d^.cell[m].fmt;
+                            d^.cell[n].align := d^.cell[m].align;
+                            END;
+                        END;
+                    m := CellAt(d, r1, c);  {DelCell can move cells}
+                    END;
+                END;
+        lgFillRt:
+            FOR r := r1 TO r2 DO
+                BEGIN
+                m := CellAt(d, r, c1);
+                FOR c := c1 + 1 TO c2 DO
+                    BEGIN
+                    IF m = 0 THEN
+                        BEGIN
+                        n := CellAt(d, r, c);
+                        IF n > 0 THEN DelCell(d, n);
+                        END
+                    ELSE
+                        BEGIN
+                        IF d^.cell[m].kind = ckFormula THEN
+                            ShiftRefs(d^.cell[m].txt, 0, c - c1, t)
+                        ELSE
+                            t := d^.cell[m].txt;
+                        ok := SetCell(d, r, c, t);
+                        n := CellAt(d, r, c);
+                        IF n > 0 THEN
+                            BEGIN
+                            d^.cell[n].fmt := d^.cell[m].fmt;
+                            d^.cell[n].align := d^.cell[m].align;
+                            END;
+                        END;
+                    m := CellAt(d, r, c1);
+                    END;
+                END;
+        lgClear:
+            FOR r := r1 TO r2 DO
+                FOR c := c1 TO c2 DO
+                    BEGIN
+                    n := CellAt(d, r, c);
+                    IF n > 0 THEN DelCell(d, n);
+                    END;
+        lgBar, lgLine, lgPie:
+            IF d^.nCharts < maxCharts THEN
+                BEGIN
+                d^.nCharts := d^.nCharts + 1;
+                d^.chart[d^.nCharts].kind := cmd;
+                d^.chart[d^.nCharts].r1 := r1;
+                d^.chart[d^.nCharts].c1 := c1;
+                d^.chart[d^.nCharts].r2 := r2;
+                d^.chart[d^.nCharts].c2 := c2;
+                n := headW + c2 * colW + 16;
+                IF n + 300 > sheetW THEN n := sheetW - 300;
+                m := gridTop + (r1 - 1) * rowH;
+                IF m + 170 > sheetH THEN m := sheetH - 170;
+                SetRect(d^.chart[d^.nCharts].box, n, m, n + 300, m + 170);
+                win.selChart := d^.nCharts;
+                END;
+        lgDelChrt:
+            IF (win.selChart > 0) AND (win.selChart <= d^.nCharts) THEN
+                BEGIN
+                FOR n := win.selChart TO d^.nCharts - 1 DO
+                    d^.chart[n] := d^.chart[n + 1];
+                d^.nCharts := d^.nCharts - 1;
+                win.selChart := 0;
+                END;
+        END;
+    Recalc(d);
+END;
+
+
+{---------------------------------------------------------------- TLedProcess}
+
+METHODS OF TLedProcess;
+
+    FUNCTION  {TLedProcess.}CREATE{: TLedProcess};
+    BEGIN
+        SELF := TLedProcess(TProcess.CREATE(NewObject(mainHeap, THISCLASS), mainHeap));
+    END;
+
+    FUNCTION  {TLedProcess.}NewDocManager{(volumePrefix: TFilePath; openAsTool: BOOLEAN): TDocManager};
+    BEGIN
+        NewDocManager := TLedDocManager.CREATE(NIL, mainHeap, volumePrefix);
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TLedDocManager}
+
+METHODS OF TLedDocManager;
+
+    FUNCTION  {TLedDocManager.}CREATE{(object: TObject; heap: THeap; itsPathPrefix: TFilePath)
+                                      : TLedDocManager};
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SELF := TLedDocManager(TDocManager.CREATE(object, heap, itsPathPrefix));
+    END;
+
+    FUNCTION  {TLedDocManager.}NewWindow{(heap: THeap; wmgrID: TWindowID): TWindow};
+    BEGIN
+        NewWindow := TLedWindow.CREATE(NIL, heap, wmgrID);
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TLedSheet}
+
+METHODS OF TLedSheet;
+
+    FUNCTION  {TLedSheet.}CREATE{(object: TObject; heap: THeap): TLedSheet};
+        VAR i, j: INTEGER;
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SELF := TLedSheet(object);
+        SELF.data.nCells := 0;
+        SELF.data.nCharts := 0;
+        FOR i := 1 TO nRows DO
+            FOR j := 1 TO nCols DO
+                SELF.data.idx[i, j] := 0;
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TLedView}
+
+METHODS OF TLedView;
+
+    FUNCTION  {TLedView.}CREATE{(object: TObject; heap: THeap; itsPanel: TPanel;
+                                 itsSheet: TLedSheet): TLedView};
+        VAR extent: LRect;
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SetLRect(extent, 0, 0, sheetW, sheetH);
+        SELF := TLedView(itsPanel.NewView(object, extent, TPrintManager.CREATE(NIL, heap),
+                                          stdMargins, TRUE));
+        SELF.sheet := itsSheet;
+    END;
+
+
+    FUNCTION  {TLedView.}CursorAt{(mouseLPt: LPoint): TCursorNumber};
+    BEGIN
+        IF (mouseLPt.h >= headW) AND (mouseLPt.v >= gridTop)
+           AND LPtInLRect(mouseLPt, SELF.extentLRect) THEN
+            CursorAt := crossCursor
+        ELSE
+            CursorAt := arrowCursor;
+    END;
+
+
+    PROCEDURE {TLedView.}Draw;
+        VAR win:    TLedWindow;
+            d:      TLedPtr;
+            r, q:   Rect;
+            p:      Point;
+            t, u:   TLedText;
+            i, n, al, r1, c1, r2, c2, w: INTEGER;
+            guides: BOOLEAN;
+    BEGIN
+        win := TLedWindow(SELF.panel.window);
+        d := DataOf(SELF.sheet);
+        guides := NOT amPrinting;
+        PenNormal;
+        UseFont(FALSE);
+
+        {the formula bar: the active cell's name and contents}
+        IF guides THEN
+            BEGIN
+            SetRect(r, 0, 0, sheetW, barH);
+            ToPort(r, q);
+            EraseRect(q);
+            PtToPort(0, barH - 1, p);   MoveTo(p.h, p.v);
+            PtToPort(sheetW, barH - 1, p); LineTo(p.h, p.v);
+            CellName(win.aRow, win.aCol, t);
+            SetRect(r, 4, 0, headW + 8, barH - 2);
+            DrawIn(t, r, 1);
+            IF win.editing THEN
+                t := win.edit
+            ELSE
+                BEGIN
+                n := CellAt(d, win.aRow, win.aCol);
+                t.len := 0;
+                IF n > 0 THEN t := d^.cell[n].txt;
+                END;
+            SetRect(r, headW + 12, 0, sheetW, barH - 2);
+            DrawIn(t, r, 1);
+            IF win.editing THEN
+                BEGIN
+                u := t;
+                w := TextWidth(@u.c, 0, u.len);
+                PtToPort(headW + 14 + w, 3, p);   MoveTo(p.h, p.v);
+                PtToPort(headW + 14 + w, barH - 3, p); LineTo(p.h, p.v);
+                END;
+            END;
+
+        {headings}
+        FOR i := 1 TO nCols DO
+            BEGIN
+            SetRect(r, headW + (i - 1) * colW, barH, headW + i * colW, gridTop);
+            ToPort(r, q);
+            EraseRect(q);
+            FrameRect(q);
+            t.len := 0;
+            AddCh(t, CHR(ORD('A') + i - 1));
+            DrawIn(t, r, 2);
+            END;
+        FOR i := 1 TO nRows DO
+            BEGIN
+            SetRect(r, 0, gridTop + (i - 1) * rowH, headW, gridTop + i * rowH);
+            ToPort(r, q);
+            EraseRect(q);
+            FrameRect(q);
+            t.len := 0;
+            AddInt(t, i, FALSE);
+            DrawIn(t, r, 3);
+            END;
+
+        {the grid}
+        PenPat(gray);
+        FOR i := 1 TO nCols DO
+            BEGIN
+            PtToPort(headW + i * colW - 1, gridTop, p);  MoveTo(p.h, p.v);
+            PtToPort(headW + i * colW - 1, sheetH, p);   LineTo(p.h, p.v);
+            END;
+        FOR i := 1 TO nRows DO
+            BEGIN
+            PtToPort(headW, gridTop + i * rowH - 1, p);  MoveTo(p.h, p.v);
+            PtToPort(sheetW, gridTop + i * rowH - 1, p); LineTo(p.h, p.v);
+            END;
+        PenNormal;
+
+        {the cells}
+        FOR i := 1 TO d^.nCells DO
+            BEGIN
+            IF win.editing AND (d^.cell[i].row = win.aRow) AND (d^.cell[i].col = win.aCol) THEN
+                t := win.edit
+            ELSE
+                ShowText(d, i, win.showForm, t);
+            IF t.len > 0 THEN
+                BEGIN
+                al := d^.cell[i].align;
+                IF al = 0 THEN
+                    IF (d^.cell[i].kind = ckText) OR win.editing OR
+                       ((d^.cell[i].kind = ckFormula) AND win.showForm) THEN
+                        al := 1
+                    ELSE
+                        al := 3;
+                CellRect(d^.cell[i].row, d^.cell[i].col, r);
+                DrawIn(t, r, al);
+                END;
+            END;
+        IF win.editing AND (CellAt(d, win.aRow, win.aCol) = 0) THEN
+            BEGIN
+            t := win.edit;
+            CellRect(win.aRow, win.aCol, r);
+            DrawIn(t, r, 1);
+            END;
+
+        {the charts}
+        FOR i := 1 TO d^.nCharts DO
+            PaintChart(d, i, guides AND (i = win.selChart));
+
+        {the selected cells}
+        IF guides AND (win.selChart = 0) THEN
+            BEGIN
+            win.GetRange(r1, c1, r2, c2);
+            IF (r1 <> r2) OR (c1 <> c2) THEN
+                BEGIN
+                SetRect(r, headW + (c1 - 1) * colW, gridTop + (r1 - 1) * rowH,
+                           headW + c2 * colW - 1, gridTop + r2 * rowH - 1);
+                ToPort(r, q);
+                InvertRect(q);
+                END;
+            CellRect(win.aRow, win.aCol, r);
+            ToPort(r, q);
+            InsetRect(q, -1, -1);
+            PenSize(2, 2);
+            FrameRect(q);
+            PenNormal;
+            END;
+        SetQDTypeStyle(sysTypeStyle);
+        TextFace([]);
+    END;
+
+
+    PROCEDURE {TLedView.}MousePress{(mouseLPt: LPoint)};
+        VAR win:        TLedWindow;
+            d:          TLedPtr;
+            p:          Point;
+            selection:  TSelection;
+            k, r, c:    INTEGER;
+            onChart:    BOOLEAN;
+    BEGIN
+        win := TLedWindow(SELF.panel.window);
+        win.Commit(TRUE);
+        d := DataOf(SELF.sheet);
+        p.h := mouseLPt.h;
+        p.v := mouseLPt.v;
+        onChart := FALSE;
+        FOR k := d^.nCharts DOWNTO 1 DO
+            IF NOT onChart THEN
+                IF PtInRect(p, d^.chart[k].box) THEN
+                    BEGIN
+                    onChart := TRUE;
+                    win.selChart := k;
+                    END;
+        IF NOT onChart THEN
+            BEGIN
+            win.selChart := 0;
+            r := (p.v - gridTop) DIV rowH + 1;
+            c := (p.h - headW) DIV colW + 1;
+            IF p.v < gridTop THEN r := 0;
+            IF p.h < headW THEN c := 0;
+            IF r > nRows THEN r := nRows;
+            IF c > nCols THEN c := nCols;
+            IF (r = 0) AND (c = 0) THEN
+                BEGIN
+                selection := SELF.panel.selection.FreedAndReplacedBy(SELF.NoSelection);
+                EXIT(MousePress);
+                END;
+            IF r = 0 THEN
+                BEGIN   {a column heading: the whole column}
+                win.aRow := 1; win.aCol := c; win.bRow := nRows; win.bCol := c;
+                END
+            ELSE IF c = 0 THEN
+                BEGIN   {a row heading: the whole row}
+                win.aRow := r; win.aCol := 1; win.bRow := r; win.bCol := nCols;
+                END
+            ELSE
+                BEGIN
+                win.aRow := r; win.aCol := c; win.bRow := r; win.bCol := c;
+                END;
+            END;
+        win.InvalAll;
+        selection := SELF.panel.selection.FreedAndReplacedBy(
+                        TLedSel.CREATE(NIL, SELF.Heap, SELF, mouseLPt, onChart));
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TLedWindow}
+
+METHODS OF TLedWindow;
+
+    FUNCTION  {TLedWindow.}CREATE{(object: TObject; heap: THeap; itsWmgrID: TWindowID): TLedWindow};
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SELF := TLedWindow(TWindow.CREATE(object, heap, itsWmgrID, TRUE));
+        SELF.sheet := NIL;
+        SELF.lView := NIL;
+        SELF.aRow := 1;
+        SELF.aCol := 1;
+        SELF.bRow := 1;
+        SELF.bCol := 1;
+        SELF.editing := FALSE;
+        SELF.edit.len := 0;
+        SELF.selChart := 0;
+        SELF.showForm := FALSE;
+    END;
+
+
+    PROCEDURE {TLedWindow.}BlankStationery;
+        VAR panel: TPanel;
+            sheet: TLedSheet;
+            view:  TLedView;
+    BEGIN
+        sheet := TLedSheet.CREATE(NIL, SELF.Heap);
+        SELF.sheet := sheet;
+        panel := TPanel.CREATE(NIL, SELF.Heap, SELF, 0, 0, [aScroll, aSplit], [aScroll, aSplit]);
+        view := TLedView.CREATE(NIL, SELF.Heap, panel, sheet);
+        SELF.lView := view;
+    END;
+
+
+    PROCEDURE {TLedWindow.}InvalAll;
+    BEGIN
+        SELF.lView.panel.InvalLRect(SELF.lView.extentLRect);
+    END;
+
+
+    PROCEDURE {TLedWindow.}GetRange{(VAR r1, c1, r2, c2: INTEGER)};
+    BEGIN
+        r1 := SELF.aRow; r2 := SELF.bRow;
+        IF r2 < r1 THEN BEGIN r1 := SELF.bRow; r2 := SELF.aRow; END;
+        c1 := SELF.aCol; c2 := SELF.bCol;
+        IF c2 < c1 THEN BEGIN c1 := SELF.bCol; c2 := SELF.aCol; END;
+    END;
+
+
+    {Put what is being typed into the active cell}
+    PROCEDURE {TLedWindow.}Commit{(withUndo: BOOLEAN)};
+        VAR before: TLedSheet;
+            d:      TLedPtr;
+            t:      TLedText;
+            ok:     BOOLEAN;
+    BEGIN
+        IF NOT SELF.editing THEN EXIT(Commit);
+        SELF.editing := FALSE;
+        before := NIL;
+        IF withUndo THEN
+            before := TLedSheet(SELF.sheet.Clone(SELF.Heap));
+        d := DataOf(SELF.sheet);
+        t := SELF.edit;
+        ok := SetCell(d, SELF.aRow, SELF.aCol, t);
+        Recalc(d);
+        SELF.InvalAll;
+        IF NOT ok THEN
+            BEGIN
+            IF before <> NIL THEN before.Free;
+            process.Stop(phCells);
+            EXIT(Commit);
+            END;
+        IF before <> NIL THEN
+            SELF.PerformCommand(TLedCmd.CREATE(NIL, SELF.Heap, lgEntry, SELF.lView, before));
+    END;
+
+
+    FUNCTION  {TLedWindow.}CanDoCommand{(cmdNumber: TCmdNumber; VAR checkIt: BOOLEAN): BOOLEAN};
+        VAR d:      TLedPtr;
+            n, r1, c1, r2, c2: INTEGER;
+    BEGIN
+        d := DataOf(SELF.sheet);
+        n := CellAt(d, SELF.aRow, SELF.aCol);
+        SELF.GetRange(r1, c1, r2, c2);
+        CASE cmdNumber OF
+            lgGeneral, lgFixed, lgDollars, lgPercent, lgWhole:
+                BEGIN
+                IF n > 0 THEN checkIt := d^.cell[n].fmt = cmdNumber - lgGeneral
+                ELSE checkIt := cmdNumber = lgGeneral;
+                CanDoCommand := TRUE;
+                END;
+            lgLeft, lgCenter, lgRight:
+                BEGIN
+                IF n > 0 THEN checkIt := d^.cell[n].align = cmdNumber - lgLeft + 1;
+                CanDoCommand := TRUE;
+                END;
+            lgFillDn:  CanDoCommand := r2 > r1;
+            lgFillRt:  CanDoCommand := c2 > c1;
+            lgClear, lgRecalc:
+                CanDoCommand := TRUE;
+            lgShowF:
+                BEGIN
+                checkIt := SELF.showForm;
+                CanDoCommand := TRUE;
+                END;
+            lgBar, lgLine, lgPie:
+                CanDoCommand := d^.nCharts < maxCharts;
+            lgDelChrt:
+                CanDoCommand := SELF.selChart > 0;
+            OTHERWISE
+                CanDoCommand := SUPERSELF.CanDoCommand(cmdNumber, checkIt);
+            END;
+    END;
+
+
+    FUNCTION  {TLedWindow.}NewCommand{(cmdNumber: TCmdNumber): TCommand};
+        VAR r1, c1, r2, c2: INTEGER;
+    BEGIN
+        NewCommand := NIL;
+        CASE cmdNumber OF
+            lgShowF:
+                BEGIN
+                SELF.Commit(FALSE);
+                SELF.showForm := NOT SELF.showForm;
+                SELF.InvalAll;
+                END;
+            lgBar, lgLine, lgPie:
+                BEGIN
+                SELF.Commit(FALSE);
+                SELF.GetRange(r1, c1, r2, c2);
+                IF r1 = r2 THEN
+                    process.Stop(phPickRng)
+                ELSE
+                    NewCommand := TLedCmd.CREATE(NIL, SELF.Heap, cmdNumber, SELF.lView, NIL);
+                END;
+            lgGeneral, lgFixed, lgDollars, lgPercent, lgWhole, lgLeft, lgCenter, lgRight,
+            lgFillDn, lgFillRt, lgClear, lgRecalc, lgDelChrt:
+                BEGIN
+                SELF.Commit(FALSE);
+                NewCommand := TLedCmd.CREATE(NIL, SELF.Heap, cmdNumber, SELF.lView, NIL);
+                END;
+            OTHERWISE
+                NewCommand := SUPERSELF.NewCommand(cmdNumber);
+            END;
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TLedSel}
+
+    PROCEDURE XorChart(sel: TLedSel);
+        VAR win: TLedWindow;
+            r, q: Rect;
+            d:    TLedPtr;
+    BEGIN
+        win := TLedWindow(sel.window);
+        d := DataOf(TLedView(sel.view).sheet);
+        r := d^.chart[win.selChart].box;
+        OffsetRect(r, sel.lastPt.h - sel.startPt.h, sel.lastPt.v - sel.startPt.v);
+        ToPort(r, q);
+        PenNormal;
+        PenMode(patXor);
+        FrameRect(q);
+        PenNormal;
+    END;
+
+
+METHODS OF TLedSel;
+
+    FUNCTION  {TLedSel.}CREATE{(object: TObject; heap: THeap; itsView: TLedView;
+                                itsAnchorLPt: LPoint; isChart: BOOLEAN): TLedSel};
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SELF := TLedSel(TSelection.CREATE(object, heap, itsView, 1, itsAnchorLPt));
+        SELF.dragging := isChart;
+        SELF.startPt.h := itsAnchorLPt.h;
+        SELF.startPt.v := itsAnchorLPt.v;
+        SELF.lastPt := SELF.startPt;
+        SELF.ghost := FALSE;
+    END;
+
+
+    PROCEDURE {TLedSel.}MouseMove{(mouseLPt: LPoint)};
+        VAR win:    TLedWindow;
+            p:      Point;
+            r, c:   INTEGER;
+    BEGIN
+        win := TLedWindow(SELF.window);
+        p.h := mouseLPt.h;
+        p.v := mouseLPt.v;
+        IF SELF.dragging THEN
+            BEGIN
+            IF (p.h = SELF.lastPt.h) AND (p.v = SELF.lastPt.v) THEN EXIT(MouseMove);
+            IF SELF.ghost THEN XorChart(SELF);
+            SELF.lastPt := p;
+            XorChart(SELF);
+            SELF.ghost := TRUE;
+            EXIT(MouseMove);
+            END;
+        IF (win.bRow = nRows) AND (win.aRow = 1) AND (win.aCol = win.bCol) THEN EXIT(MouseMove);
+        IF (win.bCol = nCols) AND (win.aCol = 1) AND (win.aRow = win.bRow) THEN EXIT(MouseMove);
+        r := (p.v - gridTop) DIV rowH + 1;
+        c := (p.h - headW) DIV colW + 1;
+        IF r < 1 THEN r := 1;
+        IF r > nRows THEN r := nRows;
+        IF c < 1 THEN c := 1;
+        IF c > nCols THEN c := nCols;
+        IF (r <> win.bRow) OR (c <> win.bCol) THEN
+            BEGIN
+            win.bRow := r;
+            win.bCol := c;
+            SELF.ghost := TRUE;     {redraw at the release}
+            END;
+    END;
+
+
+    PROCEDURE {TLedSel.}MouseRelease;
+        VAR win:    TLedWindow;
+            lView:  TLedView;
+            before: TLedSheet;
+            d:      TLedPtr;
+            mr:     Rect;
+    BEGIN
+        win := TLedWindow(SELF.window);
+        lView := TLedView(SELF.view);
+        IF SELF.dragging THEN
+            BEGIN
+            IF SELF.ghost THEN XorChart(SELF);
+            SELF.dragging := FALSE;
+            IF (SELF.lastPt.h <> SELF.startPt.h) OR (SELF.lastPt.v <> SELF.startPt.v) THEN
+                BEGIN
+                before := TLedSheet(lView.sheet.Clone(lView.Heap));
+                d := DataOf(lView.sheet);
+                mr := d^.chart[win.selChart].box;
+                OffsetRect(mr, SELF.lastPt.h - SELF.startPt.h, SELF.lastPt.v - SELF.startPt.v);
+                d^.chart[win.selChart].box := mr;
+                win.InvalAll;
+                win.PerformCommand(TLedCmd.CREATE(NIL, lView.Heap, lgMoveCh, lView, before));
+                END;
+            END
+        ELSE IF SELF.ghost THEN
+            win.InvalAll;
+        SELF.ghost := FALSE;
+    END;
+
+
+    PROCEDURE {TLedSel.}MoveBy{(dr, dc: INTEGER)};
+        VAR win: TLedWindow;
+    BEGIN
+        win := TLedWindow(SELF.window);
+        win.aRow := win.aRow + dr;
+        win.aCol := win.aCol + dc;
+        IF win.aRow < 1 THEN win.aRow := 1;
+        IF win.aRow > nRows THEN win.aRow := nRows;
+        IF win.aCol < 1 THEN win.aCol := 1;
+        IF win.aCol > nCols THEN win.aCol := nCols;
+        win.bRow := win.aRow;
+        win.bCol := win.aCol;
+        win.selChart := 0;
+        win.InvalAll;
+    END;
+
+
+    PROCEDURE {TLedSel.}KeyChar{(ch: CHAR)};
+        VAR win: TLedWindow;
+            t:   TLedText;
+    BEGIN
+        win := TLedWindow(SELF.window);
+        IF NOT win.editing THEN
+            BEGIN
+            win.editing := TRUE;
+            win.edit.len := 0;
+            win.bRow := win.aRow;
+            win.bCol := win.aCol;
+            win.selChart := 0;
+            END;
+        t := win.edit;
+        AddCh(t, ch);
+        win.edit := t;
+        win.InvalAll;
+    END;
+
+
+    PROCEDURE {TLedSel.}KeyBack{(fWord: BOOLEAN)};
+        VAR win: TLedWindow;
+            d:   TLedPtr;
+            n:   INTEGER;
+            t:   TLedText;
+    BEGIN
+        win := TLedWindow(SELF.window);
+        IF NOT win.editing THEN
+            BEGIN
+            {start over from what the cell holds}
+            d := DataOf(win.sheet);
+            n := CellAt(d, win.aRow, win.aCol);
+            t.len := 0;
+            IF n > 0 THEN t := d^.cell[n].txt;
+            win.edit := t;
+            win.editing := TRUE;
+            END;
+        t := win.edit;
+        IF t.len > 0 THEN t.len := t.len - 1;
+        win.edit := t;
+        win.InvalAll;
+    END;
+
+
+    PROCEDURE {TLedSel.}KeyReturn;
+    BEGIN
+        TLedWindow(SELF.window).Commit(TRUE);
+        SELF.MoveBy(1, 0);
+    END;
+
+
+    PROCEDURE {TLedSel.}KeyTab{(fBackward: BOOLEAN)};
+    BEGIN
+        TLedWindow(SELF.window).Commit(TRUE);
+        IF fBackward THEN SELF.MoveBy(0, -1) ELSE SELF.MoveBy(0, 1);
+    END;
+
+
+    PROCEDURE {TLedSel.}KeyEnter{(dh, dv: INTEGER)};
+    BEGIN
+        TLedWindow(SELF.window).Commit(TRUE);
+        IF (dh <> 0) OR (dv <> 0) THEN
+            SELF.MoveBy(dv, dh);
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TLedCmd}
+
+METHODS OF TLedCmd;
+
+    FUNCTION  {TLedCmd.}CREATE{(object: TObject; heap: THeap; itsCmdNumber: TCmdNumber;
+                                itsView: TLedView; itsBefore: TLedSheet): TLedCmd};
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SELF := TLedCmd(TCommand.CREATE(object, heap, itsCmdNumber, itsView, TRUE, revealNone));
+        SELF.lView := itsView;
+        SELF.before := itsBefore;
+    END;
+
+
+    PROCEDURE {TLedCmd.}Free;
+    BEGIN
+        IF SELF.before <> NIL THEN
+            SELF.before.Free;
+        SUPERSELF.Free;
+    END;
+
+
+    PROCEDURE {TLedCmd.}Perform{(cmdPhase: TCmdPhase)};
+        VAR sheet:  TLedSheet;
+            img:    TLedSheet;
+            win:    TLedWindow;
+    BEGIN
+        sheet := SELF.lView.sheet;
+        win := TLedWindow(SELF.lView.panel.window);
+        CASE cmdPhase OF
+            doPhase:
+                IF (SELF.cmdNumber <> lgEntry) AND (SELF.cmdNumber <> lgMoveCh) THEN
+                    BEGIN
+                    img := TLedSheet(sheet.Clone(SELF.Heap));
+                    SELF.before := img;
+                    ApplyCmd(win, sheet, SELF.cmdNumber);
+                    END;
+            undoPhase, redoPhase:
+                IF SELF.before <> NIL THEN
+                    BEGIN
+                    SwapSheets(sheet, SELF.before);
+                    win.editing := FALSE;
+                    win.selChart := 0;
+                    END;
+            END;
+        win.InvalAll;
+    END;
+
+END;
