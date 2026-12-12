@@ -577,6 +577,7 @@ begin
       showMmu := Args.GetBoolean('mmu');
       M.Cpu.ExcLog := Args.GetBoolean('exceptions');
       M.Bus.IO.Fdc.Log := Args.GetBoolean('fdc_log');
+      M.Bus.IO.Cops.Log := Args.GetBoolean('cops_log');
     finally
       Args.Free;
     end;

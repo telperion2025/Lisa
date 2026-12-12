@@ -4,6 +4,11 @@
     scripts/screen-text.py SCREEN.pbm            print the screen's text
     scripts/screen-text.py --learn FONT SCREEN.pbm TEXT.txt ...
                                                  add glyphs to FONT
+    scripts/screen-text.py --xenix SCREEN.pbm    read a Xenix console screen
+
+--xenix (before the other arguments) reads Xenix 3.0's console: the
+same 8 x 10 pixel cells, but the first line's cells start at y = 18, and
+the glyphs are its own (scripts/xenix-font.txt).
 
 The Workshop console draws a fixed 8 x 10 pixel cell grid: column c
 covers x = 8c .. 8c+7, text line k has its capitals' tops at y = 40 + 10k
@@ -55,7 +60,8 @@ def cells(path):
         yield line
 
 
-def load_font(path=FONT):
+def load_font(path=None):
+    path = FONT if path is None else path
     font = {}
     if os.path.exists(path):
         for row in open(path, encoding="utf-8"):
@@ -100,6 +106,11 @@ def learn(font_path, pairs):
 
 if __name__ == "__main__":
     args = sys.argv[1:]
+    if args and args[0] == "--xenix":
+        args = args[1:]
+        TOP = 18
+        FONT = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                            "xenix-font.txt")
     if args and args[0] == "--learn":
         n = learn(args[1], list(zip(args[2::2], args[3::2])))
         print("%d glyphs" % n)
