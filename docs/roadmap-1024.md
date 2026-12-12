@@ -986,8 +986,8 @@ milestone exist only in the sandbox.**
 
 ## M9-LisaBSD (steps 921-941)
 
-921. [ ] LisaBSD: design note docs/lisabsd.md (kernel layout, swapping not paging, one MMU context per process, sources and their licences)
-922. [ ] LisaBSD: host cross toolchain for the 68000 (gcc -m68000, binutils) set up by make lisabsd-tools
+921. [ ] LisaBSD: design note docs/lisabsd.md (Pascal kernel layout, swapping not paging, one MMU context per process, sources and their licences)
+922. [ ] LisaBSD: host cross toolchains for the 68000 (Free Pascal m68k-embedded -Cp68000 for the kernel, gcc -m68000 for the userland) set up by make lisabsd-tools
 923. [ ] LisaBSD: boot block on the ProFile that the boot ROM loads, which loads the kernel
 924. [ ] LisaBSD: kernel sets up the MMU (SORG/SLIM for the kernel and a user context)
 925. [ ] LisaBSD: console driver prints text on the Lisa screen, with scrolling

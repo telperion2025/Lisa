@@ -515,14 +515,14 @@ add("M9-Xenix", [
 
 # ---------------------------------------------------------------
 # N. M9: Unix - Lisa BSD, our own BSD-style Unix for the Lisa (21)
-#    An original kernel written for the Lisa's 68000 and segment MMU,
-#    with a BSD-licensed userland. It swaps whole processes rather than
+#    An original kernel written in Free Pascal for the Lisa's 68000 and
+#    segment MMU, with a BSD-licensed C userland. It swaps whole processes rather than
 #    paging, because a 68000 cannot restart an instruction after a bus
 #    error. See docs/lisabsd.md.
 # ---------------------------------------------------------------
 add("M9-LisaBSD", [
-    "LisaBSD: design note docs/lisabsd.md (kernel layout, swapping not paging, one MMU context per process, sources and their licences)",
-    "LisaBSD: host cross toolchain for the 68000 (gcc -m68000, binutils) set up by make lisabsd-tools",
+    "LisaBSD: design note docs/lisabsd.md (Pascal kernel layout, swapping not paging, one MMU context per process, sources and their licences)",
+    "LisaBSD: host cross toolchains for the 68000 (Free Pascal m68k-embedded -Cp68000 for the kernel, gcc -m68000 for the userland) set up by make lisabsd-tools",
     "LisaBSD: boot block on the ProFile that the boot ROM loads, which loads the kernel",
     "LisaBSD: kernel sets up the MMU (SORG/SLIM for the kernel and a user context)",
     "LisaBSD: console driver prints text on the Lisa screen, with scrolling",

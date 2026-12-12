@@ -7,8 +7,8 @@ emulator, which UniSoft's could not.
 
 ## What it is
 
-Lisa BSD is an original Unix kernel written for the Lisa's 68000 and its
-segment MMU, with a userland built from BSD-licensed sources. It boots from a
+Lisa BSD is an original Unix kernel written in Pascal for the Lisa's 68000
+and its segment MMU, with a userland built from BSD-licensed C sources. It boots from a
 ProFile or the Widget like the Office System and Xenix do, through the Lisa
 boot ROM, so it runs on the emulator and would run on a real Lisa 2. It needs
 no emulator changes: it uses only the hardware lisarun already models.
@@ -41,8 +41,14 @@ V7 and 2.11BSD, with the 4.4BSD system call interface and tools on top.
 
 ## Layout
 
-- `lisabsd/sys/`: the kernel, in C, built with gcc for `-m68000` and a little
-  68000 assembly for traps, context switch and the boot block.
+- `lisabsd/sys/`: the kernel, in Free Pascal (the same compiler as lisarun),
+  cross-compiled for the `m68k-embedded` target with `-Cp68000`, plus a little
+  68000 assembly for traps, context switch and the boot block. Units follow
+  the classic kernel split: `proc`, `sched`, `swap`, `trap`, `sysent`, `bio`,
+  `ffs`, `tty`, and one unit per device driver.
+- The system call interface is the 4.4BSD one (numbers, argument layout and
+  `errno` values), declared once in Pascal and generated as a C header, so C
+  programs see an ordinary BSD kernel.
 - `lisabsd/boot/`: the ProFile boot block and second-stage loader.
 - `lisabsd/lib/`, `lisabsd/bin/`, `lisabsd/usr.bin/`: libc and the tools.
 - `scripts/lisabsd-mkroot.py`: builds a Berkeley fast file system root disk
@@ -60,11 +66,12 @@ V7 and 2.11BSD, with the 4.4BSD system call interface and tools on top.
 - Every imported file keeps its copyright header; `third_party/` holds the
   licence texts.
 
-## Open choices
+## Choices
 
-1. **Language of the kernel.** C, so the BSD userland and its headers fit
-   without translation. Pascal (the Lisa's own systems language, and what the
-   emulator is written in) is the alternative.
+1. **Language of the kernel: Pascal** (decided 2026-12-12). It is the Lisa's
+   own systems language and what lisarun is written in. The userland stays in
+   C, built with gcc `-m68000`, so the BSD tools need no rewriting; the two
+   meet only at the system call trap.
 2. **Native compiler.** The first target is programs cross-compiled on the
    host. A C compiler running on the Lisa itself is after the 1024.
 3. **Graphics.** Lisa BSD starts as a text console. A windowing layer on the
