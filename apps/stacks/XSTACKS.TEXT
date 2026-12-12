@@ -1,0 +1,16 @@
+;Stacks build parameters: tool number and tool volume
+215
+
+;no assembler files
+$
+;no other units
+$
+;the floating-point library, for REAL arithmetic
+-#BOOT-IOSFPLIB
+$
+;install: we create documents; more than one at a time; default opening rectangle
+y
+y
+n
+Stacks
+$

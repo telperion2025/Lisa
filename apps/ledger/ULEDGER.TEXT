@@ -1,0 +1,178 @@
+{ ULedger: Ledger, a spreadsheet with charts built on the Lisa ToolKit.
+  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+
+UNIT ULedger;
+
+INTERFACE
+
+{$E ERRORS}
+{$E+}
+
+USES
+    {$U UObject}            UObject,
+    {$U QuickDraw}          QuickDraw,
+    {$U UDraw}              UDraw,
+    {$U UABC}               UABC;
+
+CONST
+    nRows       = 60;
+    nCols       = 16;       {A to P}
+    colW        = 72;
+    rowH        = 14;
+    headW       = 32;       {the row numbers}
+    barH        = 18;       {the formula bar}
+    headH       = 14;       {the column letters}
+    gridTop     = 32;       {barH + headH}
+    sheetW      = 1184;     {headW + nCols * colW}
+    sheetH      = 872;      {gridTop + nRows * rowH}
+
+    maxCells    = 240;
+    maxCharts   = 4;
+    maxText     = 40;
+
+    {cell kinds}
+    ckEmpty     = 0;        {holds only a format}
+    ckNumber    = 1;
+    ckText      = 2;
+    ckFormula   = 3;
+
+    {Format menu}
+    lgGeneral   = 4001;
+    lgFixed     = 4002;
+    lgDollars   = 4003;
+    lgPercent   = 4004;
+    lgWhole     = 4005;
+    lgLeft      = 4006;
+    lgCenter    = 4007;
+    lgRight     = 4008;
+
+    {Sheet menu}
+    lgFillDn    = 4021;
+    lgFillRt    = 4022;
+    lgClear     = 4023;
+    lgRecalc    = 4024;
+    lgShowF     = 4025;
+
+    {Chart menu}
+    lgBar       = 4041;
+    lgLine      = 4042;
+    lgPie       = 4043;
+    lgDelChrt   = 4044;
+
+    lgEntry     = 4090;     {the command made by typing into a cell}
+    lgMoveCh    = 4091;     {the command made by dragging a chart}
+
+    phCells     = 1001;
+    phCharts    = 1002;
+    phPickRng   = 1003;
+
+TYPE
+    TLedText = RECORD
+        len:    INTEGER;
+        c:      PACKED ARRAY [1..42] OF CHAR;  {room past the end, for unshortened ANDs}
+        END;
+
+    TCellRec = RECORD
+        row:    INTEGER;
+        col:    INTEGER;
+        kind:   INTEGER;
+        fmt:    INTEGER;    {0 general, 1 fixed, 2 dollars, 3 percent, 4 whole}
+        align:  INTEGER;    {0 natural, 1 left, 2 center, 3 right}
+        err:    BOOLEAN;
+        val:    REAL;
+        txt:    TLedText;   {what was typed}
+        END;
+
+    TChartRec = RECORD
+        kind:   INTEGER;    {lgBar, lgLine or lgPie}
+        r1, c1, r2, c2: INTEGER;
+        box:    Rect;       {view coordinates}
+        END;
+
+    TLedData = RECORD
+        nCells:  INTEGER;
+        cell:    ARRAY [1..maxCells] OF TCellRec;
+        idx:     PACKED ARRAY [1..nRows, 1..nCols] OF 0..255;  {cell number, 0 for none}
+        nCharts: INTEGER;
+        chart:   ARRAY [1..maxCharts] OF TChartRec;
+        END;
+
+    TLedPtr = ^TLedData;
+
+    TLedProcess = SUBCLASS OF TProcess
+        FUNCTION  {TLedProcess.}CREATE: TLedProcess;
+       {FUNCTION   TLedProcess. NewDocManager(volumePrefix: TFilePath; openAsTool: BOOLEAN): TDocManager;}
+        END;
+
+    TLedDocManager = SUBCLASS OF TDocManager
+        FUNCTION  {TLedDocManager.}CREATE(object: TObject; heap: THeap; itsPathPrefix: TFilePath)
+                                      : TLedDocManager;
+       {FUNCTION   TLedDocManager. NewWindow(heap: THeap; wmgrID: TWindowID): TWindow;}
+        END;
+
+    TLedSheet = SUBCLASS OF TObject
+        data:       TLedData;
+        FUNCTION  {TLedSheet.}CREATE(object: TObject; heap: THeap): TLedSheet;
+        END;
+
+    TLedView = SUBCLASS OF TView
+        sheet:      TLedSheet;
+        FUNCTION  {TLedView.}CREATE(object: TObject; heap: THeap; itsPanel: TPanel;
+                                    itsSheet: TLedSheet): TLedView;
+       {FUNCTION   TLedView. CursorAt(mouseLPt: LPoint): TCursorNumber;}
+       {PROCEDURE  TLedView. Draw;}
+       {PROCEDURE  TLedView. MousePress(mouseLPt: LPoint);}
+        END;
+
+    TLedWindow = SUBCLASS OF TWindow
+        sheet:      TLedSheet;
+        lView:      TLedView;
+        aRow, aCol: INTEGER;    {the active cell}
+        bRow, bCol: INTEGER;    {the other corner of the selected range}
+        editing:    BOOLEAN;
+        edit:       TLedText;   {what is being typed}
+        selChart:   INTEGER;
+        showForm:   BOOLEAN;
+        FUNCTION  {TLedWindow.}CREATE(object: TObject; heap: THeap; itsWmgrID: TWindowID): TLedWindow;
+       {PROCEDURE  TLedWindow. BlankStationery;}
+       {FUNCTION   TLedWindow. CanDoCommand(cmdNumber: TCmdNumber; VAR checkIt: BOOLEAN): BOOLEAN;}
+       {FUNCTION   TLedWindow. NewCommand(cmdNumber: TCmdNumber): TCommand;}
+        PROCEDURE {TLedWindow.}Commit(withUndo: BOOLEAN);
+        PROCEDURE {TLedWindow.}GetRange(VAR r1, c1, r2, c2: INTEGER);
+        PROCEDURE {TLedWindow.}InvalAll;
+        END;
+
+    {The selection: cells picked with the mouse, which also takes typing;
+     or a chart being dragged}
+    TLedSel = SUBCLASS OF TSelection
+        dragging:   BOOLEAN;    {a chart}
+        startPt:    Point;
+        lastPt:     Point;
+        ghost:      BOOLEAN;
+        FUNCTION  {TLedSel.}CREATE(object: TObject; heap: THeap; itsView: TLedView;
+                                   itsAnchorLPt: LPoint; isChart: BOOLEAN): TLedSel;
+       {PROCEDURE  TLedSel. MouseMove(mouseLPt: LPoint);}
+       {PROCEDURE  TLedSel. MouseRelease;}
+       {PROCEDURE  TLedSel. KeyChar(ch: CHAR);}
+       {PROCEDURE  TLedSel. KeyBack(fWord: BOOLEAN);}
+       {PROCEDURE  TLedSel. KeyReturn;}
+       {PROCEDURE  TLedSel. KeyTab(fBackward: BOOLEAN);}
+       {PROCEDURE  TLedSel. KeyEnter(dh, dv: INTEGER);}
+        PROCEDURE {TLedSel.}MoveBy(dr, dc: INTEGER);
+        END;
+
+    {Every change to the sheet, so that Undo works}
+    TLedCmd = SUBCLASS OF TCommand
+        lView:      TLedView;
+        before:     TLedSheet;
+        FUNCTION  {TLedCmd.}CREATE(object: TObject; heap: THeap; itsCmdNumber: TCmdNumber;
+                                   itsView: TLedView; itsBefore: TLedSheet): TLedCmd;
+       {PROCEDURE  TLedCmd. Free;}
+       {PROCEDURE  TLedCmd. Perform(cmdPhase: TCmdPhase);}
+        END;
+
+IMPLEMENTATION
+
+  {$I ULedger2.text}
+
+END.

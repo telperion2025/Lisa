@@ -1,0 +1,2551 @@
+{UStacks3: Patter, the scripting language}
+
+{$S SStkRun}
+
+TYPE
+    TXArr = PACKED ARRAY [1..xSize] OF CHAR;
+    TXPtr = ^TXArr;
+    TFramePtr = ^TFrame;
+    TArgs = ARRAY [1..4] OF TStr;
+
+CONST
+    tkWord      = 1;
+    tkNum       = 2;
+    tkString    = 3;
+    tkSym       = 4;
+
+    {what running some lines ended with}
+    rcNormal    = 0;
+    rcExitRep   = 1;
+    rcNextRep   = 2;
+    rcExit      = 3;    {exit the handler, or return}
+    rcPass      = 4;
+    rcError     = 5;
+
+    maxSteps    = 30000;
+
+    {the user interface, in UStacks4}
+    {what the mouse went down on}
+    wNone       = 0;
+    wButton     = 1;    {a button, while browsing: idx is its part id}
+    wMove       = 2;    {a part, to move it}
+    wClick      = 3;    {the card or a locked field: idx is its key}
+    wSize       = 4;    {a part, to resize it}
+    wPaint      = 5;    {a stroke of paint}
+
+    edSt        = 2;    {the script editor's type: 12 pitch}
+    edTopV      = 22;   {where its text begins}
+
+    {the info panel}
+    ipL         = 32;
+    ipT         = 8;
+    ipR         = 416;
+    ipB         = 216;
+    ipRow       = 70;   {the first row of choices}
+    ipRowH      = 18;
+
+VAR
+    rp:         TRunPtr;    {the interpreter's state}
+    XB:         TXPtr;      {its script buffer}
+    F:          TFramePtr;  {the frame running}
+    cf:         INTEGER;    {its number}
+    rErr:       BOOLEAN;
+    rErrS:      TStr;
+    rSteps:     INTEGER;
+    rResult:    TStr;       {what a function handler returned}
+    tgtKey:     INTEGER;    {the object a system message went to first}
+    ansAlt:     TStr;       {answer's second button, or empty}
+
+    {the user interface, in UStacks4}
+    edLH:       INTEGER;    {the script editor's line height}
+    effRgn:     RgnHandle;  {visual effects}
+    effSave:    RgnHandle;
+
+
+PROCEDURE Beep(waveLength, duration: LONGINT); EXTERNAL;
+FUNCTION Timer: LONGINT; EXTERNAL;
+
+{in UStacks4: the answer alert, and menu commands named by doMenu}
+PROCEDURE ShowAnswer(win: TStkWindow); FORWARD;
+PROCEDURE DoMenuName(win: TStkWindow; VAR name: TStr); FORWARD;
+
+
+{---------------------------------------------------------------- frames}
+
+FUNCTION RunPtr: TRunPtr;
+BEGIN
+    {$H-} RunPtr := @run.data; {$H+}
+END;
+
+
+{Point at frame n again (the interpreter's object may have moved)}
+PROCEDURE UseFrame(n: INTEGER);
+BEGIN
+    rp := RunPtr;
+    XB := @rp^.x;
+    cf := n;
+    IF n > 0 THEN F := @rp^.fr[n];
+END;
+
+
+PROCEDURE Fail(msg: S255);
+BEGIN
+    IF NOT rErr THEN
+        BEGIN
+        rErr := TRUE;
+        SLit(rErrS, msg);
+        END;
+END;
+
+
+PROCEDURE FailS(msg: S255; VAR s: TStr);
+BEGIN
+    IF NOT rErr THEN
+        BEGIN
+        rErr := TRUE;
+        SLit(rErrS, msg);
+        SAddS(rErrS, s);
+        END;
+END;
+
+
+{A new frame for object key's script (or, with src, for that text);
+ FALSE if the interpreter is full}
+FUNCTION PushFr(win: TStkWindow; key: INTEGER; useSrc: BOOLEAN; VAR src: TStr): BOOLEAN;
+    VAR n, base, len, i, s: INTEGER;
+        dst: TCharPtr;
+BEGIN
+    PushFr := FALSE;
+    rp := RunPtr;
+    IF rp^.nFr >= maxFrames THEN
+        BEGIN
+        Fail('Too many handlers running at once.');
+        EXIT(PushFr);
+        END;
+    base := rp^.xUsed;
+    IF useSrc THEN
+        BEGIN
+        len := src.len;
+        IF base + len > xSize THEN
+            BEGIN
+            Fail('Too much script running at once.');
+            EXIT(PushFr);
+            END;
+        FOR i := 1 TO len DO rp^.x[base + i] := src.c[i];
+        END
+    ELSE
+        BEGIN
+        {$H-} dst := POINTER(ORD(@rp^.x) + base); {$H+}
+        GetTextP(win, key, tsScript, dst, xSize - base, len);
+        rp := RunPtr;
+        END;
+    n := rp^.nFr + 1;
+    rp^.nFr := n;
+    rp^.xUsed := base + len;
+    UseFrame(n);
+    F^.base := base;
+    F^.len := len;
+    F^.me := key;
+    F^.nTok := 0;
+    F^.tp := 1;
+    {its lines}
+    F^.nLn := 0;
+    s := base + 1;
+    FOR i := base + 1 TO base + len DO
+        IF ORD(XB^[i]) = chCR THEN
+            IF F^.nLn < maxLn THEN
+                BEGIN
+                F^.nLn := F^.nLn + 1;
+                F^.lnS[F^.nLn] := s;
+                F^.lnL[F^.nLn] := i - s;
+                s := i + 1;
+                END;
+    IF F^.nLn < maxLn THEN
+        BEGIN
+        F^.nLn := F^.nLn + 1;
+        F^.lnS[F^.nLn] := s;
+        F^.lnL[F^.nLn] := base + len + 1 - s;
+        END;
+    PushFr := TRUE;
+END;
+
+
+PROCEDURE PopFr;
+    VAR i, j, n: INTEGER;
+BEGIN
+    rp := RunPtr;
+    n := rp^.nFr;
+    IF n = 0 THEN EXIT(PopFr);
+    rp^.xUsed := rp^.fr[n].base;
+    {its variables}
+    j := 0;
+    FOR i := 1 TO rp^.nVars DO
+        IF rp^.v[i].fr <> n THEN
+            BEGIN
+            j := j + 1;
+            IF j <> i THEN rp^.v[j] := rp^.v[i];
+            END;
+    rp^.nVars := j;
+    rp^.nFr := n - 1;
+    UseFrame(n - 1);
+END;
+
+
+{---------------------------------------------------------------- tokens}
+
+FUNCTION IsLet(c: CHAR): BOOLEAN;
+BEGIN
+    IsLet := ((c >= 'A') AND (c <= 'Z')) OR ((c >= 'a') AND (c <= 'z')) OR (c = '_');
+END;
+
+
+{Split line l of the frame running into tokens}
+PROCEDURE Tokenize(l: INTEGER);
+    VAR i, e, n, s: INTEGER;
+        c, d: CHAR;
+        more: BOOLEAN;
+BEGIN
+    F^.nTok := 0;
+    F^.tp := 1;
+    IF (l < 1) OR (l > F^.nLn) THEN EXIT(Tokenize);
+    i := F^.lnS[l];
+    e := i + F^.lnL[l] - 1;
+    n := 0;
+    WHILE i <= e DO
+        BEGIN
+        c := XB^[i];
+        d := ' ';
+        IF i < e THEN d := XB^[i + 1];
+        IF (c = ' ') OR (ORD(c) = 9) THEN
+            i := i + 1
+        ELSE IF (c = '-') AND (d = '-') THEN
+            i := e + 1      {a comment}
+        ELSE IF n >= maxTok THEN
+            i := e + 1
+        ELSE
+            BEGIN
+            n := n + 1;
+            s := i;
+            IF IsLet(c) THEN
+                BEGIN
+                F^.tkK[n] := tkWord;
+                more := TRUE;
+                WHILE more DO
+                    BEGIN
+                    i := i + 1;
+                    IF i > e THEN more := FALSE
+                    ELSE more := IsLet(XB^[i]) OR IsDig(XB^[i]);
+                    END;
+                END
+            ELSE IF IsDig(c) OR ((c = '.') AND IsDig(d)) THEN
+                BEGIN
+                F^.tkK[n] := tkNum;
+                more := TRUE;
+                WHILE more DO
+                    BEGIN
+                    i := i + 1;
+                    IF i > e THEN more := FALSE
+                    ELSE more := IsDig(XB^[i]) OR (XB^[i] = '.');
+                    END;
+                END
+            ELSE IF c = '"' THEN
+                BEGIN
+                F^.tkK[n] := tkString;
+                s := i + 1;
+                more := TRUE;
+                WHILE more DO
+                    BEGIN
+                    i := i + 1;
+                    IF i > e THEN more := FALSE
+                    ELSE more := XB^[i] <> '"';
+                    END;
+                F^.tkS[n] := s;
+                F^.tkL[n] := i - s;
+                i := i + 1;
+                s := -1;
+                END
+            ELSE
+                BEGIN
+                F^.tkK[n] := tkSym;
+                i := i + 1;
+                IF ((c = '<') AND ((d = '>') OR (d = '='))) OR ((c = '>') AND (d = '='))
+                   OR ((c = '&') AND (d = '&')) THEN
+                    i := i + 1;
+                END;
+            IF s >= 0 THEN
+                BEGIN
+                F^.tkS[n] := s;
+                F^.tkL[n] := i - s;
+                END;
+            END;
+        END;
+    F^.nTok := n;
+END;
+
+
+FUNCTION TokIs(i: INTEGER; t: S255): BOOLEAN;
+    VAR k, s: INTEGER;
+BEGIN
+    TokIs := FALSE;
+    IF (i < 1) OR (i > F^.nTok) THEN EXIT(TokIs);
+    IF F^.tkK[i] = tkString THEN EXIT(TokIs);
+    IF F^.tkL[i] <> LENGTH(t) THEN EXIT(TokIs);
+    s := F^.tkS[i];
+    FOR k := 1 TO LENGTH(t) DO
+        IF UpC(XB^[s + k - 1]) <> UpC(t[k]) THEN EXIT(TokIs);
+    TokIs := TRUE;
+END;
+
+
+{Is the next token t?  If so, step past it}
+FUNCTION Accept(t: S255): BOOLEAN;
+BEGIN
+    Accept := FALSE;
+    IF TokIs(F^.tp, t) THEN
+        BEGIN
+        F^.tp := F^.tp + 1;
+        Accept := TRUE;
+        END;
+END;
+
+
+PROCEDURE Expect(t: S255);
+BEGIN
+    IF NOT Accept(t) THEN
+        Fail(CONCAT('Expected "', t, '" here.'));
+END;
+
+
+PROCEDURE TokStr(i: INTEGER; VAR s: TStr);
+    VAR k: INTEGER;
+BEGIN
+    SClear(s);
+    IF (i < 1) OR (i > F^.nTok) THEN EXIT(TokStr);
+    FOR k := 0 TO F^.tkL[i] - 1 DO
+        SAddCh(s, XB^[F^.tkS[i] + k]);
+END;
+
+
+FUNCTION AtEnd: BOOLEAN;
+BEGIN
+    AtEnd := F^.tp > F^.nTok;
+END;
+
+
+{---------------------------------------------------------------- variables}
+
+FUNCTION VarFind(VAR name: TStr; fr: INTEGER): INTEGER;
+    VAR i, k: INTEGER;
+        same: BOOLEAN;
+BEGIN
+    VarFind := 0;
+    rp := RunPtr;
+    IF name.len > 12 THEN name.len := 12;
+    FOR i := 1 TO rp^.nVars DO
+        IF (rp^.v[i].fr = fr) AND (rp^.v[i].nLen = name.len) THEN
+            BEGIN
+            same := TRUE;
+            FOR k := 1 TO name.len DO
+                IF UpC(rp^.v[i].name[k]) <> UpC(name.c[k]) THEN same := FALSE;
+            IF same THEN
+                BEGIN
+                VarFind := i;
+                EXIT(VarFind);
+                END;
+            END;
+END;
+
+
+{The variable name means in the frame running, made if need be}
+FUNCTION VarSlot(VAR name: TStr; make: BOOLEAN): INTEGER;
+    VAR i, k: INTEGER;
+BEGIN
+    i := VarFind(name, cf);
+    IF i > 0 THEN
+        IF rp^.v[i].isGlob THEN
+            BEGIN
+            i := VarFind(name, 0);
+            IF (i = 0) AND make AND (rp^.nVars < maxVars) THEN
+                BEGIN
+                rp^.nVars := rp^.nVars + 1;
+                i := rp^.nVars;
+                rp^.v[i].fr := 0;
+                rp^.v[i].isGlob := FALSE;
+                rp^.v[i].nLen := name.len;
+                FOR k := 1 TO name.len DO rp^.v[i].name[k] := name.c[k];
+                rp^.v[i].val.len := 0;
+                END;
+            END;
+    IF (i = 0) AND make THEN
+        BEGIN
+        IF rp^.nVars >= maxVars THEN
+            BEGIN
+            Fail('Too many variables.');
+            EXIT(VarSlot);
+            END;
+        rp^.nVars := rp^.nVars + 1;
+        i := rp^.nVars;
+        rp^.v[i].fr := cf;
+        rp^.v[i].isGlob := FALSE;
+        IF name.len > 12 THEN name.len := 12;
+        rp^.v[i].nLen := name.len;
+        FOR k := 1 TO name.len DO rp^.v[i].name[k] := name.c[k];
+        rp^.v[i].val.len := 0;
+        END;
+    VarSlot := i;
+END;
+
+
+PROCEDURE VarSetN(VAR name: TStr; VAR val: TStr);
+    VAR i: INTEGER;
+BEGIN
+    i := VarSlot(name, TRUE);
+    IF i > 0 THEN rp^.v[i].val := val;
+END;
+
+
+PROCEDURE VarSetLit(name: S255; VAR val: TStr);
+    VAR n: TStr;
+BEGIN
+    SLit(n, name);
+    VarSetN(n, val);
+END;
+
+
+{---------------------------------------------------------------- values}
+
+FUNCTION NumOf(VAR s: TStr): REAL;
+    VAR v: REAL;
+BEGIN
+    IF NOT SToNum(s, v) THEN
+        BEGIN
+        IF s.len = 0 THEN v := 0
+        ELSE FailS('Expected a number but found: ', s);
+        END;
+    NumOf := v;
+END;
+
+
+FUNCTION IsTrue(VAR s: TStr): BOOLEAN;
+BEGIN
+    IsTrue := SEqLit(s, 'true');
+END;
+
+
+PROCEDURE BoolS(b: BOOLEAN; VAR s: TStr);
+BEGIN
+    IF b THEN SLit(s, 'true') ELSE SLit(s, 'false');
+END;
+
+
+{Does a contain b, ignoring case?  The place it starts, or 0}
+FUNCTION SFind(VAR a, b: TStr; from: INTEGER): INTEGER;
+    VAR i, k: INTEGER;
+        same: BOOLEAN;
+BEGIN
+    SFind := 0;
+    IF b.len = 0 THEN EXIT(SFind);
+    FOR i := from TO a.len - b.len + 1 DO
+        BEGIN
+        same := TRUE;
+        k := 1;
+        WHILE same AND (k <= b.len) DO
+            IF UpC(a.c[i + k - 1]) <> UpC(b.c[k]) THEN same := FALSE ELSE k := k + 1;
+        IF same THEN
+            BEGIN
+            SFind := i;
+            EXIT(SFind);
+            END;
+        END;
+END;
+
+
+{---------------------------------------------------------------- chunks}
+
+{The place of chunk n (1 char, 2 word, 3 item, 4 line) in s: first and last character;
+ first > last when there is no such chunk}
+PROCEDURE ChunkSpan(VAR s: TStr; kind, n: INTEGER; VAR a, b: INTEGER);
+    VAR i, k: INTEGER;
+        sep:  CHAR;
+        inW:  BOOLEAN;
+BEGIN
+    a := s.len + 1;
+    b := s.len;
+    IF n < 1 THEN EXIT(ChunkSpan);
+    IF kind = 1 THEN
+        BEGIN
+        IF n <= s.len THEN
+            BEGIN
+            a := n;
+            b := n;
+            END;
+        EXIT(ChunkSpan);
+        END;
+    IF kind = 2 THEN
+        BEGIN
+        k := 0;
+        inW := FALSE;
+        FOR i := 1 TO s.len DO
+            IF (s.c[i] = ' ') OR (ORD(s.c[i]) = chCR) OR (ORD(s.c[i]) = 9) THEN
+                BEGIN
+                IF inW AND (k = n) THEN
+                    BEGIN
+                    b := i - 1;
+                    EXIT(ChunkSpan);
+                    END;
+                inW := FALSE;
+                END
+            ELSE IF NOT inW THEN
+                BEGIN
+                inW := TRUE;
+                k := k + 1;
+                IF k = n THEN a := i;
+                END;
+        IF k = n THEN b := s.len;
+        EXIT(ChunkSpan);
+        END;
+    IF kind = 3 THEN sep := ',' ELSE sep := CHR(chCR);
+    k := 1;
+    IF n = 1 THEN a := 1;
+    FOR i := 1 TO s.len DO
+        IF s.c[i] = sep THEN
+            BEGIN
+            IF k = n THEN
+                BEGIN
+                b := i - 1;
+                EXIT(ChunkSpan);
+                END;
+            k := k + 1;
+            IF k = n THEN a := i + 1;
+            END;
+    IF k = n THEN b := s.len;
+END;
+
+
+FUNCTION ChunkCount(VAR s: TStr; kind: INTEGER): INTEGER;
+    VAR i, k: INTEGER;
+        inW: BOOLEAN;
+        sep: CHAR;
+BEGIN
+    IF kind = 1 THEN
+        k := s.len
+    ELSE IF kind = 2 THEN
+        BEGIN
+        k := 0;
+        inW := FALSE;
+        FOR i := 1 TO s.len DO
+            IF (s.c[i] = ' ') OR (ORD(s.c[i]) = chCR) OR (ORD(s.c[i]) = 9) THEN
+                inW := FALSE
+            ELSE IF NOT inW THEN
+                BEGIN
+                inW := TRUE;
+                k := k + 1;
+                END;
+        END
+    ELSE
+        BEGIN
+        IF kind = 3 THEN sep := ',' ELSE sep := CHR(chCR);
+        IF s.len = 0 THEN k := 0 ELSE k := 1;
+        FOR i := 1 TO s.len DO
+            IF s.c[i] = sep THEN k := k + 1;
+        END;
+    ChunkCount := k;
+END;
+
+
+{Chunks n1 to n2 of s}
+PROCEDURE ChunkGet(VAR s: TStr; kind, n1, n2: INTEGER; VAR r: TStr);
+    VAR a, b, a2, b2, i: INTEGER;
+BEGIN
+    SClear(r);
+    ChunkSpan(s, kind, n1, a, b);
+    IF n2 > n1 THEN
+        BEGIN
+        ChunkSpan(s, kind, n2, a2, b2);
+        IF a2 <= b2 THEN b := b2 ELSE IF a <= b THEN b := s.len;
+        END;
+    FOR i := a TO b DO SAddCh(r, s.c[i]);
+END;
+
+
+{Put v into chunk n of s (mode 0 into, 1 after, 2 before), adding separators if need be}
+PROCEDURE ChunkPut(VAR s: TStr; kind, n, mode: INTEGER; VAR v: TStr);
+    VAR a, b, i, k: INTEGER;
+        t:    TStr;
+        sep:  CHAR;
+BEGIN
+    IF (kind = 3) OR (kind = 4) THEN
+        BEGIN
+        IF kind = 3 THEN sep := ',' ELSE sep := CHR(chCR);
+        k := ChunkCount(s, kind);
+        IF k = 0 THEN k := 1;
+        WHILE k < n DO
+            BEGIN
+            SAddCh(s, sep);
+            k := k + 1;
+            END;
+        END;
+    ChunkSpan(s, kind, n, a, b);
+    IF a > s.len + 1 THEN a := s.len + 1;
+    IF b < a - 1 THEN b := a - 1;
+    SClear(t);
+    IF mode = 1 THEN a := b + 1;
+    IF mode = 2 THEN b := a - 1;
+    FOR i := 1 TO a - 1 DO SAddCh(t, s.c[i]);
+    SAddS(t, v);
+    FOR i := b + 1 TO s.len DO SAddCh(t, s.c[i]);
+    s := t;
+END;
+
+
+{---------------------------------------------------------------- objects}
+
+FUNCTION EvExpr(VAR v: TStr): BOOLEAN; FORWARD;
+PROCEDURE EvFactor(VAR v: TStr); FORWARD;
+
+
+{An object named in the script: its key (3000 + part id, 1000 + card id,
+ 2000 + background, 4000 the stack), or 0}
+FUNCTION ParseObj(win: TStkWindow): INTEGER;
+    VAR layer, kind, i, n, c: INTEGER;
+        v:    TStr;
+        r:    REAL;
+        core: TStkCore;
+BEGIN
+    ParseObj := 0;
+    core := win.core;
+    IF Accept('me') THEN
+        BEGIN
+        ParseObj := F^.me;
+        EXIT(ParseObj);
+        END;
+    IF Accept('the') THEN
+        BEGIN
+        IF Accept('target') THEN ParseObj := tgtKey
+        ELSE Fail('Expected "target" after "the".');
+        EXIT(ParseObj);
+        END;
+    IF Accept('this') THEN
+        BEGIN
+        IF Accept('card') OR Accept('cd') THEN
+            ParseObj := 1000 + core.card[win.cur].cid
+        ELSE IF Accept('background') OR Accept('bkgnd') OR Accept('bg') THEN
+            ParseObj := 2000 + core.card[win.cur].bg
+        ELSE IF Accept('stack') THEN
+            ParseObj := 4000
+        ELSE
+            Fail('Expected "card", "background" or "stack" after "this".');
+        EXIT(ParseObj);
+        END;
+    IF Accept('stack') THEN
+        BEGIN
+        ParseObj := 4000;
+        EXIT(ParseObj);
+        END;
+    layer := 0;
+    IF Accept('card') OR Accept('cd') THEN
+        layer := lyCard
+    ELSE IF Accept('background') OR Accept('bkgnd') OR Accept('bg') THEN
+        layer := lyBg;
+    kind := 0;
+    IF Accept('button') OR Accept('btn') THEN kind := pkButton
+    ELSE IF Accept('field') OR Accept('fld') THEN kind := pkField;
+    IF kind = 0 THEN
+        BEGIN
+        IF layer = lyCard THEN
+            BEGIN
+            {a card: next, prev, first, last, a number or a name}
+            c := 0;
+            IF Accept('next') THEN
+                BEGIN
+                c := win.cur + 1;
+                IF c > core.nCards THEN c := 1;
+                END
+            ELSE IF Accept('prev') OR Accept('previous') THEN
+                BEGIN
+                c := win.cur - 1;
+                IF c < 1 THEN c := core.nCards;
+                END
+            ELSE IF Accept('first') THEN c := 1
+            ELSE IF Accept('last') THEN c := core.nCards
+            ELSE
+                BEGIN
+                EvFactor(v);
+                IF rErr THEN EXIT(ParseObj);
+                core := win.core;
+                IF SToNum(v, r) THEN
+                    c := ROUND(r)
+                ELSE
+                    FOR i := 1 TO core.nCards DO
+                        BEGIN
+                        GetStr(win, 1000 + core.card[i].cid, tsName, rResult);
+                        IF SEqCI(rResult, v) THEN c := i;
+                        core := win.core;
+                        END;
+                END;
+            IF (c >= 1) AND (c <= core.nCards) THEN
+                ParseObj := 1000 + core.card[c].cid
+            ELSE
+                Fail('No such card.');
+            END
+        ELSE IF layer = lyBg THEN
+            ParseObj := 2000 + core.card[win.cur].bg
+        ELSE
+            Fail('Expected a button, field or card here.');
+        EXIT(ParseObj);
+        END;
+    {buttons are card buttons, fields background fields, unless the script says}
+    IF layer = 0 THEN
+        IF kind = pkButton THEN layer := lyCard ELSE layer := lyBg;
+    EvFactor(v);
+    IF rErr THEN EXIT(ParseObj);
+    IF SToNum(v, r) THEN
+        n := NthPart(win, kind, layer, ROUND(r))
+    ELSE
+        n := PartNamed(win, kind, layer, v);
+    {a field the script did not place: try the other layer}
+    IF (n = 0) AND (kind = pkField) THEN
+        IF SToNum(v, r) THEN
+            n := 0
+        ELSE
+            n := PartNamed(win, kind, lyCard, v);
+    IF n = 0 THEN
+        FailS('No such object: ', v)
+    ELSE
+        BEGIN
+        core := win.core;
+        ParseObj := 3000 + core.part[n].pid;
+        END;
+END;
+
+
+{A field's text, from its key, into fbuf}
+PROCEDURE FldRead(win: TStkWindow; key: INTEGER);
+    VAR i: INTEGER;
+BEGIN
+    fbufLen := 0;
+    i := PartIdx(win, key - 3000);
+    IF i > 0 THEN ReadFld(win, i, win.cur);
+END;
+
+
+{Write fbuf into a field}
+PROCEDURE FldWrite(win: TStkWindow; key: INTEGER);
+    VAR i, k2, n, j: INTEGER;
+BEGIN
+    i := PartIdx(win, key - 3000);
+    IF i = 0 THEN EXIT(FldWrite);
+    k2 := FldKey2(win, i, win.cur);
+    IF NOT PutText(win, key, k2, @fbuf, fbufLen) THEN
+        Fail('The stack is full.');
+    IF win.typeIn = key - 3000 THEN
+        BEGIN
+        n := fbufLen;
+        win.edit.len := n;
+        FOR j := 1 TO n DO win.edit.c[j] := fbuf[j];
+        IF win.caret > n THEN win.caret := n;
+        END;
+    win.InvalAll;
+END;
+
+
+PROCEDURE FbufToS(VAR s: TStr);
+    VAR i: INTEGER;
+BEGIN
+    SClear(s);
+    FOR i := 1 TO fbufLen DO SAddCh(s, fbuf[i]);
+END;
+
+
+{---------------------------------------------------------------- properties}
+
+FUNCTION FlagNamed(VAR p: TStr): INTEGER;
+BEGIN
+    IF SEqLit(p, 'visible') THEN FlagNamed := fVisible
+    ELSE IF SEqLit(p, 'showName') THEN FlagNamed := fShowName
+    ELSE IF SEqLit(p, 'autoHilite') THEN FlagNamed := fAutoHi
+    ELSE IF SEqLit(p, 'hilite') OR SEqLit(p, 'highlight') THEN FlagNamed := fHilite
+    ELSE IF SEqLit(p, 'lockText') THEN FlagNamed := fLocked
+    ELSE IF SEqLit(p, 'showLines') THEN FlagNamed := fLines
+    ELSE FlagNamed := 0;
+END;
+
+
+{The value of property p of object key}
+PROCEDURE GetProp(win: TStkWindow; VAR p: TStr; key: INTEGER; VAR v: TStr);
+    VAR i, f, c: INTEGER;
+        core: TStkCore;
+BEGIN
+    SClear(v);
+    core := win.core;
+    IF SEqLit(p, 'name') OR SEqLit(p, 'short name') THEN
+        BEGIN
+        GetStr(win, key, tsName, v);
+        EXIT(GetProp);
+        END;
+    IF SEqLit(p, 'number') THEN
+        BEGIN
+        IF (key >= 1000) AND (key < 2000) THEN
+            SAddInt(v, CardIdx(win, key - 1000))
+        ELSE IF (key >= 2000) AND (key < 3000) THEN
+            SAddInt(v, key - 2000)
+        ELSE IF (key >= 3000) AND (key < 4000) THEN
+            BEGIN
+            i := PartIdx(win, key - 3000);
+            IF i > 0 THEN SAddInt(v, PartNum(win, i));
+            END;
+        EXIT(GetProp);
+        END;
+    IF (key >= 3000) AND (key < 4000) THEN
+        BEGIN
+        i := PartIdx(win, key - 3000);
+        IF i = 0 THEN EXIT(GetProp);
+        f := FlagNamed(p);
+        IF f > 0 THEN
+            BoolS(ODD(core.part[i].flags DIV f), v)
+        ELSE IF SEqLit(p, 'style') THEN
+            SAddInt(v, core.part[i].style)
+        ELSE IF SEqLit(p, 'left') THEN SAddInt(v, core.part[i].r.left)
+        ELSE IF SEqLit(p, 'top') THEN SAddInt(v, core.part[i].r.top)
+        ELSE IF SEqLit(p, 'right') THEN SAddInt(v, core.part[i].r.right)
+        ELSE IF SEqLit(p, 'bottom') THEN SAddInt(v, core.part[i].r.bottom)
+        ELSE IF SEqLit(p, 'textSize') THEN SAddInt(v, core.part[i].font MOD 8 + 1)
+        ELSE
+            FailS('Unknown property: ', p);
+        EXIT(GetProp);
+        END;
+    FailS('Unknown property: ', p);
+END;
+
+
+PROCEDURE SetProp(win: TStkWindow; VAR p: TStr; key: INTEGER; VAR v: TStr);
+    VAR i, f, n, w, h: INTEGER;
+        core: TStkCore;
+        r:    REAL;
+        ok:   BOOLEAN;
+BEGIN
+    core := win.core;
+    IF SEqLit(p, 'name') THEN
+        BEGIN
+        ok := PutStr(win, key, tsName, v);
+        win.InvalAll;
+        EXIT(SetProp);
+        END;
+    IF (key < 3000) OR (key >= 4000) THEN
+        BEGIN
+        FailS('Cannot set that property here: ', p);
+        EXIT(SetProp);
+        END;
+    i := PartIdx(win, key - 3000);
+    IF i = 0 THEN EXIT(SetProp);
+    f := FlagNamed(p);
+    IF f > 0 THEN
+        BEGIN
+        n := core.part[i].flags;
+        IF ODD(n DIV f) <> IsTrue(v) THEN
+            IF IsTrue(v) THEN n := n + f ELSE n := n - f;
+        core.part[i].flags := n;
+        END
+    ELSE
+        BEGIN
+        r := NumOf(v);
+        IF rErr THEN EXIT(SetProp);
+        n := ROUND(r);
+        w := core.part[i].r.right - core.part[i].r.left;
+        h := core.part[i].r.bottom - core.part[i].r.top;
+        IF SEqLit(p, 'style') THEN core.part[i].style := n
+        ELSE IF SEqLit(p, 'left') THEN
+            BEGIN core.part[i].r.left := n; core.part[i].r.right := n + w; END
+        ELSE IF SEqLit(p, 'top') THEN
+            BEGIN core.part[i].r.top := n; core.part[i].r.bottom := n + h; END
+        ELSE IF SEqLit(p, 'width') THEN core.part[i].r.right := core.part[i].r.left + n
+        ELSE IF SEqLit(p, 'height') THEN core.part[i].r.bottom := core.part[i].r.top + n
+        ELSE IF SEqLit(p, 'textSize') THEN
+            BEGIN
+            IF (n >= 1) AND (n <= 8) THEN
+                core.part[i].font := core.part[i].font - core.part[i].font MOD 8 + n - 1;
+            END
+        ELSE
+            FailS('Unknown property: ', p);
+        END;
+    win.InvalAll;
+END;
+
+
+{---------------------------------------------------------------- handlers}
+
+FUNCTION RunRange(win: TStkWindow; a, b: INTEGER): INTEGER; FORWARD;
+FUNCTION CallHand(win: TStkWindow; key: INTEGER; VAR name: TStr; isFunc: BOOLEAN;
+                  VAR args: TArgs; nArgs: INTEGER; VAR handled: BOOLEAN): INTEGER; FORWARD;
+
+
+{The next object in the message path after key, or 0}
+FUNCTION NextInPath(win: TStkWindow; key: INTEGER): INTEGER;
+    VAR core: TStkCore;
+BEGIN
+    core := win.core;
+    IF (key >= 3000) AND (key < 4000) THEN
+        NextInPath := 1000 + core.card[win.cur].cid
+    ELSE IF (key >= 1000) AND (key < 2000) THEN
+        NextInPath := 2000 + core.card[CardIdx(win, key - 1000)].bg
+    ELSE IF (key >= 2000) AND (key < 3000) THEN
+        NextInPath := 4000
+    ELSE
+        NextInPath := 0;
+END;
+
+
+{Send a message along the path from key; TRUE if some handler took it}
+FUNCTION SendMsg(win: TStkWindow; key: INTEGER; VAR name: TStr; isFunc: BOOLEAN;
+                 VAR args: TArgs; nArgs: INTEGER): BOOLEAN;
+    VAR handled: BOOLEAN;
+        rc:      INTEGER;
+BEGIN
+    SendMsg := FALSE;
+    WHILE (key <> 0) AND NOT rErr DO
+        BEGIN
+        rc := CallHand(win, key, name, isFunc, args, nArgs, handled);
+        IF handled THEN
+            BEGIN
+            SendMsg := TRUE;
+            EXIT(SendMsg);
+            END;
+        key := NextInPath(win, key);
+        END;
+END;
+
+
+{---------------------------------------------------------------- expressions}
+
+{Built-in functions: f(args)}
+PROCEDURE CallFn(win: TStkWindow; VAR name: TStr; VAR v: TStr);
+    VAR args:   TArgs;
+        n, i:   INTEGER;
+        a, b:   REAL;
+        done, handled: BOOLEAN;
+        core:   TStkCore;
+BEGIN
+    SClear(v);
+    n := 0;
+    IF NOT Accept(')') THEN
+        REPEAT
+            IF n < 4 THEN n := n + 1;
+            IF NOT EvExpr(args[n]) THEN EXIT(CallFn);
+        UNTIL NOT Accept(',');
+    Expect(')');
+    IF rErr THEN EXIT(CallFn);
+    IF SEqLit(name, 'random') THEN
+        BEGIN
+        a := NumOf(args[1]);
+        IF a < 1 THEN a := 1;
+        NumToS(ABS(Random) MOD ROUND(a) + 1, v);
+        END
+    ELSE IF SEqLit(name, 'length') OR SEqLit(name, 'len') THEN
+        SAddInt(v, args[1].len)
+    ELSE IF SEqLit(name, 'abs') THEN NumToS(ABS(NumOf(args[1])), v)
+    ELSE IF SEqLit(name, 'round') THEN NumToS(ROUND(NumOf(args[1])), v)
+    ELSE IF SEqLit(name, 'trunc') THEN NumToS(TRUNC(NumOf(args[1])), v)
+    ELSE IF SEqLit(name, 'sqrt') THEN
+        BEGIN
+        a := NumOf(args[1]);
+        IF a < 0 THEN Fail('Square root of a negative number.')
+        ELSE
+            BEGIN
+            {Newton's method}
+            b := a;
+            IF b < 1 THEN b := 1;
+            FOR i := 1 TO 30 DO
+                IF b > 0 THEN b := (b + a / b) / 2;
+            NumToS(b, v);
+            END;
+        END
+    ELSE IF SEqLit(name, 'max') OR SEqLit(name, 'min') OR SEqLit(name, 'average')
+            OR SEqLit(name, 'sum') THEN
+        BEGIN
+        a := NumOf(args[1]);
+        b := a;
+        FOR i := 2 TO n DO
+            BEGIN
+            IF SEqLit(name, 'max') THEN
+                BEGIN
+                IF NumOf(args[i]) > a THEN a := NumOf(args[i]);
+                END
+            ELSE IF SEqLit(name, 'min') THEN
+                BEGIN
+                IF NumOf(args[i]) < a THEN a := NumOf(args[i]);
+                END
+            ELSE
+                a := a + NumOf(args[i]);
+            END;
+        IF SEqLit(name, 'average') THEN a := a / n;
+        NumToS(a, v);
+        END
+    ELSE IF SEqLit(name, 'offset') THEN
+        SAddInt(v, SFind(args[2], args[1], 1))
+    ELSE IF SEqLit(name, 'charToNum') THEN
+        BEGIN
+        IF args[1].len > 0 THEN SAddInt(v, ORD(args[1].c[1]));
+        END
+    ELSE IF SEqLit(name, 'numToChar') THEN
+        SAddCh(v, CHR(ROUND(NumOf(args[1])) MOD 256))
+    ELSE IF SEqLit(name, 'upper') OR SEqLit(name, 'lower') THEN
+        BEGIN
+        v := args[1];
+        FOR i := 1 TO v.len DO
+            IF SEqLit(name, 'upper') THEN
+                v.c[i] := UpC(v.c[i])
+            ELSE IF (v.c[i] >= 'A') AND (v.c[i] <= 'Z') THEN
+                v.c[i] := CHR(ORD(v.c[i]) + 32);
+        END
+    ELSE
+        BEGIN
+        {a function handler in the message path}
+        done := SendMsg(win, F^.me, name, TRUE, args, n);
+        UseFrame(cf);
+        IF done THEN
+            v := rResult
+        ELSE
+            FailS('No such function: ', name);
+        END;
+END;
+
+
+{the ... : functions and properties}
+PROCEDURE EvThe(win: TStkWindow; VAR v: TStr);
+    VAR p, w: TStr;
+        key, kind: INTEGER;
+        core: TStkCore;
+        t:    LONGINT;
+BEGIN
+    SClear(v);
+    core := win.core;
+    IF Accept('number') THEN
+        BEGIN
+        Expect('of');
+        IF Accept('cards') OR Accept('cds') THEN
+            SAddInt(v, core.nCards)
+        ELSE IF Accept('backgrounds') OR Accept('bgs') THEN
+            SAddInt(v, core.nBgs)
+        ELSE IF TokIs(F^.tp, 'buttons') OR TokIs(F^.tp, 'btns') OR TokIs(F^.tp, 'fields')
+                OR TokIs(F^.tp, 'flds') OR TokIs(F^.tp, 'card') OR TokIs(F^.tp, 'cd')
+                OR TokIs(F^.tp, 'background') OR TokIs(F^.tp, 'bg') THEN
+            BEGIN
+            kind := lyCard;
+            IF Accept('background') OR Accept('bg') THEN kind := lyBg
+            ELSE IF Accept('card') OR Accept('cd') THEN kind := lyCard;
+            IF Accept('buttons') OR Accept('btns') THEN
+                key := 1
+            ELSE
+                BEGIN
+                IF Accept('fields') OR Accept('flds') THEN ;
+                key := 0;
+                IF NOT TokIs(F^.tp - 2, 'card') AND NOT TokIs(F^.tp - 2, 'cd') THEN
+                    kind := lyBg;
+                END;
+            t := 0;
+            WHILE NthPart(win, 2 - key, kind, t + 1) > 0 DO t := t + 1;
+            SAddInt(v, t);
+            END
+        ELSE IF Accept('chars') OR Accept('characters') OR Accept('words')
+                OR Accept('items') OR Accept('lines') THEN
+            BEGIN
+            TokStr(F^.tp - 1, p);
+            IF NOT Accept('in') THEN Expect('of');
+            EvFactor(w);
+            IF SEqLit(p, 'chars') OR SEqLit(p, 'characters') THEN kind := 1
+            ELSE IF SEqLit(p, 'words') THEN kind := 2
+            ELSE IF SEqLit(p, 'items') THEN kind := 3
+            ELSE kind := 4;
+            SAddInt(v, ChunkCount(w, kind));
+            END
+        ELSE
+            BEGIN
+            {the number of an object}
+            key := ParseObj(win);
+            IF NOT rErr THEN
+                BEGIN
+                SLit(p, 'number');
+                GetProp(win, p, key, v);
+                END;
+            END;
+        EXIT(EvThe);
+        END;
+    IF Accept('length') THEN
+        BEGIN
+        Expect('of');
+        EvFactor(w);
+        SAddInt(v, w.len);
+        EXIT(EvThe);
+        END;
+    IF Accept('result') THEN
+        BEGIN
+        v := rResult;
+        EXIT(EvThe);
+        END;
+    IF Accept('target') THEN
+        BEGIN
+        GetStr(win, tgtKey, tsName, v);
+        EXIT(EvThe);
+        END;
+    IF Accept('ticks') THEN
+        BEGIN
+        t := Timer;
+        SAddInt(v, t DIV 16);
+        EXIT(EvThe);
+        END;
+    IF Accept('seconds') OR Accept('secs') THEN
+        BEGIN
+        t := Timer;
+        SAddInt(v, t DIV 1000);
+        EXIT(EvThe);
+        END;
+    IF Accept('userLevel') THEN
+        BEGIN
+        SAddInt(v, win.level);
+        EXIT(EvThe);
+        END;
+    {the <property> of <object>}
+    TokStr(F^.tp, p);
+    F^.tp := F^.tp + 1;
+    IF SEqLit(p, 'short') THEN
+        BEGIN
+        TokStr(F^.tp, p);
+        F^.tp := F^.tp + 1;
+        END;
+    Expect('of');
+    IF rErr THEN EXIT(EvThe);
+    key := ParseObj(win);
+    IF NOT rErr THEN GetProp(win, p, key, v);
+END;
+
+
+{A chunk: char 3 of ..., word 2 to 4 of ..., line 1 of ...}
+FUNCTION ChunkKind: INTEGER;
+BEGIN
+    ChunkKind := 0;
+    IF TokIs(F^.tp, 'char') OR TokIs(F^.tp, 'character') OR TokIs(F^.tp, 'chars') THEN ChunkKind := 1
+    ELSE IF TokIs(F^.tp, 'word') OR TokIs(F^.tp, 'words') THEN ChunkKind := 2
+    ELSE IF TokIs(F^.tp, 'item') OR TokIs(F^.tp, 'items') THEN ChunkKind := 3
+    ELSE IF TokIs(F^.tp, 'line') OR TokIs(F^.tp, 'lines') THEN ChunkKind := 4;
+END;
+
+
+PROCEDURE ParseChunk(VAR kind, n1, n2: INTEGER);
+    VAR v: TStr;
+BEGIN
+    kind := ChunkKind;
+    F^.tp := F^.tp + 1;
+    EvFactor(v);
+    n1 := ROUND(NumOf(v));
+    n2 := n1;
+    IF Accept('to') THEN
+        BEGIN
+        EvFactor(v);
+        n2 := ROUND(NumOf(v));
+        END;
+    IF NOT Accept('in') THEN Expect('of');
+END;
+
+
+PROCEDURE EvFactor{(VAR v: TStr)};
+    VAR win:    TStkWindow;
+        name, w: TStr;
+        k, kind, n1, n2, key, i: INTEGER;
+        r:      REAL;
+BEGIN
+    win := gWin;
+    SClear(v);
+    IF rErr THEN EXIT(EvFactor);
+    IF AtEnd THEN
+        BEGIN
+        Fail('Expected a value at the end of the line.');
+        EXIT(EvFactor);
+        END;
+    k := F^.tp;
+    CASE F^.tkK[k] OF
+        tkNum, tkString:
+            BEGIN
+            TokStr(k, v);
+            F^.tp := k + 1;
+            END;
+        tkSym:
+            IF Accept('(') THEN
+                BEGIN
+                IF EvExpr(v) THEN Expect(')');
+                END
+            ELSE IF Accept('-') THEN
+                BEGIN
+                EvFactor(w);
+                r := NumOf(w);
+                NumToS(-r, v);
+                END
+            ELSE
+                BEGIN
+                TokStr(k, w);
+                FailS('Did not expect this here: ', w);
+                END;
+        tkWord:
+            IF Accept('the') THEN
+                EvThe(win, v)
+            ELSE IF TokIs(k, 'number') AND TokIs(k + 1, 'of') THEN
+                EvThe(win, v)
+            ELSE IF Accept('not') THEN
+                BEGIN
+                EvFactor(w);
+                BoolS(NOT IsTrue(w), v);
+                END
+            ELSE IF Accept('true') THEN SLit(v, 'true')
+            ELSE IF Accept('false') THEN SLit(v, 'false')
+            ELSE IF Accept('empty') THEN SClear(v)
+            ELSE IF Accept('return') THEN SAddCh(v, CHR(chCR))
+            ELSE IF Accept('space') THEN SAddCh(v, ' ')
+            ELSE IF Accept('tab') THEN SAddCh(v, CHR(9))
+            ELSE IF Accept('quote') THEN SAddCh(v, '"')
+            ELSE IF Accept('comma') THEN SAddCh(v, ',')
+            ELSE IF ChunkKind > 0 THEN
+                BEGIN
+                ParseChunk(kind, n1, n2);
+                IF rErr THEN EXIT(EvFactor);
+                EvFactor(w);
+                ChunkGet(w, kind, n1, n2, v);
+                END
+            ELSE IF TokIs(k, 'field') OR TokIs(k, 'fld') OR
+                    ((TokIs(k, 'card') OR TokIs(k, 'cd') OR TokIs(k, 'background')
+                      OR TokIs(k, 'bkgnd') OR TokIs(k, 'bg')) AND
+                     (TokIs(k + 1, 'field') OR TokIs(k + 1, 'fld'))) THEN
+                BEGIN
+                key := ParseObj(win);
+                IF rErr THEN EXIT(EvFactor);
+                FldRead(win, key);
+                FbufToS(v);
+                END
+            ELSE IF Accept('msg') OR Accept('message') THEN
+                BEGIN
+                IF Accept('box') THEN ;
+                v := win.msg;
+                END
+            ELSE IF Accept('me') THEN
+                BEGIN
+                key := F^.me;
+                IF (key >= 3000) AND (key < 4000) THEN
+                    BEGIN
+                    i := PartIdx(win, key - 3000);
+                    IF i > 0 THEN
+                        IF win.core.part[i].kind = pkField THEN
+                            BEGIN
+                            FldRead(win, key);
+                            FbufToS(v);
+                            EXIT(EvFactor);
+                            END;
+                    END;
+                GetStr(win, key, tsName, v);
+                END
+            ELSE
+                BEGIN
+                TokStr(k, name);
+                F^.tp := k + 1;
+                IF Accept('(') THEN
+                    CallFn(win, name, v)
+                ELSE
+                    BEGIN
+                    i := VarSlot(name, FALSE);
+                    IF i > 0 THEN
+                        v := rp^.v[i].val
+                    ELSE IF SEqLit(name, 'it') THEN
+                        SClear(v)
+                    ELSE
+                        v := name;      {an unquoted word stands for itself}
+                    END;
+                END;
+        END;
+END;
+
+
+PROCEDURE EvPow(VAR v: TStr);
+    VAR w: TStr;
+        a, b, r: REAL;
+        i, n: INTEGER;
+BEGIN
+    EvFactor(v);
+    IF Accept('^') THEN
+        BEGIN
+        EvPow(w);
+        IF rErr THEN EXIT(EvPow);
+        a := NumOf(v);
+        b := NumOf(w);
+        n := ROUND(b);
+        r := 1;
+        FOR i := 1 TO ABS(n) DO r := r * a;
+        IF n < 0 THEN
+            IF r <> 0 THEN r := 1 / r;
+        NumToS(r, v);
+        END;
+END;
+
+
+PROCEDURE EvMul(VAR v: TStr);
+    VAR w: TStr;
+        a, b: REAL;
+        op: INTEGER;
+        more: BOOLEAN;
+BEGIN
+    EvPow(v);
+    more := TRUE;
+    WHILE more AND NOT rErr DO
+        BEGIN
+        op := 0;
+        IF Accept('*') THEN op := 1
+        ELSE IF Accept('/') THEN op := 2
+        ELSE IF Accept('div') THEN op := 3
+        ELSE IF Accept('mod') THEN op := 4;
+        IF op = 0 THEN
+            more := FALSE
+        ELSE
+            BEGIN
+            EvPow(w);
+            a := NumOf(v);
+            b := NumOf(w);
+            IF rErr THEN EXIT(EvMul);
+            IF (op > 1) AND (b = 0) THEN
+                BEGIN
+                Fail('Division by zero.');
+                EXIT(EvMul);
+                END;
+            CASE op OF
+                1: a := a * b;
+                2: a := a / b;
+                3: a := TRUNC(a / b);
+                4: a := a - TRUNC(a / b) * b;
+                END;
+            NumToS(a, v);
+            END;
+        END;
+END;
+
+
+PROCEDURE EvAdd(VAR v: TStr);
+    VAR w: TStr;
+        a, b: REAL;
+        op: INTEGER;
+        more: BOOLEAN;
+BEGIN
+    EvMul(v);
+    more := TRUE;
+    WHILE more AND NOT rErr DO
+        BEGIN
+        op := 0;
+        IF Accept('+') THEN op := 1
+        ELSE IF Accept('-') THEN op := 2;
+        IF op = 0 THEN
+            more := FALSE
+        ELSE
+            BEGIN
+            EvMul(w);
+            a := NumOf(v);
+            b := NumOf(w);
+            IF rErr THEN EXIT(EvAdd);
+            IF op = 1 THEN a := a + b ELSE a := a - b;
+            NumToS(a, v);
+            END;
+        END;
+END;
+
+
+PROCEDURE EvCat(VAR v: TStr);
+    VAR w: TStr;
+        sp, more: BOOLEAN;
+BEGIN
+    EvAdd(v);
+    more := TRUE;
+    WHILE more AND NOT rErr DO
+        BEGIN
+        IF Accept('&&') THEN
+            BEGIN
+            EvAdd(w);
+            SAddCh(v, ' ');
+            SAddS(v, w);
+            END
+        ELSE IF Accept('&') THEN
+            BEGIN
+            EvAdd(w);
+            SAddS(v, w);
+            END
+        ELSE
+            more := FALSE;
+        END;
+END;
+
+
+{Compare a and b: numbers as numbers, anything else as text, ignoring case.
+ -1, 0 or 1.}
+FUNCTION Compare(VAR a, b: TStr): INTEGER;
+    VAR x, y: REAL;
+        i, n: INTEGER;
+        ca, cb: CHAR;
+BEGIN
+    IF SToNum(a, x) AND SToNum(b, y) THEN
+        BEGIN
+        IF x < y THEN Compare := -1
+        ELSE IF x > y THEN Compare := 1
+        ELSE Compare := 0;
+        EXIT(Compare);
+        END;
+    n := a.len;
+    IF b.len < n THEN n := b.len;
+    FOR i := 1 TO n DO
+        BEGIN
+        ca := UpC(a.c[i]);
+        cb := UpC(b.c[i]);
+        IF ca < cb THEN BEGIN Compare := -1; EXIT(Compare); END;
+        IF ca > cb THEN BEGIN Compare := 1; EXIT(Compare); END;
+        END;
+    IF a.len < b.len THEN Compare := -1
+    ELSE IF a.len > b.len THEN Compare := 1
+    ELSE Compare := 0;
+END;
+
+
+PROCEDURE EvCmp(VAR v: TStr);
+    VAR w: TStr;
+        op, c: INTEGER;
+        neg, b: BOOLEAN;
+BEGIN
+    EvCat(v);
+    IF rErr THEN EXIT(EvCmp);
+    op := 0;
+    neg := FALSE;
+    IF Accept('=') THEN op := 1
+    ELSE IF Accept('<>') THEN BEGIN op := 1; neg := TRUE; END
+    ELSE IF Accept('<') THEN op := 2
+    ELSE IF Accept('>') THEN op := 3
+    ELSE IF Accept('<=') THEN op := 4
+    ELSE IF Accept('>=') THEN op := 5
+    ELSE IF Accept('contains') THEN op := 6
+    ELSE IF Accept('is') THEN
+        BEGIN
+        IF Accept('not') THEN neg := TRUE;
+        IF Accept('in') THEN op := 7 ELSE op := 1;
+        END;
+    IF op = 0 THEN EXIT(EvCmp);
+    EvCat(w);
+    IF rErr THEN EXIT(EvCmp);
+    CASE op OF
+        1: b := Compare(v, w) = 0;
+        2: b := Compare(v, w) < 0;
+        3: b := Compare(v, w) > 0;
+        4: b := Compare(v, w) <= 0;
+        5: b := Compare(v, w) >= 0;
+        6: b := SFind(v, w, 1) > 0;
+        7: b := SFind(w, v, 1) > 0;
+        END;
+    IF neg THEN b := NOT b;
+    BoolS(b, v);
+END;
+
+
+PROCEDURE EvAnd(VAR v: TStr);
+    VAR w: TStr;
+        b: BOOLEAN;
+BEGIN
+    EvCmp(v);
+    WHILE TokIs(F^.tp, 'and') AND NOT rErr DO
+        BEGIN
+        F^.tp := F^.tp + 1;
+        EvCmp(w);
+        b := IsTrue(v) AND IsTrue(w);
+        BoolS(b, v);
+        END;
+END;
+
+
+FUNCTION EvExpr{(VAR v: TStr): BOOLEAN};
+    VAR w: TStr;
+        b: BOOLEAN;
+BEGIN
+    EvAnd(v);
+    WHILE TokIs(F^.tp, 'or') AND NOT rErr DO
+        BEGIN
+        F^.tp := F^.tp + 1;
+        EvAnd(w);
+        b := IsTrue(v) OR IsTrue(w);
+        BoolS(b, v);
+        END;
+    EvExpr := NOT rErr;
+END;
+
+
+{---------------------------------------------------------------- containers}
+
+{A container to put into: 1 a variable, 2 a field, 3 the message box; with a chunk}
+PROCEDURE ParseDest(win: TStkWindow; VAR kind, key, ck, n1, n2: INTEGER; VAR name: TStr);
+BEGIN
+    ck := 0;
+    n1 := 0;
+    n2 := 0;
+    key := 0;
+    SClear(name);
+    IF ChunkKind > 0 THEN ParseChunk(ck, n1, n2);
+    IF rErr THEN EXIT(ParseDest);
+    IF TokIs(F^.tp, 'field') OR TokIs(F^.tp, 'fld') OR
+       ((TokIs(F^.tp, 'card') OR TokIs(F^.tp, 'cd') OR TokIs(F^.tp, 'background')
+         OR TokIs(F^.tp, 'bkgnd') OR TokIs(F^.tp, 'bg')) AND
+        (TokIs(F^.tp + 1, 'field') OR TokIs(F^.tp + 1, 'fld'))) THEN
+        BEGIN
+        kind := 2;
+        key := ParseObj(win);
+        END
+    ELSE IF Accept('msg') OR Accept('message') THEN
+        BEGIN
+        IF Accept('box') THEN ;
+        kind := 3;
+        END
+    ELSE IF TokIs(F^.tp, 'me') THEN
+        BEGIN
+        F^.tp := F^.tp + 1;
+        kind := 2;
+        key := F^.me;
+        END
+    ELSE IF (F^.tp <= F^.nTok) AND (F^.tkK[F^.tp] = tkWord) THEN
+        BEGIN
+        kind := 1;
+        TokStr(F^.tp, name);
+        F^.tp := F^.tp + 1;
+        END
+    ELSE
+        Fail('Expected a container (a variable, field or the message box).');
+END;
+
+
+{Put v into a container (mode 0 into, 1 after, 2 before)}
+PROCEDURE PutInto(win: TStkWindow; kind, key, ck, n1, mode: INTEGER; VAR name, v: TStr);
+    VAR s, t: TStr;
+        i, j: INTEGER;
+BEGIN
+    IF kind = 2 THEN
+        BEGIN
+        FldRead(win, key);
+        IF ck > 0 THEN
+            BEGIN
+            FbufToS(s);
+            ChunkPut(s, ck, n1, mode, v);
+            fbufLen := 0;
+            FOR i := 1 TO s.len DO
+                BEGIN
+                fbufLen := fbufLen + 1;
+                fbuf[fbufLen] := s.c[i];
+                END;
+            END
+        ELSE IF mode = 0 THEN
+            BEGIN
+            fbufLen := v.len;
+            FOR i := 1 TO v.len DO fbuf[i] := v.c[i];
+            END
+        ELSE IF mode = 1 THEN
+            FOR i := 1 TO v.len DO
+                BEGIN
+                IF fbufLen < maxEdit THEN fbufLen := fbufLen + 1;
+                fbuf[fbufLen] := v.c[i];
+                END
+        ELSE
+            BEGIN
+            j := v.len;
+            IF fbufLen + j > maxEdit THEN fbufLen := maxEdit - j;
+            FOR i := fbufLen DOWNTO 1 DO fbuf[i + j] := fbuf[i];
+            FOR i := 1 TO j DO fbuf[i] := v.c[i];
+            fbufLen := fbufLen + j;
+            END;
+        FldWrite(win, key);
+        EXIT(PutInto);
+        END;
+    IF kind = 3 THEN
+        s := win.msg
+    ELSE
+        BEGIN
+        i := VarSlot(name, TRUE);
+        IF i = 0 THEN EXIT(PutInto);
+        s := rp^.v[i].val;
+        END;
+    IF ck > 0 THEN
+        ChunkPut(s, ck, n1, mode, v)
+    ELSE IF mode = 0 THEN
+        s := v
+    ELSE IF mode = 1 THEN
+        SAddS(s, v)
+    ELSE
+        BEGIN
+        t := v;
+        SAddS(t, s);
+        s := t;
+        END;
+    IF kind = 3 THEN
+        BEGIN
+        win.msg := s;
+        win.msgOn := TRUE;
+        win.InvalAll;
+        END
+    ELSE
+        BEGIN
+        i := VarSlot(name, TRUE);
+        IF i > 0 THEN rp^.v[i].val := s;
+        END;
+END;
+
+
+PROCEDURE GetFrom(win: TStkWindow; kind, key, ck, n1, n2: INTEGER; VAR name, v: TStr);
+    VAR s: TStr;
+        i: INTEGER;
+BEGIN
+    IF kind = 2 THEN
+        BEGIN
+        FldRead(win, key);
+        FbufToS(s);
+        END
+    ELSE IF kind = 3 THEN
+        s := win.msg
+    ELSE
+        BEGIN
+        i := VarSlot(name, FALSE);
+        IF i > 0 THEN s := rp^.v[i].val ELSE SClear(s);
+        END;
+    IF ck > 0 THEN ChunkGet(s, ck, n1, n2, v) ELSE v := s;
+END;
+
+
+{---------------------------------------------------------------- going to cards}
+
+PROCEDURE SendSys(win: TStkWindow; key: INTEGER; msg: S255);
+    VAR name: TStr;
+        args: TArgs;
+        done: BOOLEAN;
+        save: INTEGER;
+BEGIN
+    SLit(name, msg);
+    save := tgtKey;
+    tgtKey := key;
+    done := SendMsg(win, key, name, FALSE, args, 0);
+    tgtKey := save;
+    UseFrame(cf);
+END;
+
+
+{Go to the card at place c}
+PROCEDURE GoCard(win: TStkWindow; c: INTEGER; remember: BOOLEAN);
+    VAR core: TStkCore;
+        oldBg, n: INTEGER;
+BEGIN
+    core := win.core;
+    IF (c < 1) OR (c > core.nCards) OR (c = win.cur) THEN EXIT(GoCard);
+    SendSys(win, 1000 + core.card[win.cur].cid, 'closeCard');
+    core := win.core;
+    oldBg := core.card[win.cur].bg;
+    IF core.card[c].bg <> oldBg THEN
+        SendSys(win, 1000 + core.card[win.cur].cid, 'closeBackground');
+    IF remember THEN
+        BEGIN
+        n := win.nBack;
+        IF n >= 16 THEN
+            BEGIN
+            FOR n := 1 TO 15 DO win.back[n] := win.back[n + 1];
+            n := 15;
+            END;
+        core := win.core;
+        win.back[n + 1] := core.card[win.cur].cid;
+        win.nBack := n + 1;
+        END;
+    SavePics(win);
+    IF win.typeIn > 0 THEN win.typeIn := 0;
+    win.foundPid := 0;
+    win.selPart := 0;
+    win.cur := c;
+    LoadPics(win, FALSE);
+    win.InvalAll;
+    core := win.core;
+    IF core.card[c].bg <> oldBg THEN
+        SendSys(win, 1000 + core.card[c].cid, 'openBackground');
+    core := win.core;
+    SendSys(win, 1000 + core.card[c].cid, 'openCard');
+END;
+
+
+PROCEDURE GoBack(win: TStkWindow);
+    VAR c: INTEGER;
+BEGIN
+    IF win.nBack = 0 THEN EXIT(GoBack);
+    c := CardIdx(win, win.back[win.nBack]);
+    win.nBack := win.nBack - 1;
+    IF c > 0 THEN GoCard(win, c, FALSE);
+END;
+
+
+{Find s in the fields of the stack, after what was found last}
+FUNCTION FindText(win: TStkWindow; VAR s: TStr): BOOLEAN;
+    VAR core:   TStkCore;
+        c, i, k, start, pos, pass, cc: INTEGER;
+        t:      TStr;
+        same, past: BOOLEAN;
+BEGIN
+    FindText := FALSE;
+    IF s.len = 0 THEN EXIT(FindText);
+    core := win.core;
+    past := win.foundPid = 0;
+    FOR pass := 0 TO core.nCards DO
+        BEGIN
+        cc := (win.cur - 1 + pass) MOD core.nCards + 1;
+        core := win.core;
+        FOR i := 1 TO core.nParts DO
+            IF (core.part[i].kind = pkField) AND PartOn(win, i, cc) THEN
+                BEGIN
+                ReadFld(win, i, cc);
+                start := 1;
+                IF (pass = 0) AND NOT past THEN
+                    BEGIN
+                    IF core.part[i].pid = win.foundPid THEN
+                        BEGIN
+                        past := TRUE;
+                        start := win.foundPos + 2;
+                        END
+                    ELSE
+                        start := maxEdit + 1;
+                    END;
+                FOR pos := start TO fbufLen - s.len + 1 DO
+                    BEGIN
+                    same := TRUE;
+                    k := 1;
+                    WHILE same AND (k <= s.len) DO
+                        IF UpC(fbuf[pos + k - 1]) <> UpC(s.c[k]) THEN same := FALSE
+                        ELSE k := k + 1;
+                    IF same THEN
+                        BEGIN
+                        GoCard(win, cc, TRUE);
+                        core := win.core;
+                        win.foundPid := core.part[i].pid;
+                        win.foundPos := pos - 1;
+                        win.foundLen := s.len;
+                        win.InvalAll;
+                        FindText := TRUE;
+                        EXIT(FindText);
+                        END;
+                    END;
+                core := win.core;
+                END;
+        END;
+    win.foundPid := 0;
+END;
+
+
+{---------------------------------------------------------------- statements}
+
+FUNCTION IsCommand(i: INTEGER): BOOLEAN;
+BEGIN
+    IsCommand := TokIs(i, 'put') OR TokIs(i, 'get') OR TokIs(i, 'set') OR TokIs(i, 'go')
+        OR TokIs(i, 'add') OR TokIs(i, 'subtract') OR TokIs(i, 'multiply') OR TokIs(i, 'divide')
+        OR TokIs(i, 'answer') OR TokIs(i, 'beep') OR TokIs(i, 'play') OR TokIs(i, 'wait')
+        OR TokIs(i, 'show') OR TokIs(i, 'hide') OR TokIs(i, 'find') OR TokIs(i, 'visual')
+        OR TokIs(i, 'global') OR TokIs(i, 'exit') OR TokIs(i, 'next') OR TokIs(i, 'pass')
+        OR TokIs(i, 'return') OR TokIs(i, 'send') OR TokIs(i, 'push') OR TokIs(i, 'pop')
+        OR TokIs(i, 'if') OR TokIs(i, 'repeat') OR TokIs(i, 'else') OR TokIs(i, 'end')
+        OR TokIs(i, 'doMenu') OR TokIs(i, 'choose');
+END;
+
+
+{Play notes: "c d e f g a b" with octave digits, # and b, r for a rest,
+ and w h q e s for whole to sixteenth notes}
+PROCEDURE PlayNotes(VAR s: TStr);
+    VAR i, note, oct, dur, semi, k: INTEGER;
+        c:  CHAR;
+        f:  REAL;
+        t0: LONGINT;
+BEGIN
+    i := 1;
+    oct := 4;
+    dur := 250;
+    WHILE i <= s.len DO
+        BEGIN
+        c := UpC(s.c[i]);
+        i := i + 1;
+        note := -1;
+        CASE c OF
+            'C': note := 0;  'D': note := 2;  'E': note := 4;  'F': note := 5;
+            'G': note := 7;  'A': note := 9;  'B': note := 11; 'R': note := 99;
+            OTHERWISE ;
+            END;
+        IF note >= 0 THEN
+            BEGIN
+            semi := note;
+            k := i;
+            WHILE k <= s.len DO
+                BEGIN
+                c := s.c[k];
+                IF c = '#' THEN semi := semi + 1
+                ELSE IF c = 'b' THEN semi := semi - 1
+                ELSE IF IsDig(c) THEN oct := ORD(c) - ORD('0')
+                ELSE IF c = 'w' THEN dur := 1000
+                ELSE IF c = 'h' THEN dur := 500
+                ELSE IF c = 'q' THEN dur := 250
+                ELSE IF c = 'e' THEN dur := 125
+                ELSE IF c = 's' THEN dur := 62
+                ELSE k := s.len + 1;
+                IF k <= s.len THEN
+                    BEGIN
+                    k := k + 1;
+                    i := k;
+                    END;
+                END;
+            t0 := Timer;
+            IF note <> 99 THEN
+                BEGIN
+                {wavelength in microseconds: 440 Hz is A4}
+                f := 440;
+                k := (oct - 4) * 12 + semi - 9;
+                WHILE k > 0 DO BEGIN f := f * 1.059463; k := k - 1; END;
+                WHILE k < 0 DO BEGIN f := f / 1.059463; k := k + 1; END;
+                Beep(ROUND(1000000 / f), dur);
+                END;
+            WHILE Timer - t0 < dur + 20 DO ;
+            END;
+        END;
+END;
+
+
+FUNCTION ExecStmt(win: TStkWindow): INTEGER; FORWARD;
+
+
+{Run a statement that names a handler: a message to me}
+FUNCTION ExecCall(win: TStkWindow): INTEGER;
+    VAR name: TStr;
+        args: TArgs;
+        n:    INTEGER;
+        done: BOOLEAN;
+        save: INTEGER;
+BEGIN
+    ExecCall := rcNormal;
+    TokStr(F^.tp, name);
+    F^.tp := F^.tp + 1;
+    n := 0;
+    IF NOT AtEnd THEN
+        REPEAT
+            IF n < 4 THEN n := n + 1;
+            IF NOT EvExpr(args[n]) THEN EXIT(ExecCall);
+        UNTIL NOT Accept(',');
+    save := cf;
+    done := SendMsg(win, F^.me, name, FALSE, args, n);
+    UseFrame(save);
+    IF NOT done AND NOT rErr THEN
+        FailS('Patter does not understand: ', name);
+END;
+
+
+FUNCTION ExecStmt{(win: TStkWindow): INTEGER};
+    VAR v, w, name, p: TStr;
+        kind, key, ck, n1, n2, mode, i, c, k: INTEGER;
+        r, a:   REAL;
+        t0:     LONGINT;
+        core:   TStkCore;
+        args:   TArgs;
+        done:   BOOLEAN;
+BEGIN
+    ExecStmt := rcNormal;
+    core := win.core;
+    rSteps := rSteps + 1;
+    IF rSteps > maxSteps THEN
+        BEGIN
+        Fail('The script ran too long and was stopped.');
+        ExecStmt := rcError;
+        EXIT(ExecStmt);
+        END;
+
+    IF Accept('put') THEN
+        BEGIN
+        IF EvExpr(v) THEN
+            BEGIN
+            mode := -1;
+            IF Accept('into') THEN mode := 0
+            ELSE IF Accept('after') THEN mode := 1
+            ELSE IF Accept('before') THEN mode := 2;
+            IF mode < 0 THEN
+                BEGIN
+                win.msg := v;
+                win.msgOn := TRUE;
+                win.InvalAll;
+                END
+            ELSE
+                BEGIN
+                ParseDest(win, kind, key, ck, n1, n2, name);
+                IF NOT rErr THEN PutInto(win, kind, key, ck, n1, mode, name, v);
+                END;
+            END;
+        END
+
+    ELSE IF Accept('get') THEN
+        BEGIN
+        IF EvExpr(v) THEN VarSetLit('it', v);
+        END
+
+    ELSE IF Accept('set') THEN
+        BEGIN
+        IF Accept('the') THEN ;
+        TokStr(F^.tp, p);
+        F^.tp := F^.tp + 1;
+        IF SEqLit(p, 'userLevel') THEN
+            BEGIN
+            Expect('to');
+            IF EvExpr(v) THEN
+                BEGIN
+                k := ROUND(NumOf(v));
+                IF (k >= 1) AND (k <= 5) THEN win.level := k;
+                END;
+            END
+        ELSE
+            BEGIN
+            Expect('of');
+            IF NOT rErr THEN key := ParseObj(win);
+            Expect('to');
+            IF NOT rErr THEN
+                IF EvExpr(v) THEN SetProp(win, p, key, v);
+            END;
+        END
+
+    ELSE IF Accept('go') THEN
+        BEGIN
+        IF Accept('to') THEN ;
+        c := 0;
+        IF Accept('back') THEN
+            GoBack(win)
+        ELSE
+            BEGIN
+            IF Accept('card') OR Accept('cd') THEN ;
+            IF Accept('next') THEN
+                BEGIN
+                c := win.cur + 1;
+                IF c > core.nCards THEN c := 1;
+                END
+            ELSE IF Accept('prev') OR Accept('previous') THEN
+                BEGIN
+                c := win.cur - 1;
+                IF c < 1 THEN c := core.nCards;
+                END
+            ELSE IF Accept('first') THEN c := 1
+            ELSE IF Accept('last') THEN c := core.nCards
+            ELSE IF Accept('any') THEN c := ABS(Random) MOD core.nCards + 1
+            ELSE
+                BEGIN
+                IF EvExpr(v) THEN
+                    IF SToNum(v, r) THEN
+                        c := ROUND(r)
+                    ELSE
+                        BEGIN
+                        core := win.core;
+                        FOR i := 1 TO core.nCards DO
+                            BEGIN
+                            GetStr(win, 1000 + core.card[i].cid, tsName, w);
+                            IF SEqCI(w, v) THEN c := i;
+                            core := win.core;
+                            END;
+                        END;
+                IF ((c < 1) OR (c > core.nCards)) AND NOT rErr THEN
+                    FailS('No such card: ', v);
+                END;
+            IF Accept('card') THEN ;
+            IF NOT rErr THEN GoCard(win, c, TRUE);
+            END;
+        END
+
+    ELSE IF TokIs(F^.tp, 'add') OR TokIs(F^.tp, 'subtract') OR TokIs(F^.tp, 'multiply')
+            OR TokIs(F^.tp, 'divide') THEN
+        BEGIN
+        IF TokIs(F^.tp, 'add') THEN k := 1
+        ELSE IF TokIs(F^.tp, 'subtract') THEN k := 2
+        ELSE IF TokIs(F^.tp, 'multiply') THEN k := 3
+        ELSE k := 4;
+        F^.tp := F^.tp + 1;
+        IF k <= 2 THEN
+            BEGIN
+            IF EvExpr(v) THEN
+                IF k = 1 THEN Expect('to') ELSE Expect('from');
+            ParseDest(win, kind, key, ck, n1, n2, name);
+            END
+        ELSE
+            BEGIN
+            ParseDest(win, kind, key, ck, n1, n2, name);
+            Expect('by');
+            IF NOT rErr THEN
+                IF EvExpr(v) THEN ;
+            END;
+        IF NOT rErr THEN
+            BEGIN
+            GetFrom(win, kind, key, ck, n1, n2, name, w);
+            a := NumOf(w);
+            r := NumOf(v);
+            IF NOT rErr THEN
+                BEGIN
+                CASE k OF
+                    1: a := a + r;
+                    2: a := a - r;
+                    3: a := a * r;
+                    4: IF r = 0 THEN Fail('Division by zero.') ELSE a := a / r;
+                    END;
+                NumToS(a, w);
+                IF NOT rErr THEN PutInto(win, kind, key, ck, n1, 0, name, w);
+                END;
+            END;
+        END
+
+    ELSE IF Accept('answer') THEN
+        BEGIN
+        IF EvExpr(v) THEN
+            BEGIN
+            SClear(w);
+            SClear(p);
+            IF Accept('with') THEN
+                BEGIN
+                {the first button stops at "or"}
+                EvAnd(w);
+                IF NOT rErr THEN
+                    IF Accept('or') THEN
+                        IF EvExpr(p) THEN ;
+                END;
+            IF NOT rErr THEN
+                BEGIN
+                IF p.len > 0 THEN
+                    BEGIN
+                    SAddLit(v, '   (OK: ');
+                    SAddS(v, w);
+                    SAddLit(v, ', Cancel: ');
+                    SAddS(v, p);
+                    SAddLit(v, ')');
+                    END;
+                IF w.len = 0 THEN SLit(w, 'OK');
+                VarSetLit('it', w);
+                ansAlt := p;
+                rResult := v;
+                ExecStmt := -1;     {the caller shows it: see ShowAnswer}
+                END;
+            END;
+        END
+
+    ELSE IF Accept('beep') THEN
+        BEGIN
+        k := 1;
+        IF NOT AtEnd THEN
+            IF EvExpr(v) THEN k := ROUND(NumOf(v));
+        FOR i := 1 TO k DO
+            BEGIN
+            Beep(1000, 120);
+            t0 := Timer;
+            WHILE Timer - t0 < 200 DO ;
+            END;
+        END
+
+    ELSE IF Accept('play') THEN
+        BEGIN
+        IF EvExpr(v) THEN PlayNotes(v);
+        END
+
+    ELSE IF Accept('wait') THEN
+        BEGIN
+        IF EvExpr(v) THEN
+            BEGIN
+            r := NumOf(v);
+            IF Accept('seconds') OR Accept('second') OR Accept('secs') OR Accept('sec') THEN
+                r := r * 1000
+            ELSE
+                BEGIN
+                IF Accept('ticks') OR Accept('tick') THEN ;
+                r := r * 1000 / 60;
+                END;
+            win.Update(TRUE);
+            t0 := Timer;
+            WHILE Timer - t0 < r DO ;
+            END;
+        END
+
+    ELSE IF TokIs(F^.tp, 'show') OR TokIs(F^.tp, 'hide') THEN
+        BEGIN
+        done := TokIs(F^.tp, 'show');
+        F^.tp := F^.tp + 1;
+        IF Accept('msg') OR Accept('message') THEN
+            BEGIN
+            IF Accept('box') THEN ;
+            win.msgOn := done;
+            win.InvalAll;
+            END
+        ELSE
+            BEGIN
+            key := ParseObj(win);
+            IF NOT rErr THEN
+                BEGIN
+                SLit(p, 'visible');
+                BoolS(done, v);
+                SetProp(win, p, key, v);
+                END;
+            END;
+        END
+
+    ELSE IF Accept('find') THEN
+        BEGIN
+        IF EvExpr(v) THEN
+            IF NOT FindText(win, v) THEN
+                BEGIN
+                SLit(rResult, 'not found');
+                Beep(1000, 120);
+                END
+            ELSE
+                SClear(rResult);
+        END
+
+    ELSE IF Accept('visual') THEN
+        BEGIN
+        IF Accept('effect') THEN ;
+        TokStr(F^.tp, p);
+        F^.tp := F^.tp + 1;
+        k := 0;
+        IF SEqLit(p, 'wipe') THEN
+            BEGIN
+            k := 1;
+            IF Accept('right') THEN k := 2
+            ELSE IF Accept('up') THEN k := 3
+            ELSE IF Accept('down') THEN k := 4
+            ELSE IF Accept('left') THEN k := 1;
+            END
+        ELSE IF SEqLit(p, 'iris') THEN
+            BEGIN
+            k := 5;
+            IF Accept('close') THEN k := 6 ELSE IF Accept('open') THEN k := 5;
+            END
+        ELSE IF SEqLit(p, 'barn') THEN
+            BEGIN
+            IF Accept('door') THEN ;
+            k := 7;
+            IF Accept('close') THEN k := 8 ELSE IF Accept('open') THEN k := 7;
+            END
+        ELSE IF SEqLit(p, 'dissolve') THEN k := 9
+        ELSE IF SEqLit(p, 'venetian') THEN
+            BEGIN
+            IF Accept('blinds') THEN ;
+            k := 10;
+            END
+        ELSE
+            FailS('Unknown visual effect: ', p);
+        win.effect := k;
+        END
+
+    ELSE IF Accept('global') THEN
+        BEGIN
+        REPEAT
+            TokStr(F^.tp, name);
+            F^.tp := F^.tp + 1;
+            i := VarFind(name, cf);
+            IF i = 0 THEN
+                BEGIN
+                i := VarSlot(name, TRUE);
+                IF i > 0 THEN rp^.v[i].isGlob := TRUE;
+                END;
+        UNTIL NOT Accept(',') OR rErr;
+        END
+
+    ELSE IF Accept('exit') THEN
+        BEGIN
+        IF Accept('repeat') THEN ExecStmt := rcExitRep
+        ELSE ExecStmt := rcExit;
+        END
+
+    ELSE IF Accept('next') THEN
+        BEGIN
+        Expect('repeat');
+        ExecStmt := rcNextRep;
+        END
+
+    ELSE IF Accept('pass') THEN
+        ExecStmt := rcPass
+
+    ELSE IF Accept('return') THEN
+        BEGIN
+        SClear(v);
+        IF NOT AtEnd THEN
+            IF EvExpr(v) THEN ;
+        rResult := v;
+        ExecStmt := rcExit;
+        END
+
+    ELSE IF Accept('send') THEN
+        BEGIN
+        IF EvExpr(v) THEN
+            BEGIN
+            key := F^.me;
+            IF Accept('to') THEN key := ParseObj(win);
+            IF NOT rErr THEN
+                BEGIN
+                {the message may carry arguments after its name}
+                name := v;
+                k := SFind(v, w, 1);
+                i := 1;
+                WHILE (i <= v.len) AND (v.c[i] <> ' ') DO i := i + 1;
+                name.len := i - 1;
+                n1 := 0;
+                IF i < v.len THEN
+                    BEGIN
+                    n1 := 1;
+                    SClear(args[1]);
+                    FOR k := i + 1 TO v.len DO SAddCh(args[1], v.c[k]);
+                    END;
+                c := cf;
+                done := SendMsg(win, key, name, FALSE, args, n1);
+                UseFrame(c);
+                END;
+            END;
+        END
+
+    ELSE IF Accept('push') THEN
+        BEGIN
+        IF Accept('card') OR Accept('this') THEN
+            IF Accept('card') THEN ;
+        IF win.nBack < 16 THEN
+            BEGIN
+            win.nBack := win.nBack + 1;
+            win.back[win.nBack] := core.card[win.cur].cid;
+            END;
+        END
+
+    ELSE IF Accept('pop') THEN
+        BEGIN
+        IF Accept('card') THEN ;
+        GoBack(win);
+        END
+
+    ELSE IF Accept('if') THEN
+        BEGIN
+        {the rest of a one-line if}
+        IF EvExpr(v) THEN
+            BEGIN
+            Expect('then');
+            IF NOT rErr AND IsTrue(v) AND NOT AtEnd THEN
+                ExecStmt := ExecStmt(win);
+            END;
+        END
+
+    ELSE IF Accept('doMenu') THEN
+        BEGIN
+        IF EvExpr(v) THEN
+            BEGIN
+            ExecStmt := -2;     {the caller does it: see DoMenuName}
+            rResult := v;
+            END;
+        END
+
+    ELSE IF Accept('choose') THEN
+        BEGIN
+        TokStr(F^.tp, p);
+        F^.tp := F^.tp + 1;
+        IF Accept('tool') THEN ;
+        IF SEqLit(p, 'browse') THEN win.tool := skBrowse
+        ELSE IF SEqLit(p, 'button') THEN win.tool := skButton
+        ELSE IF SEqLit(p, 'field') THEN win.tool := skField
+        ELSE IF SEqLit(p, 'pencil') THEN win.tool := skPencil
+        ELSE IF SEqLit(p, 'brush') THEN win.tool := skBrush
+        ELSE IF SEqLit(p, 'eraser') THEN win.tool := skEraser
+        ELSE IF SEqLit(p, 'line') THEN win.tool := skLine
+        ELSE IF SEqLit(p, 'rectangle') THEN win.tool := skRect
+        ELSE IF SEqLit(p, 'oval') THEN win.tool := skOval
+        ELSE IF SEqLit(p, 'bucket') THEN win.tool := skBucket
+        ELSE IF SEqLit(p, 'spray') THEN win.tool := skSpray
+        ELSE FailS('Unknown tool: ', p);
+        win.InvalAll;
+        END
+
+    ELSE IF TokIs(F^.tp, 'else') OR TokIs(F^.tp, 'end') THEN
+        F^.tp := F^.nTok + 1
+
+    ELSE IF F^.tkK[F^.tp] = tkWord THEN
+        ExecStmt := ExecCall(win)
+    ELSE
+        BEGIN
+        TokStr(F^.tp, v);
+        FailS('Patter does not understand: ', v);
+        END;
+
+    IF rErr THEN ExecStmt := rcError;
+END;
+
+
+{---------------------------------------------------------------- lines}
+
+{The kind of line l: 1 a block if (ends in then), 2 repeat, 3 end if,
+ 4 end repeat, 5 else, 0 anything else}
+FUNCTION LineKind(l: INTEGER): INTEGER;
+BEGIN
+    Tokenize(l);
+    LineKind := 0;
+    IF F^.nTok = 0 THEN EXIT(LineKind);
+    IF TokIs(1, 'if') AND TokIs(F^.nTok, 'then') THEN LineKind := 1
+    ELSE IF TokIs(1, 'repeat') THEN LineKind := 2
+    ELSE IF TokIs(1, 'end') AND TokIs(2, 'if') THEN LineKind := 3
+    ELSE IF TokIs(1, 'end') AND TokIs(2, 'repeat') THEN LineKind := 4
+    ELSE IF TokIs(1, 'else') THEN LineKind := 5;
+END;
+
+
+{The line closing the block that opens at line a (before line b): its end,
+ and for an if its first else at the same depth (or 0)}
+PROCEDURE FindEnd(a, b: INTEGER; VAR els, fin: INTEGER);
+    VAR l, d, k: INTEGER;
+BEGIN
+    els := 0;
+    fin := b;
+    d := 0;
+    FOR l := a + 1 TO b - 1 DO
+        BEGIN
+        k := LineKind(l);
+        IF (k = 1) OR (k = 2) THEN d := d + 1
+        ELSE IF (k = 3) OR (k = 4) THEN
+            BEGIN
+            IF d = 0 THEN
+                BEGIN
+                fin := l;
+                EXIT(FindEnd);
+                END;
+            d := d - 1;
+            END
+        ELSE IF (k = 5) AND (d = 0) AND (els = 0) THEN
+            els := l;
+        END;
+END;
+
+
+{Run a block if whose header (if ... then, or else if ... then) is on line a
+ and whose end if is line fin}
+FUNCTION RunIf(win: TStkWindow; a, fin, start: INTEGER): INTEGER;
+    VAR v:  TStr;
+        els, f2, rc: INTEGER;
+BEGIN
+    Tokenize(a);
+    F^.tp := start;
+    RunIf := rcError;
+    IF NOT EvExpr(v) THEN EXIT(RunIf);
+    Expect('then');
+    IF rErr THEN EXIT(RunIf);
+    FindEnd(a, fin + 1, els, f2);
+    IF els > fin THEN els := 0;
+    IF IsTrue(v) THEN
+        BEGIN
+        IF els > 0 THEN rc := RunRange(win, a + 1, els)
+        ELSE rc := RunRange(win, a + 1, fin);
+        END
+    ELSE IF els > 0 THEN
+        BEGIN
+        Tokenize(els);
+        IF TokIs(2, 'if') AND TokIs(F^.nTok, 'then') THEN
+            rc := RunIf(win, els, fin, 3)
+        ELSE IF F^.nTok > 1 THEN
+            BEGIN
+            F^.tp := 2;
+            rc := ExecStmt(win);
+            END
+        ELSE
+            rc := RunRange(win, els + 1, fin);
+        END
+    ELSE
+        rc := rcNormal;
+    RunIf := rc;
+END;
+
+
+FUNCTION RunRange{(win: TStkWindow; a, b: INTEGER): INTEGER};
+    VAR l, k, els, fin, rc, n, count, kind: INTEGER;
+        v, w, name: TStr;
+        lo, hi, x: REAL;
+        go, down, condTrue: BOOLEAN;
+BEGIN
+    RunRange := rcNormal;
+    l := a;
+    WHILE l < b DO
+        BEGIN
+        IF rErr THEN
+            BEGIN
+            RunRange := rcError;
+            EXIT(RunRange);
+            END;
+        k := LineKind(l);
+        IF F^.nTok = 0 THEN
+            l := l + 1
+        ELSE IF k = 1 THEN
+            BEGIN
+            FindEnd(l, b, els, fin);
+            rc := RunIf(win, l, fin, 2);
+            IF rc <> rcNormal THEN
+                BEGIN
+                RunRange := rc;
+                EXIT(RunRange);
+                END;
+            l := fin + 1;
+            END
+        ELSE IF k = 2 THEN
+            BEGIN
+            FindEnd(l, b, els, fin);
+            {repeat [forever] | n [times] | while c | until c | with v = a [down] to b}
+            count := 0;
+            Tokenize(l);
+            F^.tp := 2;
+            kind := 0;
+            IF AtEnd OR TokIs(2, 'forever') THEN kind := 0
+            ELSE IF Accept('while') THEN kind := 2
+            ELSE IF Accept('until') THEN kind := 3
+            ELSE IF Accept('with') THEN
+                BEGIN
+                kind := 4;
+                TokStr(F^.tp, name);
+                F^.tp := F^.tp + 1;
+                Expect('=');
+                IF EvExpr(v) THEN lo := NumOf(v);
+                down := Accept('down');
+                Expect('to');
+                IF EvExpr(w) THEN hi := NumOf(w);
+                x := lo;
+                END
+            ELSE
+                BEGIN
+                kind := 1;
+                IF EvExpr(v) THEN n := ROUND(NumOf(v));
+                END;
+            go := NOT rErr;
+            WHILE go DO
+                BEGIN
+                count := count + 1;
+                IF kind = 1 THEN go := count <= n
+                ELSE IF kind = 4 THEN
+                    BEGIN
+                    IF down THEN go := x >= hi ELSE go := x <= hi;
+                    IF go THEN
+                        BEGIN
+                        NumToS(x, v);
+                        VarSetN(name, v);
+                        END;
+                    END
+                ELSE IF (kind = 2) OR (kind = 3) THEN
+                    BEGIN
+                    Tokenize(l);
+                    F^.tp := 3;
+                    IF EvExpr(v) THEN ;
+                    condTrue := IsTrue(v);
+                    IF kind = 2 THEN go := condTrue ELSE go := NOT condTrue;
+                    END;
+                IF rErr THEN go := FALSE;
+                IF go THEN
+                    BEGIN
+                    rc := RunRange(win, l + 1, fin);
+                    IF rc = rcExitRep THEN go := FALSE
+                    ELSE IF (rc = rcExit) OR (rc = rcPass) OR (rc = rcError) THEN
+                        BEGIN
+                        RunRange := rc;
+                        EXIT(RunRange);
+                        END;
+                    IF kind = 4 THEN
+                        IF down THEN x := x - 1 ELSE x := x + 1;
+                    rSteps := rSteps + 1;
+                    IF rSteps > maxSteps THEN
+                        BEGIN
+                        Fail('The script ran too long and was stopped.');
+                        go := FALSE;
+                        END;
+                    END;
+                END;
+            l := fin + 1;
+            END
+        ELSE IF (k = 3) OR (k = 4) OR (k = 5) THEN
+            l := l + 1
+        ELSE
+            BEGIN
+            Tokenize(l);
+            rc := ExecStmt(win);
+            IF rc = -1 THEN
+                BEGIN
+                {answer: show the alert now}
+                ShowAnswer(win);
+                rc := rcNormal;
+                END
+            ELSE IF rc = -2 THEN
+                BEGIN
+                DoMenuName(win, rResult);
+                rc := rcNormal;
+                END;
+            UseFrame(cf);
+            IF rErr THEN rc := rcError;
+            IF rc <> rcNormal THEN
+                BEGIN
+                RunRange := rc;
+                EXIT(RunRange);
+                END;
+            l := l + 1;
+            END;
+        END;
+END;
+
+
+{Run the handler for a message in the script of object key, if it has one}
+FUNCTION CallHand{(win: TStkWindow; key: INTEGER; VAR name: TStr; isFunc: BOOLEAN;
+                  VAR args: TArgs; nArgs: INTEGER; VAR handled: BOOLEAN): INTEGER};
+    VAR dummy:  TStr;
+        l, e, k, save, rc, n: INTEGER;
+        found:  BOOLEAN;
+        p:      TStr;
+BEGIN
+    CallHand := rcNormal;
+    handled := FALSE;
+    IF TextIdx(win, key, tsScript) = 0 THEN EXIT(CallHand);
+    save := cf;
+    IF NOT PushFr(win, key, FALSE, dummy) THEN EXIT(CallHand);
+    {find "on name" (or "function name") and its "end name"}
+    found := FALSE;
+    l := 1;
+    WHILE (l <= F^.nLn) AND NOT found DO
+        BEGIN
+        Tokenize(l);
+        IF F^.nTok >= 2 THEN
+            IF (isFunc AND TokIs(1, 'function')) OR (NOT isFunc AND TokIs(1, 'on')) THEN
+                BEGIN
+                TokStr(2, p);
+                IF SEqCI(p, name) THEN found := TRUE;
+                END;
+        IF NOT found THEN l := l + 1;
+        END;
+    IF found THEN
+        BEGIN
+        {its parameters}
+        n := 0;
+        F^.tp := 3;
+        WHILE (F^.tp <= F^.nTok) AND NOT rErr DO
+            BEGIN
+            IF F^.tkK[F^.tp] = tkWord THEN
+                BEGIN
+                n := n + 1;
+                TokStr(F^.tp, p);
+                IF n <= nArgs THEN VarSetN(p, args[n]) ELSE BEGIN SClear(dummy); VarSetN(p, dummy); END;
+                END;
+            F^.tp := F^.tp + 1;
+            END;
+        k := F^.nLn + 1;
+        e := l + 1;
+        WHILE e <= F^.nLn DO
+            BEGIN
+            Tokenize(e);
+            IF TokIs(1, 'end') THEN
+                BEGIN
+                TokStr(2, p);
+                IF SEqCI(p, name) THEN
+                    BEGIN
+                    k := e;
+                    e := F^.nLn + 1;
+                    END
+                ELSE
+                    e := e + 1;
+                END
+            ELSE
+                e := e + 1;
+            END;
+        IF isFunc THEN SClear(rResult);
+        rc := RunRange(win, l + 1, k);
+        handled := rc <> rcPass;
+        CallHand := rc;
+        END;
+    PopFr;
+    UseFrame(save);
+END;

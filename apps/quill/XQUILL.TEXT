@@ -1,0 +1,15 @@
+;Quill build parameters: tool number and tool volume
+214
+
+;no assembler files
+$
+;no other units
+$
+;nothing else to link in
+$
+;install: we create documents; more than one at a time; default opening rectangle
+y
+y
+n
+Quill
+$

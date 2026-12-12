@@ -1,0 +1,98 @@
+;    PQUILL.TEXT   phrase file for Quill
+;
+; Quill is an original word processor for the Lisa Office System,
+; written with the Lisa ToolKit 3.0.  Menus 1, 99, 100 and 1000 come
+; from the ToolKit's standard phrase file; Edit and menus 11 to 14 are
+; Quill's own.
+;   Font       (4001-4018)  family and size
+;   Style      (4021-4025)  plain, bold, italic, underline, outline
+;   Paragraph  (4031-4039)  alignment, line spacing, indent, space after
+;   Page       (4041-4045)  page break, page numbers, find, case
+; Alerts are numbered from 1001.
+;
+1
+3
+2300
+$-#boot-tk/PABC
+
+1001 stop alert
+Quill cannot hold any more characters in this document.
+
+1002 note alert
+Quill cannot find the selected text anywhere else in the document.
+
+1003 stop alert
+Quill can cut or copy at most 2,000 characters at a time.
+
+0
+
+1
+$-#boot-tk/PABC~File/Print
+
+2
+Edit
+Undo Last Change#205
+-
+Cut/X#202
+Copy/C#201
+Paste/V#203
+Clear#208
+-
+Select All/A#204
+
+11
+Font
+Modern#4001
+Classic#4002
+-
+20 Pitch (Modern)#4011
+15 Pitch (Modern)#4012
+12 Pitch#4013
+10 Pitch#4014
+12 Point#4015
+14 Point#4016
+18 Point#4017
+24 Point#4018
+
+12
+Style
+Plain Text#4021
+Bold/B#4022
+Italic/I#4023
+Underline/U#4024
+Outline#4025
+
+13
+Paragraph
+Align Left#4031
+Center#4032
+Align Right#4033
+Justify#4034
+-
+Single Space#4035
+One and a Half Space#4036
+Double Space#4037
+-
+Indent First Line#4038
+Space After Paragraph#4039
+
+14
+Page
+Insert Page Break/N#4041
+Number Pages#4042
+-
+Find Selection Again/F#4043
+-
+UPPER CASE#4044
+lower case#4045
+
+99
+$-#boot-tk/PABC~Debug
+
+100
+$-#boot-tk/PABC~Buzzwords
+
+1000
+$-#boot-tk/PABC~Clipboard File/Print
+
+0

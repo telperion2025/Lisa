@@ -1,0 +1,188 @@
+{ UFolio: Folio, a page layout tool built on the Lisa ToolKit.  Pages
+  hold text frames, picture frames, boxes and rules; a story flows from
+  one text frame to the next frame linked to it, set in paragraph styles.
+  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+
+UNIT UFolio;
+
+INTERFACE
+
+{$E ERRORS}
+{$E+}
+
+USES
+    {$U UObject}            UObject,
+    {$U QuickDraw}          QuickDraw,
+    {$U UDraw}              UDraw,
+    {$U UABC}               UABC;
+
+CONST
+    numPages    = 4;
+    pageW       = 765;      {8.5 by 11 inches at the screen's 90 by 60 dots an inch}
+    pageH       = 660;
+    pageGap     = 24;       {pasteboard around and between the pages}
+    marginH     = 54;       {the margin guides: 0.6 inch}
+    marginV     = 36;
+    viewW       = 813;      {pageW + 2 * pageGap}
+    viewH       = 2760;     {numPages * (pageH + pageGap) + pageGap}
+
+    maxFrames   = 40;
+    maxStories  = 6;
+    maxChars    = 1800;     {characters in one story}
+
+    {frame kinds}
+    fkText      = 1;
+    fkPict      = 2;
+    fkBox       = 3;
+    fkRule      = 4;
+
+    {Tools menu}
+    foArrow     = 4001;
+    foText      = 4002;
+    foLinked    = 4003;
+    foPict      = 4004;
+    foBox       = 4005;
+    foRule      = 4006;
+
+    {Type menu: paragraph styles 1 to 6}
+    foHead      = 4011;
+    foSub       = 4012;
+    foBody      = 4013;
+    foCapt      = 4014;
+    foQuote     = 4015;
+    foByline    = 4016;
+
+    {Layout menu}
+    foSNone     = 4021;
+    foSWhite    = 4022;
+    foSLtGry    = 4023;
+    foSGray     = 4024;
+    foSDkGry    = 4025;
+    foSBlack    = 4026;
+    foBNone     = 4031;
+    foBThin     = 4032;
+    foBThick    = 4033;
+    foCol2      = 4041;
+    foCol3      = 4042;
+    foFront     = 4043;
+    foBack      = 4044;
+    foDelete    = 4045;
+
+    {View menu}
+    foZoom1     = 4061;
+    foZoom2     = 4062;
+
+    foEdit      = 4090;     {the command made by a drag of the mouse}
+
+    phFull      = 1001;
+    phNoStory   = 1002;
+    phNeedTx    = 1003;
+
+TYPE
+    TFrameRec = RECORD
+        kind:   INTEGER;
+        r:      Rect;       {view coordinates; for a rule, its two ends}
+        fill:   INTEGER;    {0 none, 1 white, 2 light gray, 3 gray, 4 dark gray, 5 black}
+        pen:    INTEGER;    {border width; 0 none}
+        story:  INTEGER;    {text frames: the story set in it}
+        seq:    INTEGER;    {text frames: its place in the story's chain}
+        END;
+
+    TStoryRec = RECORD
+        len:    INTEGER;
+        ch:     PACKED ARRAY [1..maxChars] OF CHAR;
+        st:     PACKED ARRAY [1..maxChars] OF 0..255;  {paragraph style of each character}
+        END;
+
+    TFolData = RECORD
+        nFrames: INTEGER;
+        frame:  ARRAY [1..maxFrames] OF TFrameRec;
+        story:  ARRAY [1..maxStories] OF TStoryRec;
+        END;
+
+    TFolPtr = ^TFolData;
+
+    TFolProcess = SUBCLASS OF TProcess
+        FUNCTION  {TFolProcess.}CREATE: TFolProcess;
+       {FUNCTION   TFolProcess. NewDocManager(volumePrefix: TFilePath; openAsTool: BOOLEAN): TDocManager;}
+        END;
+
+    TFolDocManager = SUBCLASS OF TDocManager
+        FUNCTION  {TFolDocManager.}CREATE(object: TObject; heap: THeap; itsPathPrefix: TFilePath)
+                                      : TFolDocManager;
+       {FUNCTION   TFolDocManager. NewWindow(heap: THeap; wmgrID: TWindowID): TWindow;}
+        END;
+
+    {The publication: its frames, back to front, and its stories}
+    TFolPub = SUBCLASS OF TObject
+        data:       TFolData;
+        FUNCTION  {TFolPub.}CREATE(object: TObject; heap: THeap): TFolPub;
+        END;
+
+    TFolView = SUBCLASS OF TView
+        pub:        TFolPub;
+        FUNCTION  {TFolView.}CREATE(object: TObject; heap: THeap; itsPanel: TPanel;
+                                    itsPub: TFolPub): TFolView;
+       {FUNCTION   TFolView. CursorAt(mouseLPt: LPoint): TCursorNumber;}
+       {PROCEDURE  TFolView. Draw;}
+       {PROCEDURE  TFolView. MousePress(mouseLPt: LPoint);}
+        END;
+
+    TFolWindow = SUBCLASS OF TWindow
+        pub:        TFolPub;
+        fView:      TFolView;
+        tool:       INTEGER;    {a Tools menu command number}
+        selFrame:   INTEGER;    {the selected frame, or 0}
+        edStory:    INTEGER;    {the story being typed into, or 0}
+        edPos:      INTEGER;    {the insertion point: characters before it}
+        half:       BOOLEAN;    {Half Size}
+        pending:    INTEGER;    {a paragraph style chosen for an empty paragraph, or 0}
+        FUNCTION  {TFolWindow.}CREATE(object: TObject; heap: THeap; itsWmgrID: TWindowID): TFolWindow;
+       {PROCEDURE  TFolWindow. BlankStationery;}
+       {FUNCTION   TFolWindow. CanDoCommand(cmdNumber: TCmdNumber; VAR checkIt: BOOLEAN): BOOLEAN;}
+       {FUNCTION   TFolWindow. NewCommand(cmdNumber: TCmdNumber): TCommand;}
+        PROCEDURE {TFolWindow.}InvalStory(s: INTEGER);
+        END;
+
+    {A drag of the mouse: drawing a new frame, moving one or resizing one}
+    TFolDrag = SUBCLASS OF TSelection
+        mode:       INTEGER;
+        idx:        INTEGER;    {the frame moved or resized}
+        startPt:    Point;
+        lastPt:     Point;
+        ghost:      BOOLEAN;    {an XOR outline is showing}
+        FUNCTION  {TFolDrag.}CREATE(object: TObject; heap: THeap; itsView: TFolView;
+                                    itsAnchorLPt: LPoint; itsMode, itsIdx: INTEGER): TFolDrag;
+       {PROCEDURE  TFolDrag. MouseMove(mouseLPt: LPoint);}
+       {PROCEDURE  TFolDrag. MouseRelease;}
+        PROCEDURE {TFolDrag.}XorGhost;
+        END;
+
+    {The insertion point in a story: it takes what is typed}
+    TFolCaret = SUBCLASS OF TSelection
+        FUNCTION  {TFolCaret.}CREATE(object: TObject; heap: THeap; itsView: TFolView;
+                                     itsAnchorLPt: LPoint): TFolCaret;
+       {PROCEDURE  TFolCaret. KeyChar(ch: CHAR);}
+       {PROCEDURE  TFolCaret. KeyBack(fWord: BOOLEAN);}
+       {PROCEDURE  TFolCaret. KeyReturn;}
+       {PROCEDURE  TFolCaret. KeyTab(fBackward: BOOLEAN);}
+       {PROCEDURE  TFolCaret. MouseMove(mouseLPt: LPoint);}
+       {PROCEDURE  TFolCaret. MouseRelease;}
+        PROCEDURE {TFolCaret.}InsertCh(ch: CHAR);
+        END;
+
+    {Every change to the publication but typing, so that Undo works}
+    TFolCmd = SUBCLASS OF TCommand
+        fView:      TFolView;
+        before:     TFolPub;
+        FUNCTION  {TFolCmd.}CREATE(object: TObject; heap: THeap; itsCmdNumber: TCmdNumber;
+                                   itsView: TFolView; itsBefore: TFolPub): TFolCmd;
+       {PROCEDURE  TFolCmd. Free;}
+       {PROCEDURE  TFolCmd. Perform(cmdPhase: TCmdPhase);}
+        END;
+
+IMPLEMENTATION
+
+  {$I UFolio2.text}
+
+END.

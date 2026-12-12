@@ -1,0 +1,21 @@
+PROGRAM MFolio;
+
+{ Folio: a page layout tool for the Lisa Office System.
+  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+
+USES
+    {$U UObject     } UObject,
+    {$U QuickDraw   } QuickDraw,
+    {$U UDraw       } UDraw,
+    {$U UABC        } UABC,
+    {$U UFolio      } UFolio;
+
+CONST
+    phraseVersion = 1;
+
+BEGIN
+    process := TFolProcess.CREATE;
+    process.Commence(phraseVersion);
+    process.Run;
+    process.Complete(TRUE);
+END.

@@ -4,7 +4,8 @@
 # Build a Lisa ToolKit application from host source files and install it
 # on the Office desktop.
 #
-#   APPDIR  folder of host text files U<NAME>.TEXT, U<NAME>2.TEXT,
+#   APPDIR  folder of host text files U<NAME>.TEXT, U<NAME>2.TEXT (and
+#           U<NAME>3.TEXT and on, if the unit includes them),
 #           M<NAME>.TEXT, P<NAME>.TEXT and X<NAME>.TEXT (LF line ends)
 #   NAME    the name TK/MAKE takes, e.g. DARK
 #   BASE    a ToolKit development disk (build/toolkit-dev.img or a copy)
@@ -23,7 +24,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 DIR=$1; NAME=$2; BASE=$3; OUT=$4
 cp "$BASE" "$OUT"; cp "${BASE%.img}.pram" "${OUT%.img}.pram"; chmod u+w "$OUT" "${OUT%.img}.pram"
-for f in U$NAME U${NAME}2 P$NAME M$NAME X$NAME; do
+# U<NAME>3.TEXT and on, when the unit includes more files
+EXTRA=""
+for n in 3 4 5 6 7 8 9; do [ -f "$DIR/U${NAME}$n.TEXT" ] && EXTRA="$EXTRA U${NAME}$n"; done
+for f in U$NAME U${NAME}2 $EXTRA P$NAME M$NAME X$NAME; do
     python3 -I scripts/lisafs.py puttext "$OUT" $f.TEXT "$DIR/$f.TEXT"
 done
 SPEC=$(mktemp); INPUT=$(mktemp)

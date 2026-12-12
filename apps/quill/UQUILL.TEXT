@@ -1,0 +1,154 @@
+{ UQuill: Quill, a word processor built on the Lisa ToolKit.  A document
+  of up to six letter-size pages; every character carries its own font,
+  size and face, and every paragraph its own alignment, spacing and
+  indent.  Text wraps at word breaks and flows from page to page.
+  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+
+UNIT UQuill;
+
+INTERFACE
+
+{$E ERRORS}
+{$E+}
+
+USES
+    {$U UObject}            UObject,
+    {$U QuickDraw}          QuickDraw,
+    {$U UDraw}              UDraw,
+    {$U UABC}               UABC;
+
+CONST
+    numPages    = 6;
+    pageW       = 765;      {8.5 by 11 inches at the screen's 90 by 60 dots an inch}
+    pageH       = 660;
+    pageGap     = 24;
+    marginH     = 72;       {0.8 inch}
+    marginV     = 48;       {0.8 inch}
+    textW       = 621;      {pageW - 2 * marginH}
+    viewW       = 813;      {pageW + 2 * pageGap}
+    viewH       = 4128;     {numPages * (pageH + pageGap) + pageGap}
+
+    maxChars    = 8000;
+    maxScrap    = 2000;
+
+    {Font menu}
+    quModern    = 4001;
+    quClassic   = 4002;
+    quSize1     = 4011;     {20 pitch; sizes 1 to 8 are 4011 to 4018}
+    quSize8     = 4018;
+
+    {Style menu}
+    quPlain     = 4021;
+    quBold      = 4022;
+    quItalic    = 4023;
+    quUnder     = 4024;
+    quOutline   = 4025;
+
+    {Paragraph menu}
+    quLeft      = 4031;
+    quCenter    = 4032;
+    quRight     = 4033;
+    quJustify   = 4034;
+    quSingle    = 4035;
+    quOneHalf   = 4036;
+    quDouble    = 4037;
+    quIndent    = 4038;
+    quSpAfter   = 4039;
+
+    {Page menu}
+    quBreak     = 4041;
+    quNumber    = 4042;
+    quFind      = 4043;
+    quUpper     = 4044;
+    quLower     = 4045;
+
+    quTyping    = 4090;     {the command made by a run of typing}
+
+    phFull      = 1001;
+    phNotFound  = 1002;
+    phScrap     = 1003;
+
+TYPE
+    TQuiData = RECORD
+        len:        INTEGER;
+        numbered:   BOOLEAN;    {page numbers at the foot of each page}
+        ch:         PACKED ARRAY [1..maxChars] OF CHAR;
+        st:         PACKED ARRAY [1..maxChars] OF 0..255;   {character style}
+        pa:         PACKED ARRAY [1..maxChars] OF 0..255;   {paragraph format}
+        END;
+
+    TQuiPtr = ^TQuiData;
+
+    TQuiProcess = SUBCLASS OF TProcess
+        FUNCTION  {TQuiProcess.}CREATE: TQuiProcess;
+       {FUNCTION   TQuiProcess. NewDocManager(volumePrefix: TFilePath; openAsTool: BOOLEAN): TDocManager;}
+        END;
+
+    TQuiDocManager = SUBCLASS OF TDocManager
+        FUNCTION  {TQuiDocManager.}CREATE(object: TObject; heap: THeap; itsPathPrefix: TFilePath)
+                                      : TQuiDocManager;
+       {FUNCTION   TQuiDocManager. NewWindow(heap: THeap; wmgrID: TWindowID): TWindow;}
+        END;
+
+    TQuiDoc = SUBCLASS OF TObject
+        data:       TQuiData;
+        FUNCTION  {TQuiDoc.}CREATE(object: TObject; heap: THeap): TQuiDoc;
+        END;
+
+    TQuiView = SUBCLASS OF TView
+        qDoc:       TQuiDoc;
+        FUNCTION  {TQuiView.}CREATE(object: TObject; heap: THeap; itsPanel: TPanel;
+                                    itsDoc: TQuiDoc): TQuiView;
+       {FUNCTION   TQuiView. CursorAt(mouseLPt: LPoint): TCursorNumber;}
+       {PROCEDURE  TQuiView. Draw;}
+       {PROCEDURE  TQuiView. MousePress(mouseLPt: LPoint);}
+        END;
+
+    TQuiWindow = SUBCLASS OF TWindow
+        qDoc:       TQuiDoc;
+        qView:      TQuiView;
+        selA:       INTEGER;    {the anchor of the selection: characters before it}
+        selB:       INTEGER;    {the moving end}
+        curSt:      INTEGER;    {the style typing takes}
+        inTyping:   BOOLEAN;    {a run of typing has its Undo command}
+        FUNCTION  {TQuiWindow.}CREATE(object: TObject; heap: THeap; itsWmgrID: TWindowID): TQuiWindow;
+       {PROCEDURE  TQuiWindow. BlankStationery;}
+       {FUNCTION   TQuiWindow. CanDoCommand(cmdNumber: TCmdNumber; VAR checkIt: BOOLEAN): BOOLEAN;}
+       {FUNCTION   TQuiWindow. NewCommand(cmdNumber: TCmdNumber): TCommand;}
+        PROCEDURE {TQuiWindow.}InvalAll;
+        PROCEDURE {TQuiWindow.}Reveal;
+        END;
+
+    {The selection: it takes the mouse drags and the typing}
+    TQuiSel = SUBCLASS OF TSelection
+        startH:     LONGINT;    {where the mouse went down}
+        startV:     LONGINT;
+        FUNCTION  {TQuiSel.}CREATE(object: TObject; heap: THeap; itsView: TQuiView;
+                                   itsAnchorLPt: LPoint): TQuiSel;
+       {PROCEDURE  TQuiSel. MouseMove(mouseLPt: LPoint);}
+       {PROCEDURE  TQuiSel. MouseRelease;}
+       {PROCEDURE  TQuiSel. KeyChar(ch: CHAR);}
+       {PROCEDURE  TQuiSel. KeyBack(fWord: BOOLEAN);}
+       {PROCEDURE  TQuiSel. KeyForward(fWord: BOOLEAN);}
+       {PROCEDURE  TQuiSel. KeyReturn;}
+       {PROCEDURE  TQuiSel. KeyTab(fBackward: BOOLEAN);}
+       {PROCEDURE  TQuiSel. KeyEnter(dh, dv: INTEGER);}
+        PROCEDURE {TQuiSel.}BeginEdit;
+        PROCEDURE {TQuiSel.}InsertCh(ch: CHAR);
+        END;
+
+    {Every change to the document, so that Undo works}
+    TQuiCmd = SUBCLASS OF TCommand
+        qView:      TQuiView;
+        before:     TQuiDoc;
+        FUNCTION  {TQuiCmd.}CREATE(object: TObject; heap: THeap; itsCmdNumber: TCmdNumber;
+                                   itsView: TQuiView; itsBefore: TQuiDoc): TQuiCmd;
+       {PROCEDURE  TQuiCmd. Free;}
+       {PROCEDURE  TQuiCmd. Perform(cmdPhase: TCmdPhase);}
+        END;
+
+IMPLEMENTATION
+
+  {$I UQuill2.text}
+
+END.
