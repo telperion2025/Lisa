@@ -19,7 +19,7 @@ milestone exist only in the sandbox.**
 - Theorised expansion cards (an accelerator and a colour graphics
   card) are planned after the 1024, in docs/roadmap-cards.md (M11).
 
-**Progress: 810 of 1024 steps done.**
+**Progress: 811 of 1024 steps done.**
 
 
 ## M0-closure (steps 1-16)
@@ -634,7 +634,7 @@ milestone exist only in the sandbox.**
 590. [x] Desktop: mouse moves pointer
 591. [x] Desktop: menus open and select
 592. [x] Desktop: document create via menu
-593. [ ] Desktop: environment switch window
+593. [x] Desktop: Environments window (Office System and Workshop on one hard disk)
 594. [x] Desktop: shutdown/reboot cycle works
 595. [x] Kernel: task-switching behaviour sanity (two apps)
 596. [ ] Kernel: memory-relocation sanity under MMU (with maps observed)
@@ -1122,7 +1122,7 @@ milestone exist only in the sandbox.**
 | M1-wrap | 4 | 4 |
 | M2 | 77 | 87 |
 | M3 | 89 | 101 |
-| M4 | 101 | 115 |
+| M4 | 102 | 115 |
 | M5 | 90 | 98 |
 | M6 | 13 | 42 |
 | M7-Lisa2 | 16 | 16 |
@@ -1138,7 +1138,7 @@ milestone exist only in the sandbox.**
 | M10-BSD | 0 | 8 |
 | M10-wrap | 0 | 5 |
 | Process | 0 | 10 |
-| **Total** | **810** | **1024** |
+| **Total** | **811** | **1024** |
 
 ## Evidence for ticked steps
 
@@ -1204,4 +1204,5 @@ milestone exist only in the sandbox.**
 - Steps 214, 220-221, 385: docs/m1-cpu-coverage.md, docs/design-spec.md sections 3/4/8, lisa_emu/machine.py, README.md Status, docs/research/progress-log.md (2026-12-12)
 - Steps 212, 253: docs/worklog/2026-12-12-m1-mmu-verification.md (gprof of lisarun on the Office System start-up: bus reads and MMU translation lead; scripts/bench-mmu.py dict vs list vs flat array; build/mmutest --bench)
 - Steps 203-204, 224: make test from a fresh clone of main (Musashi's generated opcode tables now built into build/musashi; build_harness.sh links libm), docs/worklog/2026-12-12-m1-mmu-verification.md
+- Step 593: pascal/src/hdinstall.pas, lisarun --install office|workshop|office+workshop, the window's Disks page (New hard disk: Office System and Workshop; Add the Workshop / the Office System to this hard disk), scripts/check-environments.sh (both installed onto one ProFile, the Workshop with Don't Erase; the Environments window lists both; Set Default; the Workshop's editor started and exited; Another_shell back to the window; the Office System desktop; the default Workshop starts on its own), pascal/tests/swaptest.pas (installs), docs/worklog/2026-12-12-environments.md
 - Steps 631-638: scripts/check-workshop-disks.sh, scripts/screen-text.py (Workshop 3.0 disks 2-9 inserted into a 2/5 started up from the Workshop's ProFile: FILE-MGR Online shows each as Workshop Pascal N 3.0 on #13, and List reads every file, each name found in the disk image), docs/worklog/2026-12-11-m1-m4-open-steps.md

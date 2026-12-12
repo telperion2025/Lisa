@@ -12,6 +12,7 @@
             [--port-a SPEC] [--port-b SPEC]
             [--settings FILE] [--print-settings] [--save-floppies]
             [--keyboard us|uk|de|fr]
+            [--install office|workshop|office+workshop] [--install-disks DIR]
 
   lisarun --help lists the options; the command line is read with
   ArgParse (third_party/python_to_pascal), which reports a bad option or
@@ -88,6 +89,17 @@
   --print-settings prints the settings the run would use and stops.
   --keyboard is the keyboard the Lisa is told it has (its COPS id: US,
   UK, German or French legends).
+
+  --install builds the hard disk (--hd) by running Apple's installers, as
+  a person would at the Lisa (hdinstall.pas): office, workshop, or both,
+  one after the other (office+workshop or workshop+office), which puts
+  the Office System and the Workshop on one disk. At start-up the
+  Environments window then lists both, with Set Default. A blank or
+  missing image is erased and initialized; one with a system on it keeps
+  it (the installer's Don't Erase). The diskettes are found in
+  --install-disks DIR (default the disk-folder setting, else build/disks).
+  Each install runs at turbo speed and ends with the Lisa turned off; with
+  --window the Lisa then starts up from the new hard disk.
 
   --macxl makes the machine a Macintosh XL with the 1985 Screen Kit: boot
   ROM 3A (--boot-rom 3A says the same) and the kit's 608x431 screen with
@@ -166,7 +178,7 @@ program lisarun;
 {$mode objfpc}{$H+}{$R-}{$Q-}
 
 uses SysUtils, Classes, DateUtils, Math, ArgParse, m68k, lisammu, machine, bringup, floppyctl, inputscript, speaker,
-  cops, settings, display, seriallink{$ifdef unix}, BaseUnix, Unix{$endif};
+  cops, settings, display, seriallink, hdinstall{$ifdef unix}, BaseUnix, Unix{$endif};
 
 var
   M: TLisaMachine;
@@ -197,16 +209,20 @@ var
   settingsLoaded: Boolean = False;
   bigScale: Integer;
   restart: Boolean;
+  installSys, installRest, installDir: string;
+  installDisks: TDiskList;
+  installBlank: Boolean;
+  installLines: TStringList;
+  installReq, installReqDir: string;
+  winQuit: Boolean;
 
-procedure StartAgain(const SettingsPath, RomDir: string);
-{ Replaces this process with a new lisarun that reads the settings file
-  (on Windows, runs it and waits). }
-var args: array of AnsiString; self_: AnsiString; {$ifdef unix} argv: array of PChar; i: Integer; {$endif}
+procedure StartWith(const args: array of AnsiString);
+{ Replaces this process with a new lisarun with these arguments (on
+  Windows, runs it and waits). }
+var self_: AnsiString; {$ifdef unix} argv: array of PChar; i: Integer; {$endif}
 begin
-  args := nil;
-  SetLength(args, 5);
-  args[0] := '--window'; args[1] := '--settings'; args[2] := SettingsPath;
-  args[3] := '--rom-dir'; args[4] := RomDir;
+  Flush(Output);
+  Flush(StdErr);
   {$ifdef unix}
   argv := nil;
   SetLength(argv, Length(args) + 2);
@@ -221,6 +237,56 @@ begin
   self_ := ParamStr(0);
   Halt(ExecuteProcess(self_, args));
   {$endif}
+end;
+
+procedure StartAgain(const SettingsPath, RomDir: string; const Install: string = ''; const InstallDir: string = '');
+{ A new lisarun in the window that reads the settings file; Install (as
+  --install takes it) builds the hard disk first. }
+var args: array of AnsiString;
+begin
+  args := nil;
+  SetLength(args, 5);
+  args[0] := '--window'; args[1] := '--settings'; args[2] := SettingsPath;
+  args[3] := '--rom-dir'; args[4] := RomDir;
+  if Install <> '' then
+  begin
+    SetLength(args, 9);
+    args[5] := '--install'; args[6] := Install;
+    args[7] := '--install-disks'; args[8] := InstallDir;
+  end;
+  StartWith(args);
+end;
+
+procedure InstallNext(const Rest: string);
+{ The next system of --install: lisarun again with the same arguments but
+  --install REST (each installer starts the Lisa afresh from its disk 1). }
+var args: array of AnsiString; i, n: Integer; p: string;
+begin
+  args := nil;
+  i := 1;
+  while i <= ParamCount do
+  begin
+    p := ParamStr(i);
+    n := Length(args);
+    if p = '--install' then
+    begin
+      SetLength(args, n + 2);
+      args[n] := '--install'; args[n + 1] := Rest;
+      Inc(i);
+    end
+    else if Pos('--install=', p) = 1 then
+    begin
+      SetLength(args, n + 1);
+      args[n] := '--install=' + Rest;
+    end
+    else
+    begin
+      SetLength(args, n + 1);
+      args[n] := p;
+    end;
+    Inc(i);
+  end;
+  StartWith(args);
 end;
 
 procedure DumpMemory(const Spec: string);
@@ -396,6 +462,8 @@ begin
       Choices := Strings(['turbo', 'lisa', 'cycles']);
       HelpText := 'timing: turbo (default), lisa (a real Lisa''s speed; the default with --window) or cycles';
     end;
+    Opt('--install', 'SYSTEMS', 'build the hard disk (--hd) with Apple''s installers: office, workshop or office+workshop');
+    Opt('--install-disks', 'DIR', 'where --install finds the diskettes (default the disk-folder setting, else build/disks)');
     Flag('--fixed-clock', 'start the clock at 1984 day 1 00:00');
     Opt('--clock', 'YYYY-MM-DD[THH:MM]', 'set the clock (1980-1995)');
     Opt('--serial', 'N', 'the machine''s serial number, 0-99999999 (default 1234567)', atInteger);
@@ -592,6 +660,31 @@ begin
       M.Cpu.ExcLog := Args.GetBoolean('exceptions');
       M.Bus.IO.Fdc.Log := Args.GetBoolean('fdc_log');
       M.Bus.IO.Cops.Log := Args.GetBoolean('cops_log');
+
+      { --install: the first system's installer, from its disk 1, driven by
+        a script made here (hdinstall.pas) }
+      if Args.IsSet('install') then
+      begin
+        if not SplitInstall(Args.GetString('install'), installSys, installRest, s) then
+          Fail('argument --install: ' + s);
+        if hdFile = '' then Fail('--install needs a hard disk: --hd FILE (or hd in the settings)');
+        if lisa1 then Fail('--install: the Office System 3.0 and the Workshop 3.0 are for the Lisa 2 (--model 2/5 or 2/10)');
+        if (bootRom = '3A') or (model = 'macxl') then
+          Fail('--install: use --model 2/10 (the Macintosh XL''s ROM 3A has no Lisa start-up forcing)');
+        if inputFile <> '' then Fail('--install makes its own input script: it does not go with --input');
+        if Args.IsSet('install_disks') then installDir := Args.GetString('install_disks')
+        else if Cfg['disk-folder'] <> '' then installDir := Cfg['disk-folder']
+        else installDir := 'build/disks';
+        if not FindInstallDisks(installSys, installDir, installDisks, s) then Fail('--install: ' + s);
+        installBlank := HardDiskBlank(hdFile);
+        disk := installDisks[0];
+        diskGiven := True;
+        BootFromHardDisk := False;
+        if not Args.IsSet('speed') then speed := 'turbo';
+        if not stepsGiven then begin steps := INSTALL_STEPS; stepsGiven := True; end;
+        installLines := TStringList.Create;
+        InstallScript(installSys, installDisks, installBlank, installLines);
+      end;
     finally
       Args.Free;
     end;
@@ -616,6 +709,7 @@ begin
   end;
   if speed = 'lisa' then begin M.CycleTiming := True; M.RealTime := True; end
   else if speed = 'cycles' then M.CycleTiming := True;
+  if installLines <> nil then noAudio := True;
   if (soundFile <> '') or (useWindow and not noAudio) then
   begin
     M.Bus.IO.Speaker := TSpeaker.Create;
@@ -637,7 +731,7 @@ begin
     win.Machine := M;
     win.StartupErrors := startupErrors;
     win.Volume := StrToInt(Cfg['volume']);
-    win.KeepOpenWhenOff := (inputFile = '') and not stepsGiven;
+    win.KeepOpenWhenOff := (inputFile = '') and not stepsGiven and (installLines = nil);
     if model = 'lisa1' then win.ModelName := 'Lisa 1'
     else if model = 'macxl' then win.ModelName := 'Macintosh XL'
     else if model <> '' then win.ModelName := 'Lisa ' + model;
@@ -767,11 +861,15 @@ begin
   M.PowerOn;
 
   t0 := Now;
-  if inputFile <> '' then
+  if installLines <> nil then
+    WriteLn(StdErr, Format('install: %s onto %s (%s), from %s', [InstallSystemName(installSys), hdFile,
+      BoolToStr(installBlank, 'blank: erase and initialize', 'Don''t Erase: keep what is on it'), installDir]));
+  if (inputFile <> '') or (installLines <> nil) then
   begin
     script := TInputScript.Create;
     script.Log := True;
-    script.LoadFromFile(inputFile);
+    if installLines <> nil then script.LoadFromStrings(installLines)
+    else script.LoadFromFile(inputFile);
     script.Host := win;
     done := script.Run(M, steps);
     script.Free;
@@ -791,6 +889,9 @@ begin
   begin
     WriteLn(StdErr, Format('window: %d frames', [win.Frames]));
     restart := win.RestartRequested;
+    installReq := win.Menu.InstallRequest;
+    installReqDir := win.Menu.InstallDir;
+    winQuit := win.Quit;
     win.Free;
   end;
   M.SaveDisks;
@@ -836,6 +937,31 @@ begin
               [i + 1, k, Drive[k].Reads, Drive[k].Writes]));
             Drive[k].Save;
           end;
+  if installLines <> nil then
+  begin
+    installLines.Free;
+    if not M.Bus.IO.Cops.PoweredOff then
+    begin
+      WriteLn(StdErr, 'install: ', InstallSystemName(installSys),
+        ' did not finish (the installer did not turn the Lisa off); ', hdFile, ' may be incomplete');
+      M.Free;
+      Halt(1);
+    end;
+    WriteLn(StdErr, 'install: ', InstallSystemName(installSys), ' installed onto ', hdFile);
+    if winQuit then
+      { the window was closed: stop here }
+    else if installRest <> '' then
+    begin
+      M.Free;
+      InstallNext(installRest);
+    end
+    else if useWindow then
+    begin
+      { start up from the new hard disk, with the settings as they were }
+      Cfg.Put('disk', '');
+      restart := True;
+    end;
+  end;
   if restart then
   begin
     { Start up again: the settings as they now stand, with the disks that
@@ -850,7 +976,8 @@ begin
     M.Free;
     Cfg.SaveToFile(settingsFile);
     WriteLn(StdErr, 'starting up again with ', settingsFile);
-    StartAgain(settingsFile, romDir);
+    if installReq <> '' then StartAgain(settingsFile, romDir, installReq, installReqDir)
+    else StartAgain(settingsFile, romDir);
   end;
   M.Free;
 end.

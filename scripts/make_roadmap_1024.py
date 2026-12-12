@@ -302,7 +302,7 @@ add("M4", [
     "Desktop: mouse moves pointer",
     "Desktop: menus open and select",
     "Desktop: document create via menu",
-    "Desktop: environment switch window",
+    "Desktop: Environments window (Office System and Workshop on one hard disk)",
     "Desktop: shutdown/reboot cycle works",
     "Kernel: task-switching behaviour sanity (two apps)",
     "Kernel: memory-relocation sanity under MMU (with maps observed)",
@@ -725,6 +725,7 @@ EVIDENCE = {
     "m1docs": "docs/m1-cpu-coverage.md, docs/design-spec.md sections 3/4/8, lisa_emu/machine.py, README.md Status, docs/research/progress-log.md (2026-12-12)",
     "m1perf": "docs/worklog/2026-12-12-m1-mmu-verification.md (gprof of lisarun on the Office System start-up: bus reads and MMU translation lead; scripts/bench-mmu.py dict vs list vs flat array; build/mmutest --bench)",
     "m1reruns": "make test from a fresh clone of main (Musashi's generated opcode tables now built into build/musashi; build_harness.sh links libm), docs/worklog/2026-12-12-m1-mmu-verification.md",
+    "environments": "pascal/src/hdinstall.pas, lisarun --install office|workshop|office+workshop, the window's Disks page (New hard disk: Office System and Workshop; Add the Workshop / the Office System to this hard disk), scripts/check-environments.sh (both installed onto one ProFile, the Workshop with Don't Erase; the Environments window lists both; Set Default; the Workshop's editor started and exited; Another_shell back to the window; the Office System desktop; the default Workshop starts on its own), pascal/tests/swaptest.pas (installs), docs/worklog/2026-12-12-environments.md",
     "workshopdisks": "scripts/check-workshop-disks.sh, scripts/screen-text.py (Workshop 3.0 disks 2-9 inserted into a 2/5 started up from the Workshop's ProFile: FILE-MGR Online shows each as Workshop Pascal N 3.0 on #13, and List reads every file, each name found in the disk image), docs/worklog/2026-12-11-m1-m4-open-steps.md",
 }
 DONE = {
@@ -1100,6 +1101,7 @@ DONE = {
                  "KAT pipeline pass 3: rerun full suite, fix fallout",
                  "Drill: sandbox-rebuild from GitHub main proves repo is durable state"],
     "workshopdisks": ["M4 Workshop: disk %d boots" % i for i in range(2, 10)],
+    "environments": ["Desktop: Environments window (Office System and Workshop on one hard disk)"],
 }
 DONE_BY_TEXT = {}
 for key, texts in DONE.items():

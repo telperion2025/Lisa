@@ -77,6 +77,8 @@ type
     Events: array of TInputEvent;
     Log: Boolean;
     procedure LoadFromFile(const Path: string);
+    { The same from lines in memory (lisarun --install makes its own). }
+    procedure LoadFromStrings(Lines: TStrings);
     { Runs the machine for N steps, firing the events on the way. }
     function Run(M: TLisaMachine; N: QWord): QWord;
   public
@@ -133,13 +135,37 @@ begin
     [M.Bus.IO.VideoLatch, base, Path]));
 end;
 
+{ The line after its first two words (the step and the event): a file
+  name, which may have spaces in it. }
+function AfterTwoWords(const S: string): string;
+var i, w: Integer;
+begin
+  i := 1;
+  for w := 1 to 2 do
+  begin
+    while (i <= Length(S)) and (S[i] in [' ', #9]) do Inc(i);
+    while (i <= Length(S)) and not (S[i] in [' ', #9]) do Inc(i);
+  end;
+  Result := Trim(Copy(S, i, Length(S)));
+end;
+
 procedure TInputScript.LoadFromFile(const Path: string);
-var lines, parts: TStringList; i: Integer; e: TInputEvent; s: string;
+var lines: TStringList;
 begin
   lines := TStringList.Create;
-  parts := TStringList.Create;
   try
     lines.LoadFromFile(Path);
+    LoadFromStrings(lines);
+  finally
+    lines.Free;
+  end;
+end;
+
+procedure TInputScript.LoadFromStrings(Lines: TStrings);
+var parts: TStringList; i: Integer; e: TInputEvent; s: string;
+begin
+  parts := TStringList.Create;
+  try
     parts.Delimiter := ' ';
     parts.StrictDelimiter := False;
     for i := 0 to lines.Count - 1 do
@@ -164,10 +190,10 @@ begin
         e.B := StrToInt(parts[3]);
       end
       else if e.Kind = 'button' then e.B := Ord(LowerCase(parts[2]) = 'down')
-      else if (e.Kind = 'screen') or (e.Kind = 'insert') then begin e.Arg := parts[2]; e.A := -1; end
+      else if (e.Kind = 'screen') or (e.Kind = 'insert') then begin e.Arg := AfterTwoWords(s); e.A := -1; end
       else if (e.Kind = 'insert-upper') or (e.Kind = 'insert-lower') then
       begin
-        e.Arg := parts[2];
+        e.Arg := AfterTwoWords(s);
         e.A := Ord(e.Kind = 'insert-lower');
         e.Kind := 'insert';
       end
@@ -192,7 +218,6 @@ begin
     end;
   finally
     parts.Free;
-    lines.Free;
   end;
 end;
 

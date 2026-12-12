@@ -1,0 +1,260 @@
+{ hdinstall.pas - build a hard disk with the Lisa Office System, the Lisa
+  Workshop, or both, by running Apple's own installers (lisarun --install).
+
+  On a real Lisa the Office System and the Workshop could share one hard
+  disk. Both run on the same Lisa OS; each is a shell (SHELL.Office System,
+  SHELL.Workshop), and at start-up the Environments window (SYSTEM.SHELL,
+  the selector shell [C, OS SOURCE APEW-SHELL: "shells are recognized
+  because they are on the boot disk and start with shell."]) lists every
+  shell on the start-up disk, with Set Default and No Default. The default
+  is kept in SYSTEM.SHELL's file label; with one shell, or a default set,
+  it starts that shell at once (a key held down at start-up brings up the
+  window instead). The way to get both was to install one, then run the
+  other's installer on the same disk and answer Don't Erase.
+
+  lisarun does the same: --install office+workshop runs the Office System
+  installer from its disk 1, clicking as a person would (Install, OK for
+  the disk on the internal connector, Erase or Don't Erase, Don't Share on
+  a blank disk, then each diskette as the installer ejects the last one,
+  then OK, Finished and Off), then starts itself again
+  with --install workshop on the same hard disk. A blank or missing image
+  is erased and initialized; one that already has a system on it is
+  installed onto with Don't Erase, which keeps what is there.
+
+  The diskette images are looked for in a folder (and the folders in it):
+  the TOSEC names ("LisaOffice (1984)(Apple)(Disk 3 of 5).image", "Lisa
+  WorkShop (1984)(Apple)(Disk 3 of 9).image"), the bitsavers names
+  ("688-0038_Pascal_Workshop_3.0_3.dc42") or office-3.image and
+  workshop-3.image, as the install scripts unpack them into build/disks.
+
+  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+unit hdinstall;
+
+{$mode objfpc}{$H+}
+
+interface
+
+uses SysUtils, Classes;
+
+type
+  TDiskList = array of string;
+
+{ The systems lisarun can install: office and workshop. }
+function InstallSystemName(const Sys: string): string;
+function DiskCountFor(const Sys: string): Integer;
+
+{ Splits --install's value (office, workshop, office+workshop or
+  workshop+office) into the first system and the rest; False with Err
+  set when it names something else or one twice. }
+function SplitInstall(const S: string; out First, Rest, Err: string): Boolean;
+
+{ The diskettes of Sys in Dir (searched two folders deep), disk 1 first.
+  False, with the missing disks named in Missing, if any is not there. }
+function FindInstallDisks(const Sys, Dir: string; out Disks: TDiskList; out Missing: string): Boolean;
+
+{ True when the hard disk image is missing, empty or all zeros: the
+  installer erases and initializes it. Otherwise it is installed onto with
+  Don't Erase. }
+function HardDiskBlank(const Path: string): Boolean;
+
+{ The input script (inputscript.pas) that drives Sys's installer from its
+  disk 1 (already in the drive) to the end: Finished, then Off, so the
+  run ends with the OS turning the power off and the disk left clean. }
+procedure InstallScript(const Sys: string; const Disks: TDiskList; Blank: Boolean; Lines: TStrings);
+
+{ The number of steps an install is given. }
+const
+  INSTALL_STEPS = 2500000000;
+
+implementation
+
+function InstallSystemName(const Sys: string): string;
+begin
+  if Sys = 'office' then Result := 'the Office System'
+  else if Sys = 'workshop' then Result := 'the Workshop'
+  else Result := Sys;
+end;
+
+function DiskCountFor(const Sys: string): Integer;
+begin
+  { The Office System 3.0 has five diskettes; the Workshop 3.0 has nine,
+    of which its installer asks for 1-6 (the minimal Workshop) }
+  if Sys = 'office' then Result := 5
+  else if Sys = 'workshop' then Result := 6
+  else Result := 0;
+end;
+
+function SplitInstall(const S: string; out First, Rest, Err: string): Boolean;
+var parts: TStringList; i: Integer; p: string;
+begin
+  Result := False;
+  First := ''; Rest := ''; Err := '';
+  parts := TStringList.Create;
+  try
+    parts.Delimiter := '+';
+    parts.StrictDelimiter := True;
+    parts.DelimitedText := LowerCase(Trim(S));
+    if parts.Count = 0 then begin Err := 'nothing to install'; Exit; end;
+    for i := 0 to parts.Count - 1 do
+    begin
+      p := Trim(parts[i]);
+      if (p <> 'office') and (p <> 'workshop') then
+      begin
+        Err := 'expected office, workshop or office+workshop, got ''' + S + '''';
+        Exit;
+      end;
+      if parts.IndexOf(p) <> i then
+      begin
+        Err := p + ' is named twice';
+        Exit;
+      end;
+      if i = 0 then First := p
+      else if Rest = '' then Rest := p
+      else Rest := Rest + '+' + p;
+    end;
+    Result := True;
+  finally
+    parts.Free;
+  end;
+end;
+
+{ Which diskette of Sys the file name is, 0 if none. }
+function DiskNumber(const Sys, FileName: string): Integer;
+var n, ext: string; d, k: Integer;
+begin
+  Result := 0;
+  n := LowerCase(FileName);
+  ext := ExtractFileExt(n);
+  { .img is lisarun's hard disk images, not diskettes }
+  if (ext <> '.image') and (ext <> '.dc42') and (ext <> '.dsk') then Exit;
+  if Sys = 'office' then
+  begin
+    if (Pos('office', n) = 0) or (Pos('workshop', n) > 0) then Exit;
+    { not the Lisa 1's Office System 1.0 or the 2.0 }
+    if (Pos('1.0', n) > 0) or (Pos('2.0', n) > 0) or (Pos('twiggy', n) > 0) then Exit;
+    for d := 1 to 5 do
+      if (Pos(Format('disk %d of 5', [d]), n) > 0) or
+         (n = Format('office-%d', [d]) + ext) or (n = Format('office_%d', [d]) + ext) then
+        Exit(d);
+  end
+  else if Sys = 'workshop' then
+  begin
+    if Pos('workshop', n) = 0 then Exit;
+    if (Pos('supplement', n) > 0) or (Pos('upd', n) > 0) then Exit;
+    for d := 1 to 9 do
+    begin
+      if (Pos(Format('disk %d of 9', [d]), n) > 0) or
+         (n = Format('workshop-%d', [d]) + ext) or (n = Format('workshop_%d', [d]) + ext) then
+        Exit(d);
+      { bitsavers: 688-0036_Pascal_Workshop_3.0_1.dc42 }
+      k := Pos(Format('3.0_%d', [d]) + ext, n);
+      if (k > 0) and (k + Length(Format('3.0_%d', [d]) + ext) - 1 = Length(n)) then Exit(d);
+    end;
+  end;
+end;
+
+procedure Search(const Sys, Dir: string; Depth: Integer; var Disks: TDiskList);
+var sr: TSearchRec; d: Integer; path: string;
+begin
+  if FindFirst(IncludeTrailingPathDelimiter(Dir) + '*', faAnyFile or faDirectory, sr) = 0 then
+  try
+    repeat
+      if (sr.Name = '.') or (sr.Name = '..') then Continue;
+      path := IncludeTrailingPathDelimiter(Dir) + sr.Name;
+      if (sr.Attr and faDirectory) <> 0 then
+      begin
+        if Depth > 0 then Search(Sys, path, Depth - 1, Disks);
+      end
+      else
+      begin
+        d := DiskNumber(Sys, sr.Name);
+        if (d >= 1) and (d <= Length(Disks)) and (Disks[d - 1] = '') then Disks[d - 1] := path;
+      end;
+    until FindNext(sr) <> 0;
+  finally
+    FindClose(sr);
+  end;
+end;
+
+function FindInstallDisks(const Sys, Dir: string; out Disks: TDiskList; out Missing: string): Boolean;
+var i: Integer;
+begin
+  Disks := nil;
+  SetLength(Disks, DiskCountFor(Sys));
+  Missing := '';
+  if (Dir <> '') and DirectoryExists(Dir) then Search(Sys, Dir, 2, Disks);
+  for i := 0 to High(Disks) do
+    if Disks[i] = '' then
+    begin
+      if Missing <> '' then Missing := Missing + ', ';
+      Missing := Missing + IntToStr(i + 1);
+    end;
+  if Pos(',', Missing) > 0 then
+    Missing := Format('%s disks %s not found in %s', [InstallSystemName(Sys), Missing, Dir])
+  else if Missing <> '' then
+    Missing := Format('%s disk %s not found in %s', [InstallSystemName(Sys), Missing, Dir]);
+  Result := Missing = '';
+end;
+
+function HardDiskBlank(const Path: string): Boolean;
+var f: TFileStream; buf: array[0..65535] of Byte; n, i: Integer;
+begin
+  Result := True;
+  if not FileExists(Path) then Exit;
+  f := TFileStream.Create(Path, fmOpenRead or fmShareDenyNone);
+  try
+    repeat
+      n := f.Read(buf, SizeOf(buf));
+      for i := 0 to n - 1 do
+        if buf[i] <> 0 then Exit(False);
+    until n = 0;
+  finally
+    f.Free;
+  end;
+end;
+
+procedure InstallScript(const Sys: string; const Disks: TDiskList; Blank: Boolean; Lines: TStrings);
+var order: array of Integer; i: Integer;
+begin
+  { Each installer starts with the same window: Finished, Repair, Install
+    and Restore. Install is lower in the Office System's, whose title has
+    one more line. Coordinates are the OS's mouse location (720x364). }
+  Lines.Add('# ' + InstallSystemName(Sys) + ' installer, made by lisarun --install');
+  if Sys = 'office' then Lines.Add('25000000 mouseto 600 216')    { Install }
+  else Lines.Add('25000000 mouseto 600 208');
+  Lines.Add('+500000 click');
+  Lines.Add('+20000000 mouseto 600 121');      { OK: the disk on the internal connector }
+  Lines.Add('+500000 click');
+  if Blank then
+  begin
+    Lines.Add('+15000000 mouseto 600 173');    { Continue: erase and initialize }
+    Lines.Add('+500000 click');
+    Lines.Add('+80000000 mouseto 600 70');     { Don't Share (no MacWorks part) }
+    Lines.Add('+500000 click');
+  end
+  else
+  begin
+    Lines.Add('+15000000 mouseto 590 70');     { Don't Erase: keep what is there }
+    Lines.Add('+500000 click');
+  end;
+  { the installer ejects each diskette and asks for the next, then for
+    disk 1 again }
+  order := nil;
+  SetLength(order, Length(Disks));
+  for i := 1 to High(Disks) do order[i - 1] := i;
+  order[High(order)] := 0;
+  for i := 0 to High(order) do
+  begin
+    Lines.Add('+1 insert ' + Disks[order[i]]);
+    Lines.Add('+1 mouseto 600 118');           { Continue }
+    Lines.Add('+500000 click');
+  end;
+  Lines.Add('+40000000 mouseto 607 117');      { OK: "...has been installed" }
+  Lines.Add('+500000 click');
+  Lines.Add('+20000000 mouseto 600 70');       { Finished }
+  Lines.Add('+500000 click');
+  Lines.Add('+20000000 mouseto 600 70');       { "Should the Lisa turn off or start up from the disk?" Off }
+  Lines.Add('+500000 click');
+end;
+
+end.
