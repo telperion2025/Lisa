@@ -3,7 +3,7 @@
 The design-spec milestones (M0-M6), then the Lisa 2 family
 models (M7), polish for everyday use (M8: settings, disk swapping
 and real-world testing in lisarun's own window), Unix (M9: Xenix
-and our own Lisa BSD) and releases (M10: the Mac app, then Linux, Windows
+and Lisa BSD, our own Pascal Unix) and releases (M10: the Mac app, then Linux, Windows
 and BSD), divided into exactly 1024 bite-sized, checkable steps,
 per the house doctrine of one meaningful bite per commit:
 **commit and push to GitHub early and often; never let a
@@ -986,8 +986,8 @@ milestone exist only in the sandbox.**
 
 ## M9-LisaBSD (steps 921-941)
 
-921. [ ] LisaBSD: design note docs/lisabsd.md (Pascal kernel layout, swapping not paging, one MMU context per process, sources and their licences)
-922. [ ] LisaBSD: host cross toolchains for the 68000 (Free Pascal m68k-embedded -Cp68000 for the kernel, gcc -m68000 for the userland) set up by make lisabsd-tools
+921. [ ] LisaBSD: design note docs/lisabsd.md (all-Pascal layout, swapping not paging, one MMU context per process, sources and their licences)
+922. [ ] LisaBSD: Free Pascal cross toolchain for the 68000 (m68k-embedded, -Cp68000) set up by make lisabsd-tools
 923. [ ] LisaBSD: boot block on the ProFile that the boot ROM loads, which loads the kernel
 924. [ ] LisaBSD: kernel sets up the MMU (SORG/SLIM for the kernel and a user context)
 925. [ ] LisaBSD: console driver prints text on the Lisa screen, with scrolling
@@ -997,11 +997,11 @@ milestone exist only in the sandbox.**
 929. [ ] LisaBSD: swapping whole processes to the hard disk when memory is full
 930. [ ] LisaBSD: ProFile and Widget block driver with a buffer cache
 931. [ ] LisaBSD: Berkeley fast file system on the hard disk; host tool builds the root disk image
-932. [ ] LisaBSD: libc and system calls; init and sh reach single-user
+932. [ ] LisaBSD: Pascal runtime library (system and unix units over the system calls); init and the Pascal shell reach single-user
 933. [ ] LisaBSD: go multi-user and log in (getty, login, /etc/passwd)
-934. [ ] LisaBSD: ls, cat, cp, mv, rm, ed and vi from the BSD sources
-935. [ ] LisaBSD: pipes, signals and job control in csh
-936. [ ] LisaBSD: hello world cross-compiled on the host runs on the Lisa
+934. [ ] LisaBSD: ls, cat, cp, mv, rm, ed and vi written in Pascal
+935. [ ] LisaBSD: pipes, signals and job control in the Pascal shell
+936. [ ] LisaBSD: a Pascal hello world cross-compiled on the host runs on the Lisa
 937. [ ] LisaBSD: fsck is clean after shutdown and reboot
 938. [ ] LisaBSD: second login on serial port B through a host pty
 939. [ ] LisaBSD: runs on the Lisa 2/5, the Lisa 2/10 Widget and the Macintosh XL; lpr prints to the ImageWriter

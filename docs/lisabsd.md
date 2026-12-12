@@ -1,4 +1,4 @@
-# Lisa BSD: our own BSD-style Unix for the Lisa (draft)
+# Lisa BSD: a Pascal Unix for the Lisa (draft)
 
 Status: draft design, roadmap M9-LisaBSD (steps 921-941). Nothing is built
 yet. This replaces the UniPlus milestone: no complete Lisa UniPlus floppy set
@@ -7,17 +7,22 @@ emulator, which UniSoft's could not.
 
 ## What it is
 
-Lisa BSD is an original Unix kernel written in Pascal for the Lisa's 68000
-and its segment MMU, with a userland built from BSD-licensed C sources. It boots from a
-ProFile or the Widget like the Office System and Xenix do, through the Lisa
-boot ROM, so it runs on the emulator and would run on a real Lisa 2. It needs
-no emulator changes: it uses only the hardware lisarun already models.
+Lisa BSD is a BSD-style Unix written entirely in Pascal: the kernel, the
+runtime library, the shell and the tools. It runs on the Lisa's 68000 and its
+segment MMU, and boots from a ProFile or the Widget like the Office System and
+Xenix do, through the Lisa boot ROM, so it runs on the emulator and would run
+on a real Lisa 2. It needs no emulator changes: it uses only the hardware
+lisarun already models.
+
+Pascal is the Lisa's own systems language (the Lisa OS and the Office System
+were written in it) and what lisarun is written in, so one language and one
+compiler, Free Pascal, covers the emulator and everything that runs inside it.
 
 It is not a port of NetBSD, OpenBSD or FreeBSD. Those need a paged MMU (a
 68020 with a 68851, or a 68030 or later) and far more than 2 MB of memory.
 The Lisa has a 68000 and segment registers, which is the shape of a PDP-11
 with memory management, so the right model is the classic swapping Unix of
-V7 and 2.11BSD, with the 4.4BSD system call interface and tools on top.
+V7 and 2.11BSD, with the 4.4BSD system call interface and commands.
 
 ## Hardware rules that shape the kernel
 
@@ -41,38 +46,46 @@ V7 and 2.11BSD, with the 4.4BSD system call interface and tools on top.
 
 ## Layout
 
-- `lisabsd/sys/`: the kernel, in Free Pascal (the same compiler as lisarun),
-  cross-compiled for the `m68k-embedded` target with `-Cp68000`, plus a little
-  68000 assembly for traps, context switch and the boot block. Units follow
-  the classic kernel split: `proc`, `sched`, `swap`, `trap`, `sysent`, `bio`,
-  `ffs`, `tty`, and one unit per device driver.
-- The system call interface is the 4.4BSD one (numbers, argument layout and
-  `errno` values), declared once in Pascal and generated as a C header, so C
-  programs see an ordinary BSD kernel.
+Everything is built by Free Pascal on the host, cross-compiling for the
+`m68k-embedded` target with `-Cp68000`.
+
+- `lisabsd/sys/`: the kernel, plus a little 68000 assembly for traps, context
+  switch and the boot block. Units follow the classic kernel split: `proc`,
+  `sched`, `swap`, `trap`, `sysent`, `bio`, `ffs`, `tty`, and one unit per
+  device driver.
 - `lisabsd/boot/`: the ProFile boot block and second-stage loader.
-- `lisabsd/lib/`, `lisabsd/bin/`, `lisabsd/usr.bin/`: libc and the tools.
-- `scripts/lisabsd-mkroot.py`: builds a Berkeley fast file system root disk
+- `lisabsd/rtl/`: the Lisa BSD runtime library, a Free Pascal `system` unit
+  and a `unix` unit for this target, so ordinary Free Pascal programs
+  (`WriteLn`, files, the heap, `ParamStr`) build for Lisa BSD unchanged. It
+  takes the place of libc.
+- `lisabsd/bin/`, `lisabsd/usr.bin/`, `lisabsd/sbin/`: `init`, `getty`,
+  `login`, the shell (`psh`, with pipes, redirection and job control) and the
+  commands, each a Pascal program.
+- `scripts/lisabsd-mkroot`: builds a Berkeley fast file system root disk
   image on the host, so no install floppies are needed.
 - `lisarun --install lisabsd`: writes that image to a ProFile or Widget file.
 
+The system call interface is the 4.4BSD one (numbers, argument layout and
+`errno` values), declared once in `lisabsd/sys/sysent.pas` and shared by the
+kernel and the runtime library.
+
 ## Sources and licences
 
-- Kernel: written here, under this repository's licence. 2.11BSD and the
-  Lions commentary on V6 are read for design only; no code is copied from
-  them, which keeps the AT&T-era licence questions out of the tree.
-- Userland and libc: 4.4BSD-Lite2 (1995), which is BSD-licensed and free of
-  AT&T code. Where Lite2 lacks a tool, it is written here or taken from a
-  BSD-licensed later release, with the source recorded in ACKNOWLEDGEMENTS.md.
-- Every imported file keeps its copyright header; `third_party/` holds the
-  licence texts.
+- All code is written here, in Pascal, under this repository's licence.
+- 4.4BSD-Lite2 (BSD-licensed) is the reference for what each command and
+  system call does: its manual pages, options and output formats. Where a
+  routine is translated from it rather than written fresh, the file keeps the
+  Berkeley copyright notice, and ACKNOWLEDGEMENTS.md says so.
+- 2.11BSD and the Lions commentary on V6 are read for design only; no code is
+  taken from them, which keeps the AT&T-era licence questions out of the tree.
 
 ## Choices
 
-1. **Language of the kernel: Pascal** (decided 2026-12-12). It is the Lisa's
-   own systems language and what lisarun is written in. The userland stays in
-   C, built with gcc `-m68000`, so the BSD tools need no rewriting; the two
-   meet only at the system call trap.
-2. **Native compiler.** The first target is programs cross-compiled on the
-   host. A C compiler running on the Lisa itself is after the 1024.
-3. **Graphics.** Lisa BSD starts as a text console. A windowing layer on the
+1. **All Pascal** (decided 2026-12-12): kernel, runtime library, shell and
+   commands. No C compiler is needed to build or run Lisa BSD.
+2. **The shell** is our own Bourne-style shell with csh-style job control,
+   not a translation of `sh` or `csh`.
+3. **Native compiler.** The first target is programs cross-compiled on the
+   host. A Pascal compiler running on the Lisa itself is after the 1024.
+4. **Graphics.** Lisa BSD starts as a text console. A windowing layer on the
    Lisa's bitmap screen is also after the 1024.
