@@ -1,18 +1,11 @@
 """m68k backend for the SOPHIE inline assembler."""
 from __future__ import annotations
 
-import math
 import re
 import struct
-from collections.abc import Callable
 
-from ..defs import (AsmError, _68_MAX, _BF68, _M68K_FP_FMT, _M68K_FP_IMM,
-                    _M68K_FP_ROM, _M68K_FP_SIZE, _M68K_MMU_REGS, _mmu_mask,
-                    _MMU030_B, _MMU030_I, _MMU030_L, _MMU030_M, _MMU030_S,
-                    _MMU030_T, _MMU030_W, _MMU040_B, _MMU040_CM, _MMU040_G,
-                    _MMU040_M, _MMU040_R, _MMU040_S, _MMU040_T, _MMU040_U0,
-                    _MMU040_U1, _MMU040_WP, _read_mem, _write_mem,
-                    ext_to_float, float_to_ext, float_to_packed, fp_cond,
+from ..defs import (AsmError, _BF68, _M68K_FP_FMT, _M68K_FP_IMM,
+                    _M68K_FP_SIZE, _M68K_MMU_REGS, ext_to_float, float_to_ext, float_to_packed, fp_cond,
                     packed_to_float)
 from .asm_common import Assembler, _AnyLabels, _int_value
 
@@ -417,14 +410,16 @@ class Asm68k(Assembler):
         m = re.fullmatch(r"\(\s*(A[0-7]|SP)\s*\)", s, re.I)
         if m:
             return 0x10 | _A68[m.group(1).upper()], b""
-        m = re.fullmatch(r"([^,()]+)\(\s*(A[0-7]|SP)\s*\)", s, re.I)
+        m = (re.fullmatch(r"([^,()]+)\(\s*(A[0-7]|SP|PC)\s*\)", s, re.I) or
+             re.fullmatch(r"\(\s*([^,]+)\s*,\s*(A[0-7]|SP|PC)\s*\)", s, re.I))
         if m:
+            # d16(An), and d16(PC) with the displacement as written (from
+            # the extension word's address), as d8(PC,Xn) and the
+            # disassembler's "(d,PC)" have it.
             d = _int_value(m.group(1), labels) & 0xFFFF
-            return 0x28 | _A68[m.group(2).upper()], d.to_bytes(2, "big")
-        m = re.fullmatch(r"\(\s*([^,]+)\s*,\s*(A[0-7]|SP)\s*\)", s, re.I)
-        if m:
-            d = _int_value(m.group(1), labels) & 0xFFFF
-            return 0x28 | _A68[m.group(2).upper()], d.to_bytes(2, "big")
+            base = m.group(2).upper()
+            mode = 0x3A if base == "PC" else 0x28 | _A68[base]
+            return mode, d.to_bytes(2, "big")
         m = re.fullmatch(
             r"(?:\(\s*([^,]+)\s*,\s*(A[0-7]|SP|PC)\s*,\s*"
             r"(D[0-7]|A[0-7])(?:\.([WL]))?\s*\)|"
