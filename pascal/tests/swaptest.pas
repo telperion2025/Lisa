@@ -16,12 +16,21 @@
   as DC42 images; with SaveFloppies off nothing is written to the files;
   a swap puts a second image in the emptied drive and it reads.
 
+  Installs (hdinstall.pas, lisarun --install): office+workshop split into
+  its systems, bad lists refused; the diskettes found by their TOSEC,
+  bitsavers and build/disks names (not the Office System 1.0's, not the
+  Workshop supplement's, not hard disk images); a missing disk named; a
+  missing or all-zero hard disk is blank, one with data is not; the
+  scripts made for each case (Erase and Don't Share on a blank disk,
+  Don't Erase otherwise; disks 2.. then 1 inserted; Finished and Off at
+  the end) load as input scripts, names with spaces kept whole.
+
   Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
 program swaptest;
 
 {$mode objfpc}{$H+}
 
-uses SysUtils, Classes, BaseUnix, sonydisk, floppyctl, machine, settings, cops;
+uses SysUtils, Classes, BaseUnix, sonydisk, floppyctl, machine, settings, cops, hdinstall, inputscript;
 
 var
   Section: string = '';
@@ -356,11 +365,92 @@ begin
   Check(ok, 'a new keyboard sends its reset code and id');
 end;
 
+procedure Touch(const Path: string; Fill: Byte = 0);
+var f: TFileStream; b: array[0..1023] of Byte;
+begin
+  FillChar(b, SizeOf(b), Fill);
+  ForceDirectories(ExtractFileDir(Path));
+  f := TFileStream.Create(Path, fmCreate);
+  f.Write(b, SizeOf(b));
+  f.Free;
+end;
+
+procedure InstallTests;
+var first, rest, err, miss, d, d2: string; disks: TDiskList; L: TStringList; i, n: Integer;
+    sc: TInputScript; dontErase, erase, share: Boolean;
+begin
+  Section := 'M8 installs: --install';
+  Check(SplitInstall('office+workshop', first, rest, err) and (first = 'office') and (rest = 'workshop'),
+    'office+workshop: office, then workshop');
+  Check(SplitInstall('Workshop', first, rest, err) and (first = 'workshop') and (rest = ''), 'workshop alone');
+  Check(not SplitInstall('office+xenix', first, rest, err) and (err <> ''), 'xenix refused');
+  Check(not SplitInstall('office+office', first, rest, err), 'one system twice refused');
+  Check(not SplitInstall('', first, rest, err), 'nothing refused');
+
+  Section := 'M8 installs: diskettes';
+  d := Tmp + 'install' + PathDelim;
+  for i := 1 to 5 do Touch(d + 'tosec' + PathDelim + Format('LisaOffice (1984)(Apple)(Disk %d of 5).image', [i]));
+  Touch(d + 'tosec' + PathDelim + 'LisaOffice 1.0 (1983)(Apple)(Disk 1 of 5).image');
+  for i := 1 to 2 do Touch(d + Format('688-%.4d_Pascal_Workshop_3.0_%d.dc42', [35 + i, i]));
+  for i := 3 to 6 do Touch(d + 'unpacked' + PathDelim + Format('workshop-%d.image', [i]));
+  Touch(d + 'Mac_Supplement_Workshop_1.dc42');
+  Touch(d + 'workshop-1.img');
+  Check(FindInstallDisks('office', d, disks, miss) and (Length(disks) = 5), 'the five TOSEC Office System disks');
+  Check((Length(disks) = 5) and (Pos('Disk 1 of 5', disks[0]) > 0) and (Pos('1.0', disks[0]) = 0),
+    'disk 1 is the 3.0''s, not the 1.0''s');
+  Check(FindInstallDisks('workshop', d, disks, miss) and (Length(disks) = 6), 'Workshop disks 1-6 (bitsavers and unpacked)');
+  Check((Length(disks) = 6) and (Pos('3.0_1.dc42', disks[0]) > 0) and (Pos('workshop-6', disks[5]) > 0),
+    'disk 1 from bitsavers, disk 6 unpacked');
+  DeleteFile(d + 'unpacked' + PathDelim + 'workshop-4.image');
+  Check(not FindInstallDisks('workshop', d, disks, miss) and (Pos('disk 4 not found', miss) > 0),
+    'a missing disk is named: ' + miss);
+  Check(not FindInstallDisks('office', d + 'nowhere', disks, miss), 'no folder: nothing found');
+
+  Section := 'M8 installs: hard disk';
+  Check(HardDiskBlank(d + 'none.img'), 'a missing image is blank');
+  Touch(d + 'zero.img');
+  Check(HardDiskBlank(d + 'zero.img'), 'an all-zero image is blank');
+  Touch(d + 'used.img', $55);
+  Check(not HardDiskBlank(d + 'used.img'), 'an image with data is not');
+
+  Section := 'M8 installs: scripts';
+  FindInstallDisks('office', d, disks, miss);
+  for n := 0 to 1 do
+  begin
+    L := TStringList.Create;
+    InstallScript('office', disks, n = 0, L);
+    erase := False; dontErase := False; share := False;
+    for i := 0 to L.Count - 1 do
+    begin
+      if Pos('mouseto 600 173', L[i]) > 0 then erase := True;
+      if Pos('mouseto 590 70', L[i]) > 0 then dontErase := True;
+      if Pos('mouseto 600 70', L[i]) > 0 then share := True;
+    end;
+    if n = 0 then Check(erase and not dontErase, 'blank: erase')
+    else Check(dontErase and not erase, 'not blank: Don''t Erase');
+    Check(share, 'Don''t Share or Finished clicked');
+    d2 := '';
+    for i := 0 to L.Count - 1 do
+      if Pos(' insert ', L[i]) > 0 then d2 := d2 + Copy(L[i], Pos('Disk ', L[i]) + 5, 1);
+    Check(d2 = '23451', 'disks 2-5 then 1 inserted, got ' + d2);
+    sc := TInputScript.Create;
+    sc.LoadFromStrings(L);
+    d2 := '';
+    for i := 0 to High(sc.Events) do
+      if sc.Events[i].Kind = 'insert' then d2 := sc.Events[i].Arg;
+    Check(d2 = disks[0], 'the script loads; a file name with spaces is kept whole');
+    Check(L[L.Count - 1] = '+500000 click', 'it ends with a click (Off)');
+    sc.Free;
+    L.Free;
+  end;
+end;
+
 begin
   Tmp := IncludeTrailingPathDelimiter(GetTempDir) + 'swaptest-' + IntToStr(GetProcessID) + PathDelim;
   ForceDirectories(Tmp);
   SettingsTests;
   DiskTests;
+  InstallTests;
   M.Free;
   WriteLn(Format('swaptest: %d checks, %d failures', [Checks, Failures]));
   if Failures > 0 then Halt(1);

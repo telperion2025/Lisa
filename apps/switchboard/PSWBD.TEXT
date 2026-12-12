@@ -1,0 +1,56 @@
+;    PSWBD.TEXT   phrase file for Switchboard
+;
+; Switchboard is an original terminal tool for the Lisa Office System,
+; written with the Lisa ToolKit 3.0.  Menus 1, 2, 99, 100 and 1000 come
+; from the ToolKit's standard phrase file; menus 11 and 12 are its own.
+;   Connection (4101-4113)  serial port, hang up, telnet
+;   Terminal   (4121-4126)  clear, reset and keyboard settings
+;
+1
+3
+2300
+$-#boot-tk/PABC
+
+1001 note alert
+Switchboard cannot open that serial port: another tool may be using it.
+
+0
+
+1
+$-#boot-tk/PABC~File/Print
+
+2
+$-#boot-tk/PABC~Edit
+
+11
+Connection
+Use Serial Port B#4101
+Use Serial Port A#4102
+Open Serial Port Again#4103
+-
+Hang Up#4104
+-
+Telnet When Dialled With ATDT#4111
+Telnet Always#4112
+Telnet Never#4113
+
+12
+Terminal
+Clear Screen#4121
+Reset Terminal#4122
+-
+Local Echo#4123
+Backspace Sends Delete#4124
+Apple Key Is Control#4125
+Send Return As CR LF#4126
+
+99
+$-#boot-tk/PABC~Debug
+
+100
+$-#boot-tk/PABC~Buzzwords
+
+1000
+$-#boot-tk/PABC~Clipboard File/Print
+
+0

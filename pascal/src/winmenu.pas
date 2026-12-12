@@ -34,7 +34,7 @@ unit winmenu;
 
 interface
 
-uses SysUtils, Classes, Math, crc, machine, sonydisk, settings, cops;
+uses SysUtils, Classes, Math, crc, machine, sonydisk, settings, cops, hdinstall;
 
 {$I font8x8.inc}
 
@@ -46,6 +46,7 @@ const
   A_NONE = 0; A_TAB = 1; A_INSERT = 2; A_BUTTON = 3; A_PULL = 4; A_PROTECT = 5;
   A_BLANK = 6; A_HD = 7; A_SETTING = 8; A_RESET = 9; A_OPEN = 10; A_UP = 11;
   A_PICK = 12; A_NOFILE = 13; A_CANCEL = 14; A_STARTUP = 15; A_QUIT = 16;
+  A_INSTALL = 17;
 
   { colours, ARGB }
   C_BACKDROP = $B0000000; C_PAPER = $FFFFFFFF; C_INK = $FF000000;
@@ -90,6 +91,7 @@ type
     procedure StartBrowse(const ForWhat, Dir: string);
     procedure Picked(const Path: string);
     procedure NewBlank(Sides: Integer);
+    procedure Install(Which: Integer);
     function Rows: Integer;
     function ListTop: Integer;
     function ItemAt(X, Y: Integer): Integer;
@@ -111,6 +113,9 @@ type
     OnLive: TLiveEvent;
     { "Start up again" and "Quit", when the Lisa is off. }
     OnStartUp, OnQuit: TNotifyProc;
+    { An install chosen on the Disks page (as lisarun --install takes it)
+      and the folder of its diskettes: lisarun starts again to run it. }
+    InstallRequest, InstallDir: string;
     constructor Create(AW, AH: Integer);
     procedure Resize(AW, AH: Integer);
     procedure Show(Page: TMenuPage = mpDisks);
@@ -372,6 +377,85 @@ begin
   FDirty := True;
 end;
 
+{ What is missing of each system's diskettes in Dir ('' if none). }
+function MissingDisks(const What, Dir: string): string;
+var first, rest, left, err, miss: string; disks: TDiskList;
+begin
+  Result := '';
+  left := What;
+  while left <> '' do
+  begin
+    { not SplitInstall(left, first, left, ...): an out string is cleared
+      before the call reads it }
+    if not SplitInstall(left, first, rest, err) then Exit(err);
+    left := rest;
+    if not FindInstallDisks(first, Dir, disks, miss) then
+    begin
+      if Result <> '' then Result := Result + '; ';
+      Result := Result + miss;
+    end;
+  end;
+end;
+
+procedure TWinMenu.Install(Which: Integer);
+{ 0-2 a new hard disk with both, the Office System, the Workshop; 3-4 the
+  Workshop or the Office System added to this one. The diskettes come
+  from the disk folder (or build/disks); lisarun then starts again with
+  --install, and the window shows the installers at work. }
+var what, dir, miss, v: string; i: Integer;
+begin
+  if not PoweredOff then
+  begin
+    Note('installs run only while the Lisa is off: shut it down first (F12)', True);
+    Exit;
+  end;
+  if (Cfg['model'] = 'lisa1') or (Cfg['model'] = 'macxl') or (Cfg['boot-rom'] = '3A') then
+  begin
+    Note('the Office System 3.0 and the Workshop 3.0 install on a Lisa 2: set the model to 2/5 or 2/10', True);
+    Exit;
+  end;
+  case Which of
+    0: what := 'office+workshop';
+    1, 4: what := 'office';
+  else what := 'workshop';
+  end;
+  { every system's diskettes must be there before anything is changed:
+    in the disk folder, else in build/disks (where the scripts put them) }
+  dir := DiskFolder;
+  miss := MissingDisks(what, dir);
+  if (miss <> '') and (MissingDisks(what, 'build' + PathDelim + 'disks') = '') then
+  begin
+    dir := ExpandFileName('build' + PathDelim + 'disks');
+    miss := '';
+  end;
+  if miss <> '' then
+  begin
+    Note(miss + ' (set the disk folder in Settings to where the diskettes are)', True);
+    Exit;
+  end;
+  if Which <= 2 then
+  begin
+    i := 1;
+    repeat
+      v := IncludeTrailingPathDelimiter(DiskFolder) + Format('hard-disk-%d.img', [i]);
+      Inc(i);
+    until not FileExists(v);
+    ChangeSetting('hd', v);
+    if FError then Exit;
+  end
+  else if Cfg['hd'] = '' then
+  begin
+    Note('there is no hard disk to add to: choose one first', True);
+    Exit;
+  end;
+  { start up from the hard disk once the installers have run }
+  ChangeSetting('disk', '');
+  InstallRequest := what;
+  InstallDir := dir;
+  Note('installing ' + StringReplace(what, '+', ' and ', []) + ' onto ' + Cfg['hd']);
+  if Assigned(OnStartUp) then OnStartUp;
+end;
+
 procedure TWinMenu.Add(const Text: string; Action: Integer; Arg: Integer; Enabled: Boolean;
   const Hint: string; const Key: string; const Right: string);
 var n: Integer;
@@ -444,6 +528,24 @@ begin
   Add('  New blank hard disk', A_HD, 1, True,
     BoolToStr(off, 'A new, empty hard disk image when the Lisa starts up again (install a system on it)',
       'Only while the Lisa is off: shut it down first (F12)'));
+  if not M.Bus.IO.Fdc.Twiggy then
+  begin
+    Add('  New hard disk: Office System and Workshop', A_INSTALL, 0, True,
+      BoolToStr(off, 'Runs both installers onto a new hard disk; the Environments window then offers both',
+        'Only while the Lisa is off: shut it down first (F12)'));
+    Add('  New hard disk: Office System', A_INSTALL, 1, True,
+      BoolToStr(off, 'Runs the Office System installer onto a new hard disk',
+        'Only while the Lisa is off: shut it down first (F12)'));
+    Add('  New hard disk: Workshop', A_INSTALL, 2, True,
+      BoolToStr(off, 'Runs the Workshop installer onto a new hard disk',
+        'Only while the Lisa is off: shut it down first (F12)'));
+    Add('  Add the Workshop to this hard disk', A_INSTALL, 3, hd <> '',
+      BoolToStr(off, 'The Workshop installer with Don''t Erase: the Office System stays, and you choose at start-up',
+        'Only while the Lisa is off: shut it down first (F12)'));
+    Add('  Add the Office System to this hard disk', A_INSTALL, 4, hd <> '',
+      BoolToStr(off, 'The Office System installer with Don''t Erase: the Workshop stays, and you choose at start-up',
+        'Only while the Lisa is off: shut it down first (F12)'));
+  end;
   Add('');
   Add('Keys: F10 or right-click this menu, F8 insert, F9 eject, F12 power');
 end;
@@ -465,12 +567,15 @@ begin
                   StringReplace(d.Choices, '|', ' ', [rfReplaceAll]);
       skPath: hint := 'Choose a file (or none)';
       skText: if d.Key = 'clock' then hint := 'host or fixed here; a date can be put in the settings file'
+              else if Copy(d.Key, 1, 5) = 'port-' then
+                hint := 'Return: nothing or a modem; tcp: and exec: in the settings file'
               else hint := 'Change it in the settings file';
     end;
     if d.Key = 'boot-rom' then hint := 'ROM file CRC-32: ' + FRomCrc
     else if d.Key = 'io-rom' then hint := 'Lisa 1 Twiggy ROM revision. ROM file CRC-32: ' + FIoCrc;
     if d.Restart then hint := hint + '. * = when the Lisa starts up again';
-    Add('  ' + d.Title, A_SETTING, i, (d.Kind <> skText) or (d.Key = 'clock'), hint, d.Key, right);
+    Add('  ' + d.Title, A_SETTING, i, (d.Kind <> skText) or (d.Key = 'clock') or
+      (Copy(d.Key, 1, 5) = 'port-'), hint, d.Key, right);
   end;
   Add('');
   Add('  Reset to defaults', A_RESET, 0, True,
@@ -625,6 +730,7 @@ begin
         end;
       end;
     A_BLANK: NewBlank(it.Arg);
+    A_INSTALL: Install(it.Arg);
     A_HD:
       if not PoweredOff then
         Note('the hard disk changes only while the Lisa is off: shut it down first (F12)', True)
@@ -654,7 +760,10 @@ begin
         skText:
           if it.Key = 'clock' then
             if Cfg['clock'] = 'host' then ChangeSetting('clock', 'fixed')
-            else ChangeSetting('clock', 'host');
+            else ChangeSetting('clock', 'host')
+          else if Copy(it.Key, 1, 5) = 'port-' then
+            if Cfg[it.Key] = '' then ChangeSetting(it.Key, 'modem')
+            else ChangeSetting(it.Key, '');
       end;
     A_RESET:
       begin

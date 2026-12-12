@@ -6,7 +6,9 @@
   - SORG: base page; only the low 12 bits are wired [C].
   - SLIM: bits 0-7 length (two's complement pages; for stack segments
     pages-1, valid pages being the top ones: page >= $FF - limit [C, OS
-    LDASM]), bits 8-11 type ($7 RW, $6 stack, $9 I/O, $F special, $C invalid).
+    LDASM]), bits 8-11 access [C, manual table; OS mmureadonly..mmuspecial]:
+    $4 RO stack, $5 RO, $6 RW stack, $7 RW, $8/$9 I/O, $F special;
+    anything else ($C included) invalid. A write to $4/$5 is a bus error.
   - Main memory wraps at 2 MB (21-bit physical bus) [C].
   - Setup mode: A14 clear = map off (A15 set: MMU registers, A15 clear:
     boot ROM); A14 set = translated normally [C].
@@ -73,23 +75,29 @@ begin
   r := Regs[ctx, seg];
   limit := r.Slim and $FF;
   typ := (r.Slim shr 8) and $F;
-  if typ = 6 then
+  if (typ = 4) or (typ = 6) then
   begin
-    { stack: the top limit+1 pages are valid (OS LDASM) [C] }
+    { stack ($4 read only, $6 read/write): the top limit+1 pages are
+      valid (OS LDASM) [C] }
     if page < $FF - limit then raise EM68kBusError.Create(Logical, IsWrite);
   end
   else if limit <> 0 then
   begin
     if page >= ((-limit) and $FF) then raise EM68kBusError.Create(Logical, IsWrite);
   end;
-  if typ = $C then
+  if not (typ in [4..9, $F]) then
   begin
+    { $C and every other unlisted code: page invalid [C, manual] }
     if not Bringup then raise EM68kBusError.Create(Logical, IsWrite);
     Exit(((LongWord(seg) shl 9) + offset) and $FFFFFF);
   end;
+  { $4/$5 read only: a write is a bus error [S, manual table; OS
+    VALID_ADDR refuses writes to mmureadonly segments] }
+  if IsWrite and ((typ = 4) or (typ = 5)) then
+    raise EM68kBusError.Create(Logical, IsWrite);
   base := LongWord(r.Sorg and $FFF) shl 9;
   case typ of
-    9: Result := IO_SPACE_BASE + ((base + offset) and IO_SPACE_MASK);
+    8, 9: Result := IO_SPACE_BASE + ((base + offset) and IO_SPACE_MASK);
     $F: Result := (SPECIAL_SPACE_BASE + base + offset) and $FFFFFF;
   else
     Result := (base + offset) and PHYS_MEM_MASK;

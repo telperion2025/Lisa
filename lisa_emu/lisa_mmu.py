@@ -29,8 +29,11 @@ Model (verified [C/S], see docs/research/hardware-notes.md):
 - Context selected by SEG1/SEG2 bits for user accesses and register access;
   supervisor accesses always translate through context 0 (patent, manual).
 
-This is an initial M1 implementation; access-control bit semantics and
-fault-status behavior are still being refined against ROM/OS evidence.
+Access control (SLIM bits 11-8) follows the manual's table and the OS
+constants: $4/$5 read-only memory (stack/normal; a write is a bus error),
+$6/$7 read/write memory (stack/normal), $8/$9 I/O space, $F special I/O,
+anything else invalid. Verified against RM248 B/E/G/K/M/S and the Lisa OS
+MMU setup code in docs/worklog/2026-12-12-m1-mmu-verification.md.
 """
 from __future__ import annotations
 
@@ -56,12 +59,24 @@ SLIM_LEN_MASK = 0x00FF
 SLIM_TYPE_MASK = 0x0F00
 SLIM_TYPE_SHIFT = 8
 
-# Access/type field values observed in RM248 (partial map).
+# Access control field, SLIM bits 11-8 [C: hardware manual Jul81 "ACCESS
+# CONTROL BITS" table; OS MMPRIM/LOADER constants mmureadonly=5,
+# mmustack=6, mmureadwrite=7, mmuio=8, mmuabsent=$C, mmuspecial=$F; RM248.E
+# MEMLMT $0700, IOLMT $0900 (ROM4K builds: $0800), SPLMT $0F00, INVPAG
+# $0C00]. Bit 8 clear marks a stack segment; every value not listed is
+# "page invalid (segment not present)".
+SLIM_TYPE_RO_STACK = 0x4  # main memory, read only, stack
+SLIM_TYPE_RO = 0x5        # main memory, read only (OS code segments)
+SLIM_TYPE_STACK = 0x6     # main memory, read/write, stack (OS mmustack)
 SLIM_TYPE_RW = 0x7        # MEMLMT $0700: read/write memory
-SLIM_TYPE_STACK = 0x6     # STKLMT $0600: stack segment (OS LDASM mmustack)
 SLIM_TYPE_IO = 0x9        # IOLMT  $0900: I/O space
+SLIM_TYPE_IO_ALT = 0x8    # OS mmuio $800 and ROM4K IOLMT $0800: I/O space
 SLIM_TYPE_SPECIAL_IO = 0xF  # SPLMT $0F00: special I/O / ROM space
 SLIM_TYPE_INVALID = 0xC   # INVPAG $0C00: invalid page / not present
+MEMORY_TYPES = (SLIM_TYPE_RO_STACK, SLIM_TYPE_RO, SLIM_TYPE_STACK, SLIM_TYPE_RW)
+STACK_TYPES = (SLIM_TYPE_RO_STACK, SLIM_TYPE_STACK)
+READ_ONLY_TYPES = (SLIM_TYPE_RO_STACK, SLIM_TYPE_RO)
+IO_TYPES = (SLIM_TYPE_IO_ALT, SLIM_TYPE_IO)
 
 # MMU register / control port addresses (I/O space, 24-bit physical).
 SETUP_SET = 0x00FCE010
@@ -168,7 +183,7 @@ class LisaMMU:
         # stores L-1 and moves the origin to origin + L - $100, so the valid
         # pages are the top L of the segment: page >= $FF - limit [C]
         # (MAME lisammu.cpp agrees [S]). Stacks grow down from the top.
-        if type_field == SLIM_TYPE_STACK:
+        if type_field in STACK_TYPES:
             if page < 0xFF - limit:
                 raise LisaBusError(
                     f"MMU stack limit fault: ctx={ctx} seg={segno:#x} page={page:#x} limit={limit:#x} addr={logical_addr:#x}")
@@ -180,7 +195,10 @@ class LisaMMU:
                     raise LisaBusError(
                         f"MMU limit fault: ctx={ctx} seg={segno:#x} page={page:#x} limit={limit:#x} addr={logical_addr:#x}")
 
-        if type_field == SLIM_TYPE_INVALID:
+        if (type_field not in MEMORY_TYPES and type_field not in IO_TYPES
+                and type_field != SLIM_TYPE_SPECIAL_IO):
+            # $C and every other unlisted code: page invalid (segment not
+            # present) [C, manual "any other"].
             if not self.bringup:
                 # Real hardware: access to an invalid segment is a bus error.
                 raise LisaBusError(
@@ -191,10 +209,17 @@ class LisaMMU:
             phys = (base + offset) & 0xFFFFFF
             return phys
 
+        if write and type_field in READ_ONLY_TYPES:
+            # Read-only segment written: bus error [S: the manual lists
+            # read-only access codes; the OS maps code mmureadonly and its
+            # VALID_ADDR (EXCEPASM) refuses writes there].
+            raise LisaBusError(
+                f"MMU write to read-only segment: ctx={ctx} seg={segno:#x} addr={logical_addr:#x}")
+
         # SORG gives the base page number (units of 512 bytes); only its low
         # 12 bits are wired [C]. Where the result lands depends on the space.
         base = (sorg & SORG_SIGNIFICANT) << PAGE_SHIFT
-        if type_field == SLIM_TYPE_IO:
+        if type_field in IO_TYPES:
             # I/O space: SORG=0 on seg $7E puts logical $FCD901 at $FCD901.
             return IO_SPACE_BASE + ((base + offset) & IO_SPACE_MASK)
         if type_field == SLIM_TYPE_SPECIAL_IO:

@@ -20,12 +20,18 @@ HD=${1:-build/workshop-hd.img}
 MODEL_ARGS=()
 [ -n "${MODEL:-}" ] && MODEL_ARGS+=(--model "$MODEL")
 TAG=$(basename "$HD" .img)
-WS="$HOME/mirrors/bitsavers-lisa/bits/workshop_3.0"
+WS="${LISA_BITS:-$HOME/mirrors/bitsavers-lisa/bits}/workshop_3.0"
 TOSEC=images/disks/Apple_Lisa_TOSEC_2012_04_23.zip
 OUT=build/disks
 
 make -s build/lisarun
 mkdir -p "$OUT"
+if [ ! -f "$TOSEC" ]; then
+  # No TOSEC set: the bitsavers images of disks 3-6 are the same 3.0 set.
+  for d in 3 4 5 6; do
+    cp "$WS"/688-00*_Pascal_Workshop_3.0_$d.dc42 "$OUT/workshop-$d.image"
+  done
+else
 python3 -I - "$TOSEC" "$OUT" <<'EOF'
 import io, os, sys, zipfile
 z = zipfile.ZipFile(sys.argv[1])
@@ -36,6 +42,7 @@ for n in z.namelist():
             m = [x for x in inner.namelist() if x.endswith('.image')][0]
             open(os.path.join(sys.argv[2], 'workshop-%d.image' % d), 'wb').write(inner.read(m))
 EOF
+fi
 
 SCRIPT=build/install-$TAG.input
 {

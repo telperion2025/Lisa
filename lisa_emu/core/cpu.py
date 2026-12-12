@@ -56,6 +56,10 @@ class Emu68k:
         self.model = model
         self.copro = copro
         self.lisa_mmu = lisa_mmu
+        # 68000/68008/68010 have only the brief extension word and ignore its
+        # bits 10-8 (scale and full format arrived with the 68020) [68000 PRM
+        # 2.2.8; Musashi agrees].
+        self._brief_only = model in ("68000", "68008", "68010")
         self.io = None  # optional IO handler: read(phys,n)->int|None, write(phys,n,val)->bool
         self.rom_write_protect: list[tuple[int, int]] = []  # (start, end) inclusive
         self.rom_overlays: list[tuple[int, int, bytes]] = []  # (start, end, data) read-overlay
@@ -582,7 +586,7 @@ class Emu68k:
             return ("m", (a[reg] + disp) & _68_MAX), pc + 2
         if mode == 6:
             ext = self._read(pc, 2)
-            if ext & 0x0100:
+            if ext & 0x0100 and not self._brief_only:
                 addr, newpc = self._full_ea_addr(d, a, a[reg], ext, pc)
                 return ("m", addr), newpc
             disp = ext & 0xFF
@@ -592,7 +596,8 @@ class Emu68k:
             index = a[idx] if ext & 0x8000 else d[idx]
             if not ext & 0x0800:
                 index = self._signed16(index & 0xFFFF)
-            index <<= (ext >> 9) & 3
+            if not self._brief_only:
+                index <<= (ext >> 9) & 3
             return ("m", (a[reg] + disp + index) & _68_MAX), pc + 2
         if mode == 7:
             if reg == 0:
@@ -605,7 +610,7 @@ class Emu68k:
                 return ("m", (pc + disp) & _68_MAX), pc + 2
             if reg == 3:
                 ext = self._read(pc, 2)
-                if ext & 0x0100:
+                if ext & 0x0100 and not self._brief_only:
                     addr, newpc = self._full_ea_addr(d, a, pc, ext, pc)
                     return ("m", addr), newpc
                 disp = ext & 0xFF
@@ -615,7 +620,8 @@ class Emu68k:
                 index = a[idx] if ext & 0x8000 else d[idx]
                 if not ext & 0x0800:
                     index = self._signed16(index & 0xFFFF)
-                index <<= (ext >> 9) & 3
+                if not self._brief_only:
+                    index <<= (ext >> 9) & 3
                 return ("m", (pc + disp + index) & _68_MAX), pc + 2
             if reg == 4:
                 v = self._read(pc, 4 if size == 2 else 2)
@@ -907,6 +913,8 @@ class Emu68k:
                 else:
                     ssp_saved = a[7]
                     a[7] = usp
+            if self._brief_only:
+                v &= 0xA71F   # 68000/010: T, S, I2-I0 and CCR only
             self._sr = v & 0xFFFF
             set_ccr(v & 0x1F)
 
@@ -1699,7 +1707,7 @@ class Emu68k:
                     upper = self._read((ea_chk[1] + n) & _68_MAX, n)
                     bits = {0: 8, 1: 16, 2: 32}[size]
                     mask = (1 << bits) - 1
-                    def sx_bounds(v: int) -> int:
+                    def sx_bounds(v: int, mask: int = mask, bits: int = bits) -> int:
                         v &= mask
                         return v - (1 << bits) if v & (1 << (bits - 1)) else v
                     lower = sx_bounds(lower)
@@ -1974,13 +1982,13 @@ class Emu68k:
                     else:
                         r = (-v - xf) & mask
                         carry = int(v != 0 or xf)
-                    # V: source and result both negative (68000 PRM).
-                    over = ((v & r) >> (bits - 1)) & 1
-                    zero_before = f[1]
+                    # V: operand and result both negative (68000 PRM NEG/NEGX)
+                    over = int(bool(v & r & (1 << (bits - 1))))
                     self._set(c, size, r, d, a)
+                    z_before = f[1]
                     self._flags(f, r, size, carry, over)
-                    if opn == 0x4000:  # NEGX: Z only cleared, never set
-                        f[1] = int(zero_before and r == 0)
+                    if opn == 0x4000 and r == 0:
+                        f[1] = z_before   # NEGX: Z unchanged on a zero result
                     xf = carry
                     continue
                 if (op & 0xFFC0) == 0x4840:
@@ -2247,10 +2255,10 @@ class Emu68k:
                     # Musashi): invalid digits, V and a sticky Z as the 68000 does.
                     rx = (op >> 9) & 7
                     ry = op & 7
-                    if op & 8:                                   # -(Ay),-(Ax)
-                        a[ry] = (a[ry] - 1) & _68_MAX
+                    if op & 8:                                   # -(Ay),-(Ax); A7 steps by 2
+                        a[ry] = (a[ry] - (2 if ry == 7 else 1)) & _68_MAX
                         sv = self._read(a[ry], 1)
-                        a[rx] = (a[rx] - 1) & _68_MAX
+                        a[rx] = (a[rx] - (2 if rx == 7 else 1)) & _68_MAX
                         dv = self._read(a[rx], 1)
                     else:
                         sv = d[ry] & 0xFF
@@ -2370,8 +2378,10 @@ class Emu68k:
                             if mask & (1 << bit):
                                 val = self._read(addr, n)
                                 addr = (addr + n) & _68_MAX
-                                if n == 2 and val & 0x8000:  # words sign-extend
-                                    val |= 0xFFFF0000
+                                if n == 2:
+                                    # word transfers sign-extend into the
+                                    # whole register (68000 PRM MOVEM)
+                                    val = (val - 0x10000 if val & 0x8000 else val) & 0xFFFFFFFF
                                 if bit < 8:
                                     d[bit] = val
                                 else:

@@ -29,7 +29,7 @@ Per-model configuration, selected at startup:
 |---|---|---|---|
 | CPU | MC68000 @ 5 MHz | same | [C] |
 | RAM | 512 KB – 2 MB | same | [C] |
-| MMU | custom Lisa MMU (segment-mapped) | same | [S] |
+| MMU | custom Lisa MMU (segment-mapped) | same | [C] |
 | Video | 720×364, 1 bpp, own frame buffer organization | same | [S] |
 | Floppy | 2× Twiggy (871 KB) | 1× Sony 3.5" (400 KB, double-density, GCR) | [C] |
 | Hard disk | external Profile (5 MB, parallel) | internal Widget (10 MB, in 2/10) | [C] |
@@ -37,7 +37,7 @@ Per-model configuration, selected at startup:
 
 Details to pin down during the resource phase (each gets its own spec note before implementation):
 
-- **Lisa MMU**: segment-based logical-to-physical mapping with maps in RAM, distinct from the 68851/68030-style paged MMUs. The OS source's MMU setup routines are the primary reference. [S]
+- **Lisa MMU**: segment-based logical-to-physical mapping, distinct from the 68851/68030-style paged MMUs. The maps live in the MMU's own register RAM (4 contexts x 128 SORG/SLIM pairs); the OS keeps its master copy, the segment map table, in main memory and copies entries in with DO_AN_MMU. Verified against RM248 (all six source files) and the OS loader's MMU setup, 2026-12-12 (docs/worklog/2026-12-12-m1-mmu-verification.md). [C]
 - **Video memory layout**: scanline packing/padding and the refresh timing that produces the Lisa's distinctive tall pixels. [S]
 - **Twiggy vs Sony timing sensitivity**: the known hard part of Lisa emulation (also flagged in the Banana discussion). [S]
 - **I/O board protocol**: 6504 firmware handshakes, keyboard/mouse handling (COPS-style controller), parallel port, dual serial via SCC. [S]
@@ -50,10 +50,10 @@ The attached SOPHIE modules are directly reusable, which shortens the CPU-core p
 - **`m68k.py`** — `Emu68k`: a working 68000-family interpreter with big-endian memory, supervisor/user modes, exception vectors, and a pluggable translation layer (`_translate`) with an ATC/MMU abstraction. Reuse plan:
   - Run it in `model="68000"` mode with a **new Lisa MMU** substituted behind the existing `_translate`/`_pread`/`_pwrite` seams — the MMU code paths for 68851/030/040 stay unused. [C]
   - Its 68881-style copro paths are irrelevant to the Lisa (no FPU); gate them off. [C]
+  - In 68000 mode the brief extension word ignores bits 10-8 (no scale, no full format), SR keeps only T, S, I2-I0 and the CCR (fixed 2026-12-12 after replaying the Musashi vectors). [C]
 - **`common.py`** — the two-pass assembler driver: reusable as-is for building test fixtures and known-answer tests in 68k assembly. [C]
 - **`disasm.py`** — `_dis68k`: practical 68k disassembler for the debugging console (dump PC, trace boot). [C]
-- Caution: these are **tooling and test assets**, not the shipped emulator core. The Lisa emulator gets its own `cpu.py` (derived from Emu68k) inside the new repo, so SOPHIE keeps a clean boundary. Model-gate behaviour (strict per-model opcode rejection) is carried over: `Asm68k("68000")` refuses 68010+ forms (tests/test_m1_asm_model_gate.py). [C]
-- Outcome (2026-12-12): the shipped core became Free Pascal (`pascal/src/m68k.pas`), checked against Musashi on 420,000+ random vectors with 0 failures; the Python `cpu.py` stays as the reference model, reviewed against Musashi and the 68000 PRM ([docs/m1-cpu-coverage.md](m1-cpu-coverage.md)). [C]
+- Caution: these are **tooling and test assets**, not the shipped emulator core. The Lisa emulator gets its own `cpu.py` (derived from Emu68k) inside the new repo, so SOPHIE keeps a clean boundary. Model-gate behaviour (strict per-model opcode rejection) is carried over: any named model, 68000 included, is strict (tests/test_m1_asm_model_gate.py). [C]
 
 ## 5. Emulator architecture (Python-first)
 
@@ -107,7 +107,7 @@ Step-by-step progress is in `docs/roadmap-1024.md`.
 ## 8. Risks and open questions
 
 - Twiggy/Sony bit-level timing is the highest-risk subsystem (flagged in the Banana discussion too) — mitigated by doing Sony before Twiggy and by the OS source's driver code. [S]
-- MMU subtleties: Lisa's map-based MMU has no 68851 analogue; the Emu68k translation seam must not silently leak paged-MMU semantics. Checked: the 130 CPU KAT programs give byte-identical results flat and through scrambled Lisa MMU maps (tests/test_m1_kat_through_mmu.py). [C] The remaining MMU encoding checks against RM248 B/G/M/S are roadmap steps 235-241. [S]
+- MMU subtleties: Lisa's map-based MMU has no 68851 analogue; the Emu68k translation seam must not silently leak paged-MMU semantics. Closed for M1: LisaMMU replaces the paged-MMU path entirely behind `_translate`, and the Pascal core has only the Lisa MMU (docs/m1-cpu-coverage.md). [C]
 - License hygiene: no CHM source redistribution; hardware notes written in our own words. [C]
 - Open: which Lisa OS version to anchor on (3.1 matches the released source; earlier versions for Lisa 1 authenticity). [TBD]
 - Open: image format for Profile/Widget (raw vs. headers) — decide in M4 after reading Widget command handling in the OS source. [TBD]
