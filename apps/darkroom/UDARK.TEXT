@@ -1,0 +1,139 @@
+{ UDark: Darkroom, a bitmap paint and retouching tool built on the Lisa
+  ToolKit.  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+
+UNIT UDark;
+
+INTERFACE
+
+{$E ERRORS}
+{$E+}
+
+USES
+    {$U UObject}            UObject,
+    {$U QuickDraw}          QuickDraw,
+    {$U UDraw}              UDraw,
+    {$U UABC}               UABC;
+
+CONST
+    picWidth    = 512;      {the picture, in pixels}
+    picHeight   = 320;
+    picRowBytes = 64;
+    picBytes    = 20480;    {picRowBytes * picHeight}
+
+    {Tools menu}
+    drPencil     = 4001;
+    drBrush      = 4002;
+    drSpray      = 4003;
+    drEraser     = 4004;
+    drBucket     = 4005;
+    drLine       = 4006;
+    drRect       = 4007;
+    drFRect   = 4008;
+    drOval       = 4009;
+    drFOval   = 4010;
+
+    {Ink menu}
+    drBlack      = 4021;
+    drDkGray     = 4022;
+    drGray       = 4023;
+    drLtGray     = 4024;
+    drWhite      = 4025;
+    drInvert     = 4026;
+    drFine       = 4031;
+    drSmall      = 4032;
+    drMedium     = 4033;
+    drLarge      = 4034;
+
+    {Retouch menu}
+    drInvPic  = 4041;
+    drFlipH      = 4042;
+    drFlipV      = 4043;
+    drSmooth     = 4044;
+    drThickn    = 4045;
+    drThin       = 4046;
+    drOutlin    = 4047;
+    drClrPic   = 4048;
+
+    {View menu}
+    drZoom1      = 4061;
+    drZoom2      = 4062;
+    drZoom4      = 4063;
+    drZoom8      = 4064;
+
+    drPaint      = 4090;     {the command made by a stroke of the mouse}
+
+    phTooBig    = 1001;
+
+TYPE
+    TPicBytes = PACKED ARRAY [0..20479] OF 0..255;
+    TPicPtr   = ^TPicBytes;
+
+    TDarkProcess = SUBCLASS OF TProcess
+        FUNCTION  {TDarkProcess.}CREATE: TDarkProcess;
+       {FUNCTION   TDarkProcess. NewDocManager(volumePrefix: TFilePath; openAsTool: BOOLEAN): TDocManager;}
+        END;
+
+    TDarkDocManager = SUBCLASS OF TDocManager
+        FUNCTION  {TDarkDocManager.}CREATE(object: TObject; heap: THeap; itsPathPrefix: TFilePath)
+                                      : TDarkDocManager;
+       {FUNCTION   TDarkDocManager. NewWindow(heap: THeap; wmgrID: TWindowID): TWindow;}
+        END;
+
+    {The picture itself: 512 x 320 one-bit pixels, rows of 64 bytes}
+    TDarkImage = SUBCLASS OF TObject
+        bits:       TPicBytes;
+        FUNCTION  {TDarkImage.}CREATE(object: TObject; heap: THeap): TDarkImage;
+        END;
+
+    TDarkView = SUBCLASS OF TView
+        pic:        TDarkImage;
+        FUNCTION  {TDarkView.}CREATE(object: TObject; heap: THeap; itsPanel: TPanel;
+                                     itsPic: TDarkImage): TDarkView;
+       {FUNCTION   TDarkView. CursorAt(mouseLPt: LPoint): TCursorNumber;}
+       {PROCEDURE  TDarkView. Draw;}
+       {PROCEDURE  TDarkView. MousePress(mouseLPt: LPoint);}
+        PROCEDURE {TDarkView.}ShowPixels(r: Rect);
+        END;
+
+    TDarkWindow = SUBCLASS OF TWindow
+        pic:        TDarkImage;
+        dView:      TDarkView;
+        tool:       INTEGER;    {a Tools menu command number}
+        ink:        INTEGER;    {an Ink menu command number}
+        brush:      INTEGER;    {pen size in pixels}
+        zoom:       INTEGER;
+        FUNCTION  {TDarkWindow.}CREATE(object: TObject; heap: THeap; itsWmgrID: TWindowID): TDarkWindow;
+       {PROCEDURE  TDarkWindow. BlankStationery;}
+       {FUNCTION   TDarkWindow. CanDoCommand(cmdNumber: TCmdNumber; VAR checkIt: BOOLEAN): BOOLEAN;}
+       {FUNCTION   TDarkWindow. NewCommand(cmdNumber: TCmdNumber): TCommand;}
+        END;
+
+    {A stroke or shape being drawn with the mouse}
+    TStrokeSelection = SUBCLASS OF TSelection
+        before:     TDarkImage; {the picture as it was, for Undo}
+        lastPt:     Point;      {in picture pixels}
+        startPt:    Point;
+        ghost:      BOOLEAN;    {a rubber-band shape is showing}
+        FUNCTION  {TStrokeSelection.}CREATE(object: TObject; heap: THeap; itsView: TDarkView;
+                                            itsAnchorLPt: LPoint): TStrokeSelection;
+       {PROCEDURE  TStrokeSelection. MouseMove(mouseLPt: LPoint);}
+       {PROCEDURE  TStrokeSelection. MouseRelease;}
+        PROCEDURE {TStrokeSelection.}XorShape(p: Point);
+        END;
+
+    {Every change to the picture, so that Undo works: a stroke (already
+     drawn when the command is made) or a Retouch menu command}
+    TDarkCmd = SUBCLASS OF TCommand
+        dView:      TDarkView;
+        before:     TDarkImage;
+        FUNCTION  {TDarkCmd.}CREATE(object: TObject; heap: THeap; itsCmdNumber: TCmdNumber;
+                                    itsView: TDarkView; itsBefore: TDarkImage): TDarkCmd;
+       {PROCEDURE  TDarkCmd. Free;}
+       {PROCEDURE  TDarkCmd. Perform(cmdPhase: TCmdPhase);}
+        END;
+
+IMPLEMENTATION
+
+  {$I UDark2.text}
+
+END.

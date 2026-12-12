@@ -567,12 +567,15 @@ begin
                   StringReplace(d.Choices, '|', ' ', [rfReplaceAll]);
       skPath: hint := 'Choose a file (or none)';
       skText: if d.Key = 'clock' then hint := 'host or fixed here; a date can be put in the settings file'
+              else if Copy(d.Key, 1, 5) = 'port-' then
+                hint := 'Return: nothing or a modem; tcp: and exec: in the settings file'
               else hint := 'Change it in the settings file';
     end;
     if d.Key = 'boot-rom' then hint := 'ROM file CRC-32: ' + FRomCrc
     else if d.Key = 'io-rom' then hint := 'Lisa 1 Twiggy ROM revision. ROM file CRC-32: ' + FIoCrc;
     if d.Restart then hint := hint + '. * = when the Lisa starts up again';
-    Add('  ' + d.Title, A_SETTING, i, (d.Kind <> skText) or (d.Key = 'clock'), hint, d.Key, right);
+    Add('  ' + d.Title, A_SETTING, i, (d.Kind <> skText) or (d.Key = 'clock') or
+      (Copy(d.Key, 1, 5) = 'port-'), hint, d.Key, right);
   end;
   Add('');
   Add('  Reset to defaults', A_RESET, 0, True,
@@ -757,7 +760,10 @@ begin
         skText:
           if it.Key = 'clock' then
             if Cfg['clock'] = 'host' then ChangeSetting('clock', 'fixed')
-            else ChangeSetting('clock', 'host');
+            else ChangeSetting('clock', 'host')
+          else if Copy(it.Key, 1, 5) = 'port-' then
+            if Cfg[it.Key] = '' then ChangeSetting(it.Key, 'modem')
+            else ChangeSetting(it.Key, '');
       end;
     A_RESET:
       begin

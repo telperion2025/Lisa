@@ -147,6 +147,8 @@ settings a run would use and stops.
 | `sound` | `on`, `off` | `on` | `--no-audio` | now |
 | `volume` | `0`-`100` in tens | `100` | | now |
 | `printer` | a file for the printer on serial port A | none | `--printer` | start-up |
+| `port-a` | what is plugged into serial port A: `modem`, `tcp:HOST:PORT`, `exec:COMMAND` or `loop` (not with `printer`) | none | `--port-a` | start-up |
+| `port-b` | the same for serial port B, the one terminal programs use; the menu toggles none and `modem` | none | `--port-b` | start-up |
 | `clock` | `host`, `fixed`, `YYYY-MM-DD[THH:MM]` (1980-1995) | `host` | `--fixed-clock`, `--clock` | start-up |
 | `keyboard` | `us`, `uk`, `de`, `fr` | `us` | `--keyboard` | now |
 | `serial-number` | `0`-`99999999` | `1234567` | `--serial` | start-up |

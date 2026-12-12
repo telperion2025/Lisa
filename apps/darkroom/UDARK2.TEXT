@@ -1,0 +1,795 @@
+{UDark2: the implementation of UDark}
+
+TYPE
+    TRow = ARRAY [-1..512] OF INTEGER;
+
+VAR
+    offPort:    GrafPort;   {draws into a picture's bits}
+    bitOf:      ARRAY [0..7] OF INTEGER;    {128, 64, ... 1}
+    flipOf:     ARRAY [0..255] OF INTEGER;  {a byte with its bits reversed}
+    stackH:     ARRAY [1..1200] OF INTEGER; {the paint bucket's seeds}
+    stackV:     ARRAY [1..1200] OF INTEGER;
+    rowA:       TRow; {three unpacked rows for the filters}
+    rowB:       TRow;
+    rowC:       TRow;
+
+
+PROCEDURE InitTables;
+    VAR i, k, x, y: INTEGER;
+BEGIN
+    k := 128;
+    FOR i := 0 TO 7 DO
+        BEGIN
+        bitOf[i] := k;
+        k := k DIV 2;
+        END;
+    FOR i := 0 TO 255 DO
+        BEGIN
+        x := i;
+        y := 0;
+        FOR k := 0 TO 7 DO
+            BEGIN
+            y := y * 2 + (x MOD 2);
+            x := x DIV 2;
+            END;
+        flipOf[i] := y;
+        END;
+END;
+
+
+{---------------------------------------------------------------- pixels}
+
+FUNCTION BitsOf(pic: TDarkImage): TPicPtr;
+BEGIN
+    {$H-} BitsOf := @pic.bits; {$H+}
+END;
+
+
+FUNCTION GetBit(p: TPicPtr; h, v: INTEGER): INTEGER;
+BEGIN
+    IF (h < 0) OR (h >= picWidth) OR (v < 0) OR (v >= picHeight) THEN
+        GetBit := 0
+    ELSE IF ODD(p^[v * picRowBytes + h DIV 8] DIV bitOf[h MOD 8]) THEN
+        GetBit := 1
+    ELSE
+        GetBit := 0;
+END;
+
+
+PROCEDURE PutBit(p: TPicPtr; h, v, value: INTEGER);
+    VAR i, b: INTEGER;
+BEGIN
+    i := v * picRowBytes + h DIV 8;
+    b := p^[i];
+    IF ODD(b DIV bitOf[h MOD 8]) THEN
+        BEGIN
+        IF value = 0 THEN p^[i] := b - bitOf[h MOD 8];
+        END
+    ELSE IF value <> 0 THEN
+        p^[i] := b + bitOf[h MOD 8];
+END;
+
+
+FUNCTION PatBit(VAR pat: Pattern; h, v: INTEGER): INTEGER;
+BEGIN
+    IF ODD(pat[v MOD 8] DIV bitOf[h MOD 8]) THEN PatBit := 1 ELSE PatBit := 0;
+END;
+
+
+PROCEDURE CopyPic(src, dst: TDarkImage);
+    VAR ps, pd: TPicPtr;
+        i:      INTEGER;
+BEGIN
+    ps := BitsOf(src);
+    pd := BitsOf(dst);
+    FOR i := 0 TO picBytes - 1 DO
+        pd^[i] := ps^[i];
+END;
+
+
+PROCEDURE SwapPics(a, b: TDarkImage);
+    VAR pa, pb: TPicPtr;
+        i, t:   INTEGER;
+BEGIN
+    pa := BitsOf(a);
+    pb := BitsOf(b);
+    FOR i := 0 TO picBytes - 1 DO
+        BEGIN
+        t := pa^[i];
+        pa^[i] := pb^[i];
+        pb^[i] := t;
+        END;
+END;
+
+
+PROCEDURE PicBitMap(pic: TDarkImage; VAR bm: BitMap);
+BEGIN
+    bm.baseAddr := QDPtr(BitsOf(pic));
+    bm.rowBytes := picRowBytes;
+    SetRect(bm.bounds, 0, 0, picWidth, picHeight);
+END;
+
+
+{Draw into a picture with QuickDraw: BeginPicDraw, the drawing, EndPicDraw.
+ Nothing in between may allocate from the document's heap, which could
+ move the picture.}
+PROCEDURE BeginPicDraw(pic: TDarkImage; VAR savePort: GrafPtr);
+    VAR bm: BitMap;
+        r:  Rect;
+BEGIN
+    GetPort(savePort);
+    SetPort(@offPort);
+    PicBitMap(pic, bm);
+    SetPortBits(bm);
+    SetRect(r, 0, 0, picWidth, picHeight);
+    offPort.portRect := r;
+    RectRgn(offPort.visRgn, r);
+    ClipRect(r);
+    PenNormal;
+END;
+
+
+PROCEDURE EndPicDraw(savePort: GrafPtr);
+BEGIN
+    SetPort(savePort);
+END;
+
+
+PROCEDURE SetInk(ink: INTEGER);
+BEGIN
+    CASE ink OF
+        drBlack:  PenPat(black);
+        drDkGray: PenPat(dkGray);
+        drGray:   PenPat(gray);
+        drLtGray: PenPat(ltGray);
+        drWhite:  PenPat(white);
+        drInvert: BEGIN PenPat(black); PenMode(patXor); END;
+        OTHERWISE PenPat(black);
+        END;
+END;
+
+
+PROCEDURE InkPattern(ink: INTEGER; VAR pat: Pattern);
+BEGIN
+    CASE ink OF
+        drDkGray: pat := dkGray;
+        drGray:   pat := gray;
+        drLtGray: pat := ltGray;
+        drWhite:  pat := white;
+        OTHERWISE pat := black;
+        END;
+END;
+
+
+PROCEDURE ClampPt(VAR p: Point);
+BEGIN
+    IF p.h < 0 THEN p.h := 0;
+    IF p.v < 0 THEN p.v := 0;
+    IF p.h >= picWidth THEN p.h := picWidth - 1;
+    IF p.v >= picHeight THEN p.v := picHeight - 1;
+END;
+
+
+PROCEDURE LPtToPicPt(lPt: LPoint; VAR p: Point);
+BEGIN
+    IF lPt.h < 0 THEN p.h := -1
+    ELSE IF lPt.h > picWidth THEN p.h := picWidth
+    ELSE p.h := lPt.h;
+    IF lPt.v < 0 THEN p.v := -1
+    ELSE IF lPt.v > picHeight THEN p.v := picHeight
+    ELSE p.v := lPt.v;
+END;
+
+
+PROCEDURE PtsToRect(a, b: Point; VAR r: Rect);
+BEGIN
+    IF a.h < b.h THEN BEGIN r.left := a.h; r.right := b.h; END
+    ELSE BEGIN r.left := b.h; r.right := a.h; END;
+    IF a.v < b.v THEN BEGIN r.top := a.v; r.bottom := b.v; END
+    ELSE BEGIN r.top := b.v; r.bottom := a.v; END;
+END;
+
+
+{---------------------------------------------------------------- the paint bucket}
+
+{Fill the 4-connected area of like pixels around (h, v) with the ink's
+ pattern. The area is first marked in a scratch picture, so that a pattern
+ that leaves some pixels unchanged does not confuse the search.}
+PROCEDURE BucketFill(pic, mask: TDarkImage; h, v, ink: INTEGER);
+    VAR p, m:       TPicPtr;
+        c, sp, x, y, l, r, i, j: INTEGER;
+        pat:        Pattern;
+        overflow:   BOOLEAN;
+
+    PROCEDURE Push(ph, pv: INTEGER);
+    BEGIN
+        IF sp < 1200 THEN
+            BEGIN
+            sp := sp + 1;
+            stackH[sp] := ph;
+            stackV[sp] := pv;
+            END
+        ELSE
+            overflow := TRUE;
+    END;
+
+    FUNCTION Like(ph, pv: INTEGER): BOOLEAN;
+    BEGIN
+        IF (ph < 0) OR (ph >= picWidth) OR (pv < 0) OR (pv >= picHeight) THEN
+            Like := FALSE
+        ELSE
+            Like := (GetBit(p, ph, pv) = c) AND (GetBit(m, ph, pv) = 0);
+    END;
+
+BEGIN
+    p := BitsOf(pic);
+    m := BitsOf(mask);
+    FOR i := 0 TO picBytes - 1 DO m^[i] := 0;
+    c := GetBit(p, h, v);
+    sp := 0;
+    overflow := FALSE;
+    Push(h, v);
+    WHILE sp > 0 DO
+        BEGIN
+        x := stackH[sp];
+        y := stackV[sp];
+        sp := sp - 1;
+        IF Like(x, y) THEN
+            BEGIN
+            l := x;
+            WHILE Like(l - 1, y) DO l := l - 1;
+            r := x;
+            WHILE Like(r + 1, y) DO r := r + 1;
+            FOR i := l TO r DO PutBit(m, i, y, 1);
+            FOR i := l TO r DO
+                BEGIN
+                IF Like(i, y - 1) THEN
+                    IF NOT Like(i - 1, y - 1) OR (i = l) THEN Push(i, y - 1);
+                IF Like(i, y + 1) THEN
+                    IF NOT Like(i - 1, y + 1) OR (i = l) THEN Push(i, y + 1);
+                END;
+            END;
+        END;
+    InkPattern(ink, pat);
+    FOR j := 0 TO picHeight - 1 DO
+        FOR i := 0 TO picWidth - 1 DO
+            IF GetBit(m, i, j) = 1 THEN
+                IF ink = drInvert THEN
+                    PutBit(p, i, j, 1 - c)
+                ELSE
+                    PutBit(p, i, j, PatBit(pat, i, j));
+    IF overflow THEN
+        process.Stop(phTooBig);
+END;
+
+
+{---------------------------------------------------------------- Retouch}
+
+PROCEDURE UnpackRow(p: TPicPtr; v: INTEGER; VAR row: TRow);
+    VAR h: INTEGER;
+BEGIN
+    FOR h := -1 TO picWidth DO
+        row[h] := GetBit(p, h, v);
+END;
+
+
+{Apply a neighbourhood filter to src, writing dst.}
+PROCEDURE NeighbourFilter(src, dst: TDarkImage; which: INTEGER);
+    VAR ps, pd:     TPicPtr;
+        h, v, n, x, value, b, k: INTEGER;
+BEGIN
+    ps := BitsOf(src);
+    pd := BitsOf(dst);
+    UnpackRow(ps, -1, rowA);
+    UnpackRow(ps, 0, rowB);
+    FOR v := 0 TO picHeight - 1 DO
+        BEGIN
+        UnpackRow(ps, v + 1, rowC);
+        FOR b := 0 TO picRowBytes - 1 DO
+            BEGIN
+            value := 0;
+            FOR k := 0 TO 7 DO
+                BEGIN
+                h := b * 8 + k;
+                x := rowB[h];
+                CASE which OF
+                    drSmooth:
+                        BEGIN
+                        n := rowA[h-1] + rowA[h] + rowA[h+1] + rowB[h-1] + x + rowB[h+1]
+                             + rowC[h-1] + rowC[h] + rowC[h+1];
+                        IF n >= 5 THEN x := 1 ELSE x := 0;
+                        END;
+                    drThickn:
+                        IF (rowA[h] + rowB[h-1] + rowB[h+1] + rowC[h]) > 0 THEN x := 1;
+                    drThin:
+                        IF (rowA[h] + rowB[h-1] + rowB[h+1] + rowC[h]) < 4 THEN x := 0;
+                    drOutlin:
+                        IF (rowA[h] + rowB[h-1] + rowB[h+1] + rowC[h]) = 4 THEN x := 0;
+                    END;
+                value := value * 2 + x;
+                END;
+            pd^[v * picRowBytes + b] := value;
+            END;
+        FOR h := -1 TO picWidth DO
+            BEGIN
+            rowA[h] := rowB[h];
+            rowB[h] := rowC[h];
+            END;
+        END;
+END;
+
+
+PROCEDURE Retouch(src, dst: TDarkImage; which: INTEGER);
+    VAR ps, pd:     TPicPtr;
+        i, h, v, rb: INTEGER;
+BEGIN
+    ps := BitsOf(src);
+    pd := BitsOf(dst);
+    CASE which OF
+        drInvPic:
+            FOR i := 0 TO picBytes - 1 DO pd^[i] := 255 - ps^[i];
+        drFlipH:
+            FOR v := 0 TO picHeight - 1 DO
+                BEGIN
+                rb := v * picRowBytes;
+                FOR h := 0 TO picRowBytes - 1 DO
+                    pd^[rb + h] := flipOf[ps^[rb + picRowBytes - 1 - h]];
+                END;
+        drFlipV:
+            FOR v := 0 TO picHeight - 1 DO
+                FOR h := 0 TO picRowBytes - 1 DO
+                    pd^[v * picRowBytes + h] := ps^[(picHeight - 1 - v) * picRowBytes + h];
+        drClrPic:
+            FOR i := 0 TO picBytes - 1 DO pd^[i] := 0;
+        drSmooth, drThickn, drThin, drOutlin:
+            NeighbourFilter(src, dst, which);
+        END;
+END;
+
+
+{---------------------------------------------------------------- TDarkProcess}
+
+METHODS OF TDarkProcess;
+
+    FUNCTION  {TDarkProcess.}CREATE{: TDarkProcess};
+    BEGIN
+        SELF := TDarkProcess(TProcess.CREATE(NewObject(mainHeap, THISCLASS), mainHeap));
+    END;
+
+    FUNCTION  {TDarkProcess.}NewDocManager{(volumePrefix: TFilePath; openAsTool: BOOLEAN): TDocManager};
+    BEGIN
+        NewDocManager := TDarkDocManager.CREATE(NIL, mainHeap, volumePrefix);
+    END;
+
+BEGIN {class initialization}
+    InitTables;
+    OpenPort(@offPort);
+END;
+
+
+{---------------------------------------------------------------- TDarkDocManager}
+
+METHODS OF TDarkDocManager;
+
+    FUNCTION  {TDarkDocManager.}CREATE{(object: TObject; heap: THeap; itsPathPrefix: TFilePath)
+                                       : TDarkDocManager};
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SELF := TDarkDocManager(TDocManager.CREATE(object, heap, itsPathPrefix));
+    END;
+
+    FUNCTION  {TDarkDocManager.}NewWindow{(heap: THeap; wmgrID: TWindowID): TWindow};
+    BEGIN
+        NewWindow := TDarkWindow.CREATE(NIL, heap, wmgrID);
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TDarkImage}
+
+METHODS OF TDarkImage;
+
+    FUNCTION  {TDarkImage.}CREATE{(object: TObject; heap: THeap): TDarkImage};
+        VAR p: TPicPtr;
+            i: INTEGER;
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SELF := TDarkImage(object);
+        p := BitsOf(SELF);
+        FOR i := 0 TO picBytes - 1 DO
+            p^[i] := 0;
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TDarkView}
+
+METHODS OF TDarkView;
+
+    FUNCTION  {TDarkView.}CREATE{(object: TObject; heap: THeap; itsPanel: TPanel;
+                                  itsPic: TDarkImage): TDarkView};
+        VAR extent: LRect;
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SetLRect(extent, 0, 0, picWidth, picHeight);
+        SELF := TDarkView(itsPanel.NewView(object, extent, TPrintManager.CREATE(NIL, heap),
+                                           stdMargins, TRUE));
+        SELF.pic := itsPic;
+    END;
+
+
+    FUNCTION  {TDarkView.}CursorAt{(mouseLPt: LPoint): TCursorNumber};
+    BEGIN
+        IF LPtInLRect(mouseLPt, SELF.extentLRect) THEN
+            CursorAt := smCrossCursor
+        ELSE
+            CursorAt := arrowCursor;
+    END;
+
+
+    {Copy the picture's pixels in r (picture coordinates) to the screen}
+    PROCEDURE {TDarkView.}ShowPixels{(r: Rect)};
+        VAR bm:         BitMap;
+            lr:         LRect;
+            dst:        Rect;
+    BEGIN
+        SetLRect(lr, r.left, r.top, r.right, r.bottom);
+        thePad.LRectToRect(lr, dst);
+        PicBitMap(SELF.pic, bm);
+        CopyBits(bm, thePort^.portBits, r, dst, srcCopy, NIL);
+    END;
+
+
+    PROCEDURE {TDarkView.}Draw;
+        VAR r: Rect;
+    BEGIN
+        SetRect(r, 0, 0, picWidth, picHeight);
+        SELF.ShowPixels(r);
+    END;
+
+
+    PROCEDURE {TDarkView.}MousePress{(mouseLPt: LPoint)};
+        VAR win:     TDarkWindow;
+            p:          Point;
+            mask:       TDarkImage;
+            before:     TDarkImage;
+            selection:  TSelection;
+    BEGIN
+        win := TDarkWindow(SELF.panel.window);
+        IF win.tool = drBucket THEN
+            BEGIN
+            LPtToPicPt(mouseLPt, p);
+            IF (p.h >= 0) AND (p.h < picWidth) AND (p.v >= 0) AND (p.v < picHeight) THEN
+                BEGIN
+                before := TDarkImage(SELF.pic.Clone(SELF.Heap));
+                mask := TDarkImage.CREATE(NIL, SELF.Heap);
+                BucketFill(SELF.pic, mask, p.h, p.v, win.ink);
+                mask.Free;
+                SELF.panel.InvalLRect(SELF.extentLRect);
+                selection := SELF.panel.selection.FreedAndReplacedBy(SELF.NoSelection);
+                win.PerformCommand(TDarkCmd.CREATE(NIL, SELF.Heap, drPaint, SELF, before));
+                END;
+            END
+        ELSE
+            selection := SELF.panel.selection.FreedAndReplacedBy(
+                            TStrokeSelection.CREATE(NIL, SELF.Heap, SELF, mouseLPt));
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TDarkWindow}
+
+METHODS OF TDarkWindow;
+
+    FUNCTION  {TDarkWindow.}CREATE{(object: TObject; heap: THeap; itsWmgrID: TWindowID): TDarkWindow};
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SELF := TDarkWindow(TWindow.CREATE(object, heap, itsWmgrID, TRUE));
+        SELF.pic := NIL;
+        SELF.dView := NIL;
+        SELF.tool := drPencil;
+        SELF.ink := drBlack;
+        SELF.brush := 3;
+        SELF.zoom := 1;
+    END;
+
+
+    PROCEDURE {TDarkWindow.}BlankStationery;
+        VAR panel: TPanel;
+            img:   TDarkImage;
+            view:  TDarkView;
+    BEGIN
+        img := TDarkImage.CREATE(NIL, SELF.Heap);
+        SELF.pic := img;
+        panel := TPanel.CREATE(NIL, SELF.Heap, SELF, 0, 0, [aScroll, aSplit], [aScroll, aSplit]);
+        view := TDarkView.CREATE(NIL, SELF.Heap, panel, img);
+        SELF.dView := view;
+    END;
+
+
+    FUNCTION  {TDarkWindow.}CanDoCommand{(cmdNumber: TCmdNumber; VAR checkIt: BOOLEAN): BOOLEAN};
+    BEGIN
+        CASE cmdNumber OF
+            drPencil, drBrush, drSpray, drEraser, drBucket, drLine, drRect, drFRect, drOval, drFOval:
+                BEGIN
+                checkIt := SELF.tool = cmdNumber;
+                CanDoCommand := TRUE;
+                END;
+            drBlack, drDkGray, drGray, drLtGray, drWhite, drInvert:
+                BEGIN
+                checkIt := SELF.ink = cmdNumber;
+                CanDoCommand := TRUE;
+                END;
+            drFine:   BEGIN checkIt := SELF.brush = 1; CanDoCommand := TRUE; END;
+            drSmall:  BEGIN checkIt := SELF.brush = 3; CanDoCommand := TRUE; END;
+            drMedium: BEGIN checkIt := SELF.brush = 6; CanDoCommand := TRUE; END;
+            drLarge:  BEGIN checkIt := SELF.brush = 12; CanDoCommand := TRUE; END;
+            drZoom1:  BEGIN checkIt := SELF.zoom = 1; CanDoCommand := TRUE; END;
+            drZoom2:  BEGIN checkIt := SELF.zoom = 2; CanDoCommand := TRUE; END;
+            drZoom4:  BEGIN checkIt := SELF.zoom = 4; CanDoCommand := TRUE; END;
+            drZoom8:  BEGIN checkIt := SELF.zoom = 8; CanDoCommand := TRUE; END;
+            drInvPic, drFlipH, drFlipV, drSmooth, drThickn, drThin, drOutlin, drClrPic:
+                CanDoCommand := SELF.pic <> NIL;
+            OTHERWISE
+                CanDoCommand := SUPERSELF.CanDoCommand(cmdNumber, checkIt);
+            END;
+    END;
+
+
+    FUNCTION  {TDarkWindow.}NewCommand{(cmdNumber: TCmdNumber): TCommand};
+        VAR num, den: Point;
+    BEGIN
+        NewCommand := NIL;
+        CASE cmdNumber OF
+            drPencil, drBrush, drSpray, drEraser, drBucket, drLine, drRect, drFRect, drOval, drFOval:
+                SELF.tool := cmdNumber;
+            drBlack, drDkGray, drGray, drLtGray, drWhite, drInvert:
+                SELF.ink := cmdNumber;
+            drFine:   SELF.brush := 1;
+            drSmall:  SELF.brush := 3;
+            drMedium: SELF.brush := 6;
+            drLarge:  SELF.brush := 12;
+            drZoom1, drZoom2, drZoom4, drZoom8:
+                BEGIN
+                CASE cmdNumber OF
+                    drZoom1: SELF.zoom := 1;
+                    drZoom2: SELF.zoom := 2;
+                    drZoom4: SELF.zoom := 4;
+                    drZoom8: SELF.zoom := 8;
+                    END;
+                SetPt(num, SELF.zoom, SELF.zoom);
+                SetPt(den, 1, 1);
+                SELF.dView.panel.SetZoomFactor(num, den);
+                END;
+            drInvPic, drFlipH, drFlipV, drSmooth, drThickn, drThin, drOutlin, drClrPic:
+                NewCommand := TDarkCmd.CREATE(NIL, SELF.Heap, cmdNumber, SELF.dView, NIL);
+            OTHERWISE
+                NewCommand := SUPERSELF.NewCommand(cmdNumber);
+            END;
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TStrokeSelection}
+
+METHODS OF TStrokeSelection;
+
+    FUNCTION  {TStrokeSelection.}CREATE{(object: TObject; heap: THeap; itsView: TDarkView;
+                                         itsAnchorLPt: LPoint): TStrokeSelection};
+        VAR p:          Point;
+            win:     TDarkWindow;
+            img:     TDarkImage;
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SELF := TStrokeSelection(TSelection.CREATE(object, heap, itsView, 1, itsAnchorLPt));
+        img := TDarkImage(itsView.pic.Clone(heap));
+        SELF.before := img;
+        LPtToPicPt(itsAnchorLPt, p);
+        SELF.startPt := p;
+        SELF.lastPt := p;
+        SELF.ghost := FALSE;
+        win := TDarkWindow(itsView.panel.window);
+        IF (win.tool = drPencil) OR (win.tool = drBrush) OR (win.tool = drSpray)
+           OR (win.tool = drEraser) THEN
+            SELF.MouseMove(itsAnchorLPt);
+    END;
+
+
+    {A rubber-band outline of the shape from startPt to p, drawn with XOR in
+     view coordinates (so drawing it twice erases it)}
+    PROCEDURE {TStrokeSelection.}XorShape{(p: Point)};
+        VAR win:     TDarkWindow;
+            r:          Rect;
+            lr:         LRect;
+    BEGIN
+        win := TDarkWindow(SELF.view.panel.window);
+        PenNormal;
+        PenMode(patXor);
+        PtsToRect(SELF.startPt, p, r);
+        SetLRect(lr, r.left, r.top, r.right + 1, r.bottom + 1);
+        CASE win.tool OF
+            drLine:
+                BEGIN
+                MoveToL(SELF.startPt.h, SELF.startPt.v);
+                LineToL(p.h, p.v);
+                END;
+            drRect, drFRect:
+                FrameLRect(lr);
+            drOval, drFOval:
+                FrameLOval(lr);
+            END;
+        PenNormal;
+    END;
+
+
+    PROCEDURE {TStrokeSelection.}MouseMove{(mouseLPt: LPoint)};
+        VAR win:     TDarkWindow;
+            dView:      TDarkView;
+            p, q:       Point;
+            r:          Rect;
+            savePort:   GrafPtr;
+            size, i:    INTEGER;
+    BEGIN
+        win := TDarkWindow(SELF.view.panel.window);
+        dView := TDarkView(SELF.view);
+        LPtToPicPt(mouseLPt, p);
+        ClampPt(p);
+        CASE win.tool OF
+            drPencil, drBrush, drEraser, drSpray:
+                BEGIN
+                IF win.tool = drPencil THEN size := 1
+                ELSE IF win.tool = drEraser THEN size := 2 * win.brush + 4
+                ELSE size := win.brush;
+                BeginPicDraw(dView.pic, savePort);
+                PenSize(size, size);
+                IF win.tool = drEraser THEN
+                    PenPat(white)
+                ELSE
+                    SetInk(win.ink);
+                IF win.tool = drSpray THEN
+                    BEGIN
+                    PenSize(1, 1);
+                    FOR i := 1 TO 12 DO
+                        BEGIN
+                        q.h := p.h + (Random MOD (2 * size + 4));
+                        q.v := p.v + (Random MOD (2 * size + 4));
+                        IF (q.h - p.h) * (q.h - p.h) + (q.v - p.v) * (q.v - p.v)
+                           <= (size + 2) * (size + 2) THEN
+                            BEGIN
+                            MoveTo(q.h, q.v);
+                            LineTo(q.h, q.v);
+                            END;
+                        END;
+                    SetRect(r, p.h - 2 * size - 4, p.v - 2 * size - 4,
+                               p.h + 2 * size + 5, p.v + 2 * size + 5);
+                    END
+                ELSE
+                    BEGIN
+                    MoveTo(SELF.lastPt.h - size DIV 2, SELF.lastPt.v - size DIV 2);
+                    LineTo(p.h - size DIV 2, p.v - size DIV 2);
+                    PtsToRect(SELF.lastPt, p, r);
+                    InsetRect(r, -size - 1, -size - 1);
+                    END;
+                EndPicDraw(savePort);
+                IF r.left < 0 THEN r.left := 0;
+                IF r.top < 0 THEN r.top := 0;
+                IF r.right > picWidth THEN r.right := picWidth;
+                IF r.bottom > picHeight THEN r.bottom := picHeight;
+                dView.ShowPixels(r);
+                SELF.lastPt := p;
+                END;
+            drLine, drRect, drFRect, drOval, drFOval:
+                IF (p.h <> SELF.lastPt.h) OR (p.v <> SELF.lastPt.v) OR NOT SELF.ghost THEN
+                    BEGIN
+                    IF SELF.ghost THEN
+                        SELF.XorShape(SELF.lastPt);
+                    SELF.XorShape(p);
+                    SELF.ghost := TRUE;
+                    SELF.lastPt := p;
+                    END;
+            END;
+    END;
+
+
+    PROCEDURE {TStrokeSelection.}MouseRelease;
+        VAR win:     TDarkWindow;
+            dView:      TDarkView;
+            before:     TDarkImage;
+            r:          Rect;
+            savePort:   GrafPtr;
+            p:          Point;
+            selection:  TSelection;
+            tool:       INTEGER;
+    BEGIN
+        win := TDarkWindow(SELF.view.panel.window);
+        dView := TDarkView(SELF.view);
+        tool := win.tool;
+        p := SELF.lastPt;
+        IF SELF.ghost THEN
+            SELF.XorShape(p);
+        IF (tool = drLine) OR (tool = drRect) OR (tool = drFRect) OR (tool = drOval)
+           OR (tool = drFOval) THEN
+            BEGIN
+            PtsToRect(SELF.startPt, p, r);
+            r.right := r.right + 1;
+            r.bottom := r.bottom + 1;
+            BeginPicDraw(dView.pic, savePort);
+            PenSize(win.brush, win.brush);
+            SetInk(win.ink);
+            CASE tool OF
+                drLine:
+                    BEGIN
+                    MoveTo(SELF.startPt.h, SELF.startPt.v);
+                    LineTo(p.h, p.v);
+                    END;
+                drRect:      FrameRect(r);
+                drFRect:  PaintRect(r);
+                drOval:      FrameOval(r);
+                drFOval:  PaintOval(r);
+                END;
+            EndPicDraw(savePort);
+            END;
+        before := SELF.before;
+        SELF.before := NIL;
+        selection := SELF.FreedAndReplacedBy(dView.NoSelection);
+        {SELF is gone now}
+        dView.panel.InvalLRect(dView.extentLRect);
+        win.PerformCommand(TDarkCmd.CREATE(NIL, dView.Heap, drPaint, dView, before));
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TDarkCmd}
+
+METHODS OF TDarkCmd;
+
+    FUNCTION  {TDarkCmd.}CREATE{(object: TObject; heap: THeap; itsCmdNumber: TCmdNumber;
+                                 itsView: TDarkView; itsBefore: TDarkImage): TDarkCmd};
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SELF := TDarkCmd(TCommand.CREATE(object, heap, itsCmdNumber, itsView, TRUE, revealNone));
+        SELF.dView := itsView;
+        SELF.before := itsBefore;
+    END;
+
+
+    PROCEDURE {TDarkCmd.}Free;
+    BEGIN
+        IF SELF.before <> NIL THEN
+            SELF.before.Free;
+        SUPERSELF.Free;
+    END;
+
+
+    PROCEDURE {TDarkCmd.}Perform{(cmdPhase: TCmdPhase)};
+        VAR pic: TDarkImage;
+            img: TDarkImage;
+    BEGIN
+        pic := SELF.dView.pic;
+        CASE cmdPhase OF
+            doPhase:
+                IF SELF.cmdNumber <> drPaint THEN
+                    BEGIN
+                    img := TDarkImage(pic.Clone(SELF.Heap));
+                    SELF.before := img;
+                    Retouch(img, pic, SELF.cmdNumber);
+                    END;
+            undoPhase, redoPhase:
+                IF SELF.before <> NIL THEN
+                    SwapPics(pic, SELF.before);
+            END;
+        SELF.dView.panel.InvalLRect(SELF.dView.extentLRect);
+    END;
+
+END;

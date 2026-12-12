@@ -1,0 +1,166 @@
+{ USwbd: Switchboard, a VT100 terminal on the Lisa ToolKit, for logging in
+  to other computers through a serial port.  Copyright (c) 2026
+  telperion2025. MIT licence (see LICENSE). }
+
+UNIT USwbd;
+
+INTERFACE
+
+{$E ERRORS}
+{$E+}
+
+USES
+    {$U UObject}            UObject,
+    {$U QuickDraw}          QuickDraw,
+    {$U UDraw}              UDraw,
+    {$U UABC}               UABC,
+    {$U -#BOOT-Syscall}     Syscall;
+
+CONST
+    swCols      = 80;       {the screen}
+    swRows      = 24;
+    swLines     = 120;      {lines kept: the screen and 96 lines of history}
+    swHist      = 96;       {swLines - swRows}
+
+    {attribute bits}
+    swBold      = 1;
+    swUnder     = 2;
+    swInverse   = 4;
+
+    {Connection menu}
+    swPortB     = 4101;
+    swPortA     = 4102;
+    swReopen    = 4103;
+    swHangUp    = 4104;
+    swTnAuto    = 4111;
+    swTnOn      = 4112;
+    swTnOff     = 4113;
+
+    {Terminal menu}
+    swClear     = 4121;
+    swReset     = 4122;
+    swEcho      = 4123;
+    swBSDel     = 4124;
+    swAppCtl    = 4125;
+    swCRLF      = 4126;
+
+    phNoPort    = 1001;
+
+TYPE
+    TSwProcess = SUBCLASS OF TProcess
+        FUNCTION  {TSwProcess.}CREATE: TSwProcess;
+       {FUNCTION   TSwProcess. NewDocManager(volumePrefix: TFilePath; openAsTool: BOOLEAN): TDocManager;}
+       {PROCEDURE  TSwProcess. Complete(allIsWell: BOOLEAN);}
+        END;
+
+    TSwDocManager = SUBCLASS OF TDocManager
+        FUNCTION  {TSwDocManager.}CREATE(object: TObject; heap: THeap; itsPathPrefix: TFilePath)
+                                    : TSwDocManager;
+       {FUNCTION   TSwDocManager. NewWindow(heap: THeap; wmgrID: TWindowID): TWindow;}
+        END;
+
+    {The lines of text: a ring of swLines rows, the screen being the last
+     swRows of them.  Display line d (0 the oldest) is row (first + d) MOD
+     swLines.}
+    TSwScreen = SUBCLASS OF TObject
+        chars:      PACKED ARRAY [0..119, 0..79] OF CHAR;
+        attrs:      PACKED ARRAY [0..119, 0..79] OF 0..255;
+        first:      INTEGER;
+        FUNCTION  {TSwScreen.}CREATE(object: TObject; heap: THeap): TSwScreen;
+        END;
+
+    TSwView = SUBCLASS OF TView
+        scr:        TSwScreen;
+        charW:      INTEGER;    {the font's cell}
+        lineH:      INTEGER;
+        ascent:     INTEGER;
+        FUNCTION  {TSwView.}CREATE(object: TObject; heap: THeap; itsPanel: TPanel;
+                                   itsScreen: TSwScreen; itsCharW, itsLineH, itsAscent: INTEGER)
+                                   : TSwView;
+       {FUNCTION   TSwView. CursorAt(mouseLPt: LPoint): TCursorNumber;}
+       {PROCEDURE  TSwView. Draw;}
+       {PROCEDURE  TSwView. MousePress(mouseLPt: LPoint);}
+        PROCEDURE {TSwView.}DrawRange(fromD, toD: INTEGER);
+        END;
+
+    TSwWindow = SUBCLASS OF TWindow
+        scr:        TSwScreen;
+        tView:      TSwView;
+        curRow:     INTEGER;    {the cursor, 0-based on the screen}
+        curCol:     INTEGER;
+        pendWrap:   BOOLEAN;    {a character went in the last column}
+        attr:       INTEGER;    {for the characters that come next}
+        savRow:     INTEGER;    {ESC 7}
+        savCol:     INTEGER;
+        savAttr:    INTEGER;
+        scrTop:     INTEGER;    {the scrolling region, 0-based, inclusive}
+        scrBot:     INTEGER;
+        showCur:    BOOLEAN;
+        appKeys:    BOOLEAN;    {cursor keys send ESC O x}
+        autoWrap:   BOOLEAN;
+        escState:   INTEGER;    {0 text, 1 after ESC, 2 in CSI, 3 skip one}
+        params:     ARRAY [1..8] OF INTEGER;
+        nParams:    INTEGER;
+        privMark:   BOOLEAN;    {CSI ?}
+        tnState:    INTEGER;    {0 data, 1 IAC, 2 IAC verb, 3 in SB, 4 SB IAC}
+        tnVerb:     INTEGER;
+        tnSbLen:    INTEGER;
+        tnSb0:      INTEGER;    {the first two bytes of a subnegotiation}
+        tnSb1:      INTEGER;
+        telnet:     BOOLEAN;    {telnet is on for this call}
+        tnMode:     INTEGER;    {swTnAuto, swTnOn or swTnOff}
+        wantTn:     BOOLEAN;    {the last dial was ATDT}
+        portA:      BOOLEAN;
+        localEcho:  BOOLEAN;
+        bsDel:      BOOLEAN;
+        appleCtl:   BOOLEAN;
+        crlf:       BOOLEAN;
+        typed:      STRING[40]; {the line being typed, to see a dial command}
+        matchC:     INTEGER;    {how much of CONNECT has arrived}
+        matchN:     INTEGER;    {and of NO CARRIER}
+        hangState:  INTEGER;    {0, or the steps of +++ ATH}
+        hangTime:   LONGINT;
+        lastSent:   LONGINT;
+        dirtyLo:    INTEGER;    {screen rows to draw, or dirtyLo > dirtyHi}
+        dirtyHi:    INTEGER;
+        allDirty:   BOOLEAN;    {the screen scrolled: draw every line}
+        drawnRow:   INTEGER;    {where the cursor was drawn}
+        drawnCol:   INTEGER;
+        FUNCTION  {TSwWindow.}CREATE(object: TObject; heap: THeap; itsWmgrID: TWindowID): TSwWindow;
+       {PROCEDURE  TSwWindow. BlankStationery;}
+       {FUNCTION   TSwWindow. CanDoCommand(cmdNumber: TCmdNumber; VAR checkIt: BOOLEAN): BOOLEAN;}
+       {FUNCTION   TSwWindow. NewCommand(cmdNumber: TCmdNumber): TCommand;}
+       {PROCEDURE  TSwWindow. IdleContinue(centiSeconds: LONGINT);}
+        PROCEDURE {TSwWindow.}ResetTerm;
+        PROCEDURE {TSwWindow.}Dirty(r: INTEGER);
+        PROCEDURE {TSwWindow.}ShowChanges;
+        PROCEDURE {TSwWindow.}EraseCells(r, c1, c2: INTEGER);
+        PROCEDURE {TSwWindow.}ScrollUp(top, bot: INTEGER);
+        PROCEDURE {TSwWindow.}ScrollDn(top, bot: INTEGER);
+        PROCEDURE {TSwWindow.}LineFeed;
+        PROCEDURE {TSwWindow.}PutChar(ch: CHAR);
+        PROCEDURE {TSwWindow.}Feed(b: INTEGER);
+        PROCEDURE {TSwWindow.}DoEsc(ch: CHAR);
+        PROCEDURE {TSwWindow.}DoCSI(ch: CHAR);
+        PROCEDURE {TSwWindow.}TelnetIn(b: INTEGER);
+        PROCEDURE {TSwWindow.}Incoming(b: INTEGER);
+        PROCEDURE {TSwWindow.}Say(s: S255);
+        PROCEDURE {TSwWindow.}KeyIn(ascii: CHAR; shiftKey, appleKey, optionKey: BOOLEAN);
+        PROCEDURE {TSwWindow.}SendCh(b: INTEGER);
+        PROCEDURE {TSwWindow.}SendStr(s: S255);
+        PROCEDURE {TSwWindow.}OpenLine;
+        PROCEDURE {TSwWindow.}ClearAll;
+        END;
+
+    {Always the selection: it takes the keys}
+    TSwSelection = SUBCLASS OF TSelection
+        FUNCTION  {TSwSelection.}CREATE(object: TObject; heap: THeap; itsView: TSwView;
+                                        itsAnchorLPt: LPoint): TSwSelection;
+       {PROCEDURE  TSwSelection. DoKey(ascii: CHAR; keycap: Byte; shiftKey, appleKey, optionKey: BOOLEAN);}
+        END;
+
+IMPLEMENTATION
+
+  {$I USwbd2.text}
+
+END.

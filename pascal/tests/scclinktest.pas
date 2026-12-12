@@ -1,0 +1,259 @@
+{ scclinktest - the Z8530's host links (scc.pas, seriallink.pas): the
+  Hayes modem's commands, a TCP call through it in both directions and
+  its hang-up, a command in a pseudo-terminal, a loopback plug, and the
+  receive and external/status interrupts the OS's RS-232 driver uses.
+  Port B, set up as the driver leaves it (WR1 $17, WR3 receiver on, WR5
+  DTR and transmitter on, WR9 MIE).
+
+  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+program scclinktest;
+
+{$mode objfpc}{$H+}
+
+uses SysUtils, BaseUnix, Sockets, scc, seriallink;
+
+var
+  S: TScc;
+  Failures: Integer = 0;
+
+procedure Check(Cond: Boolean; const What: string);
+begin
+  if Cond then WriteLn('ok   ', What)
+  else
+  begin
+    WriteLn('FAIL ', What);
+    Inc(Failures);
+  end;
+end;
+
+procedure WReg(R: Integer; V: Byte);
+begin
+  if R > 7 then S.Write(0, $08 or (R and 7)) else S.Write(0, R);
+  S.Write(0, V);
+end;
+
+function RReg(R: Integer; Idx: Integer = 0): Byte;
+begin
+  S.Write(Idx, R);
+  Result := S.Read(Idx);
+end;
+
+procedure SetUp(Port: Integer; Link: TSerialLink);
+begin
+  S.Free;
+  S := TScc.Create;
+  S.Link[Port] := Link;
+  WReg(9, $08);      { MIE }
+  WReg(3, $C1);      { 8 bits, receiver on }
+  WReg(5, $EA);      { DTR, 8 bits, transmitter on, RTS }
+  WReg(1, $17);
+end;
+
+{ Runs the SCC for up to Ms host milliseconds, collecting what port B
+  receives, as the driver's interrupt handler would; stops early once
+  Until appears. }
+function Run(Ms: Integer; const Until_: string = ''): string;
+var t0: QWord; i: Integer;
+begin
+  Result := '';
+  t0 := GetTickCount64;
+  repeat
+    for i := 1 to 20000 do
+    begin
+      S.Tick;
+      if (RReg(0) and 1) <> 0 then Result := Result + Chr(S.Read(2));
+    end;
+    if (Until_ <> '') and (Pos(Until_, Result) > 0) then Exit;
+    Sleep(1);
+  until GetTickCount64 - t0 > QWord(Ms);
+end;
+
+procedure Type_(const Txt: string);
+var i, k: Integer;
+begin
+  for i := 1 to Length(Txt) do
+  begin
+    S.Write(2, Ord(Txt[i]));
+    for k := 1 to TX_TICKS do S.Tick;
+  end;
+end;
+
+procedure TestModemCommands;
+var r: string;
+begin
+  SetUp(1, THayesModem.Create);
+  Check((RReg(0) and $08) = 0, 'modem: no carrier before dialling');
+  Type_('AT'#13);
+  r := Run(500, 'OK');
+  Check(Pos('AT'#13, r) = 1, 'modem: echoes what is typed');
+  Check(Pos(#13#10'OK'#13#10, r) > 0, 'modem: AT answers OK');
+  Type_('ATE0'#13);
+  r := Run(500, 'OK');
+  Type_('AT'#13);
+  r := Run(500, 'OK');
+  Check(r = #13#10'OK'#13#10, 'modem: ATE0 stops the echo');
+  Type_('ATDS me@mac;rm -rf x'#13);
+  r := Run(500, 'ERROR');
+  Check(Pos('ERROR', r) > 0, 'modem: a dial string with shell characters is refused');
+  Type_('ATQ0V1X4&C1'#13);
+  r := Run(500, 'OK');
+  Check(Pos('OK', r) > 0, 'modem: setup strings terminal programs send answer OK');
+  Type_('HELLO'#13);
+  r := Run(500, 'ERROR');
+  Check(Pos('ERROR', r) > 0, 'modem: a line without AT is an error');
+end;
+
+procedure TestModemTcp;
+var
+  lsock, csock: LongInt;
+  addr: TInetSockAddr;
+  len: TSockLen;
+  port: Word;
+  r: string;
+  buf: array[0..255] of Char;
+  n: Integer;
+  t0: QWord;
+begin
+  lsock := fpSocket(AF_INET, SOCK_STREAM, 0);
+  FillChar(addr, SizeOf(addr), 0);
+  addr.sin_family := AF_INET;
+  addr.sin_addr := StrToNetAddr('127.0.0.1');
+  addr.sin_port := 0;
+  fpBind(lsock, @addr, SizeOf(addr));
+  fpListen(lsock, 1);
+  len := SizeOf(addr);
+  fpGetSockName(lsock, @addr, @len);
+  port := NToHs(addr.sin_port);
+
+  SetUp(1, THayesModem.Create);
+  Type_('ATDT 127.0.0.1:' + IntToStr(port) + #13);
+  r := Run(2000, 'CONNECT');
+  Check(Pos('CONNECT 9600', r) > 0, 'modem: ATDT host:port connects over TCP');
+  csock := fpAccept(lsock, nil, nil);
+  Check(csock >= 0, 'modem: the far end accepts the call');
+  Run(50);
+  Check((RReg(0) and $08) <> 0, 'modem: carrier (DCD) on while connected');
+
+  fpSend(csock, PChar(#255#251#1'login: '), 10, 0);
+  r := Run(2000, 'login: ');
+  Check(r = #255#251#1'login: ', 'modem: bytes from the far end arrive unchanged (telnet IAC included)');
+
+  Type_('lisa'#13);
+  Run(100);
+  t0 := GetTickCount64;
+  r := '';
+  repeat
+    n := fpRecv(csock, @buf, SizeOf(buf), MSG_DONTWAIT);
+    if n > 0 then r := r + Copy(buf, 1, n);
+    S.Tick;
+  until (Length(r) >= 5) or (GetTickCount64 - t0 > 2000);
+  Check(r = 'lisa'#13, 'modem: bytes the Lisa sends reach the far end');
+
+  CloseSocket(csock);
+  r := Run(2000, 'NO CARRIER');
+  Check(Pos('NO CARRIER', r) > 0, 'modem: the far end hanging up gives NO CARRIER');
+  Check((RReg(0) and $08) = 0, 'modem: carrier off after the hang-up');
+
+  Type_('ATDT 127.0.0.1:1'#13);
+  r := Run(3000, 'NO CARRIER');
+  Check(Pos('NO CARRIER', r) > 0, 'modem: a refused connection gives NO CARRIER');
+  CloseSocket(lsock);
+end;
+
+procedure TestExec;
+var r: string;
+begin
+  SetUp(1, OpenSerialLink('exec:printf "hello from $TERM"'));
+  r := Run(3000, 'vt100');
+  Check(r = 'hello from vt100', 'exec: a command''s output arrives, with TERM=vt100');
+  Run(300);
+  Check((RReg(0) and $08) = 0, 'exec: carrier off when the command has exited');
+
+  SetUp(1, OpenSerialLink('exec:cat'));
+  Type_('abc'#13);
+  r := Run(3000, 'abc'#13#10'abc'#13#10);
+  Check(Pos('abc'#13#10'abc'#13#10, r) = 1, 'exec: a pseudo-terminal echoes and cat answers, CR to CR LF');
+end;
+
+procedure TestLoopAndInterrupts;
+var r: string; i, k: Integer; ok: Boolean;
+begin
+  SetUp(1, OpenSerialLink('loop'));
+  Type_('xyz');
+  r := Run(100, 'xyz');
+  Check(r = 'xyz', 'loop: what is sent comes back');
+
+  { Receive interrupt on port B: the modified vector's status 010. }
+  S.Write(2, Ord('q'));
+  for i := 1 to TX_TICKS + RX_TICKS + POLL_TICKS + 10 do S.Tick;
+  Check(S.Irq, 'interrupt: a received byte raises the SCC''s interrupt');
+  Check(((RReg(2) shr 1) and 7) = 2, 'interrupt: RR2 through B shows channel B receive');
+  Check((RReg(3, 1) and $04) <> 0, 'interrupt: RR3 shows channel B receive pending');
+  S.Read(2);
+  Check(not S.Irq or ((RReg(2) shr 1) and 7 = 0), 'interrupt: reading the byte clears it');
+  WReg(0, $28);   { reset Tx int pending }
+
+  { Zero count: the OS's RESTORE asks for one when an interrupt was lost. }
+  SetUp(1, nil);
+  WReg(15, $A2);
+  for i := 1 to ZC_TICKS + 1 do S.Tick;
+  Check(S.Irq and (((RReg(2) shr 1) and 7) = 1), 'zero count: an external/status interrupt on B');
+  WReg(15, $A0);
+  S.Write(0, $10);   { reset ext/status interrupts }
+  Check(not S.Irq, 'zero count: WR0 reset ext/status clears it');
+
+  { No byte is lost when the next is written before the last is out. }
+  SetUp(1, OpenSerialLink('loop'));
+  S.Write(2, Ord('1')); S.Write(2, Ord('2'));
+  r := Run(100, '12');
+  Check(r = '12', 'transmit: a byte written over one in transit is still sent');
+
+  { The receiver off holds the bytes back. }
+  SetUp(1, OpenSerialLink('loop'));
+  WReg(3, $C0);
+  Type_('k');
+  r := Run(50);
+  Check(r = '', 'receive: nothing arrives with the receiver off');
+  WReg(3, $C1);
+  r := Run(50, 'k');
+  Check(r = 'k', 'receive: it arrives once the receiver is on');
+  { DTR off (the driver's type-ahead buffer full) holds them too. }
+  WReg(5, $6A);
+  Type_('m');
+  r := Run(50);
+  Check(r = '', 'receive: nothing arrives while DTR is off');
+  WReg(5, $EA);
+  r := Run(50, 'm');
+  Check(r = 'm', 'receive: it arrives when DTR is back on');
+
+  { Local loopback, as the boot ROM's self-test uses it (RM248.S LPTEST):
+    the bytes come straight back and the modem neither gets them nor
+    echoes them in. }
+  SetUp(1, OpenSerialLink('modem'));
+  WReg(14, $13);
+  r := '';
+  for k := 0 to 255 do
+  begin
+    S.Write(2, k);
+    for i := 1 to TX_TICKS do S.Tick;
+    if (RReg(0) and 1) <> 0 then r := r + Chr(S.Read(2));
+  end;
+  ok := Length(r) = 256;
+  for k := 1 to Length(r) do if Ord(r[k]) <> k - 1 then ok := False;
+  Check(ok, 'loopback: the 256 bytes of the ROM''s test come back in order');
+  WReg(14, $03);
+  r := Run(300);
+  Check(r = '', 'loopback: the modem got none of them (nothing echoed afterwards)');
+end;
+
+begin
+  S := nil;
+  TestModemCommands;
+  TestModemTcp;
+  TestExec;
+  TestLoopAndInterrupts;
+  S.Free;
+  if Failures = 0 then WriteLn('scclinktest: all passed')
+  else WriteLn('scclinktest: ', Failures, ' failed');
+  if Failures > 0 then Halt(1);
+end.

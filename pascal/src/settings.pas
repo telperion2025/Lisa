@@ -41,7 +41,7 @@ type
   end;
 
 const
-  SETTING_COUNT = 23;
+  SETTING_COUNT = 25;
   SETTING_DEFS: array[0..SETTING_COUNT - 1] of TSettingDef = (
     (Key: 'model'; Title: 'Model'; Default: 'default';
      Choices: 'default|lisa1|2/5|2/10|macxl'; Kind: skChoice; Restart: True),
@@ -79,6 +79,10 @@ const
      Choices: '0|10|20|30|40|50|60|70|80|90|100'; Kind: skChoice; Restart: False),
     (Key: 'printer'; Title: 'Printer file'; Default: '';
      Choices: ''; Kind: skPath; Restart: True),
+    (Key: 'port-a'; Title: 'Serial port A'; Default: '';
+     Choices: ''; Kind: skText; Restart: True),
+    (Key: 'port-b'; Title: 'Serial port B'; Default: '';
+     Choices: ''; Kind: skText; Restart: True),
     (Key: 'clock'; Title: 'Clock'; Default: 'host';
      Choices: ''; Kind: skText; Restart: True),
     (Key: 'keyboard'; Title: 'Keyboard'; Default: 'us';
@@ -170,6 +174,12 @@ begin
       begin
         if not TryStrToInt64(Value, n) or (n < 0) or (n > 99999999) then
           Result := 'serial-number must be 0-99999999, not "' + Value + '"';
+      end
+      else if (d.Key = 'port-a') or (d.Key = 'port-b') then
+      begin
+        if (Value <> '') and (Value <> 'modem') and (Value <> 'loop') and
+           (Copy(Value, 1, 4) <> 'tcp:') and (Copy(Value, 1, 5) <> 'exec:') then
+          Result := d.Key + ' must be empty, modem, tcp:HOST:PORT, exec:COMMAND or loop, not "' + Value + '"';
       end;
     skPath: ;
   end;
@@ -325,6 +335,8 @@ begin
       skChoice: note := StringReplace(d.Choices, '|', ', ', [rfReplaceAll]);
       skPath: note := 'a file; empty for none';
       skText: if d.Key = 'clock' then note := 'host, fixed or YYYY-MM-DD[THH:MM]'
+              else if Copy(d.Key, 1, 5) = 'port-' then
+                note := 'empty, modem, tcp:HOST:PORT, exec:COMMAND or loop'
               else note := '0-99999999';
     end;
     L.Add(Format('# %s: %s', [d.Title, note]));
