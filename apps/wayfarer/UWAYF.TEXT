@@ -1,8 +1,9 @@
 { UWayf: Wayfarer, a graphical web browser on the Lisa ToolKit.  The Lisa
   talks through a serial port (a modem that dials, or a cable) to a helper
   on the host computer, scripts/wayfarer-helper.py, which fetches pages over
-  HTTPS and boils them down to styled text, links and one-bit pictures.
-  Wayfarer lays them out and draws them.  Copyright (c) 2026 telperion2025.
+  HTTPS and boils them down to styled text, links and one-bit pictures,
+  and plays videos (YouTube's too) as one-bit frames, sending only the
+  rows that change.  Wayfarer lays them out and draws them.  Copyright (c) 2026 telperion2025.
   MIT licence (see LICENSE). }
 
 UNIT UWayf;
@@ -46,6 +47,7 @@ CONST
     wfStop      = 4203;
     wfHome      = 4204;
     wfPicts     = 4211;
+    wfBig       = 4212;
     {Connection menu}
     wfPortB     = 4221;
     wfPortA     = 4222;
@@ -102,6 +104,7 @@ TYPE
        {PROCEDURE  TWfView. Draw;}
        {PROCEDURE  TWfView. MousePress(mouseLPt: LPoint);}
         PROCEDURE {TWfView.}DrawItems(i1, i2: INTEGER);
+        PROCEDURE {TWfView.}DrawBand(i, r1, r2: INTEGER);
         FUNCTION  {TWfView.}LinkAt(lp: LPoint): INTEGER;
         END;
 
@@ -126,6 +129,7 @@ TYPE
         portA:      BOOLEAN;
         dial:       BOOLEAN;        {dial the helper with ATDT, or a cable}
         showPics:   BOOLEAN;
+        bigPics:    BOOLEAN;        {large pictures and video: for a turbo link}
         conn:       INTEGER;        {0 no call, 1 waiting for the helper, 2 talking}
         connTime:   LONGINT;
         pending:    STRING[220];    {a request waiting for the call}
@@ -153,6 +157,12 @@ TYPE
         picOff:     INTEGER;        {where its bits go, or -1: no room}
         nLinks:     INTEGER;
         nPics:      INTEGER;
+        {a video: its screen is a picture item, frames change its rows}
+        vidItem:    INTEGER;        {the screen's item, or -1}
+        vidRows:    INTEGER;        {rows of the frame still to come}
+        vidLo:      INTEGER;        {the rows the frame changed}
+        vidHi:      INTEGER;
+        playing:    BOOLEAN;
         FUNCTION  {TWfWindow.}CREATE(object: TObject; heap: THeap; itsWmgrID: TWindowID): TWfWindow;
        {PROCEDURE  TWfWindow. BlankStationery;}
        {FUNCTION   TWfWindow. CanDoCommand(cmdNumber: TCmdNumber; VAR checkIt: BOOLEAN): BOOLEAN;}
@@ -174,6 +184,7 @@ TYPE
         PROCEDURE {TWfWindow.}AddItem(k, ix, iy, iw, io, il: INTEGER);
         PROCEDURE {TWfWindow.}StartPict(pw, ph: INTEGER);
         PROCEDURE {TWfWindow.}PictRow(VAR s: S255);
+        PROCEDURE {TWfWindow.}VidRow(VAR s: S255);
         END;
 
     {Always the selection: it takes the keys, for the address bar}

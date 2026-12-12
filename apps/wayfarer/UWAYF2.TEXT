@@ -103,6 +103,55 @@ BEGIN
 END;
 
 
+{Decode the row in s from position first (six bits a character, from 0,
+ character 48, to 63, character 111) into rb bytes at p in the pictures'
+ bits; what the row leaves out is white}
+PROCEDURE DecodeRow(pics: TWfBits; VAR s: S255; first, p, rb: INTEGER);
+    VAR i, n, bi, v0, v1, v2, v3: INTEGER;
+
+    FUNCTION Six(j: INTEGER): INTEGER;
+        VAR v: INTEGER;
+    BEGIN
+        IF j > n THEN Six := 0
+        ELSE
+            BEGIN
+            v := ORD(s[j]) - 48;
+            IF (v < 0) OR (v > 63) THEN v := 0;
+            Six := v;
+            END;
+    END;
+
+    PROCEDURE Put(b: INTEGER);
+    BEGIN
+        IF bi < rb THEN
+            pics.bits[p + bi] := b;
+        bi := bi + 1;
+    END;
+
+BEGIN
+    n := LENGTH(s);
+    bi := 0;
+    IF first <= n THEN
+        IF s[first] <> '-' THEN
+            BEGIN
+            i := first;
+            WHILE (i <= n) AND (bi < rb) DO
+                BEGIN
+                v0 := Six(i);
+                v1 := Six(i + 1);
+                v2 := Six(i + 2);
+                v3 := Six(i + 3);
+                Put(v0 * 4 + v1 DIV 16);
+                Put((v1 MOD 16) * 16 + v2 DIV 4);
+                Put((v2 MOD 4) * 64 + v3);
+                i := i + 4;
+                END;
+            END;
+    WHILE bi < rb DO
+        Put(0);
+END;
+
+
 {---------------------------------------------------------------- the serial port}
 
 PROCEDURE PortCtl(code: INTEGER; d0, d1, d2: LONGINT);
@@ -359,6 +408,25 @@ METHODS OF TWfView;
         TextFace(oldFace);
     END;
 
+
+    {Draw rows r1 to r2 of picture item i: a video frame's changes}
+    PROCEDURE {TWfView.}DrawBand{(i, r1, r2: INTEGER)};
+        VAR pg:     TWfPage;
+            lr:     LRect;
+            src:    Rect;
+            dst:    Rect;
+            bm:     BitMap;
+    BEGIN
+        pg := SELF.page;
+        bm.baseAddr := POINTER(ORD(BitsOf(SELF.pics)) + pg.off[i]);
+        bm.rowBytes := ((pg.w[i] + 15) DIV 16) * 2;
+        SetRect(bm.bounds, 0, 0, pg.w[i], pg.len[i]);
+        SetRect(src, 0, r1, pg.w[i], r2 + 1);
+        SetLRect(lr, pg.x[i], pg.y[i] + r1, pg.x[i] + pg.w[i], pg.y[i] + r2 + 1);
+        thePad.LRectToRect(lr, dst);
+        CopyBits(bm, thePort^.portBits, src, dst, srcCopy, NIL);
+    END;
+
 END;
 
 
@@ -466,6 +534,10 @@ METHODS OF TWfWindow;
         SELF.portA := FALSE;
         SELF.dial := TRUE;
         SELF.showPics := TRUE;
+        SELF.bigPics := FALSE;
+        SELF.vidItem := -1;
+        SELF.vidRows := 0;
+        SELF.playing := FALSE;
         SELF.conn := 0;
         SELF.connTime := 0;
         SELF.pending := '';
@@ -516,7 +588,9 @@ METHODS OF TWfWindow;
         Feed('p');
         Feed('xand start the Lisa with a modem on serial port B (lisarun --port-b modem). In Preferences, connect a Serial Cable to Serial B. Wayfarer dials the helper at 127.0.0.1:8023 itself.');
         Feed('p');
-        Feed('xThe Browse menu goes back, reloads and turns pictures on and off; the Connection menu picks the serial port.');
+        Feed('xA YouTube address (or yt and words to search YouTube for) shows the video''s page; click Play to watch it here, with the sound on the host computer.');
+        Feed('p');
+        Feed('xThe Browse menu goes back, reloads and turns pictures on and off. Large Pictures and Video suits lisarun --serial-speed turbo, which is faster than any real Lisa.');
         Feed('e');
         SELF.addr := '';
         SELF.addrNew := FALSE;
@@ -632,7 +706,7 @@ METHODS OF TWfWindow;
         portOpen := TRUE;
         PortCtl(1, 0, 0, 0);            {8 bits, no parity, bit 7 kept}
         PortCtl(11, 0, 0, 0);           {no output handshake}
-        PortCtl(5, 9600, 0, 0);         {9600 baud}
+        PortCtl(5, 57600, 0, 0);        {57600 baud, the fastest port B goes}
         PortCtl(6, 1, 0, 0);            {reads do not wait}
         PortCtl(7, 0, 0, 0);            {DTR off while the type-ahead is full}
         PortCtl(9, 2048, 256, 1792);    {2K of type-ahead}
@@ -660,7 +734,7 @@ METHODS OF TWfWindow;
 
     {Ask the helper for something: call it first if need be}
     PROCEDURE {TWfWindow.}Request{(s: S255)};
-        VAR t: S255;
+        VAR t, u: S255;
     BEGIN
         IF NOT portOpen THEN
             SELF.OpenLine;
@@ -669,7 +743,9 @@ METHODS OF TWfWindow;
             IF SELF.conn = 2 THEN
                 BEGIN
                 IF SELF.showPics THEN t := '1' ELSE t := '0';
-                SELF.SendLine(CONCAT('OPT w=544 img=', t, ' bits=28000'));
+                IF SELF.bigPics THEN u := '1' ELSE u := '0';
+                SELF.SendLine(CONCAT('OPT w=544 img=', t, ' bits=28000 big=', u));
+                SELF.playing := FALSE;
                 SELF.SendLine(s);
                 SELF.pending := '';
                 SELF.Say('Asking the helper...');
@@ -757,6 +833,9 @@ METHODS OF TWfWindow;
         SELF.picRows := 0;
         SELF.nLinks := 0;
         SELF.nPics := 0;
+        SELF.vidItem := -1;
+        SELF.vidRows := 0;
+        SELF.playing := FALSE;
         SELF.title := '';
         IF SELF.pView <> NIL THEN
             BEGIN
@@ -943,65 +1022,61 @@ METHODS OF TWfWindow;
     {A row of a picture: - is white, ! the same as the row above, else six
      bits a character, from 0 (character 48) to 63 (character 111)}
     PROCEDURE {TWfWindow.}PictRow{(VAR s: S255)};
-        VAR p, q, rb, i, n, bi, v0, v1, v2, v3: INTEGER;
+        VAR p, q, rb, i: INTEGER;
             pics: TWfBits;
-
-        FUNCTION Six(j: INTEGER): INTEGER;
-            VAR v: INTEGER;
-        BEGIN
-            IF j > n THEN Six := 0
-            ELSE
-                BEGIN
-                v := ORD(s[j]) - 48;
-                IF (v < 0) OR (v > 63) THEN v := 0;
-                Six := v;
-                END;
-        END;
-
-        PROCEDURE Put(b: INTEGER);
-        BEGIN
-            IF bi < rb THEN
-                pics.bits[p + bi] := b;
-            bi := bi + 1;
-        END;
-
     BEGIN
         pics := SELF.pics;
         rb := SELF.picRB;
-        n := LENGTH(s);
         IF SELF.picOff >= 0 THEN
             BEGIN
             p := SELF.picOff + SELF.picRow * rb;
-            bi := 0;
-            IF (n = 1) AND (s[1] = '!') AND (SELF.picRow > 0) THEN
+            IF (s = '!') AND (SELF.picRow > 0) THEN
                 BEGIN
                 q := p - rb;
                 FOR i := 0 TO rb - 1 DO
                     pics.bits[p + i] := pics.bits[q + i];
-                bi := rb;
                 END
-            ELSE IF (n >= 1) AND (s[1] <> '-') AND (s[1] <> '!') THEN
-                BEGIN
-                i := 1;
-                WHILE (i <= n) AND (bi < rb) DO
-                    BEGIN
-                    v0 := Six(i);
-                    v1 := Six(i + 1);
-                    v2 := Six(i + 2);
-                    v3 := Six(i + 3);
-                    Put(v0 * 4 + v1 DIV 16);
-                    Put((v1 MOD 16) * 16 + v2 DIV 4);
-                    Put((v2 MOD 4) * 64 + v3);
-                    i := i + 4;
-                    END;
-                END;
-            WHILE bi < rb DO
-                Put(0);
+            ELSE
+                DecodeRow(pics, s, 1, p, rb);
             END;
         SELF.picRow := SELF.picRow + 1;
         SELF.picRows := SELF.picRows - 1;
         IF SELF.picRows = 0 THEN
             SELF.lineFirst := SELF.page.nItems;
+    END;
+
+
+    {A row of a video frame: its number, a colon, then the row as PictRow
+     has it.  After the frame's last row, draw the rows it changed and tell
+     the helper, which sends the next frame only then.}
+    PROCEDURE {TWfWindow.}VidRow{(VAR s: S255)};
+        VAR r, c, i, rb, n: INTEGER;
+
+        PROCEDURE DrawIt;
+        BEGIN
+            SELF.pView.DrawBand(i, SELF.vidLo, SELF.vidHi);
+        END;
+
+    BEGIN
+        i := SELF.vidItem;
+        r := NumVal(s, 1);
+        c := POS(':', s);
+        IF (i >= 0) AND (c > 0) THEN
+            IF r < SELF.page.len[i] THEN
+                BEGIN
+                rb := ((SELF.page.w[i] + 15) DIV 16) * 2;
+                DecodeRow(SELF.pics, s, c + 1, SELF.page.off[i] + r * rb, rb);
+                IF r < SELF.vidLo THEN SELF.vidLo := r;
+                IF r > SELF.vidHi THEN SELF.vidHi := r;
+                END;
+        n := SELF.vidRows - 1;
+        SELF.vidRows := n;
+        IF n = 0 THEN
+            BEGIN
+            IF (i >= 0) AND (SELF.vidLo <= SELF.vidHi) AND (SELF.pView <> NIL) THEN
+                SELF.pView.panel.OnAllPadsDo(DrawIt);
+            SELF.SendLine('K');
+            END;
     END;
 
 
@@ -1025,6 +1100,8 @@ METHODS OF TWfWindow;
                 SELF.Say('The call has ended. Pressing Return calls again.');
             SELF.conn := 0;
             SELF.picRows := 0;
+            SELF.vidRows := 0;
+            SELF.playing := FALSE;
             IF SELF.busy THEN
                 BEGIN
                 SELF.EndLine;
@@ -1032,6 +1109,8 @@ METHODS OF TWfWindow;
                 SELF.ShowNew;
                 END;
             END
+        ELSE IF SELF.vidRows > 0 THEN
+            SELF.VidRow(s)
         ELSE IF SELF.picRows > 0 THEN
             SELF.PictRow(s)
         ELSE IF n > 0 THEN
@@ -1120,6 +1199,37 @@ METHODS OF TWfWindow;
                             IF i > 0 THEN
                                 SELF.StartPict(m, NumVal(s, i + 1));
                             END;
+                'v':    IF SELF.busy THEN
+                            BEGIN
+                            {a video's screen: a picture with no rows yet, white}
+                            m := NumVal(s, 2);
+                            i := POS(',', s);
+                            IF i > 0 THEN
+                                BEGIN
+                                SELF.StartPict(m, NumVal(s, i + 1));
+                                IF SELF.picOff >= 0 THEN
+                                    BEGIN
+                                    FOR m := 0 TO SELF.picRB * SELF.picRows - 1 DO
+                                        SELF.pics.bits[SELF.picOff + m] := 0;
+                                    m := SELF.page.nItems - 1;
+                                    SELF.vidItem := m;
+                                    END;
+                                SELF.picRows := 0;
+                                SELF.lineFirst := SELF.page.nItems;
+                                END;
+                            END;
+                'f':    BEGIN
+                        m := NumVal(s, 2);
+                        SELF.vidRows := m;
+                        SELF.vidLo := 9999;
+                        SELF.vidHi := -1;
+                        IF NOT SELF.busy THEN SELF.playing := TRUE;
+                        IF m = 0 THEN SELF.SendLine('K');
+                        END;
+                'F':    BEGIN
+                        SELF.playing := FALSE;
+                        SELF.Say(t);
+                        END;
                 'E':    IF s = 'ERROR' THEN
                             BEGIN
                             SELF.conn := 0;
@@ -1188,7 +1298,8 @@ METHODS OF TWfWindow;
         CASE cmdNumber OF
             wfBack, wfReload, wfHome:
                         CanDoCommand := SELF.page <> NIL;
-            wfStop:     CanDoCommand := SELF.busy;
+            wfStop:     CanDoCommand := SELF.busy OR SELF.playing;
+            wfBig:      BEGIN checkIt := SELF.bigPics; CanDoCommand := TRUE; END;
             wfPicts:    BEGIN checkIt := SELF.showPics; CanDoCommand := TRUE; END;
             wfPortB:    BEGIN checkIt := NOT SELF.portA; CanDoCommand := TRUE; END;
             wfPortA:    BEGIN checkIt := SELF.portA; CanDoCommand := TRUE; END;
@@ -1213,10 +1324,12 @@ METHODS OF TWfWindow;
                         SELF.EndLine;
                         SELF.busy := FALSE;
                         SELF.picRows := 0;
+                        SELF.playing := FALSE;
                         SELF.ShowNew;
                         SELF.Say('Stopped.');
                         END;
             wfPicts:    SELF.showPics := NOT SELF.showPics;
+            wfBig:      SELF.bigPics := NOT SELF.bigPics;
             wfPortB, wfPortA:
                         IF SELF.portA <> (cmdNumber = wfPortA) THEN
                             BEGIN

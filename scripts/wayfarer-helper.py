@@ -62,8 +62,13 @@ import html
 import html.parser
 import io
 import re
+import json
+import os
 import select
+import shutil
 import socket
+import subprocess
+import tempfile
 import sys
 import threading
 import time
@@ -82,6 +87,10 @@ PAGE_W = 544                 # the widest picture, in Lisa pixels
 TEXT_BUDGET = 10500          # characters of text (the Lisa keeps 12,000)
 ITEM_BUDGET = 700            # style and link changes plus lines, roughly (the Lisa keeps 1,000)
 PIC_BUDGET = 28000           # bytes of picture (the Lisa's own room)
+SMALL_W = 320                # pictures at a real Lisa's speed: smaller, and fewer bytes
+SMALL_BUDGET = 12000
+VIDEO_W = (224, 448)         # the video screen's width: small, large (turbo)
+VIDEO_FPS = 12               # frames taken from the video a second (most are skipped)
 MAX_FETCH = 3 * 1024 * 1024
 MAX_PICS = 12
 USER_AGENT = 'Mozilla/5.0 (compatible; Wayfarer/1.0; Apple Lisa via wayfarer-helper)'
@@ -614,6 +623,9 @@ def decode_text(data, charset):
 
 def address_to_url(text):
     t = text.strip()
+    m = re.match(r'^(yt|youtube)(:\s*|\s+)(\S.*)$', t, re.I)
+    if m and not re.match(r'^youtube\.', t, re.I):
+        return 'yt:' + m.group(3)
     if re.match(r'^[a-zA-Z][a-zA-Z0-9+.-]*://', t):
         return t
     if ' ' not in t and re.match(r'^[^\s/]+\.[a-zA-Z]{2,}(:\d+)?(/.*)?$', t):
@@ -635,6 +647,8 @@ class Session:
         self.width = PAGE_W
         self.images = True
         self.bits = PIC_BUDGET
+        self.big = bool(getattr(args, 'turbo', False))
+        self.video = None           # (url, w, h, info) of the video page shown
         self.inbuf = b''
         self.sent = 0
         self.t0 = time.time()
@@ -727,13 +741,19 @@ class Session:
                     self.images = v != '0'
                 elif k == 'bits' and v.isdigit():
                     self.bits = min(PIC_BUDGET, int(v))
+                elif k == 'big':
+                    self.big = v != '0'
         elif word == 'GET':
             if rest.strip():
                 self.show(address_to_url(rest))
         elif word == 'LINK':
             n = int(rest) if rest.strip().isdigit() else 0
             if 1 <= n <= len(self.links):
-                self.show(self.links[n - 1])
+                target = self.links[n - 1]
+                if target.startswith('play:'):
+                    self.play(target[5:])
+                else:
+                    self.show(target)
             else:
                 self.message('There is no link %s on this page.' % rest.strip())
         elif word == 'BACK':
@@ -747,8 +767,8 @@ class Session:
                 self.show(self.history.pop())
         elif word == 'HOME':
             self.show('about:home')
-        elif word == 'STOP':
-            pass
+        elif word in ('STOP', 'K'):
+            pass                    # a stop or a frame's acknowledgement after the fact
         elif word == 'BYE':
             self.closed = True
         else:
@@ -756,6 +776,8 @@ class Session:
 
     # -------------------------------------------------- a page
     def show(self, url):
+        if url.startswith(('yt:', 'youtube:')) or is_youtube(url) or is_video_file(url):
+            return self.video_page(url)
         self.message('Fetching %s' % url)
         try:
             if url == 'about:home':
@@ -777,6 +799,9 @@ class Session:
         looks_html = data[:300].lstrip().lower().startswith((b'<!doctype html', b'<html'))
         if ctype in ('text/html', 'application/xhtml+xml') or looks_html:
             w = simplify(decode_text(data[:MAX_FETCH], charset), final)
+        elif ctype.startswith('video/'):
+            self.history.pop()
+            return self.video_page(final)
         elif ctype.startswith('image/'):
             w = PageWriter(final)
             w.picture(final, 'picture')
@@ -799,7 +824,8 @@ class Session:
         self.send_line('b' + to_ascii(url)[:200])
         if w.title:
             self.send_line('t' + w.title)
-        room = self.bits
+        room = self.bits if self.big else min(self.bits, SMALL_BUDGET)
+        width = self.width if self.big else min(self.width, SMALL_W)
         npics = 0
         pre = getattr(self, 'prefetched', {})
         self.prefetched = {}
@@ -817,7 +843,7 @@ class Session:
                     else:
                         self.message('Fetching a picture')
                         data = fetch(src, 2 * 1024 * 1024)[2]
-                    lines, used = picture_lines(data, self.width, room)
+                    lines, used = picture_lines(data, width, room)
                 except StopPage:
                     raise
                 except Exception:
@@ -837,6 +863,246 @@ class Session:
             summary += ', %d picture%s' % (npics, '' if npics == 1 else 's')
         self.send_line('e' + summary)
 
+    # -------------------------------------------------- video
+    def send_raw(self, lines):
+        data = ''.join(l + '\n' for l in lines).encode('ascii', 'replace')
+        self.conn.sendall(data)
+
+    def next_command(self, timeout):
+        """A line the Lisa sent, waiting up to timeout seconds, or None"""
+        end = time.time() + timeout
+        while True:
+            m = re.search(rb'[\r\n]', self.inbuf)
+            if m:
+                line = self.inbuf[:m.start()].decode('latin-1').strip()
+                self.inbuf = self.inbuf[m.end():]
+                if line:
+                    return line
+                continue
+            left = end - time.time()
+            if left <= 0:
+                return None
+            r, _, _ = select.select([self.conn], [], [], left)
+            if not r:
+                return None
+            d = self.conn.recv(1024)
+            if not d:
+                self.closed = True
+                return 'BYE'
+            self.inbuf += d
+
+    def video_page(self, url):
+        """A video's page: its title, a screen showing its thumbnail, a Play
+        link and its description"""
+        search = None
+        if url.startswith(('yt:', 'youtube:')):
+            search = url.split(':', 1)[1]
+        elif is_youtube(url) and urllib.parse.urlparse(url).path.startswith('/results'):
+            search = urllib.parse.parse_qs(urllib.parse.urlparse(url).query).get('search_query', [''])[0]
+        if search is not None:
+            return self.video_search(search)
+        self.message('Looking the video up')
+        info = video_info(url)
+        self.history.append(url)
+        w, h = screen_size(info, self.big)
+        title = to_ascii(info.get('title') or 'Video')[:80]
+        self.video = (url, w, h, info)
+        self.links = ['play:' + url]
+        lines = ['b' + to_ascii(url)[:200], 't' + title, 's4', 'x' + title, 'p', 's0']
+        facts = [to_ascii(info.get('uploader') or info.get('channel') or '')]
+        facts.append(fmt_duration(info.get('duration')))
+        if info.get('view_count'):
+            facts.append('{:,} views'.format(info['view_count']))
+        facts = [f for f in facts if f]
+        if facts:
+            lines += ['x' + ' - '.join(facts)[:200], 'p']
+        lines += ['s1', 'a1', 'xPlay', 'a0', 's0']
+        if not tool('ffmpeg'):
+            lines.append('x  (the helper needs ffmpeg to play videos: brew install ffmpeg)')
+        elif is_youtube(url) and not yt_dlp_cmd():
+            lines.append('x  (the helper needs yt-dlp for YouTube: pip3 install yt-dlp)')
+        elif self.args_audio():
+            lines.append('x  - the sound plays on the computer the helper runs on.')
+        else:
+            lines.append('x  - without sound.')
+        lines += ['p', 'v%d,%d' % (w, h)]
+        desc = to_ascii(info.get('description') or '')[:1500]
+        if desc:
+            lines += ['r']
+            for i, para in enumerate(desc.split('\n')):
+                if i:
+                    lines.append('n')
+                while para:
+                    lines.append('x' + para[:200])
+                    para = para[200:]
+        self.send_lines_paced(lines)
+        # the thumbnail on the screen
+        shown = [bytes(((w + 15) // 16) * 2)] * h
+        self.shown = shown
+        thumb = info.get('thumbnail')
+        if not thumb and info.get('thumbnails'):
+            thumb = info['thumbnails'][-1].get('url')
+        if not thumb and self.images and tool('ffmpeg') and not is_youtube(url):
+            # a video file: its frame at one second is its thumbnail
+            try:
+                src = self.media_source(url)
+                r = subprocess.run(['ffmpeg', '-loglevel', 'error', '-nostdin', '-ss', '1', '-i', src,
+                                    '-frames:v', '1', '-f', 'image2', '-c:v', 'png', 'pipe:1'],
+                                   capture_output=True, timeout=60)
+                if r.returncode == 0 and r.stdout:
+                    thumb = 'data:image/png;base64,' + base64.b64encode(r.stdout).decode()
+            except Exception:
+                pass
+        if thumb and self.images:
+            try:
+                g = picture_gray(fetch(thumb, 2 * 1024 * 1024)[2], w, h)
+                if g:
+                    self.send_lines_paced(frame_lines(dither_rows(g, w, h), shown))
+            except StopPage:
+                raise
+            except Exception:
+                pass
+        self.send_line('e%s - click Play' % ('video' if not info.get('duration') else fmt_duration(info['duration'])))
+
+    def send_lines_paced(self, lines):
+        for l in lines:
+            self.send_line(l)
+
+    def args_audio(self):
+        return not getattr(self.args, 'no_audio', False) and bool(tool('ffplay'))
+
+    def video_search(self, words):
+        """YouTube search results, through yt-dlp"""
+        ytd = yt_dlp_cmd()
+        self.history.append('yt:' + words)
+        if not ytd:
+            return self.error_page('yt:' + words, 'Searching YouTube needs yt-dlp on the helper\'s computer: pip3 install yt-dlp')
+        self.message('Searching YouTube')
+        try:
+            r = subprocess.run(ytd + ['-J', '--flat-playlist', '--no-warnings', 'ytsearch12:' + words],
+                               capture_output=True, timeout=90)
+            entries = json.loads(r.stdout).get('entries') or []
+        except Exception as e:
+            return self.error_page('yt:' + words, 'The YouTube search failed: %s' % e)
+        w = PageWriter('https://www.youtube.com/')
+        w.title = to_ascii('YouTube: ' + words)[:80]
+        w.style = HEAD2
+        w.text('YouTube: ' + words)
+        w.style = 0
+        w.brk('p')
+        for e in entries:
+            url = e.get('url') or ('https://www.youtube.com/watch?v=' + str(e.get('id')))
+            if not url.startswith('http'):
+                url = 'https://www.youtube.com/watch?v=' + url
+            w.link = w.add_link(url)
+            w.style = BOLD
+            w.text(e.get('title') or url)
+            w.style = 0
+            w.link = 0
+            facts = [e.get('channel') or e.get('uploader') or '', fmt_duration(e.get('duration'))]
+            facts = [f for f in facts if f]
+            if facts:
+                w.brk('n')
+                w.text(' - '.join(facts))
+            w.brk('p')
+        if not entries:
+            w.text('Nothing found.')
+        self.links = w.links
+        self.send_page('yt:' + words, w)
+
+    def media_source(self, url):
+        """The video as a file on this computer, for ffmpeg and ffplay:
+        downloaded with yt-dlp for YouTube, else fetched as it is"""
+        cache = getattr(self, 'cache', {})
+        self.cache = cache
+        if url in cache and os.path.exists(cache[url]):
+            return cache[url]
+        if not is_youtube(url):
+            self.send_raw(['mDownloading the video...'])
+            d = tempfile.mkdtemp(prefix='wayfarer-')
+            path = os.path.join(d, 'v' + os.path.splitext(urllib.parse.urlparse(url).path)[1][:6])
+            with open(path, 'wb') as out:
+                out.write(fetch(url, 500 * 1024 * 1024)[2])
+            cache[url] = path
+            return path
+        ytd = yt_dlp_cmd()
+        if not ytd:
+            raise RuntimeError('the helper needs yt-dlp for YouTube: pip3 install yt-dlp')
+        d = tempfile.mkdtemp(prefix='wayfarer-')
+        self.send_raw(['mDownloading the video (smallest size)...'])
+        r = subprocess.run(ytd + ['--no-playlist', '--no-warnings', '-q', '-f',
+                                  'worst[vcodec!=none][acodec!=none]/worst*[height>=144]/worst',
+                                  '-o', os.path.join(d, 'v.%(ext)s'), url],
+                           capture_output=True, timeout=900)
+        files = [f for f in os.listdir(d) if f.startswith('v.')]
+        if r.returncode != 0 or not files:
+            raise RuntimeError(to_ascii(r.stderr.decode(errors='replace').strip().split('\n')[-1])[:120]
+                               or 'yt-dlp could not download it')
+        cache[url] = os.path.join(d, files[0])
+        return cache[url]
+
+    def play(self, url):
+        """Frames to the Lisa's screen as fast as it takes them, each the one
+        due at that moment, the sound on this computer"""
+        if not self.video or self.video[0] != url:
+            self.video_page(url)
+        _, w, h, info = self.video
+        if not tool('ffmpeg'):
+            return self.send_raw(['mThe helper needs ffmpeg to play videos (brew install ffmpeg).'])
+        try:
+            src = self.media_source(url)
+        except Exception as e:
+            return self.send_raw(['m' + to_ascii('Cannot get the video: %s' % e)[:100]])
+        reader = FrameReader(src, w, h)
+        reader.start()
+        audio = None
+        if self.args_audio():
+            audio = subprocess.Popen(['ffplay', '-nodisp', '-autoexit', '-loglevel', 'quiet', src],
+                                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                     stderr=subprocess.DEVNULL)
+        shown = getattr(self, 'shown', None) or [bytes(((w + 15) // 16) * 2)] * h
+        self.shown = shown
+        self.send_raw(['mPlaying'])
+        t0 = time.time()
+        sent = 0
+        pending = None              # a command that ended the video
+        try:
+            last = -1
+            while True:
+                i = int((time.time() - t0) * VIDEO_FPS)
+                if i == last:
+                    # the Lisa is ahead of the video: wait for the next frame
+                    time.sleep((i + 1) / VIDEO_FPS - (time.time() - t0) + 0.001)
+                    continue
+                last = i
+                g = reader.get(i)
+                if g is None:
+                    break
+                lines = frame_lines(dither_rows(g, w, h), shown)
+                self.send_raw(lines)
+                sent += 1
+                # wait for the Lisa to draw it
+                while True:
+                    c = self.next_command(20)
+                    if c is None:
+                        raise StopVideo('the Lisa stopped answering')
+                    if c.upper() == 'K':
+                        break
+                    pending = c
+                    raise StopVideo('stopped')
+            secs = time.time() - t0
+            self.send_raw(['FThe end: %d frames in %d seconds.' % (sent, secs)])
+        except StopVideo as e:
+            self.send_raw(['FVideo %s after %d frames.' % (e, sent)])
+        finally:
+            reader.stop()
+            if audio:
+                audio.kill()
+            self.log('video: %d frames drawn, %.1f a second' % (sent, sent / max(0.1, time.time() - t0)))
+        if pending and pending.upper() not in ('STOP', 'K'):
+            self.log('< ' + pending)
+            self.command(pending)
+
     def error_page(self, url, text):
         self.links = []
         self.send_line('b' + to_ascii(url)[:200])
@@ -846,6 +1112,210 @@ class Session:
         self.send_line('p')
         self.send_line('x' + to_ascii(text)[:200])
         self.send_line('e' + to_ascii(text)[:80])
+
+
+# ------------------------------------------------------------------ video
+
+def is_youtube(url):
+    p = urllib.parse.urlparse(url)
+    host = p.netloc.lower().split(':')[0]
+    if host in ('youtu.be', 'www.youtu.be'):
+        return True
+    if host.endswith('youtube.com') or host.endswith('youtube-nocookie.com'):
+        return p.path.startswith(('/watch', '/shorts/', '/embed/', '/live/', '/results'))
+    return False
+
+
+def is_video_file(url):
+    path = urllib.parse.urlparse(url).path.lower()
+    return path.endswith(('.mp4', '.m4v', '.webm', '.mov', '.mkv', '.avi', '.ogv', '.mpg', '.mpeg'))
+
+
+def tool(name):
+    return shutil.which(name)
+
+
+def yt_dlp_cmd():
+    if tool('yt-dlp'):
+        return ['yt-dlp']
+    try:
+        import yt_dlp  # noqa: F401
+        return [sys.executable, '-m', 'yt_dlp']
+    except ImportError:
+        return None
+
+
+def video_info(url):
+    """A dict with title, uploader, duration, view_count, description,
+    thumbnail, width, height (what is known), or {} """
+    if url.startswith(('yt:', 'youtube:')):
+        return {}
+    ytd = yt_dlp_cmd()
+    if ytd and (is_youtube(url) or not is_video_file(url)):
+        try:
+            r = subprocess.run(ytd + ['-J', '--no-playlist', '--no-warnings', url],
+                               capture_output=True, timeout=90)
+            if r.returncode == 0:
+                return json.loads(r.stdout)
+        except Exception:
+            pass
+    if is_youtube(url):
+        try:
+            data = fetch('https://www.youtube.com/oembed?format=json&url=' +
+                         urllib.parse.quote(url, safe=''), 100000)[2]
+            j = json.loads(data)
+            return {'title': j.get('title'), 'uploader': j.get('author_name'),
+                    'thumbnail': j.get('thumbnail_url'), 'width': j.get('width'),
+                    'height': j.get('height')}
+        except Exception:
+            return {}
+    if tool('ffprobe'):
+        try:
+            r = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries',
+                                'stream=width,height:format=duration', '-of', 'json', url],
+                               capture_output=True, timeout=30)
+            j = json.loads(r.stdout)
+            st = (j.get('streams') or [{}])[0]
+            return {'title': urllib.parse.unquote(urllib.parse.urlparse(url).path.rsplit('/', 1)[-1]),
+                    'width': st.get('width'), 'height': st.get('height'),
+                    'duration': float(j.get('format', {}).get('duration', 0) or 0)}
+        except Exception:
+            pass
+    return {'title': url.rsplit('/', 1)[-1]}
+
+
+def screen_size(info, big):
+    """The video screen in Lisa pixels: even rows of bytes, tall pixels"""
+    w = VIDEO_W[1 if big else 0]
+    sw, sh = info.get('width') or 16, info.get('height') or 9
+    h = max(16, min(300, round(w * sh / sw * 2 / 3)))
+    return w, h
+
+
+BAYER4 = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
+
+
+def dither_rows(gray, w, h):
+    """Rows of a w x h grey frame (bytes, 0 black) as QuickDraw bit rows (1
+    black), dithered with a 4 x 4 Bayer matrix: still pictures stay still
+    from frame to frame, so fewer rows change than with error diffusion."""
+    rb = ((w + 15) // 16) * 2
+    thr = [[(BAYER4[y][x] * 16 + 8) for x in range(4)] for y in range(4)]
+    rows = []
+    for y in range(h):
+        t = thr[y & 3]
+        line = gray[y * w:(y + 1) * w]
+        row = bytearray(rb)
+        for x0 in range(0, w, 8):
+            b = 0
+            for k in range(8):
+                x = x0 + k
+                if x < w and line[x] <= t[x & 3]:
+                    b |= 0x80 >> k
+            row[x0 >> 3] = b
+        rows.append(bytes(row))
+    return rows
+
+
+def frame_lines(rows, shown):
+    """The protocol lines that turn the Lisa's screen (shown) into rows:
+    f<n>, then n lines <row>:<data>. Updates shown."""
+    out = []
+    for y, row in enumerate(rows):
+        if shown[y] != row:
+            out.append('%d:%s' % (y, encode_row(row)))
+            shown[y] = row
+    return ['f%d' % len(out)] + out
+
+
+def picture_gray(data, w, h):
+    """A picture fitted (letterboxed) into w x h grey Lisa pixels"""
+    if Image is None:
+        return None
+    try:
+        im = Image.open(io.BytesIO(data)).convert('L')
+    except Exception:
+        return None
+    im = im.resize((w, max(1, round(im.size[1] * w / im.size[0] * 2 / 3))), Image.LANCZOS)
+    canvas = Image.new('L', (w, h), 0)
+    canvas.paste(im, (0, (h - im.size[1]) // 2))
+    return ImageOps.autocontrast(canvas, cutoff=1).tobytes()
+
+
+def fmt_duration(sec):
+    sec = int(sec or 0)
+    if not sec:
+        return ''
+    h, m, s = sec // 3600, sec // 60 % 60, sec % 60
+    return '%d:%02d:%02d' % (h, m, s) if h else '%d:%02d' % (m, s)
+
+
+class FrameReader(threading.Thread):
+    """ffmpeg's frames of a video, VIDEO_FPS a second, grey; keeps the newest few"""
+
+    def __init__(self, src, w, h):
+        super().__init__(daemon=True)
+        self.w, self.h = w, h
+        sw = h * 3 // 2           # the picture as square pixels, then squeezed
+        self.proc = subprocess.Popen(
+            ['ffmpeg', '-loglevel', 'error', '-nostdin', '-i', src, '-an', '-vf',
+             'fps=%d,scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2,'
+             'scale=%d:%d,format=gray' % (VIDEO_FPS, w, sw, w, sw, w, h),
+             '-f', 'rawvideo', '-pix_fmt', 'gray', 'pipe:1'],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        self.frames = {}
+        self.count = 0
+        self.done = False
+        self.lock = threading.Condition()
+
+    def run(self):
+        size = self.w * self.h
+        while True:
+            buf = self.proc.stdout.read(size)
+            if not buf or len(buf) < size:
+                break
+            with self.lock:
+                self.frames[self.count] = buf
+                for k in [k for k in self.frames if k < self.want - 2]:
+                    del self.frames[k]
+                self.count += 1
+                self.lock.notify_all()
+                # do not run more than a few seconds ahead
+                while self.count - self.wanted() > 4 * VIDEO_FPS and not self.done:
+                    self.lock.wait(0.2)
+        with self.lock:
+            self.done = True
+            self.lock.notify_all()
+
+    want = 0
+
+    def wanted(self):
+        return self.want
+
+    def get(self, i):
+        """Frame i, or the newest before it if i has gone; None at the end"""
+        with self.lock:
+            self.want = i
+            self.lock.notify_all()
+            while i >= self.count and not self.done:
+                self.lock.wait(0.5)
+            if i >= self.count:
+                return None
+            for k in range(i, max(-1, i - 3 * VIDEO_FPS), -1):
+                if k in self.frames:
+                    return self.frames[k]
+            return None
+
+    def stop(self):
+        self.done = True
+        try:
+            self.proc.kill()
+        except Exception:
+            pass
+
+
+class StopVideo(Exception):
+    pass
 
 
 class StopPage(Exception):
@@ -891,6 +1361,10 @@ def main():
     ap.add_argument('--cps', type=int, default=1200,
                     help='characters a second to send, 0 for no pacing (9600 baud is 960)')
     ap.add_argument('--log', help='log file (default standard error)')
+    ap.add_argument('--turbo', action='store_true',
+                    help='larger pictures and video from the start (for lisarun --serial-speed turbo)')
+    ap.add_argument('--no-audio', action='store_true',
+                    help='do not play videos\' sound on this computer')
     ap.add_argument('--dump', metavar='ADDRESS',
                     help='print the protocol lines for one page and exit')
     args = ap.parse_args()
@@ -898,7 +1372,7 @@ def main():
         class Out:
             def sendall(self, d):
                 sys.stdout.write(d.decode())
-        s = Session(Out(), argparse.Namespace(cps=0), lambda m: None)
+        s = Session(Out(), argparse.Namespace(cps=0, turbo=False, no_audio=True), lambda m: None)
         s.poll_stop = lambda: None
         s.show(address_to_url(args.dump) if args.dump != 'home' else 'about:home')
         return

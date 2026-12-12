@@ -19,7 +19,7 @@ python3 scripts/wayfarer-helper.py      # on the host; pip3 install pillow for p
 lisarun --port-b modem                  # then Preferences: a Serial Cable on Serial B
 ```
 
-Open Wayfarer Paper, type an address or words to search for, press Return. `scripts/wayfarer-test.sh` loads a test page, follows a link and goes back. Details: [docs/worklog/2026-12-12-wayfarer.md](docs/worklog/2026-12-12-wayfarer.md)
+Open Wayfarer Paper, type an address or words to search for, press Return. YouTube addresses (and `yt` and words, a YouTube search) play as one-bit video in the window with the sound on the Mac (the helper needs ffmpeg and yt-dlp). Port B runs at the baud rate the Lisa sets, up to a real Lisa's 57,600; `--serial-speed turbo` is faster than any real Lisa, for larger pictures and video. `scripts/wayfarer-test.sh` loads a test page, follows a link and goes back; `scripts/wayfarer-video-test.sh` plays a test video. Details: [docs/worklog/2026-12-12-wayfarer.md](docs/worklog/2026-12-12-wayfarer.md)
 
 ## Unix
 

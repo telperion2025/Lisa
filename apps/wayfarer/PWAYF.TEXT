@@ -3,7 +3,7 @@
 ; Wayfarer is an original web browser for the Lisa Office System, written
 ; with the Lisa ToolKit 3.0.  Menus 1, 2, 99, 100 and 1000 come from the
 ; ToolKit's standard phrase file; menus 11 and 12 are its own.
-;   Browse     (4201-4211)  back, reload, stop, home, pictures
+;   Browse     (4201-4212)  back, reload, stop, home, pictures
 ;   Connection (4221-4225)  serial port, dialling, hang up
 ;
 1
@@ -30,6 +30,7 @@ Stop#4203
 Home Page#4204
 -
 Show Pictures#4211
+Large Pictures and Video#4212
 
 12
 Connection
