@@ -9,6 +9,7 @@
             [--boot-hd] [--fixed-clock] [--clock YYYY-MM-DD[THH:MM]] [--serial N]
             [--speed turbo|lisa|cycles] [--sound FILE.wav]
             [--window] [--scale N] [--no-audio] [--printer FILE]
+            [--port-a SPEC] [--port-b SPEC]
             [--settings FILE] [--print-settings] [--save-floppies]
             [--keyboard us|uk|de|fr]
 
@@ -111,6 +112,15 @@
   scripts/imagewriter-to-png.py). Without it nothing is on the port, and
   a print job waits in the queue as it would on a Lisa with no printer.
 
+  --port-a and --port-b plug something on the host into a serial port
+  (seriallink.pas). SPEC is modem (a Hayes modem: ATDT host[:port] makes
+  a TCP connection, telnet's port 23 by default, ATDS [user@]host runs
+  ssh to it; ATH hangs up, +++ returns to command mode), tcp:HOST:PORT
+  (a cable to a TCP port), exec:COMMAND (a cable to COMMAND run in a
+  pseudo-terminal, e.g. exec:ssh me@mac.local) or loop (a loopback
+  plug). Port B is the one terminal programs use; --port-a cannot go
+  with --printer.
+
   --trace writes one line per step to standard output (the lockstep format,
   see machine.pas); the summary goes to standard error.
 
@@ -156,7 +166,7 @@ program lisarun;
 {$mode objfpc}{$H+}{$R-}{$Q-}
 
 uses SysUtils, Classes, DateUtils, Math, ArgParse, m68k, lisammu, machine, bringup, floppyctl, inputscript, speaker,
-  cops, settings, display{$ifdef unix}, BaseUnix, Unix{$endif};
+  cops, settings, display, seriallink{$ifdef unix}, BaseUnix, Unix{$endif};
 
 var
   M: TLisaMachine;
@@ -393,6 +403,8 @@ begin
     Opt('--screen', 'FILE.pbm', 'save the screen as a PBM image after the run');
     Opt('--sound', 'FILE.wav', 'record the speaker to a WAV file');
     Opt('--printer', 'FILE', 'attach a printer to serial port A that saves what it gets to FILE');
+    Opt('--port-a', 'SPEC', 'plug modem, tcp:HOST:PORT, exec:COMMAND or loop into serial port A');
+    Opt('--port-b', 'SPEC', 'plug modem, tcp:HOST:PORT, exec:COMMAND or loop into serial port B');
     Flag('--window', 'show the screen live in a window (SDL2)');
     Opt('--scale', 'N', 'window size (1 = 720x546)', atInteger);
     Flag('--no-audio', 'keep the window quiet');
@@ -488,6 +500,8 @@ begin
         Put('serial-number', IntToStr(Args.GetInteger('serial')));
       end;
       if Args.IsSet('printer') then Put('printer', Args.GetString('printer'));
+      if Args.IsSet('port_a') then Put('port-a', Args.GetString('port_a'));
+      if Args.IsSet('port_b') then Put('port-b', Args.GetString('port_b'));
       if Args.IsSet('scale') then
       begin
         if Args.GetInteger('scale') < 1 then Fail('argument --scale: must be 1 or more');
@@ -710,6 +724,21 @@ begin
     begin
       printer := TFileStream.Create(printerFile, fmCreate);
       M.Bus.IO.Scc.Printer := printer;
+    end;
+    if (printerFile <> '') and (Cfg['port-a'] <> '') then
+    begin
+      WriteLn(StdErr, 'lisarun: --port-a and --printer both want serial port A');
+      Halt(2);
+    end;
+    try
+      M.Bus.IO.Scc.Link[0] := OpenSerialLink(Cfg['port-a']);
+      M.Bus.IO.Scc.Link[1] := OpenSerialLink(Cfg['port-b']);
+    except
+      on E: ESerialLink do
+      begin
+        WriteLn(StdErr, 'lisarun: serial port: ', E.Message);
+        Halt(2);
+      end;
     end;
     if hdFile <> '' then
     begin
