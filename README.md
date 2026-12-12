@@ -38,6 +38,7 @@ Any model can also have a second ProFile on Apple's Dual Parallel Port card in a
 | [docs/design-spec.md](docs/design-spec.md) | emulator design spec, milestones M0-M10 |
 | [docs/settings.md](docs/settings.md) | the window's menu (disks, settings), the settings file and its keys |
 | [docs/roadmap-1024.md](docs/roadmap-1024.md) | the M0-M10 milestones divided into exactly 1024 checkable steps, with progress |
+| [docs/roadmap-cards.md](docs/roadmap-cards.md) | M11, after the 1024: theorised 68020/030/060 accelerator and Quadra-style colour graphics card, and what cpu_cabinet provides for them |
 | [docs/research/hardware-notes.md](docs/research/hardware-notes.md) | M0 hardware research: models, MMU (SORG/SLIM), video, I/O board, storage, boot ROM, open questions |
 | [docs/research/software-notes.md](docs/research/software-notes.md) | M0 software research: Lisa OS/Workshop/MacWorks, CHM source status, TOSEC image set |
 | [docs/research/resource-catalog.md](docs/research/resource-catalog.md) | every located ROM/OS/manual resource with URLs |
