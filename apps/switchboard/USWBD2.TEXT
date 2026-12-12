@@ -20,7 +20,7 @@ VAR
     portRef:    INTEGER;
     portPath:   pathname;
     portDev:    e_name;
-    revealed:   BOOLEAN;    {the screen has been scrolled into view}
+    revealed:   BOOLEAN;    {the cursor has been scrolled into view}
     nowCs:      LONGINT;    {the time, in centiseconds, as idling last saw it}
     inBuf:      PACKED ARRAY [0..255] OF CHAR;
     outBuf:     PACKED ARRAY [0..3] OF CHAR;
@@ -42,7 +42,7 @@ BEGIN
 END;
 
 
-PROCEDURE ClosePort;
+PROCEDURE ShutPort;
     VAR err: INTEGER;
 BEGIN
     IF portOpen THEN
@@ -142,7 +142,7 @@ METHODS OF TSwProcess;
 
     PROCEDURE {TSwProcess.}Complete{(allIsWell: BOOLEAN)};
     BEGIN
-        ClosePort;
+        ShutPort;
         SUPERSELF.Complete(allIsWell);
     END;
 
@@ -243,6 +243,7 @@ METHODS OF TSwView;
             d, row, c, c0, a, cw, lh, asc: INTEGER;
             lr:         LRect;
             vTop, vBot: LONGINT;
+            more:       BOOLEAN;
     BEGIN
         win := TSwWindow(SELF.panel.window);
         scr := SELF.scr;
@@ -270,8 +271,14 @@ METHODS OF TSwView;
                 BEGIN
                 c0 := c;
                 a := scr.attrs[row, c];
-                WHILE (c < swCols) AND (scr.attrs[row, c] = a) DO
-                    c := c + 1;
+                {the run of cells with the same attributes; AND does not
+                 stop early in Lisa Pascal, so test the end first}
+                c := c + 1;
+                more := TRUE;
+                WHILE more DO
+                    IF c >= swCols THEN more := FALSE
+                    ELSE IF scr.attrs[row, c] <> a THEN more := FALSE
+                    ELSE c := c + 1;
                 IF (a MOD 2) = 1 THEN
                     BEGIN
                     IF ((a DIV swUnder) MOD 2) = 1 THEN TextFace([bold, underline])
@@ -419,6 +426,7 @@ METHODS OF TSwWindow;
     PROCEDURE {TSwWindow.}ShowChanges;
         VAR lo, hi: INTEGER;
             lr:     LRect;
+            moved:  BOOLEAN;
 
         PROCEDURE DrawIt;
         BEGIN
@@ -426,7 +434,8 @@ METHODS OF TSwWindow;
         END;
 
     BEGIN
-        IF (SELF.drawnRow <> SELF.curRow) OR (SELF.drawnCol <> SELF.curCol) THEN
+        moved := (SELF.drawnRow <> SELF.curRow) OR (SELF.drawnCol <> SELF.curCol);
+        IF moved THEN
             BEGIN
             SELF.Dirty(SELF.drawnRow);
             SELF.Dirty(SELF.curRow);
@@ -441,6 +450,8 @@ METHODS OF TSwWindow;
             lo := swHist + SELF.dirtyLo;
             hi := swHist + SELF.dirtyHi;
             END;
+        IF (lo <= hi) OR moved THEN
+            revealed := FALSE;
         IF lo <= hi THEN
             SELF.tView.panel.OnAllPadsDo(DrawIt);
         SELF.allDirty := FALSE;
@@ -448,11 +459,15 @@ METHODS OF TSwWindow;
         SELF.dirtyHi := 0;
         SELF.drawnRow := SELF.curRow;
         SELF.drawnCol := SELF.curCol;
+        {Keep the cursor's line in view, as a terminal does: when the far
+         end writes or the cursor moves, scroll (if need be) so that the
+         cursor is on the window's bottom line or above it.  Left alone,
+         the window may be scrolled back through the history.}
         IF NOT revealed THEN
             BEGIN
-            SetLRect(lr, 0, swHist * SELF.tView.lineH, swCols * SELF.tView.charW,
-                     swLines * SELF.tView.lineH);
-            SELF.tView.panel.RevealLRect(lr, 0, SELF.tView.lineH);
+            SetLRect(lr, SELF.curCol * SELF.tView.charW, (swHist + SELF.curRow) * SELF.tView.lineH,
+                     (SELF.curCol + 1) * SELF.tView.charW, (swHist + SELF.curRow + 1) * SELF.tView.lineH);
+            SELF.tView.panel.RevealLRect(lr, SELF.tView.charW, SELF.tView.lineH);
             revealed := TRUE;
             END;
     END;
@@ -535,6 +550,7 @@ METHODS OF TSwWindow;
     {One byte of what the far end sends, after telnet: the VT100's job}
     PROCEDURE {TSwWindow.}Feed{(b: INTEGER)};
         VAR ch: CHAR;
+            v:  INTEGER;
     BEGIN
         ch := CHR(b);
         CASE SELF.escState OF
@@ -545,7 +561,7 @@ METHODS OF TSwWindow;
                             SELF.pendWrap := FALSE;
                             END;
                         9:  BEGIN
-                            SELF.curCol := Clamp((SELF.curCol DIV 8 + 1) * 8, 0, swCols - 1);
+                            BEGIN v := Clamp((SELF.curCol DIV 8 + 1) * 8, 0, swCols - 1); SELF.curCol := v; END;
                             SELF.pendWrap := FALSE;
                             END;
                         10, 11, 12:
@@ -650,34 +666,34 @@ METHODS OF TSwWindow;
 
 
     PROCEDURE {TSwWindow.}DoCSI{(ch: CHAR)};
-        VAR n, i, r, c, p: INTEGER;
+        VAR n, i, r, c, p, v: INTEGER;
             on:         BOOLEAN;
             s, t, u:    S255;
     BEGIN
         n := Param(SELF, 1, 1);
         SELF.pendWrap := FALSE;
         CASE ch OF
-            'A':    SELF.curRow := Clamp(SELF.curRow - n, 0, swRows - 1);
+            'A':    BEGIN v := Clamp(SELF.curRow - n, 0, swRows - 1); SELF.curRow := v; END;
             'B', 'e':
-                    SELF.curRow := Clamp(SELF.curRow + n, 0, swRows - 1);
+                    BEGIN v := Clamp(SELF.curRow + n, 0, swRows - 1); SELF.curRow := v; END;
             'C', 'a':
-                    SELF.curCol := Clamp(SELF.curCol + n, 0, swCols - 1);
-            'D':    SELF.curCol := Clamp(SELF.curCol - n, 0, swCols - 1);
+                    BEGIN v := Clamp(SELF.curCol + n, 0, swCols - 1); SELF.curCol := v; END;
+            'D':    BEGIN v := Clamp(SELF.curCol - n, 0, swCols - 1); SELF.curCol := v; END;
             'E':    BEGIN
-                    SELF.curRow := Clamp(SELF.curRow + n, 0, swRows - 1);
+                    BEGIN v := Clamp(SELF.curRow + n, 0, swRows - 1); SELF.curRow := v; END;
                     SELF.curCol := 0;
                     END;
             'F':    BEGIN
-                    SELF.curRow := Clamp(SELF.curRow - n, 0, swRows - 1);
+                    BEGIN v := Clamp(SELF.curRow - n, 0, swRows - 1); SELF.curRow := v; END;
                     SELF.curCol := 0;
                     END;
             'G', '`':
-                    SELF.curCol := Clamp(n - 1, 0, swCols - 1);
-            'd':    SELF.curRow := Clamp(n - 1, 0, swRows - 1);
+                    BEGIN v := Clamp(n - 1, 0, swCols - 1); SELF.curCol := v; END;
+            'd':    BEGIN v := Clamp(n - 1, 0, swRows - 1); SELF.curRow := v; END;
             'H', 'f':
                     BEGIN
-                    SELF.curRow := Clamp(n - 1, 0, swRows - 1);
-                    SELF.curCol := Clamp(Param(SELF, 2, 1) - 1, 0, swCols - 1);
+                    BEGIN v := Clamp(n - 1, 0, swRows - 1); SELF.curRow := v; END;
+                    BEGIN v := Clamp(Param(SELF, 2, 1) - 1, 0, swCols - 1); SELF.curCol := v; END;
                     END;
             'J':    BEGIN
                     IF SELF.nParams = 0 THEN p := 0 ELSE p := SELF.params[1];
@@ -1084,7 +1100,7 @@ METHODS OF TSwWindow;
             END
         ELSE
             SELF.SendCh(b);
-        IF NOT portOpen THEN
+        IF NOT portOpen AND (b = 13) THEN
             SELF.Say('(The serial port is not open: Connection > Open Serial Port Again.)');
         SELF.ShowChanges;
         END;
@@ -1096,7 +1112,7 @@ METHODS OF TSwWindow;
             vname, pw:  e_name;
             name, num:  S255;
     BEGIN
-        ClosePort;
+        ShutPort;
         portTried := TRUE;
         IF SELF.portA THEN
             BEGIN
@@ -1209,12 +1225,12 @@ METHODS OF TSwWindow;
                 IF SELF.portA <> (cmdNumber = swPortA) THEN
                     BEGIN
                     SELF.portA := cmdNumber = swPortA;
-                    ClosePort;
+                    ShutPort;
                     portTried := FALSE;
                     END;
             swReopen:
                 BEGIN
-                ClosePort;
+                ShutPort;
                 portTried := FALSE;
                 END;
             swHangUp:

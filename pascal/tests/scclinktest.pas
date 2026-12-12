@@ -176,7 +176,7 @@ begin
 end;
 
 procedure TestLoopAndInterrupts;
-var r: string; i: Integer;
+var r: string; i, k: Integer; ok: Boolean;
 begin
   SetUp(1, OpenSerialLink('loop'));
   Type_('xyz');
@@ -225,6 +225,25 @@ begin
   WReg(5, $EA);
   r := Run(50, 'm');
   Check(r = 'm', 'receive: it arrives when DTR is back on');
+
+  { Local loopback, as the boot ROM's self-test uses it (RM248.S LPTEST):
+    the bytes come straight back and the modem neither gets them nor
+    echoes them in. }
+  SetUp(1, OpenSerialLink('modem'));
+  WReg(14, $13);
+  r := '';
+  for k := 0 to 255 do
+  begin
+    S.Write(2, k);
+    for i := 1 to TX_TICKS do S.Tick;
+    if (RReg(0) and 1) <> 0 then r := r + Chr(S.Read(2));
+  end;
+  ok := Length(r) = 256;
+  for k := 1 to Length(r) do if Ord(r[k]) <> k - 1 then ok := False;
+  Check(ok, 'loopback: the 256 bytes of the ROM''s test come back in order');
+  WReg(14, $03);
+  r := Run(300);
+  Check(r = '', 'loopback: the modem got none of them (nothing echoed afterwards)');
 end;
 
 begin

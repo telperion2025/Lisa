@@ -8,7 +8,7 @@ An emulator of the Apple Lisa line (Lisa 1, 1983, and Lisa 2 / Macintosh XL, 198
 
 ## Serial ports and a modem
 
-`lisarun --port-b modem` puts a modem on the Lisa's serial port B that dials over the internet: `ATDT host[:port]` makes a TCP (telnet) call and `ATDS user@host` an ssh one, done by the host's ssh. `tcp:HOST:PORT`, `exec:COMMAND` (a command in a pseudo-terminal) and `loop` are the other things that can be plugged in, on either port. Switchboard (`apps/switchboard`), a VT100 terminal for the Office System that speaks telnet itself, is written for it but not yet compiled. Details: [docs/worklog/2026-12-12-switchboard.md](docs/worklog/2026-12-12-switchboard.md)
+`lisarun --port-b modem` puts a modem on the Lisa's serial port B that dials over the internet: `ATDT host[:port]` makes a TCP (telnet) call and `ATDS user@host` an ssh one, done by the host's ssh. `tcp:HOST:PORT`, `exec:COMMAND` (a command in a pseudo-terminal) and `loop` are the other things that can be plugged in, on either port. Switchboard (`apps/switchboard`), a VT100 terminal for the Office System that speaks telnet itself, is built for it and tested against a telnet test server (connect a Serial Cable to Serial B in Preferences first). Details: [docs/worklog/2026-12-12-switchboard.md](docs/worklog/2026-12-12-switchboard.md)
 
 ## Unix
 

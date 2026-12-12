@@ -9,7 +9,7 @@
   command, for the next control access); WR2 the shared interrupt vector,
   read back unmodified through channel A's RR2; WR9 $C0 hardware reset;
   WR14 bit 4 local loopback, which sends transmitted bytes to the same
-  channel's receiver; RR0 bit 0 receive character available and bit 2
+  channel's receiver and cuts a host link off from it; RR0 bit 0 receive character available and bit 2
   transmit buffer empty (always: the byte moves at once to the shift
   register).
 
@@ -89,6 +89,7 @@ type
     destructor Destroy; override;
     constructor Create;
     procedure Tick;
+    function Looped(c: Integer): Boolean;
     function Irq: Boolean;
     procedure Reset;
     { Idx: 0 B control, 1 A control, 2 B data, 3 A data. }
@@ -136,6 +137,15 @@ end;
 var
   PollCount: Integer = 0;
 
+{ Local loopback (WR14 bit 4): the receiver hears only its own
+  transmitter, so a host link neither gets the bytes nor feeds the
+  receiver. The boot ROM's self-test sends 256 bytes this way (RM248.S
+  SETSCC, LPTEST); a modem's echo of them failed it with error 56. }
+function TScc.Looped(c: Integer): Boolean;
+begin
+  Result := (Ch[c].WR[14] and $10) <> 0;
+end;
+
 procedure TScc.Tick;
 var
   c: Integer;
@@ -150,7 +160,7 @@ begin
       begin
         Inc(BytesSent[c]);
         if (c = 0) and (Printer <> nil) then Printer.WriteByte(Ch[c].TxByte);
-        if Link[c] <> nil then Link[c].Send(Ch[c].TxByte);
+        if (Link[c] <> nil) and not Looped(c) then Link[c].Send(Ch[c].TxByte);
         if (Ch[c].WR[1] and $02) <> 0 then Ch[c].TxIP := True;
       end;
     end;
@@ -166,6 +176,7 @@ begin
     if Link[c] = nil then Continue;
     if Ch[c].RxGap > 0 then Dec(Ch[c].RxGap);
     if (Ch[c].RxGap = 0) and ((Ch[c].WR[3] and $01) <> 0) and (Length(Ch[c].Rx) = 0) and
+       not Looped(c) and
        (((Ch[c].WR[5] and $08) = 0) or ((Ch[c].WR[5] and $80) <> 0)) and Link[c].Available then
     begin
       SetLength(Ch[c].Rx, 1);
@@ -318,7 +329,7 @@ begin
         rather than lose it. }
       Inc(BytesSent[c]);
       if (c = 0) and (Printer <> nil) then Printer.WriteByte(Ch[c].TxByte);
-      if Link[c] <> nil then Link[c].Send(Ch[c].TxByte);
+      if (Link[c] <> nil) and not Looped(c) then Link[c].Send(Ch[c].TxByte);
     end;
     Ch[c].TxByte := Value;
     Ch[c].TxCount := TX_TICKS;

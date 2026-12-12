@@ -22,6 +22,10 @@
 #
 # Disks: ~/mirrors/bitsavers-lisa/bits/{workshop_3.0,toolkit_3.0} (as
 # install-workshop.sh) and images/disks/Apple_Lisa_TOSEC_2012_04_23.zip.
+# The disk files must be writable: lisarun write-protects a read-only
+# image, and the Workshop's installer then stops with 10707 ("Cannot
+# initialize the File System volume"). An rsync mirror keeps them
+# read-only; set LISA_BITS to a folder of writable copies.
 #
 # Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
 set -euo pipefail
@@ -29,8 +33,8 @@ cd "$(dirname "$0")/.."
 
 HD=${1:-build/toolkit-dev.img}
 PRAM=${HD%.img}.pram
-WS="$HOME/mirrors/bitsavers-lisa/bits/workshop_3.0"
-TK="$HOME/mirrors/bitsavers-lisa/bits/toolkit_3.0"
+WS="${LISA_BITS:-$HOME/mirrors/bitsavers-lisa/bits}/workshop_3.0"
+TK="${LISA_BITS:-$HOME/mirrors/bitsavers-lisa/bits}/toolkit_3.0"
 TAG=$(basename "$HD" .img)
 
 make -s build/lisarun
