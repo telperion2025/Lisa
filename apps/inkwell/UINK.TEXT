@@ -1,0 +1,167 @@
+{ UInk: Inkwell, a drawing tool whose every shape is a path of Bezier
+  curves, built on the Lisa ToolKit.
+  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+
+UNIT UInk;
+
+INTERFACE
+
+{$E ERRORS}
+{$E+}
+
+USES
+    {$U UObject}            UObject,
+    {$U QuickDraw}          QuickDraw,
+    {$U UDraw}              UDraw,
+    {$U UABC}               UABC;
+
+CONST
+    inkWidth    = 640;      {the drawing, in view units (screen pixels at Actual Size)}
+    inkHeight   = 400;
+    maxNodes    = 24;       {points in one shape}
+    maxShapes   = 60;       {shapes in one drawing}
+
+    {Tools menu}
+    ikArrow     = 4001;
+    ikLine      = 4002;
+    ikRect      = 4003;
+    ikRound     = 4004;
+    ikOval      = 4005;
+    ikPen       = 4006;
+
+    {Fill menu}
+    ikFNone     = 4021;
+    ikFWhite    = 4022;
+    ikFLtGry    = 4023;
+    ikFGray     = 4024;
+    ikFDkGry    = 4025;
+    ikFBlack    = 4026;
+    ikLNone     = 4031;
+    ikLThin     = 4032;
+    ikLMed      = 4033;
+    ikLThick    = 4034;
+
+    {Arrange menu}
+    ikFront     = 4041;
+    ikBack      = 4042;
+    ikDup       = 4043;
+    ikDelete    = 4044;
+    ikSmooth    = 4045;
+    ikCorner    = 4046;
+    ikClose     = 4047;
+    ikFlipH     = 4048;
+    ikFlipV     = 4049;
+    ikFinish    = 4050;
+
+    {View menu}
+    ikZoom1     = 4061;
+    ikZoom2     = 4062;
+    ikZoom4     = 4063;
+
+    ikEdit      = 4090;     {the command made by a drag of the mouse}
+
+    phFull      = 1001;
+
+TYPE
+    {A point of a path: the anchor the curve passes through and the two
+     control handles that shape the curve on either side of it.  A handle
+     equal to its anchor makes a corner.}
+    TInkNode = RECORD
+        a:      Point;
+        cin:    Point;
+        cout:   Point;
+        END;
+
+    TInkShape = RECORD
+        n:      INTEGER;            {points in use}
+        closed: BOOLEAN;
+        fill:   INTEGER;            {0 none, 1 white, 2 light gray, 3 gray, 4 dark gray, 5 black}
+        pen:    INTEGER;            {line width; 0 no line}
+        node:   ARRAY [1..maxNodes] OF TInkNode;
+        END;
+
+    TShapePtr = ^TInkShape;
+
+    TInkData = RECORD
+        count:  INTEGER;
+        shape:  ARRAY [1..maxShapes] OF TInkShape;
+        END;
+
+    TDataPtr = ^TInkData;
+
+    TInkProcess = SUBCLASS OF TProcess
+        FUNCTION  {TInkProcess.}CREATE: TInkProcess;
+       {FUNCTION   TInkProcess. NewDocManager(volumePrefix: TFilePath; openAsTool: BOOLEAN): TDocManager;}
+        END;
+
+    TInkDocManager = SUBCLASS OF TDocManager
+        FUNCTION  {TInkDocManager.}CREATE(object: TObject; heap: THeap; itsPathPrefix: TFilePath)
+                                      : TInkDocManager;
+       {FUNCTION   TInkDocManager. NewWindow(heap: THeap; wmgrID: TWindowID): TWindow;}
+        END;
+
+    {The drawing: all its shapes, back to front}
+    TInkPic = SUBCLASS OF TObject
+        data:       TInkData;
+        FUNCTION  {TInkPic.}CREATE(object: TObject; heap: THeap): TInkPic;
+        END;
+
+    TInkView = SUBCLASS OF TView
+        pic:        TInkPic;
+        FUNCTION  {TInkView.}CREATE(object: TObject; heap: THeap; itsPanel: TPanel;
+                                    itsPic: TInkPic): TInkView;
+       {FUNCTION   TInkView. CursorAt(mouseLPt: LPoint): TCursorNumber;}
+       {PROCEDURE  TInkView. Draw;}
+       {PROCEDURE  TInkView. MousePress(mouseLPt: LPoint);}
+        END;
+
+    TInkWindow = SUBCLASS OF TWindow
+        pic:        TInkPic;
+        iView:      TInkView;
+        tool:       INTEGER;    {a Tools menu command number}
+        fill:       INTEGER;    {fill for new shapes, 0..5}
+        pen:        INTEGER;    {line width for new shapes, 0..3}
+        sel:        INTEGER;    {the selected shape, or 0}
+        building:   BOOLEAN;    {a pen path is being laid down}
+        pathBefore: TInkPic;    {the drawing before that path, for Undo}
+        zoom:       INTEGER;
+        FUNCTION  {TInkWindow.}CREATE(object: TObject; heap: THeap; itsWmgrID: TWindowID): TInkWindow;
+       {PROCEDURE  TInkWindow. BlankStationery;}
+       {FUNCTION   TInkWindow. CanDoCommand(cmdNumber: TCmdNumber; VAR checkIt: BOOLEAN): BOOLEAN;}
+       {FUNCTION   TInkWindow. NewCommand(cmdNumber: TCmdNumber): TCommand;}
+        PROCEDURE {TInkWindow.}EndPath(commit: BOOLEAN);
+        END;
+
+    {One drag of the mouse: making a shape, moving it, moving a point or
+     handle, or pulling out the handles of a new pen point}
+    TInkDrag = SUBCLASS OF TSelection
+        mode:       INTEGER;
+        idx:        INTEGER;    {the shape}
+        nd:         INTEGER;    {the point, for point and handle drags}
+        startPt:    Point;
+        lastPt:     Point;
+        ghost:      BOOLEAN;    {an XOR outline is showing}
+        before:     TInkPic;    {the drawing as it was, for Undo; NIL for pen points}
+        FUNCTION  {TInkDrag.}CREATE(object: TObject; heap: THeap; itsView: TInkView;
+                                    itsAnchorLPt: LPoint; itsMode, itsIdx, itsNd: INTEGER;
+                                    itsBefore: TInkPic): TInkDrag;
+       {PROCEDURE  TInkDrag. MouseMove(mouseLPt: LPoint);}
+       {PROCEDURE  TInkDrag. MouseRelease;}
+        END;
+
+    {Every change to the drawing, so that Undo works: a drag (already made
+     when the command is made) or an Arrange or Fill menu command}
+    TInkCmd = SUBCLASS OF TCommand
+        iView:      TInkView;
+        before:     TInkPic;
+        FUNCTION  {TInkCmd.}CREATE(object: TObject; heap: THeap; itsCmdNumber: TCmdNumber;
+                                   itsView: TInkView; itsBefore: TInkPic): TInkCmd;
+       {PROCEDURE  TInkCmd. Free;}
+       {PROCEDURE  TInkCmd. Perform(cmdPhase: TCmdPhase);}
+        END;
+
+IMPLEMENTATION
+
+  {$I UInk2.text}
+
+END.

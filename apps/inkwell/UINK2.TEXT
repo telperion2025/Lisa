@@ -1,0 +1,1114 @@
+{UInk2: the implementation of UInk}
+
+CONST
+    dgCreate    = 1;    {a new line, rectangle, rounded rectangle or oval}
+    dgMove      = 2;    {the whole shape}
+    dgNode      = 3;    {a point, with its handles}
+    dgCin       = 4;    {the handle before a point}
+    dgCout      = 5;    {the handle after a point}
+    dgPen       = 6;    {the handles of a pen point just laid down}
+    maxFlat     = 200;  {points of a flattened path}
+    bezSteps    = 8;    {line segments per curve}
+
+VAR
+    flatH:      ARRAY [1..maxFlat] OF INTEGER;  {a flattened path, in port coordinates}
+    flatV:      ARRAY [1..maxFlat] OF INTEGER;
+    flatN:      INTEGER;
+
+
+{---------------------------------------------------------------- data}
+
+FUNCTION DataOf(pic: TInkPic): TDataPtr;
+BEGIN
+    {$H-} DataOf := @pic.data; {$H+}
+END;
+
+
+{The shape i of a drawing.  The pointer is good until the document's heap
+ next allocates, so nothing that allocates may come between getting it and
+ the last use of it.}
+FUNCTION ShapeOf(pic: TInkPic; i: INTEGER): TShapePtr;
+BEGIN
+    {$H-} ShapeOf := @pic.data.shape[i]; {$H+}
+END;
+
+
+PROCEDURE SwapPics(a, b: TInkPic);
+    VAR pa, pb: TDataPtr;
+        t:      TInkShape;
+        i, n:   INTEGER;
+BEGIN
+    pa := DataOf(a);
+    pb := DataOf(b);
+    n := pa^.count;
+    IF pb^.count > n THEN n := pb^.count;
+    FOR i := 1 TO n DO
+        BEGIN
+        t := pa^.shape[i];
+        pa^.shape[i] := pb^.shape[i];
+        pb^.shape[i] := t;
+        END;
+    n := pa^.count;
+    pa^.count := pb^.count;
+    pb^.count := n;
+END;
+
+
+PROCEDURE ClampPt(VAR p: Point);
+BEGIN
+    IF p.h < 0 THEN p.h := 0;
+    IF p.v < 0 THEN p.v := 0;
+    IF p.h > inkWidth THEN p.h := inkWidth;
+    IF p.v > inkHeight THEN p.v := inkHeight;
+END;
+
+
+PROCEDURE LPtToInkPt(lp: LPoint; VAR p: Point);
+BEGIN
+    IF lp.h < -1000 THEN lp.h := -1000;
+    IF lp.h > 2000 THEN lp.h := 2000;
+    IF lp.v < -1000 THEN lp.v := -1000;
+    IF lp.v > 2000 THEN lp.v := 2000;
+    p.h := lp.h;
+    p.v := lp.v;
+END;
+
+
+PROCEDURE InkPtToPort(p: Point; VAR q: Point);
+    VAR lp: LPoint;
+BEGIN
+    SetLPt(lp, p.h, p.v);
+    thePad.LPtToPt(lp, q);
+END;
+
+
+FUNCTION SamePt(p, q: Point): BOOLEAN;
+BEGIN
+    SamePt := (p.h = q.h) AND (p.v = q.v);
+END;
+
+
+FUNCTION NearPt(p, q: Point; tol: INTEGER): BOOLEAN;
+BEGIN
+    NearPt := (ABS(p.h - q.h) <= tol) AND (ABS(p.v - q.v) <= tol);
+END;
+
+
+PROCEDURE SetNode(VAR nd: TInkNode; h, v: INTEGER);
+BEGIN
+    nd.a.h := h;
+    nd.a.v := v;
+    nd.cin := nd.a;
+    nd.cout := nd.a;
+END;
+
+
+{---------------------------------------------------------------- shapes}
+
+{Lay out shape s as a line, rectangle, rounded rectangle or oval from p to q}
+PROCEDURE MakeShape(VAR s: TInkShape; tool: INTEGER; p, q: Point);
+    VAR l, t, r, b, kh, kv, rh, rv, ch, cv, i: INTEGER;
+BEGIN
+    IF p.h < q.h THEN BEGIN l := p.h; r := q.h; END ELSE BEGIN l := q.h; r := p.h; END;
+    IF p.v < q.v THEN BEGIN t := p.v; b := q.v; END ELSE BEGIN t := q.v; b := p.v; END;
+    s.closed := TRUE;
+    IF tool = ikLine THEN
+        BEGIN
+        s.n := 2;
+        s.closed := FALSE;
+        SetNode(s.node[1], p.h, p.v);
+        SetNode(s.node[2], q.h, q.v);
+        END
+    ELSE IF tool = ikRect THEN
+        BEGIN
+        s.n := 4;
+        SetNode(s.node[1], l, t);
+        SetNode(s.node[2], r, t);
+        SetNode(s.node[3], r, b);
+        SetNode(s.node[4], l, b);
+        END
+    ELSE IF tool = ikOval THEN
+        BEGIN
+        {four points; each handle is 0.552 of the radius from its point,
+         which makes a quarter-curve very close to a quarter-ellipse}
+        rh := (r - l) DIV 2;
+        rv := (b - t) DIV 2;
+        ch := l + rh;
+        cv := t + rv;
+        kh := (ORD4(rh) * 552) DIV 1000;
+        kv := (ORD4(rv) * 552) DIV 1000;
+        s.n := 4;
+        SetNode(s.node[1], ch, t);
+        s.node[1].cin.h := ch - kh;   s.node[1].cout.h := ch + kh;
+        SetNode(s.node[2], r, cv);
+        s.node[2].cin.v := cv - kv;   s.node[2].cout.v := cv + kv;
+        SetNode(s.node[3], ch, b);
+        s.node[3].cin.h := ch + kh;   s.node[3].cout.h := ch - kh;
+        SetNode(s.node[4], l, cv);
+        s.node[4].cin.v := cv + kv;   s.node[4].cout.v := cv - kv;
+        END
+    ELSE {ikRound}
+        BEGIN
+        {eight points, two at each corner, with a curve between each pair}
+        rh := (r - l) DIV 4;
+        IF rh > 16 THEN rh := 16;
+        rv := (b - t) DIV 4;
+        IF rv > 12 THEN rv := 12;
+        kh := (rh * 448) DIV 1000;  {handle: 1 - 0.552 of the radius from the corner}
+        kv := (rv * 448) DIV 1000;
+        s.n := 8;
+        SetNode(s.node[1], l + rh, t);  s.node[1].cin.h := l + kh;
+        SetNode(s.node[2], r - rh, t);  s.node[2].cout.h := r - kh;
+        SetNode(s.node[3], r, t + rv);  s.node[3].cin.v := t + kv;
+        SetNode(s.node[4], r, b - rv);  s.node[4].cout.v := b - kv;
+        SetNode(s.node[5], r - rh, b);  s.node[5].cin.h := r - kh;
+        SetNode(s.node[6], l + rh, b);  s.node[6].cout.h := l + kh;
+        SetNode(s.node[7], l, b - rv);  s.node[7].cin.v := b - kv;
+        SetNode(s.node[8], l, t + rv);  s.node[8].cout.v := t + kv;
+        END;
+END;
+
+
+PROCEDURE ShapeBounds(VAR s: TInkShape; VAR r: Rect);
+    VAR i: INTEGER;
+
+    PROCEDURE Grow(p: Point);
+    BEGIN
+        IF p.h < r.left THEN r.left := p.h;
+        IF p.h > r.right THEN r.right := p.h;
+        IF p.v < r.top THEN r.top := p.v;
+        IF p.v > r.bottom THEN r.bottom := p.v;
+    END;
+
+BEGIN
+    r.topLeft := s.node[1].a;
+    r.botRight := s.node[1].a;
+    FOR i := 1 TO s.n DO
+        BEGIN
+        Grow(s.node[i].a);
+        Grow(s.node[i].cin);
+        Grow(s.node[i].cout);
+        END;
+END;
+
+
+PROCEDURE OffsetShape(VAR s: TInkShape; dh, dv: INTEGER);
+    VAR i: INTEGER;
+BEGIN
+    FOR i := 1 TO s.n DO
+        WITH s.node[i] DO
+            BEGIN
+            a.h := a.h + dh;        a.v := a.v + dv;
+            cin.h := cin.h + dh;    cin.v := cin.v + dv;
+            cout.h := cout.h + dh;  cout.v := cout.v + dv;
+            END;
+END;
+
+
+PROCEDURE FlipShape(VAR s: TInkShape; horiz: BOOLEAN);
+    VAR r:      Rect;
+        i, m:   INTEGER;
+        t:      Point;
+BEGIN
+    ShapeBounds(s, r);
+    IF horiz THEN
+        BEGIN
+        m := r.left + r.right;
+        FOR i := 1 TO s.n DO
+            WITH s.node[i] DO
+                BEGIN
+                a.h := m - a.h;
+                cin.h := m - cin.h;
+                cout.h := m - cout.h;
+                END;
+        END
+    ELSE
+        BEGIN
+        m := r.top + r.bottom;
+        FOR i := 1 TO s.n DO
+            WITH s.node[i] DO
+                BEGIN
+                a.v := m - a.v;
+                cin.v := m - cin.v;
+                cout.v := m - cout.v;
+                END;
+        END;
+END;
+
+
+{Give every point handles along the line from its neighbours, so the path
+ runs through its points in one smooth curve}
+PROCEDURE SmoothShape(VAR s: TInkShape);
+    VAR i, pv, nx, dh, dv: INTEGER;
+        p:      ARRAY [1..maxNodes] OF Point;
+BEGIN
+    FOR i := 1 TO s.n DO
+        p[i] := s.node[i].a;
+    FOR i := 1 TO s.n DO
+        BEGIN
+        pv := i - 1;
+        nx := i + 1;
+        IF pv < 1 THEN
+            IF s.closed THEN pv := s.n ELSE pv := 1;
+        IF nx > s.n THEN
+            IF s.closed THEN nx := 1 ELSE nx := s.n;
+        dh := (p[nx].h - p[pv].h) DIV 6;
+        dv := (p[nx].v - p[pv].v) DIV 6;
+        WITH s.node[i] DO
+            BEGIN
+            cin.h := a.h - dh;   cin.v := a.v - dv;
+            cout.h := a.h + dh;  cout.v := a.v + dv;
+            END;
+        END;
+END;
+
+
+PROCEDURE CornerShape(VAR s: TInkShape);
+    VAR i: INTEGER;
+BEGIN
+    FOR i := 1 TO s.n DO
+        WITH s.node[i] DO
+            BEGIN
+            cin := a;
+            cout := a;
+            END;
+END;
+
+
+{---------------------------------------------------------------- flattening}
+
+PROCEDURE AddFlat(p: Point);
+    VAR q: Point;
+BEGIN
+    IF flatN < maxFlat THEN
+        BEGIN
+        InkPtToPort(p, q);
+        flatN := flatN + 1;
+        flatH[flatN] := q.h;
+        flatV[flatN] := q.v;
+        END;
+END;
+
+
+{Add the curve from node x to node y, less its first point}
+PROCEDURE AddCurve(VAR x, y: TInkNode);
+    VAR k, u:   INTEGER;
+        w0, w1, w2, w3: LONGINT;
+        p:      Point;
+BEGIN
+    IF SamePt(x.cout, x.a) AND SamePt(y.cin, y.a) THEN
+        AddFlat(y.a)
+    ELSE
+        FOR k := 1 TO bezSteps DO
+            BEGIN
+            u := bezSteps - k;
+            w0 := ORD4(u) * u * u;
+            w1 := 3 * ORD4(u) * u * k;
+            w2 := 3 * ORD4(u) * k * k;
+            w3 := ORD4(k) * k * k;
+            p.h := (w0 * x.a.h + w1 * x.cout.h + w2 * y.cin.h + w3 * y.a.h + 256) DIV 512;
+            p.v := (w0 * x.a.v + w1 * x.cout.v + w2 * y.cin.v + w3 * y.a.v + 256) DIV 512;
+            AddFlat(p);
+            END;
+END;
+
+
+{Flatten shape s into flatH, flatV in port coordinates}
+PROCEDURE Flatten(VAR s: TInkShape);
+    VAR i: INTEGER;
+BEGIN
+    flatN := 0;
+    AddFlat(s.node[1].a);
+    FOR i := 1 TO s.n - 1 DO
+        AddCurve(s.node[i], s.node[i + 1]);
+    IF s.closed AND (s.n > 1) THEN
+        AddCurve(s.node[s.n], s.node[1]);
+END;
+
+
+PROCEDURE ShadePat(fill: INTEGER; VAR pat: Pattern);
+BEGIN
+    CASE fill OF
+        1: pat := white;
+        2: pat := ltGray;
+        3: pat := gray;
+        4: pat := dkGray;
+        OTHERWISE pat := black;
+        END;
+END;
+
+
+{Draw the flattened path: fill it, then frame it}
+PROCEDURE DrawFlat(closed: BOOLEAN; fill, pen, zoom: INTEGER);
+    VAR poly:   PolyHandle;
+        pat:    Pattern;
+        i, w:   INTEGER;
+BEGIN
+    IF flatN < 1 THEN EXIT(DrawFlat);
+    IF closed AND (fill > 0) AND (flatN > 2) THEN
+        BEGIN
+        poly := OpenPoly;
+        MoveTo(flatH[1], flatV[1]);
+        FOR i := 2 TO flatN DO
+            LineTo(flatH[i], flatV[i]);
+        LineTo(flatH[1], flatV[1]);
+        ClosePoly;
+        ShadePat(fill, pat);
+        FillPoly(poly, pat);
+        KillPoly(poly);
+        END;
+    IF pen > 0 THEN
+        BEGIN
+        w := pen * zoom;
+        PenNormal;
+        PenSize(w, w);
+        MoveTo(flatH[1] - (w DIV 2), flatV[1] - (w DIV 2));
+        FOR i := 2 TO flatN DO
+            LineTo(flatH[i] - (w DIV 2), flatV[i] - (w DIV 2));
+        IF closed THEN
+            LineTo(flatH[1] - (w DIV 2), flatV[1] - (w DIV 2));
+        PenNormal;
+        END;
+END;
+
+
+{An outline of the flattened path in XOR, so drawing it twice erases it}
+PROCEDURE XorFlat(closed: BOOLEAN);
+    VAR i: INTEGER;
+BEGIN
+    IF flatN < 1 THEN EXIT(XorFlat);
+    PenNormal;
+    PenMode(patXor);
+    MoveTo(flatH[1], flatV[1]);
+    FOR i := 2 TO flatN DO
+        LineTo(flatH[i], flatV[i]);
+    IF closed THEN
+        LineTo(flatH[1], flatV[1]);
+    PenNormal;
+END;
+
+
+PROCEDURE XorShape(pic: TInkPic; i: INTEGER);
+    VAR sp: TShapePtr;
+BEGIN
+    sp := ShapeOf(pic, i);
+    Flatten(sp^);
+    XorFlat(sp^.closed);
+END;
+
+
+{The points and handles of a selected shape}
+PROCEDURE DrawPoints(VAR s: TInkShape);
+    VAR i:      INTEGER;
+        p, q:   Point;
+        r:      Rect;
+
+    PROCEDURE ShowHdl(h: Point);
+    BEGIN
+        IF NOT SamePt(h, s.node[i].a) THEN
+            BEGIN
+            InkPtToPort(h, q);
+            MoveTo(p.h, p.v);
+            LineTo(q.h, q.v);
+            SetRect(r, q.h - 2, q.v - 2, q.h + 3, q.v + 3);
+            EraseOval(r);
+            FrameOval(r);
+            END;
+    END;
+
+BEGIN
+    PenNormal;
+    FOR i := 1 TO s.n DO
+        BEGIN
+        InkPtToPort(s.node[i].a, p);
+        ShowHdl(s.node[i].cin);
+        ShowHdl(s.node[i].cout);
+        SetRect(r, p.h - 2, p.v - 2, p.h + 3, p.v + 3);
+        PaintRect(r);
+        END;
+END;
+
+
+{---------------------------------------------------------------- hit testing}
+
+{The topmost shape whose bounds hold p, or 0}
+FUNCTION ShapeAt(pic: TInkPic; p: Point; tol: INTEGER): INTEGER;
+    VAR i:      INTEGER;
+        r:      Rect;
+        sp:     TShapePtr;
+BEGIN
+    ShapeAt := 0;
+    FOR i := DataOf(pic)^.count DOWNTO 1 DO
+        BEGIN
+        sp := ShapeOf(pic, i);
+        ShapeBounds(sp^, r);
+        InsetRect(r, -tol, -tol);
+        IF (p.h >= r.left) AND (p.h <= r.right) AND (p.v >= r.top) AND (p.v <= r.bottom) THEN
+            BEGIN
+            ShapeAt := i;
+            EXIT(ShapeAt);
+            END;
+        END;
+END;
+
+
+{A point (mode dgNode) or handle (dgCin, dgCout) of shape s near p}
+FUNCTION PartAt(VAR s: TInkShape; p: Point; tol: INTEGER; VAR nd: INTEGER): INTEGER;
+    VAR i: INTEGER;
+BEGIN
+    PartAt := 0;
+    FOR i := 1 TO s.n DO
+        IF NearPt(s.node[i].a, p, tol) THEN
+            BEGIN
+            nd := i;
+            PartAt := dgNode;
+            EXIT(PartAt);
+            END;
+    FOR i := 1 TO s.n DO
+        BEGIN
+        IF NOT SamePt(s.node[i].cout, s.node[i].a) AND NearPt(s.node[i].cout, p, tol) THEN
+            BEGIN
+            nd := i;
+            PartAt := dgCout;
+            EXIT(PartAt);
+            END;
+        IF NOT SamePt(s.node[i].cin, s.node[i].a) AND NearPt(s.node[i].cin, p, tol) THEN
+            BEGIN
+            nd := i;
+            PartAt := dgCin;
+            EXIT(PartAt);
+            END;
+        END;
+END;
+
+
+{---------------------------------------------------------------- editing}
+
+{Apply an Arrange, Fill or Line command to the selected shape of pic}
+PROCEDURE ApplyCmd(pic: TInkPic; VAR sel: INTEGER; cmd: INTEGER);
+    VAR d:      TDataPtr;
+        t:      TInkShape;
+        i:      INTEGER;
+BEGIN
+    d := DataOf(pic);
+    IF (sel < 1) OR (sel > d^.count) THEN EXIT(ApplyCmd);
+    CASE cmd OF
+        ikFNone:  d^.shape[sel].fill := 0;
+        ikFWhite: d^.shape[sel].fill := 1;
+        ikFLtGry: d^.shape[sel].fill := 2;
+        ikFGray:  d^.shape[sel].fill := 3;
+        ikFDkGry: d^.shape[sel].fill := 4;
+        ikFBlack: d^.shape[sel].fill := 5;
+        ikLNone:  d^.shape[sel].pen := 0;
+        ikLThin:  d^.shape[sel].pen := 1;
+        ikLMed:   d^.shape[sel].pen := 2;
+        ikLThick: d^.shape[sel].pen := 3;
+        ikFront:
+            BEGIN
+            t := d^.shape[sel];
+            FOR i := sel TO d^.count - 1 DO
+                d^.shape[i] := d^.shape[i + 1];
+            d^.shape[d^.count] := t;
+            sel := d^.count;
+            END;
+        ikBack:
+            BEGIN
+            t := d^.shape[sel];
+            FOR i := sel DOWNTO 2 DO
+                d^.shape[i] := d^.shape[i - 1];
+            d^.shape[1] := t;
+            sel := 1;
+            END;
+        ikDup:
+            IF d^.count < maxShapes THEN
+                BEGIN
+                d^.count := d^.count + 1;
+                d^.shape[d^.count] := d^.shape[sel];
+                OffsetShape(d^.shape[d^.count], 12, 8);
+                sel := d^.count;
+                END;
+        ikDelete:
+            BEGIN
+            FOR i := sel TO d^.count - 1 DO
+                d^.shape[i] := d^.shape[i + 1];
+            d^.count := d^.count - 1;
+            sel := 0;
+            END;
+        ikSmooth: SmoothShape(d^.shape[sel]);
+        ikCorner: CornerShape(d^.shape[sel]);
+        ikClose:  d^.shape[sel].closed := NOT d^.shape[sel].closed;
+        ikFlipH:  FlipShape(d^.shape[sel], TRUE);
+        ikFlipV:  FlipShape(d^.shape[sel], FALSE);
+        END;
+END;
+
+
+{---------------------------------------------------------------- TInkProcess}
+
+METHODS OF TInkProcess;
+
+    FUNCTION  {TInkProcess.}CREATE{: TInkProcess};
+    BEGIN
+        SELF := TInkProcess(TProcess.CREATE(NewObject(mainHeap, THISCLASS), mainHeap));
+    END;
+
+    FUNCTION  {TInkProcess.}NewDocManager{(volumePrefix: TFilePath; openAsTool: BOOLEAN): TDocManager};
+    BEGIN
+        NewDocManager := TInkDocManager.CREATE(NIL, mainHeap, volumePrefix);
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TInkDocManager}
+
+METHODS OF TInkDocManager;
+
+    FUNCTION  {TInkDocManager.}CREATE{(object: TObject; heap: THeap; itsPathPrefix: TFilePath)
+                                      : TInkDocManager};
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SELF := TInkDocManager(TDocManager.CREATE(object, heap, itsPathPrefix));
+    END;
+
+    FUNCTION  {TInkDocManager.}NewWindow{(heap: THeap; wmgrID: TWindowID): TWindow};
+    BEGIN
+        NewWindow := TInkWindow.CREATE(NIL, heap, wmgrID);
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TInkPic}
+
+METHODS OF TInkPic;
+
+    FUNCTION  {TInkPic.}CREATE{(object: TObject; heap: THeap): TInkPic};
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SELF := TInkPic(object);
+        SELF.data.count := 0;
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TInkView}
+
+METHODS OF TInkView;
+
+    FUNCTION  {TInkView.}CREATE{(object: TObject; heap: THeap; itsPanel: TPanel;
+                                 itsPic: TInkPic): TInkView};
+        VAR extent: LRect;
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SetLRect(extent, 0, 0, inkWidth, inkHeight);
+        SELF := TInkView(itsPanel.NewView(object, extent, TPrintManager.CREATE(NIL, heap),
+                                          stdMargins, TRUE));
+        SELF.pic := itsPic;
+    END;
+
+
+    FUNCTION  {TInkView.}CursorAt{(mouseLPt: LPoint): TCursorNumber};
+    BEGIN
+        IF NOT LPtInLRect(mouseLPt, SELF.extentLRect) THEN
+            CursorAt := arrowCursor
+        ELSE IF TInkWindow(SELF.panel.window).tool = ikArrow THEN
+            CursorAt := arrowCursor
+        ELSE
+            CursorAt := smCrossCursor;
+    END;
+
+
+    PROCEDURE {TInkView.}Draw;
+        VAR win:    TInkWindow;
+            sp:     TShapePtr;
+            i, n:   INTEGER;
+            zoom:   INTEGER;
+            sel:    INTEGER;
+    BEGIN
+        win := TInkWindow(SELF.panel.window);
+        zoom := win.zoom;
+        sel := win.sel;
+        n := DataOf(SELF.pic)^.count;
+        FOR i := 1 TO n DO
+            BEGIN
+            sp := ShapeOf(SELF.pic, i);
+            Flatten(sp^);
+            DrawFlat(sp^.closed, sp^.fill, sp^.pen, zoom);
+            END;
+        IF (sel > 0) AND (sel <= n) AND NOT amPrinting THEN
+            BEGIN
+            sp := ShapeOf(SELF.pic, sel);
+            DrawPoints(sp^);
+            END;
+    END;
+
+
+    PROCEDURE {TInkView.}MousePress{(mouseLPt: LPoint)};
+        VAR win:        TInkWindow;
+            p:          Point;
+            before:     TInkPic;
+            selection:  TSelection;
+            d:          TDataPtr;
+            sp:         TShapePtr;
+            i, part, nd, tol, mode: INTEGER;
+    BEGIN
+        win := TInkWindow(SELF.panel.window);
+        LPtToInkPt(mouseLPt, p);
+        tol := 4 DIV win.zoom;
+        IF tol < 1 THEN tol := 1;
+        mode := 0;
+        nd := 0;
+        i := 0;
+        before := NIL;
+
+        IF win.tool = ikPen THEN
+            BEGIN
+            ClampPt(p);
+            IF win.building THEN
+                BEGIN
+                i := win.sel;
+                sp := ShapeOf(SELF.pic, i);
+                IF (sp^.n >= 2) AND NearPt(sp^.node[1].a, p, tol + 1) THEN
+                    BEGIN
+                    sp^.closed := TRUE;
+                    win.EndPath(TRUE);
+                    EXIT(MousePress);
+                    END;
+                IF sp^.n >= maxNodes THEN
+                    BEGIN
+                    win.EndPath(TRUE);
+                    EXIT(MousePress);
+                    END;
+                sp^.n := sp^.n + 1;
+                SetNode(sp^.node[sp^.n], p.h, p.v);
+                nd := sp^.n;
+                END
+            ELSE
+                BEGIN
+                IF DataOf(SELF.pic)^.count >= maxShapes THEN
+                    BEGIN
+                    process.Stop(phFull);
+                    EXIT(MousePress);
+                    END;
+                before := TInkPic(SELF.pic.Clone(SELF.Heap));
+                win.pathBefore := before;
+                before := NIL;
+                d := DataOf(SELF.pic);
+                d^.count := d^.count + 1;
+                i := d^.count;
+                d^.shape[i].n := 1;
+                d^.shape[i].closed := FALSE;
+                d^.shape[i].fill := win.fill;
+                d^.shape[i].pen := win.pen;
+                SetNode(d^.shape[i].node[1], p.h, p.v);
+                nd := 1;
+                win.building := TRUE;
+                win.sel := i;
+                END;
+            mode := dgPen;
+            SELF.panel.InvalLRect(SELF.extentLRect);
+            END
+
+        ELSE IF win.tool = ikArrow THEN
+            BEGIN
+            win.EndPath(TRUE);
+            part := 0;
+            IF win.sel > 0 THEN
+                BEGIN
+                sp := ShapeOf(SELF.pic, win.sel);
+                part := PartAt(sp^, p, tol, nd);
+                END;
+            IF part > 0 THEN
+                BEGIN
+                mode := part;
+                i := win.sel;
+                END
+            ELSE
+                BEGIN
+                i := ShapeAt(SELF.pic, p, tol);
+                IF i <> win.sel THEN
+                    SELF.panel.InvalLRect(SELF.extentLRect);
+                win.sel := i;
+                IF i > 0 THEN
+                    mode := dgMove;
+                END;
+            IF mode > 0 THEN
+                before := TInkPic(SELF.pic.Clone(SELF.Heap));
+            END
+
+        ELSE {line, rectangle, rounded rectangle, oval}
+            BEGIN
+            win.EndPath(TRUE);
+            ClampPt(p);
+            IF DataOf(SELF.pic)^.count >= maxShapes THEN
+                BEGIN
+                process.Stop(phFull);
+                EXIT(MousePress);
+                END;
+            before := TInkPic(SELF.pic.Clone(SELF.Heap));
+            d := DataOf(SELF.pic);
+            d^.count := d^.count + 1;
+            i := d^.count;
+            d^.shape[i].fill := win.fill;
+            d^.shape[i].pen := win.pen;
+            MakeShape(d^.shape[i], win.tool, p, p);
+            IF win.sel > 0 THEN
+                SELF.panel.InvalLRect(SELF.extentLRect);
+            win.sel := 0;
+            mode := dgCreate;
+            END;
+
+        IF mode > 0 THEN
+            selection := SELF.panel.selection.FreedAndReplacedBy(
+                            TInkDrag.CREATE(NIL, SELF.Heap, SELF, mouseLPt, mode, i, nd, before));
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TInkWindow}
+
+METHODS OF TInkWindow;
+
+    FUNCTION  {TInkWindow.}CREATE{(object: TObject; heap: THeap; itsWmgrID: TWindowID): TInkWindow};
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SELF := TInkWindow(TWindow.CREATE(object, heap, itsWmgrID, TRUE));
+        SELF.pic := NIL;
+        SELF.iView := NIL;
+        SELF.tool := ikArrow;
+        SELF.fill := 2;
+        SELF.pen := 1;
+        SELF.sel := 0;
+        SELF.building := FALSE;
+        SELF.pathBefore := NIL;
+        SELF.zoom := 1;
+    END;
+
+
+    PROCEDURE {TInkWindow.}BlankStationery;
+        VAR panel: TPanel;
+            img:   TInkPic;
+            view:  TInkView;
+    BEGIN
+        img := TInkPic.CREATE(NIL, SELF.Heap);
+        SELF.pic := img;
+        panel := TPanel.CREATE(NIL, SELF.Heap, SELF, 0, 0, [aScroll, aSplit], [aScroll, aSplit]);
+        view := TInkView.CREATE(NIL, SELF.Heap, panel, img);
+        SELF.iView := view;
+    END;
+
+
+    {Stop laying down a pen path.  With commit, the path becomes one
+     undoable change; a path of a single point is dropped.}
+    PROCEDURE {TInkWindow.}EndPath{(commit: BOOLEAN)};
+        VAR d:      TDataPtr;
+            before: TInkPic;
+    BEGIN
+        IF NOT SELF.building THEN EXIT(EndPath);
+        SELF.building := FALSE;
+        before := SELF.pathBefore;
+        SELF.pathBefore := NIL;
+        d := DataOf(SELF.pic);
+        IF (SELF.sel > 0) AND (SELF.sel <= d^.count) THEN
+            IF d^.shape[SELF.sel].n < 2 THEN
+                BEGIN
+                d^.count := d^.count - 1;
+                SELF.sel := 0;
+                commit := FALSE;
+                END;
+        SELF.iView.panel.InvalLRect(SELF.iView.extentLRect);
+        IF commit AND (before <> NIL) THEN
+            SELF.PerformCommand(TInkCmd.CREATE(NIL, SELF.Heap, ikEdit, SELF.iView, before))
+        ELSE IF before <> NIL THEN
+            before.Free;
+    END;
+
+
+    FUNCTION  {TInkWindow.}CanDoCommand{(cmdNumber: TCmdNumber; VAR checkIt: BOOLEAN): BOOLEAN};
+        VAR hasSel: BOOLEAN;
+    BEGIN
+        hasSel := (SELF.sel > 0) AND NOT SELF.building;
+        CASE cmdNumber OF
+            ikArrow, ikLine, ikRect, ikRound, ikOval, ikPen:
+                BEGIN
+                checkIt := SELF.tool = cmdNumber;
+                CanDoCommand := TRUE;
+                END;
+            ikFNone, ikFWhite, ikFLtGry, ikFGray, ikFDkGry, ikFBlack:
+                BEGIN
+                checkIt := SELF.fill = cmdNumber - ikFNone;
+                CanDoCommand := TRUE;
+                END;
+            ikLNone, ikLThin, ikLMed, ikLThick:
+                BEGIN
+                checkIt := SELF.pen = cmdNumber - ikLNone;
+                CanDoCommand := TRUE;
+                END;
+            ikFront, ikBack, ikDup, ikDelete, ikSmooth, ikCorner, ikClose, ikFlipH, ikFlipV:
+                CanDoCommand := hasSel;
+            ikFinish:
+                CanDoCommand := SELF.building;
+            ikZoom1:  BEGIN checkIt := SELF.zoom = 1; CanDoCommand := TRUE; END;
+            ikZoom2:  BEGIN checkIt := SELF.zoom = 2; CanDoCommand := TRUE; END;
+            ikZoom4:  BEGIN checkIt := SELF.zoom = 4; CanDoCommand := TRUE; END;
+            OTHERWISE
+                CanDoCommand := SUPERSELF.CanDoCommand(cmdNumber, checkIt);
+            END;
+    END;
+
+
+    FUNCTION  {TInkWindow.}NewCommand{(cmdNumber: TCmdNumber): TCommand};
+        VAR num, den: Point;
+            hasSel:   BOOLEAN;
+    BEGIN
+        NewCommand := NIL;
+        IF cmdNumber = ikFinish THEN
+            BEGIN
+            SELF.EndPath(TRUE);
+            EXIT(NewCommand);
+            END;
+        SELF.EndPath(FALSE);
+        hasSel := SELF.sel > 0;
+        CASE cmdNumber OF
+            ikArrow, ikLine, ikRect, ikRound, ikOval, ikPen:
+                BEGIN
+                SELF.tool := cmdNumber;
+                {a drawing tool lets go of the selection, so that Fill and
+                 Line choices then set the style of the next shape}
+                IF (cmdNumber <> ikArrow) AND (SELF.sel > 0) THEN
+                    BEGIN
+                    SELF.sel := 0;
+                    SELF.iView.panel.InvalLRect(SELF.iView.extentLRect);
+                    END;
+                END;
+            ikFNone, ikFWhite, ikFLtGry, ikFGray, ikFDkGry, ikFBlack:
+                BEGIN
+                SELF.fill := cmdNumber - ikFNone;
+                IF hasSel THEN
+                    NewCommand := TInkCmd.CREATE(NIL, SELF.Heap, cmdNumber, SELF.iView, NIL);
+                END;
+            ikLNone, ikLThin, ikLMed, ikLThick:
+                BEGIN
+                SELF.pen := cmdNumber - ikLNone;
+                IF hasSel THEN
+                    NewCommand := TInkCmd.CREATE(NIL, SELF.Heap, cmdNumber, SELF.iView, NIL);
+                END;
+            ikZoom1, ikZoom2, ikZoom4:
+                BEGIN
+                CASE cmdNumber OF
+                    ikZoom1: SELF.zoom := 1;
+                    ikZoom2: SELF.zoom := 2;
+                    ikZoom4: SELF.zoom := 4;
+                    END;
+                SetPt(num, SELF.zoom, SELF.zoom);
+                SetPt(den, 1, 1);
+                SELF.iView.panel.SetZoomFactor(num, den);
+                END;
+            ikFront, ikBack, ikDup, ikDelete, ikSmooth, ikCorner, ikClose, ikFlipH, ikFlipV:
+                IF hasSel THEN
+                    NewCommand := TInkCmd.CREATE(NIL, SELF.Heap, cmdNumber, SELF.iView, NIL);
+            OTHERWISE
+                NewCommand := SUPERSELF.NewCommand(cmdNumber);
+            END;
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TInkDrag}
+
+METHODS OF TInkDrag;
+
+    FUNCTION  {TInkDrag.}CREATE{(object: TObject; heap: THeap; itsView: TInkView;
+                                 itsAnchorLPt: LPoint; itsMode, itsIdx, itsNd: INTEGER;
+                                 itsBefore: TInkPic): TInkDrag};
+        VAR p: Point;
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SELF := TInkDrag(TSelection.CREATE(object, heap, itsView, 1, itsAnchorLPt));
+        LPtToInkPt(itsAnchorLPt, p);
+        IF (itsMode = dgCreate) OR (itsMode = dgPen) THEN
+            ClampPt(p);
+        SELF.mode := itsMode;
+        SELF.idx := itsIdx;
+        SELF.nd := itsNd;
+        SELF.startPt := p;
+        SELF.lastPt := p;
+        SELF.ghost := FALSE;
+        SELF.before := itsBefore;
+    END;
+
+
+    PROCEDURE {TInkDrag.}MouseMove{(mouseLPt: LPoint)};
+        VAR win:    TInkWindow;
+            pic:    TInkPic;
+            sp:     TShapePtr;
+            p:      Point;
+            dh, dv: INTEGER;
+            smooth: BOOLEAN;
+    BEGIN
+        win := TInkWindow(SELF.view.panel.window);
+        pic := TInkView(SELF.view).pic;
+        LPtToInkPt(mouseLPt, p);
+        IF (SELF.mode = dgCreate) OR (SELF.mode = dgPen) OR (SELF.mode = dgNode) THEN
+            ClampPt(p);
+        IF SamePt(p, SELF.lastPt) THEN EXIT(MouseMove);
+        IF SELF.ghost THEN
+            XorShape(pic, SELF.idx);
+        sp := ShapeOf(pic, SELF.idx);
+        dh := p.h - SELF.lastPt.h;
+        dv := p.v - SELF.lastPt.v;
+        CASE SELF.mode OF
+            dgCreate:
+                MakeShape(sp^, win.tool, SELF.startPt, p);
+            dgMove:
+                OffsetShape(sp^, dh, dv);
+            dgNode:
+                WITH sp^.node[SELF.nd] DO
+                    BEGIN
+                    a.h := a.h + dh;        a.v := a.v + dv;
+                    cin.h := cin.h + dh;    cin.v := cin.v + dv;
+                    cout.h := cout.h + dh;  cout.v := cout.v + dv;
+                    END;
+            dgCin, dgCout:
+                WITH sp^.node[SELF.nd] DO
+                    BEGIN
+                    {a smooth point keeps its handles in line}
+                    smooth := (cin.h + cout.h = 2 * a.h) AND (cin.v + cout.v = 2 * a.v);
+                    IF SELF.mode = dgCin THEN
+                        BEGIN
+                        cin := p;
+                        IF smooth THEN
+                            BEGIN
+                            cout.h := 2 * a.h - p.h;
+                            cout.v := 2 * a.v - p.v;
+                            END;
+                        END
+                    ELSE
+                        BEGIN
+                        cout := p;
+                        IF smooth THEN
+                            BEGIN
+                            cin.h := 2 * a.h - p.h;
+                            cin.v := 2 * a.v - p.v;
+                            END;
+                        END;
+                    END;
+            dgPen:
+                WITH sp^.node[SELF.nd] DO
+                    BEGIN
+                    cout := p;
+                    cin.h := 2 * a.h - p.h;
+                    cin.v := 2 * a.v - p.v;
+                    END;
+            END;
+        XorShape(pic, SELF.idx);
+        SELF.ghost := TRUE;
+        SELF.lastPt := p;
+    END;
+
+
+    PROCEDURE {TInkDrag.}MouseRelease;
+        VAR win:        TInkWindow;
+            iView:      TInkView;
+            pic:        TInkPic;
+            before:     TInkPic;
+            selection:  TSelection;
+            d:          TDataPtr;
+            r:          Rect;
+            mode, idx:  INTEGER;
+    BEGIN
+        win := TInkWindow(SELF.view.panel.window);
+        iView := TInkView(SELF.view);
+        pic := iView.pic;
+        IF SELF.ghost THEN
+            XorShape(pic, SELF.idx);
+        mode := SELF.mode;
+        idx := SELF.idx;
+        before := SELF.before;
+        SELF.before := NIL;
+        selection := SELF.FreedAndReplacedBy(iView.NoSelection);
+        {SELF is gone now}
+        IF mode = dgCreate THEN
+            BEGIN
+            d := DataOf(pic);
+            ShapeBounds(d^.shape[idx], r);
+            IF (r.right - r.left < 2) AND (r.bottom - r.top < 2) THEN
+                BEGIN
+                {a click, not a drag: no shape}
+                d^.count := d^.count - 1;
+                before.Free;
+                before := NIL;
+                END
+            ELSE
+                win.sel := idx;
+            END;
+        iView.panel.InvalLRect(iView.extentLRect);
+        IF before <> NIL THEN
+            win.PerformCommand(TInkCmd.CREATE(NIL, iView.Heap, ikEdit, iView, before));
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TInkCmd}
+
+METHODS OF TInkCmd;
+
+    FUNCTION  {TInkCmd.}CREATE{(object: TObject; heap: THeap; itsCmdNumber: TCmdNumber;
+                                itsView: TInkView; itsBefore: TInkPic): TInkCmd};
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SELF := TInkCmd(TCommand.CREATE(object, heap, itsCmdNumber, itsView, TRUE, revealNone));
+        SELF.iView := itsView;
+        SELF.before := itsBefore;
+    END;
+
+
+    PROCEDURE {TInkCmd.}Free;
+    BEGIN
+        IF SELF.before <> NIL THEN
+            SELF.before.Free;
+        SUPERSELF.Free;
+    END;
+
+
+    PROCEDURE {TInkCmd.}Perform{(cmdPhase: TCmdPhase)};
+        VAR pic:    TInkPic;
+            img:    TInkPic;
+            win:    TInkWindow;
+            sel:    INTEGER;
+    BEGIN
+        pic := SELF.iView.pic;
+        win := TInkWindow(SELF.iView.panel.window);
+        CASE cmdPhase OF
+            doPhase:
+                IF SELF.cmdNumber <> ikEdit THEN
+                    BEGIN
+                    img := TInkPic(pic.Clone(SELF.Heap));
+                    SELF.before := img;
+                    sel := win.sel;
+                    ApplyCmd(pic, sel, SELF.cmdNumber);
+                    win.sel := sel;
+                    END;
+            undoPhase, redoPhase:
+                IF SELF.before <> NIL THEN
+                    BEGIN
+                    win.EndPath(FALSE);
+                    SwapPics(pic, SELF.before);
+                    win.sel := 0;
+                    END;
+            END;
+        SELF.iView.panel.InvalLRect(SELF.iView.extentLRect);
+    END;
+
+END;
