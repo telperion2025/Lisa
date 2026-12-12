@@ -28,6 +28,8 @@ from a 68000 (`pascal/tests/cpuvec.pas`).
 | `tests/test_m1_exceptions.py` | divide by zero, CHK, TRAPV, privilege violation, trace, autovectors, SR transitions, frames, USP/SSP, reset |
 | `tests/test_m1_differential_musashi.py` | short programs against the Musashi harness (`third_party/musashi/build_harness.sh`) |
 | `tests/test_m1_asm_crosscheck.py` | every KAT fixture assembled, disassembled and read the same by Musashi's disassembler; the whole opcode space against Musashi's 68000 and 68040 decoders |
+| `tests/test_m1_asm_crosscheck.py` `TestWholeOpcodeSpaceRoundTrip` | every opcode word the disassembler decodes and the 68000 assembler accepts (45,831) reassembles to the same bytes |
+| `tests/test_m1_cpu_review.py` | BCD (register and -(An) forms, invalid digits, sticky Z), NEGX, MOVEM and CMPM cases, each against Musashi |
 | `tests/test_m1_asm_model_gate.py` | 68010+ forms rejected by a strict 68000 assembler |
 | `scripts/pycpuvec.py build/vec_all.bin` | the same Musashi vectors as cpuvec, replayed through the Python core (not in `make test`; about 4 ms a vector) |
 
@@ -35,7 +37,8 @@ What the Python core does not model, from the vector replay
 (docs/worklog/2026-12-12-m1-mmu-verification.md has the counts): address
 error exceptions; the illegal-instruction exception for opcodes the 68000
 lacks (the core is a 68000-family core and decodes 68020+ forms or raises
-`AsmError`); line A/F frames; BCD N/V flags (undefined on the 68000). The
+`AsmError`); line A/F frames. BCD now follows the Pascal core's (and
+Musashi's) arithmetic, invalid digits and V included. The
 Pascal core models all of these and is what runs the Lisa.
 
 ## MMU

@@ -19,7 +19,7 @@ milestone exist only in the sandbox.**
 - Theorised expansion cards (an accelerator and a colour graphics
   card) are planned after the 1024, in docs/roadmap-cards.md (M11).
 
-**Progress: 811 of 1024 steps done.**
+**Progress: 813 of 1024 steps done.**
 
 
 ## M0-closure (steps 1-16)
@@ -242,8 +242,8 @@ milestone exist only in the sandbox.**
 213. [x] Docs: tests/README explaining the KAT fixture format
 214. [x] Docs: M1 CPU coverage summary in docs/
 215. [x] Review: core/cpu.py against the 68000 PRM
-216. [ ] Review: tools/asm_m68k.py encoder tables
-217. [ ] Review: tools/disasm.py decoder chain
+216. [x] Review: tools/asm_m68k.py encoder tables
+217. [x] Review: tools/disasm.py decoder chain
 218. [x] CI: single entry point to run all tests
 219. [x] Style: lint pass over lisa_emu/
 220. [x] Docs: refresh machine.py confidence marks after CPU verification
@@ -1117,7 +1117,7 @@ milestone exist only in the sandbox.**
 | Area | Done | Steps |
 |---|---|---|
 | M0-closure | 11 | 16 |
-| M1-CPU | 206 | 208 |
+| M1-CPU | 208 | 208 |
 | M1-MMU | 156 | 158 |
 | M1-wrap | 4 | 4 |
 | M2 | 77 | 87 |
@@ -1138,7 +1138,7 @@ milestone exist only in the sandbox.**
 | M10-BSD | 0 | 8 |
 | M10-wrap | 0 | 5 |
 | Process | 0 | 10 |
-| **Total** | **811** | **1024** |
+| **Total** | **813** | **1024** |
 
 ## Evidence for ticked steps
 
@@ -1206,3 +1206,4 @@ milestone exist only in the sandbox.**
 - Steps 203-204, 224: make test from a fresh clone of main (Musashi's generated opcode tables now built into build/musashi; build_harness.sh links libm), docs/worklog/2026-12-12-m1-mmu-verification.md
 - Step 593: pascal/src/hdinstall.pas, lisarun --install office|workshop|office+workshop, the window's Disks page (New hard disk: Office System and Workshop; Add the Workshop / the Office System to this hard disk), scripts/check-environments.sh (both installed onto one ProFile, the Workshop with Don't Erase; the Environments window lists both; Set Default; the Workshop's editor started and exited; Another_shell back to the window; the Office System desktop; the default Workshop starts on its own), pascal/tests/swaptest.pas (installs), docs/worklog/2026-12-12-environments.md
 - Steps 631-638: scripts/check-workshop-disks.sh, scripts/screen-text.py (Workshop 3.0 disks 2-9 inserted into a 2/5 started up from the Workshop's ProFile: FILE-MGR Online shows each as Workshop Pascal N 3.0 on #13, and List reads every file, each name found in the disk image), docs/worklog/2026-12-11-m1-m4-open-steps.md
+- Steps 216-217: tests/test_m1_asm_crosscheck.py TestWholeOpcodeSpaceRoundTrip (every opcode word $0000-$FFFF the disassembler decodes and Asm68k('68000') accepts, 45,831, reassembles to the same bytes; the assembler gained d16(PC), the one 68000 mode it lacked), docs/worklog/2026-12-12-m1-asm-bcd-review.md
