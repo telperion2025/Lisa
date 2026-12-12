@@ -157,7 +157,6 @@ class LisaMMU:
         segno = (logical_addr >> SEG_SHIFT) & SEG_MASK
         offset = logical_addr & OFFSET_MASK
         page = (offset >> PAGE_SHIFT) & 0xFF
-        disp = offset & DISP_MASK
         sorg, slim = self.get_regs(ctx, segno)
         limit = slim & SLIM_LEN_MASK
         type_field = (slim & SLIM_TYPE_MASK) >> SLIM_TYPE_SHIFT
