@@ -1,0 +1,1631 @@
+{UQuill2: the implementation of UQuill}
+
+CONST
+    maxLines    = 500;      {lines of the document}
+    tabStop     = 45;       {tab stops every half inch}
+    indentW     = 36;       {a first-line indent: 0.4 inch}
+    chTab       = 9;
+    chFF        = 12;       {a page break}
+    chCR        = 13;
+    textLeft    = 96;       {pageGap + marginH}
+    dfltSt      = 12;       {Classic 12 point, plain}
+
+    {character style bits}
+    bClassic    = 8;
+    bBold       = 16;
+    bItalic     = 32;
+    bUnder      = 64;
+    bOutline    = 128;
+
+    {paragraph format bits, above the alignment (0 to 3) and spacing (4, 8)}
+    bIndent     = 16;
+    bSpAfter    = 32;
+
+VAR
+    {the lines of the document as last laid out}
+    lnN:        INTEGER;
+    lnStart:    ARRAY [1..maxLines] OF INTEGER;     {first character}
+    lnLen:      ARRAY [1..maxLines] OF INTEGER;     {characters, less any ending return or break}
+    lnPage:     ARRAY [1..maxLines] OF INTEGER;
+    lnX:        ARRAY [1..maxLines] OF INTEGER;
+    lnBase:     ARRAY [1..maxLines] OF INTEGER;
+    lnAsc:      ARRAY [1..maxLines] OF INTEGER;
+    lnDesc:     ARRAY [1..maxLines] OF INTEGER;
+    lnExtra:    ARRAY [1..maxLines] OF INTEGER;     {justified lines: dots added to each space}
+    lnRem:      ARRAY [1..maxLines] OF INTEGER;     {and one more to this many spaces}
+    lnOver:     BOOLEAN;    {text is left over past the last page}
+    lnPages:    INTEGER;    {pages in use}
+
+    {the font now set in the port}
+    fontSt:     INTEGER;
+    fAsc:       INTEGER;
+    fDesc:      INTEGER;
+    fLead:      INTEGER;
+
+    {what Cut and Copy keep}
+    scLen:      INTEGER;
+    scCh:       PACKED ARRAY [1..maxScrap] OF CHAR;
+    scSt:       PACKED ARRAY [1..maxScrap] OF 0..255;
+
+
+{---------------------------------------------------------------- data}
+
+FUNCTION DataOf(doc: TQuiDoc): TQuiPtr;
+BEGIN
+    {$H-} DataOf := @doc.data; {$H+}
+END;
+
+
+PROCEDURE SwapDocs(a, b: TQuiDoc);
+    VAR pa, pb: TQuiPtr;
+        i, n:   INTEGER;
+        c:      CHAR;
+        s:      INTEGER;
+        f:      BOOLEAN;
+BEGIN
+    pa := DataOf(a);
+    pb := DataOf(b);
+    n := pa^.len;
+    IF pb^.len > n THEN n := pb^.len;
+    FOR i := 1 TO n DO
+        BEGIN
+        c := pa^.ch[i];  pa^.ch[i] := pb^.ch[i];  pb^.ch[i] := c;
+        s := pa^.st[i];  pa^.st[i] := pb^.st[i];  pb^.st[i] := s;
+        s := pa^.pa[i];  pa^.pa[i] := pb^.pa[i];  pb^.pa[i] := s;
+        END;
+    n := pa^.len;  pa^.len := pb^.len;  pb^.len := n;
+    f := pa^.numbered;  pa^.numbered := pb^.numbered;  pb^.numbered := f;
+END;
+
+
+FUNCTION Bit(v, b: INTEGER): BOOLEAN;
+BEGIN
+    Bit := ODD(v DIV b);
+END;
+
+
+FUNCTION SetBit(v, b: INTEGER; on: BOOLEAN): INTEGER;
+BEGIN
+    IF Bit(v, b) <> on THEN
+        IF on THEN v := v + b ELSE v := v - b;
+    SetBit := v;
+END;
+
+
+FUNCTION IsWordCh(c: CHAR): BOOLEAN;
+BEGIN
+    IsWordCh := ((c >= 'A') AND (c <= 'Z')) OR ((c >= 'a') AND (c <= 'z'))
+                OR ((c >= '0') AND (c <= '9')) OR (c = '''');
+END;
+
+
+FUNCTION UpCh(c: CHAR): CHAR;
+BEGIN
+    IF (c >= 'a') AND (c <= 'z') THEN
+        UpCh := CHR(ORD(c) - 32)
+    ELSE
+        UpCh := c;
+END;
+
+
+FUNCTION LowCh(c: CHAR): CHAR;
+BEGIN
+    IF (c >= 'A') AND (c <= 'Z') THEN
+        LowCh := CHR(ORD(c) + 32)
+    ELSE
+        LowCh := c;
+END;
+
+
+FUNCTION IsBreak(c: CHAR): BOOLEAN;
+BEGIN
+    IsBreak := (ORD(c) = chCR) OR (ORD(c) = chFF);
+END;
+
+
+{The paragraph format that governs character pos}
+FUNCTION ParaFmt(d: TQuiPtr; pos: INTEGER): INTEGER;
+BEGIN
+    ParaFmt := 0;
+    IF (pos >= 1) AND (pos <= d^.len) THEN
+        ParaFmt := d^.pa[pos]
+    ELSE IF d^.len > 0 THEN
+        ParaFmt := d^.pa[d^.len];
+END;
+
+
+{The style typing takes at insertion point pos}
+FUNCTION StyleAt(d: TQuiPtr; pos, dflt: INTEGER): INTEGER;
+BEGIN
+    StyleAt := dflt;
+    IF (pos > 0) AND (pos <= d^.len) THEN
+        StyleAt := d^.st[pos]
+    ELSE IF d^.len > 0 THEN
+        StyleAt := d^.st[1];
+END;
+
+
+PROCEDURE DelRange(d: TQuiPtr; lo, hi: INTEGER);
+    VAR i, n: INTEGER;
+BEGIN
+    n := hi - lo;
+    IF n <= 0 THEN EXIT(DelRange);
+    FOR i := hi + 1 TO d^.len DO
+        BEGIN
+        d^.ch[i - n] := d^.ch[i];
+        d^.st[i - n] := d^.st[i];
+        d^.pa[i - n] := d^.pa[i];
+        END;
+    d^.len := d^.len - n;
+END;
+
+
+{Make room for n characters after pos; FALSE if they do not fit}
+FUNCTION OpenRoom(d: TQuiPtr; pos, n: INTEGER): BOOLEAN;
+    VAR i: INTEGER;
+BEGIN
+    OpenRoom := FALSE;
+    IF d^.len + n > maxChars THEN EXIT(OpenRoom);
+    FOR i := d^.len DOWNTO pos + 1 DO
+        BEGIN
+        d^.ch[i + n] := d^.ch[i];
+        d^.st[i + n] := d^.st[i];
+        d^.pa[i + n] := d^.pa[i];
+        END;
+    d^.len := d^.len + n;
+    OpenRoom := TRUE;
+END;
+
+
+{The paragraph format a character inserted at pos takes}
+FUNCTION InsFmt(d: TQuiPtr; pos: INTEGER): INTEGER;
+BEGIN
+    IF pos < d^.len THEN
+        InsFmt := d^.pa[pos + 1]
+    ELSE IF pos > 0 THEN
+        InsFmt := d^.pa[pos]
+    ELSE
+        InsFmt := 0;
+END;
+
+
+{---------------------------------------------------------------- coordinates}
+
+PROCEDURE ToPort(r: Rect; VAR q: Rect);
+    VAR lr: LRect;
+BEGIN
+    SetLRect(lr, r.left, r.top, r.right, r.bottom);
+    thePad.LRectToRect(lr, q);
+END;
+
+
+PROCEDURE PtToPort(h, v: INTEGER; VAR q: Point);
+    VAR lp: LPoint;
+BEGIN
+    SetLPt(lp, h, v);
+    thePad.LPtToPt(lp, q);
+END;
+
+
+FUNCTION PageTop(p: INTEGER): INTEGER;
+BEGIN
+    PageTop := pageGap + (p - 1) * (pageH + pageGap);
+END;
+
+
+{---------------------------------------------------------------- type}
+
+{Set the port's font for style code st}
+PROCEDURE UseSt(st: INTEGER);
+    VAR ts:     TTypeStyle;
+        info:   FontInfo;
+        fam, size: INTEGER;
+        face:   Style;
+BEGIN
+    IF st = fontSt THEN EXIT(UseSt);
+    fontSt := st;
+    size := st MOD 8 + 1;
+    IF Bit(st, bClassic) AND (size > 2) THEN fam := famClassic ELSE fam := famModern;
+    MakeTypeStyle(fam, size, [], ts);
+    SetQDTypeStyle(ts);
+    face := [];
+    IF Bit(st, bBold) THEN face := face + [bold];
+    IF Bit(st, bItalic) THEN face := face + [italic];
+    IF Bit(st, bUnder) THEN face := face + [underline];
+    IF Bit(st, bOutline) THEN face := face + [outline];
+    TextFace(face);
+    GetFontInfo(info);
+    fAsc := info.ascent;
+    fDesc := info.descent;
+    fLead := info.leading;
+    IF fLead < 1 THEN fLead := 1;
+END;
+
+
+PROCEDURE PlainFont;
+BEGIN
+    SetQDTypeStyle(sysTypeStyle);
+    TextFace([]);
+    fontSt := -1;
+END;
+
+
+{The width of c drawn at x, in the font set}
+FUNCTION ChW(c: CHAR; x: INTEGER): INTEGER;
+BEGIN
+    IF ORD(c) = chTab THEN
+        ChW := tabStop - ((x - textLeft) MOD tabStop)
+    ELSE
+        ChW := CharWidth(c);
+END;
+
+
+{---------------------------------------------------------------- layout}
+
+PROCEDURE Layout(doc: TQuiDoc; dflt: INTEGER);
+    VAR d:      TQuiPtr;
+        pos, len, pf, left, avail, i, w, cw, brk, last, next, kind: INTEGER;
+        maxA, maxD, maxL, lineH, gap, y, page, k, wv, ns, vis, x, al: INTEGER;
+        paraStart, firstOnPage: BOOLEAN;
+        c:      CHAR;
+BEGIN
+    d := DataOf(doc);
+    lnN := 0;
+    lnOver := FALSE;
+    lnPages := 1;
+    fontSt := -1;
+    len := d^.len;
+    page := 1;
+    y := PageTop(1) + marginV;
+    paraStart := TRUE;
+    firstOnPage := TRUE;
+    pos := 1;
+    WHILE pos <= len + 1 DO
+        BEGIN
+        pf := ParaFmt(d, pos);
+        left := textLeft;
+        avail := textW;
+        IF paraStart AND Bit(pf, bIndent) THEN
+            BEGIN
+            left := left + indentW;
+            avail := avail - indentW;
+            END;
+
+        {find where the line breaks}
+        i := pos;
+        w := 0;
+        brk := 0;
+        last := 0;
+        next := 0;
+        kind := 0;      {0 wrapped, 1 return, 2 page break, 3 end}
+        maxA := 0;
+        maxD := 0;
+        maxL := 0;
+        WHILE (next = 0) AND (i <= len) DO
+            BEGIN
+            c := d^.ch[i];
+            IF IsBreak(c) THEN
+                BEGIN
+                last := i - 1;
+                next := i + 1;
+                IF ORD(c) = chCR THEN kind := 1 ELSE kind := 2;
+                IF i = pos THEN
+                    BEGIN
+                    UseSt(d^.st[i]);
+                    maxA := fAsc;
+                    maxD := fDesc;
+                    maxL := fLead;
+                    END;
+                END
+            ELSE
+                BEGIN
+                UseSt(d^.st[i]);
+                cw := ChW(c, left + w);
+                IF (w + cw > avail) AND (i > pos) THEN
+                    BEGIN
+                    IF brk > 0 THEN
+                        BEGIN
+                        last := brk;
+                        next := brk + 1;
+                        END
+                    ELSE
+                        BEGIN
+                        last := i - 1;
+                        next := i;
+                        END;
+                    END
+                ELSE
+                    BEGIN
+                    IF fAsc > maxA THEN maxA := fAsc;
+                    IF fDesc > maxD THEN maxD := fDesc;
+                    IF fLead > maxL THEN maxL := fLead;
+                    IF c = ' ' THEN brk := i;
+                    w := w + cw;
+                    i := i + 1;
+                    END;
+                END;
+            END;
+        IF next = 0 THEN
+            BEGIN
+            last := len;
+            next := len + 2;
+            kind := 3;
+            END;
+        IF maxA = 0 THEN
+            BEGIN
+            {an empty line takes the size of what would be typed there}
+            UseSt(StyleAt(d, pos - 1, dflt));
+            maxA := fAsc;
+            maxD := fDesc;
+            maxL := fLead;
+            END;
+        lineH := maxA + maxD + maxL;
+        CASE (pf DIV 4) MOD 4 OF
+            1: gap := lineH DIV 2;
+            2: gap := lineH;
+            OTHERWISE gap := 0;
+            END;
+
+        {onto the next page if it does not fit}
+        IF (y + lineH > PageTop(page) + pageH - marginV) AND NOT firstOnPage THEN
+            BEGIN
+            page := page + 1;
+            IF page > numPages THEN
+                BEGIN
+                lnOver := TRUE;
+                EXIT(Layout);
+                END;
+            y := PageTop(page) + marginV;
+            END;
+
+        {the width without trailing spaces, and the spaces within it}
+        vis := last;
+        k := last;
+        WHILE k >= pos DO
+            IF d^.ch[k] = ' ' THEN
+                BEGIN
+                vis := k - 1;
+                k := k - 1;
+                END
+            ELSE
+                k := pos - 1;
+        wv := 0;
+        ns := 0;
+        FOR k := pos TO vis DO
+            BEGIN
+            UseSt(d^.st[k]);
+            wv := wv + ChW(d^.ch[k], left + wv);
+            IF d^.ch[k] = ' ' THEN ns := ns + 1;
+            END;
+
+        IF lnN < maxLines THEN
+            BEGIN
+            lnN := lnN + 1;
+            lnStart[lnN] := pos;
+            lnLen[lnN] := last - pos + 1;
+            lnPage[lnN] := page;
+            lnBase[lnN] := y + maxA;
+            lnAsc[lnN] := maxA;
+            lnDesc[lnN] := maxD;
+            lnExtra[lnN] := 0;
+            lnRem[lnN] := 0;
+            x := left;
+            al := pf MOD 4;
+            IF al = 1 THEN
+                x := left + (avail - wv) DIV 2
+            ELSE IF al = 2 THEN
+                x := left + avail - wv
+            ELSE IF (al = 3) AND (kind = 0) AND (ns > 0) AND (wv < avail) THEN
+                BEGIN
+                lnExtra[lnN] := (avail - wv) DIV ns;
+                lnRem[lnN] := (avail - wv) MOD ns;
+                END;
+            IF x < left THEN x := left;
+            lnX[lnN] := x;
+            lnPages := page;
+            END
+        ELSE
+            lnOver := TRUE;
+
+        y := y + lineH + gap;
+        paraStart := (kind = 1) OR (kind = 2);
+        IF paraStart AND Bit(pf, bSpAfter) THEN
+            y := y + lineH DIV 2;
+        firstOnPage := FALSE;
+        IF kind = 2 THEN
+            BEGIN
+            page := page + 1;
+            IF page > numPages THEN
+                BEGIN
+                lnOver := next <= len;
+                EXIT(Layout);
+                END;
+            y := PageTop(page) + marginV;
+            firstOnPage := TRUE;
+            END;
+        pos := next;
+        END;
+END;
+
+
+{The dots from the left of line l to insertion point pos on it}
+FUNCTION XAt(d: TQuiPtr; l, pos: INTEGER): INTEGER;
+    VAR x, k, e, sp: INTEGER;
+        c:  CHAR;
+BEGIN
+    x := lnX[l];
+    e := lnStart[l] + lnLen[l] - 1;
+    IF pos > e THEN pos := e;
+    k := lnStart[l];
+    sp := 0;
+    WHILE k <= pos DO
+        BEGIN
+        c := d^.ch[k];
+        UseSt(d^.st[k]);
+        x := x + ChW(c, x);
+        IF c = ' ' THEN
+            BEGIN
+            sp := sp + 1;
+            x := x + lnExtra[l];
+            IF sp <= lnRem[l] THEN x := x + 1;
+            END;
+        k := k + 1;
+        END;
+    XAt := x;
+END;
+
+
+{The insertion point on line l nearest to h}
+FUNCTION PosIn(d: TQuiPtr; l, h: INTEGER): INTEGER;
+    VAR x, k, e, sp, cw: INTEGER;
+        c:  CHAR;
+BEGIN
+    x := lnX[l];
+    e := lnStart[l] + lnLen[l] - 1;
+    k := lnStart[l];
+    sp := 0;
+    WHILE k <= e DO
+        BEGIN
+        c := d^.ch[k];
+        UseSt(d^.st[k]);
+        cw := ChW(c, x);
+        IF c = ' ' THEN
+            BEGIN
+            sp := sp + 1;
+            cw := cw + lnExtra[l];
+            IF sp <= lnRem[l] THEN cw := cw + 1;
+            END;
+        IF x + cw DIV 2 > h THEN
+            BEGIN
+            PosIn := k - 1;
+            EXIT(PosIn);
+            END;
+        x := x + cw;
+        k := k + 1;
+        END;
+    {past the end: before a trailing space that wrapped}
+    IF (lnLen[l] > 0) AND (e < d^.len) THEN
+        IF (d^.ch[e] = ' ') AND NOT IsBreak(d^.ch[e + 1]) THEN
+            BEGIN
+            PosIn := e - 1;
+            EXIT(PosIn);
+            END;
+    PosIn := e;
+END;
+
+
+{The line holding insertion point pos}
+FUNCTION LineOf(pos: INTEGER): INTEGER;
+    VAR i, l: INTEGER;
+BEGIN
+    l := 1;
+    FOR i := 1 TO lnN DO
+        IF lnStart[i] - 1 <= pos THEN
+            l := i;
+    IF lnN = 0 THEN l := 0;
+    LineOf := l;
+END;
+
+
+{The line nearest view point p}
+FUNCTION LineAt(p: Point): INTEGER;
+    VAR pg, i, l: INTEGER;
+BEGIN
+    LineAt := 0;
+    IF lnN = 0 THEN EXIT(LineAt);
+    pg := (p.v - pageGap) DIV (pageH + pageGap) + 1;
+    IF pg < 1 THEN pg := 1;
+    l := 1;
+    {the last line on an earlier page or above the point on this page}
+    FOR i := 1 TO lnN DO
+        IF lnPage[i] < pg THEN
+            l := i
+        ELSE IF lnPage[i] = pg THEN
+            IF lnBase[i] - lnAsc[i] <= p.v THEN
+                l := i;
+    {a point above the first line of its page takes that first line}
+    IF lnPage[l] < pg THEN
+        IF l < lnN THEN
+            IF lnPage[l + 1] = pg THEN
+                l := l + 1;
+    LineAt := l;
+END;
+
+
+FUNCTION PosAtPt(doc: TQuiDoc; p: Point): INTEGER;
+    VAR l: INTEGER;
+BEGIN
+    l := LineAt(p);
+    IF l = 0 THEN
+        PosAtPt := 0
+    ELSE
+        PosAtPt := PosIn(DataOf(doc), l, p.h);
+END;
+
+
+{---------------------------------------------------------------- drawing}
+
+PROCEDURE DrawLn(doc: TQuiDoc; l: INTEGER);
+    VAR d:      TQuiPtr;
+        x, k, e, j, s, sp, n: INTEGER;
+        just, more: BOOLEAN;
+        c, c2:  CHAR;
+        q:      Point;
+        txt:    QDPtr;
+BEGIN
+    d := DataOf(doc);
+    {$H-} txt := @doc.data.ch; {$H+}
+    x := lnX[l];
+    k := lnStart[l];
+    e := k + lnLen[l] - 1;
+    sp := 0;
+    just := (lnExtra[l] > 0) OR (lnRem[l] > 0);
+    WHILE k <= e DO
+        BEGIN
+        c := d^.ch[k];
+        UseSt(d^.st[k]);
+        IF ORD(c) = chTab THEN
+            BEGIN
+            x := x + ChW(c, x);
+            k := k + 1;
+            END
+        ELSE IF just AND (c = ' ') THEN
+            BEGIN
+            sp := sp + 1;
+            x := x + CharWidth(' ') + lnExtra[l];
+            IF sp <= lnRem[l] THEN x := x + 1;
+            k := k + 1;
+            END
+        ELSE
+            BEGIN
+            s := d^.st[k];
+            j := k;
+            more := TRUE;
+            WHILE more DO
+                IF j >= e THEN
+                    more := FALSE
+                ELSE
+                    BEGIN
+                    c2 := d^.ch[j + 1];
+                    IF (d^.st[j + 1] <> s) OR (ORD(c2) = chTab) THEN
+                        more := FALSE
+                    ELSE IF just AND (c2 = ' ') THEN
+                        more := FALSE
+                    ELSE
+                        j := j + 1;
+                    END;
+            n := j - k + 1;
+            PtToPort(x, lnBase[l], q);
+            MoveTo(q.h, q.v);
+            DrawText(txt, k - 1, n);
+            x := x + TextWidth(txt, k - 1, n);
+            k := j + 1;
+            END;
+        END;
+END;
+
+
+PROCEDURE DrawNum(n: INTEGER);
+    VAR dg: ARRAY [1..6] OF CHAR;
+        i:  INTEGER;
+BEGIN
+    i := 0;
+    REPEAT
+        i := i + 1;
+        dg[i] := CHR(ORD('0') + n MOD 10);
+        n := n DIV 10;
+    UNTIL n = 0;
+    WHILE i > 0 DO
+        BEGIN
+        DrawChar(dg[i]);
+        i := i - 1;
+        END;
+END;
+
+
+FUNCTION CountWords(d: TQuiPtr): INTEGER;
+    VAR i, n: INTEGER;
+        inW:  BOOLEAN;
+BEGIN
+    n := 0;
+    inW := FALSE;
+    FOR i := 1 TO d^.len DO
+        IF IsWordCh(d^.ch[i]) THEN
+            BEGIN
+            IF NOT inW THEN n := n + 1;
+            inW := TRUE;
+            END
+        ELSE
+            inW := FALSE;
+    CountWords := n;
+END;
+
+
+{---------------------------------------------------------------- editing}
+
+PROCEDURE SelRange(win: TQuiWindow; VAR lo, hi: INTEGER);
+BEGIN
+    lo := win.selA;
+    hi := win.selB;
+    IF lo > hi THEN
+        BEGIN
+        lo := win.selB;
+        hi := win.selA;
+        END;
+END;
+
+
+{The character style or paragraph format a menu command makes}
+FUNCTION NewSt(s, cmd: INTEGER; on: BOOLEAN): INTEGER;
+BEGIN
+    CASE cmd OF
+        quModern:   s := SetBit(s, bClassic, FALSE);
+        quClassic:  s := SetBit(s, bClassic, TRUE);
+        quPlain:    s := s MOD 16;
+        quBold:     s := SetBit(s, bBold, on);
+        quItalic:   s := SetBit(s, bItalic, on);
+        quUnder:    s := SetBit(s, bUnder, on);
+        quOutline:  s := SetBit(s, bOutline, on);
+        OTHERWISE
+            IF (cmd >= quSize1) AND (cmd <= quSize8) THEN
+                s := s - s MOD 8 + (cmd - quSize1);
+        END;
+    NewSt := s;
+END;
+
+
+FUNCTION StBit(cmd: INTEGER): INTEGER;
+BEGIN
+    CASE cmd OF
+        quBold:     StBit := bBold;
+        quItalic:   StBit := bItalic;
+        quUnder:    StBit := bUnder;
+        quOutline:  StBit := bOutline;
+        quIndent:   StBit := bIndent;
+        quSpAfter:  StBit := bSpAfter;
+        OTHERWISE   StBit := 0;
+        END;
+END;
+
+
+FUNCTION NewPa(pf, cmd: INTEGER; on: BOOLEAN): INTEGER;
+BEGIN
+    IF (cmd >= quLeft) AND (cmd <= quJustify) THEN
+        pf := pf - pf MOD 4 + (cmd - quLeft)
+    ELSE IF (cmd >= quSingle) AND (cmd <= quDouble) THEN
+        pf := pf - ((pf DIV 4) MOD 4) * 4 + (cmd - quSingle) * 4
+    ELSE IF cmd = quIndent THEN
+        pf := SetBit(pf, bIndent, on)
+    ELSE IF cmd = quSpAfter THEN
+        pf := SetBit(pf, bSpAfter, on);
+    NewPa := pf;
+END;
+
+
+{Copy the selection into the scrap; FALSE if it is too long}
+FUNCTION CopySel(win: TQuiWindow): BOOLEAN;
+    VAR d:      TQuiPtr;
+        lo, hi, i: INTEGER;
+BEGIN
+    CopySel := FALSE;
+    SelRange(win, lo, hi);
+    IF hi - lo > maxScrap THEN
+        BEGIN
+        process.Stop(phScrap);
+        EXIT(CopySel);
+        END;
+    d := DataOf(win.qDoc);
+    scLen := hi - lo;
+    FOR i := 1 TO scLen DO
+        BEGIN
+        scCh[i] := d^.ch[lo + i];
+        scSt[i] := d^.st[lo + i];
+        END;
+    CopySel := TRUE;
+END;
+
+
+PROCEDURE ApplyCmd(win: TQuiWindow; doc: TQuiDoc; cmd: INTEGER);
+    VAR d:      TQuiPtr;
+        lo, hi, k, ps, pe, b, pf, n: INTEGER;
+        on, more: BOOLEAN;
+BEGIN
+    d := DataOf(doc);
+    SelRange(win, lo, hi);
+    IF hi > d^.len THEN hi := d^.len;
+    IF lo > hi THEN lo := hi;
+
+    IF ((cmd >= quModern) AND (cmd <= quSize8)) OR ((cmd >= quPlain) AND (cmd <= quOutline)) THEN
+        BEGIN
+        IF lo < hi THEN
+            BEGIN
+            b := StBit(cmd);
+            on := TRUE;
+            IF b > 0 THEN on := NOT Bit(d^.st[lo + 1], b);
+            FOR k := lo + 1 TO hi DO
+                d^.st[k] := NewSt(d^.st[k], cmd, on);
+            END;
+        END
+
+    ELSE IF (cmd >= quLeft) AND (cmd <= quSpAfter) THEN
+        BEGIN
+        {widen to whole paragraphs}
+        ps := lo;
+        more := ps > 0;
+        WHILE more DO
+            IF IsBreak(d^.ch[ps]) THEN
+                more := FALSE
+            ELSE
+                BEGIN
+                ps := ps - 1;
+                more := ps > 0;
+                END;
+        pe := hi;
+        {a selection that ends just after a return stops at that paragraph}
+        IF pe > lo THEN
+            IF IsBreak(d^.ch[pe]) THEN pe := pe - 1;
+        more := pe < d^.len;
+        WHILE more DO
+            IF IsBreak(d^.ch[pe + 1]) THEN
+                BEGIN
+                pe := pe + 1;
+                more := FALSE;
+                END
+            ELSE
+                BEGIN
+                pe := pe + 1;
+                more := pe < d^.len;
+                END;
+        b := StBit(cmd);
+        on := TRUE;
+        IF b > 0 THEN on := NOT Bit(ParaFmt(d, ps + 1), b);
+        IF ps < pe THEN
+            FOR k := ps + 1 TO pe DO
+                d^.pa[k] := NewPa(d^.pa[k], cmd, on)
+        ELSE IF d^.len > 0 THEN
+            {the empty last paragraph takes its format from the last character}
+            d^.pa[d^.len] := NewPa(d^.pa[d^.len], cmd, on);
+        END
+
+    ELSE
+        CASE cmd OF
+            quNumber:
+                d^.numbered := NOT d^.numbered;
+
+            quUpper, quLower:
+                FOR k := lo + 1 TO hi DO
+                    IF cmd = quUpper THEN
+                        d^.ch[k] := UpCh(d^.ch[k])
+                    ELSE
+                        d^.ch[k] := LowCh(d^.ch[k]);
+
+            quBreak:
+                BEGIN
+                pf := InsFmt(d, hi);
+                DelRange(d, lo, hi);
+                IF OpenRoom(d, lo, 1) THEN
+                    BEGIN
+                    d^.ch[lo + 1] := CHR(chFF);
+                    d^.st[lo + 1] := win.curSt;
+                    d^.pa[lo + 1] := pf;
+                    lo := lo + 1;
+                    END
+                ELSE
+                    process.Stop(phFull);
+                win.selA := lo;
+                win.selB := lo;
+                END;
+
+            uCut, uClear:
+                BEGIN
+                IF cmd = uCut THEN
+                    IF NOT CopySel(win) THEN EXIT(ApplyCmd);
+                d := DataOf(doc);
+                DelRange(d, lo, hi);
+                win.selA := lo;
+                win.selB := lo;
+                END;
+
+            uPaste:
+                BEGIN
+                DelRange(d, lo, hi);
+                pf := InsFmt(d, lo);
+                n := scLen;
+                IF d^.len + n > maxChars THEN
+                    BEGIN
+                    n := maxChars - d^.len;
+                    process.Stop(phFull);
+                    d := DataOf(doc);
+                    END;
+                IF n > 0 THEN
+                    IF OpenRoom(d, lo, n) THEN
+                        FOR k := 1 TO n DO
+                            BEGIN
+                            d^.ch[lo + k] := scCh[k];
+                            d^.st[lo + k] := scSt[k];
+                            d^.pa[lo + k] := pf;
+                            END;
+                win.selA := lo + n;
+                win.selB := lo + n;
+                END;
+
+            OTHERWISE
+                ;
+            END;
+END;
+
+
+{Find the selected text again, after the selection; FALSE if it is nowhere else}
+FUNCTION FindNext(win: TQuiWindow): BOOLEAN;
+    VAR d:      TQuiPtr;
+        lo, hi, n, s, k, pass: INTEGER;
+        same:   BOOLEAN;
+BEGIN
+    FindNext := FALSE;
+    d := DataOf(win.qDoc);
+    SelRange(win, lo, hi);
+    n := hi - lo;
+    IF n <= 0 THEN EXIT(FindNext);
+    FOR pass := 1 TO 2 DO
+        BEGIN
+        IF pass = 1 THEN s := hi ELSE s := 0;
+        WHILE s + n <= d^.len DO
+            BEGIN
+            IF (pass = 2) AND (s >= lo) THEN EXIT(FindNext);
+            same := TRUE;
+            k := 1;
+            WHILE same AND (k <= n) DO
+                IF UpCh(d^.ch[s + k]) <> UpCh(d^.ch[lo + k]) THEN
+                    same := FALSE
+                ELSE
+                    k := k + 1;
+            IF same THEN
+                BEGIN
+                win.selA := s;
+                win.selB := s + n;
+                FindNext := TRUE;
+                EXIT(FindNext);
+                END;
+            s := s + 1;
+            END;
+        END;
+END;
+
+
+{---------------------------------------------------------------- TQuiProcess}
+
+METHODS OF TQuiProcess;
+
+    FUNCTION  {TQuiProcess.}CREATE{: TQuiProcess};
+    BEGIN
+        SELF := TQuiProcess(TProcess.CREATE(NewObject(mainHeap, THISCLASS), mainHeap));
+        scLen := 0;
+        fontSt := -1;
+    END;
+
+    FUNCTION  {TQuiProcess.}NewDocManager{(volumePrefix: TFilePath; openAsTool: BOOLEAN): TDocManager};
+    BEGIN
+        NewDocManager := TQuiDocManager.CREATE(NIL, mainHeap, volumePrefix);
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TQuiDocManager}
+
+METHODS OF TQuiDocManager;
+
+    FUNCTION  {TQuiDocManager.}CREATE{(object: TObject; heap: THeap; itsPathPrefix: TFilePath)
+                                      : TQuiDocManager};
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SELF := TQuiDocManager(TDocManager.CREATE(object, heap, itsPathPrefix));
+    END;
+
+    FUNCTION  {TQuiDocManager.}NewWindow{(heap: THeap; wmgrID: TWindowID): TWindow};
+    BEGIN
+        NewWindow := TQuiWindow.CREATE(NIL, heap, wmgrID);
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TQuiDoc}
+
+METHODS OF TQuiDoc;
+
+    FUNCTION  {TQuiDoc.}CREATE{(object: TObject; heap: THeap): TQuiDoc};
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SELF := TQuiDoc(object);
+        SELF.data.len := 0;
+        SELF.data.numbered := TRUE;
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TQuiView}
+
+METHODS OF TQuiView;
+
+    FUNCTION  {TQuiView.}CREATE{(object: TObject; heap: THeap; itsPanel: TPanel;
+                                 itsDoc: TQuiDoc): TQuiView};
+        VAR extent: LRect;
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SetLRect(extent, 0, 0, viewW, viewH);
+        SELF := TQuiView(itsPanel.NewView(object, extent, TPrintManager.CREATE(NIL, heap),
+                                          stdMargins, TRUE));
+        SELF.qDoc := itsDoc;
+    END;
+
+
+    FUNCTION  {TQuiView.}CursorAt{(mouseLPt: LPoint): TCursorNumber};
+    BEGIN
+        IF NOT LPtInLRect(mouseLPt, SELF.extentLRect) THEN
+            CursorAt := arrowCursor
+        ELSE IF (mouseLPt.h >= pageGap) AND (mouseLPt.h <= pageGap + pageW) THEN
+            CursorAt := textCursor
+        ELSE
+            CursorAt := arrowCursor;
+    END;
+
+
+    PROCEDURE {TQuiView.}Draw;
+        VAR win:    TQuiWindow;
+            d:      TQuiPtr;
+            r, q:   Rect;
+            p1, p2: Point;
+            i, top, l, lo, hi, ls, le, a, b, x1, x2: INTEGER;
+            guides: BOOLEAN;
+    BEGIN
+        win := TQuiWindow(SELF.panel.window);
+        guides := NOT amPrinting;
+        PenNormal;
+        PlainFont;
+        IF guides THEN
+            BEGIN
+            SetRect(r, 0, 0, viewW, viewH);
+            ToPort(r, q);
+            FillRect(q, ltGray);
+            END;
+        FOR i := 1 TO numPages DO
+            BEGIN
+            top := PageTop(i);
+            SetRect(r, pageGap, top, pageGap + pageW, top + pageH);
+            IF guides THEN
+                BEGIN
+                ToPort(r, q);
+                OffsetRect(q, 3, 3);
+                FillRect(q, black);
+                END;
+            ToPort(r, q);
+            EraseRect(q);
+            FrameRect(q);
+            END;
+
+        Layout(SELF.qDoc, win.curSt);
+        d := DataOf(SELF.qDoc);
+        FOR l := 1 TO lnN DO
+            DrawLn(SELF.qDoc, l);
+
+        {page numbers}
+        d := DataOf(SELF.qDoc);
+        IF d^.numbered THEN
+            BEGIN
+            UseSt(2);       {Modern 12 pitch}
+            FOR i := 1 TO lnPages DO
+                BEGIN
+                PtToPort(pageGap + pageW DIV 2 - 28, PageTop(i) + pageH - marginV DIV 2 + 4, p1);
+                MoveTo(p1.h, p1.v);
+                DrawString('Page ');
+                DrawNum(i);
+                END;
+            END;
+
+        IF guides THEN
+            BEGIN
+            {a count above the first page}
+            UseSt(2);
+            PtToPort(pageGap, pageGap - 7, p1);
+            MoveTo(p1.h, p1.v);
+            d := DataOf(SELF.qDoc);
+            DrawNum(CountWords(d));
+            DrawString(' words   ');
+            DrawNum(lnPages);
+            IF lnPages = 1 THEN DrawString(' page   ') ELSE DrawString(' pages   ');
+            d := DataOf(SELF.qDoc);
+            DrawNum(d^.len);
+            DrawString(' of 8000 characters');
+            IF lnOver THEN DrawString('   (more than fits on six pages)');
+
+            {the selection, or the insertion point}
+            d := DataOf(SELF.qDoc);
+            SelRange(win, lo, hi);
+            IF hi > d^.len THEN hi := d^.len;
+            IF lo > hi THEN lo := hi;
+            IF lo < hi THEN
+                BEGIN
+                FOR l := 1 TO lnN DO
+                    BEGIN
+                    ls := lnStart[l] - 1;
+                    le := ls + lnLen[l];
+                    IF (lo <= le) AND (hi > ls) THEN
+                        BEGIN
+                        a := lo;
+                        IF a < ls THEN a := ls;
+                        x1 := XAt(d, l, a);
+                        IF hi > le THEN
+                            x2 := textLeft + textW
+                        ELSE
+                            x2 := XAt(d, l, hi);
+                        IF x2 > x1 THEN
+                            BEGIN
+                            SetRect(r, x1, lnBase[l] - lnAsc[l], x2, lnBase[l] + lnDesc[l]);
+                            ToPort(r, q);
+                            InvertRect(q);
+                            END;
+                        END;
+                    END;
+                END
+            ELSE
+                BEGIN
+                l := LineOf(lo);
+                IF l > 0 THEN
+                    BEGIN
+                    x1 := XAt(d, l, lo);
+                    PtToPort(x1, lnBase[l] - lnAsc[l], p1);
+                    PtToPort(x1, lnBase[l] + lnDesc[l], p2);
+                    PenNormal;
+                    MoveTo(p1.h, p1.v);
+                    LineTo(p2.h, p2.v);
+                    END
+                ELSE
+                    BEGIN
+                    PtToPort(textLeft, PageTop(1) + marginV, p1);
+                    MoveTo(p1.h, p1.v);
+                    LineTo(p1.h, p1.v + 14);
+                    END;
+                END;
+            END;
+        PlainFont;
+    END;
+
+
+    PROCEDURE {TQuiView.}MousePress{(mouseLPt: LPoint)};
+        VAR win:        TQuiWindow;
+            d:          TQuiPtr;
+            p:          Point;
+            selection:  TSelection;
+            pos, lo, hi: INTEGER;
+            more:       BOOLEAN;
+    BEGIN
+        win := TQuiWindow(SELF.panel.window);
+        win.inTyping := FALSE;
+        p.h := mouseLPt.h;
+        p.v := mouseLPt.v;
+        Layout(SELF.qDoc, win.curSt);
+        pos := PosAtPt(SELF.qDoc, p);
+        d := DataOf(SELF.qDoc);
+        IF clickState.fShift THEN
+            win.selB := pos
+        ELSE IF clickState.clickCount = 2 THEN
+            BEGIN
+            {a word}
+            lo := pos;
+            more := lo > 0;
+            WHILE more DO
+                IF IsWordCh(d^.ch[lo]) THEN
+                    BEGIN
+                    lo := lo - 1;
+                    more := lo > 0;
+                    END
+                ELSE
+                    more := FALSE;
+            hi := pos;
+            more := hi < d^.len;
+            WHILE more DO
+                IF IsWordCh(d^.ch[hi + 1]) THEN
+                    BEGIN
+                    hi := hi + 1;
+                    more := hi < d^.len;
+                    END
+                ELSE
+                    more := FALSE;
+            win.selA := lo;
+            win.selB := hi;
+            END
+        ELSE IF clickState.clickCount >= 3 THEN
+            BEGIN
+            {a paragraph}
+            lo := pos;
+            more := lo > 0;
+            WHILE more DO
+                IF IsBreak(d^.ch[lo]) THEN
+                    more := FALSE
+                ELSE
+                    BEGIN
+                    lo := lo - 1;
+                    more := lo > 0;
+                    END;
+            hi := pos;
+            more := hi < d^.len;
+            WHILE more DO
+                BEGIN
+                hi := hi + 1;
+                IF IsBreak(d^.ch[hi]) THEN
+                    more := FALSE
+                ELSE
+                    more := hi < d^.len;
+                END;
+            win.selA := lo;
+            win.selB := hi;
+            END
+        ELSE
+            BEGIN
+            win.selA := pos;
+            win.selB := pos;
+            END;
+        lo := StyleAt(d, pos, win.curSt);
+        win.curSt := lo;
+        win.InvalAll;
+        selection := SELF.panel.selection.FreedAndReplacedBy(
+                        TQuiSel.CREATE(NIL, SELF.Heap, SELF, mouseLPt));
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TQuiWindow}
+
+METHODS OF TQuiWindow;
+
+    FUNCTION  {TQuiWindow.}CREATE{(object: TObject; heap: THeap; itsWmgrID: TWindowID): TQuiWindow};
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SELF := TQuiWindow(TWindow.CREATE(object, heap, itsWmgrID, TRUE));
+        SELF.qDoc := NIL;
+        SELF.qView := NIL;
+        SELF.selA := 0;
+        SELF.selB := 0;
+        SELF.curSt := dfltSt;
+        SELF.inTyping := FALSE;
+    END;
+
+
+    PROCEDURE {TQuiWindow.}BlankStationery;
+        VAR panel: TPanel;
+            doc:   TQuiDoc;
+            view:  TQuiView;
+            lPt:   LPoint;
+            selection: TSelection;
+    BEGIN
+        doc := TQuiDoc.CREATE(NIL, SELF.Heap);
+        SELF.qDoc := doc;
+        panel := TPanel.CREATE(NIL, SELF.Heap, SELF, 0, 0, [aScroll, aSplit], [aScroll, aSplit]);
+        view := TQuiView.CREATE(NIL, SELF.Heap, panel, doc);
+        SELF.qView := view;
+        {ready for typing as soon as it opens}
+        SetLPt(lPt, textLeft, PageTop(1) + marginV);
+        selection := panel.selection.FreedAndReplacedBy(TQuiSel.CREATE(NIL, SELF.Heap, view, lPt));
+    END;
+
+
+    PROCEDURE {TQuiWindow.}InvalAll;
+    BEGIN
+        SELF.qView.panel.InvalLRect(SELF.qView.extentLRect);
+    END;
+
+
+    PROCEDURE {TQuiWindow.}Reveal;
+        VAR l, x: INTEGER;
+            lr:   LRect;
+            d:    TQuiPtr;
+    BEGIN
+        Layout(SELF.qDoc, SELF.curSt);
+        l := LineOf(SELF.selB);
+        IF l > 0 THEN
+            BEGIN
+            d := DataOf(SELF.qDoc);
+            x := XAt(d, l, SELF.selB);
+            SetLRect(lr, x - 24, lnBase[l] - lnAsc[l] - 12, x + 24, lnBase[l] + lnDesc[l] + 12);
+            SELF.qView.panel.RevealLRect(lr, 48, 30);
+            END;
+        PlainFont;
+    END;
+
+
+    FUNCTION  {TQuiWindow.}CanDoCommand{(cmdNumber: TCmdNumber; VAR checkIt: BOOLEAN): BOOLEAN};
+        VAR d:      TQuiPtr;
+            lo, hi, s, pf: INTEGER;
+            hasSel: BOOLEAN;
+    BEGIN
+        d := DataOf(SELF.qDoc);
+        SelRange(SELF, lo, hi);
+        IF hi > d^.len THEN hi := d^.len;
+        hasSel := lo < hi;
+        s := SELF.curSt;
+        IF hasSel THEN s := d^.st[lo + 1];
+        pf := ParaFmt(d, lo + 1);
+        CanDoCommand := TRUE;
+        IF (cmdNumber >= quSize1) AND (cmdNumber <= quSize8) THEN
+            checkIt := s MOD 8 = cmdNumber - quSize1
+        ELSE
+            CASE cmdNumber OF
+                quModern:   checkIt := NOT Bit(s, bClassic) OR (s MOD 8 < 2);
+                quClassic:  checkIt := Bit(s, bClassic) AND (s MOD 8 >= 2);
+                quPlain:    checkIt := s < 16;
+                quBold, quItalic, quUnder, quOutline:
+                            checkIt := Bit(s, StBit(cmdNumber));
+                quLeft, quCenter, quRight, quJustify:
+                            checkIt := pf MOD 4 = cmdNumber - quLeft;
+                quSingle, quOneHalf, quDouble:
+                            checkIt := (pf DIV 4) MOD 4 = cmdNumber - quSingle;
+                quIndent, quSpAfter:
+                            checkIt := Bit(pf, StBit(cmdNumber));
+                quBreak:    ;
+                quNumber:   checkIt := d^.numbered;
+                quFind, quUpper, quLower, uCut, uCopy, uClear:
+                            CanDoCommand := hasSel;
+                uPaste:     CanDoCommand := scLen > 0;
+                uSelAll:    CanDoCommand := d^.len > 0;
+                OTHERWISE
+                    CanDoCommand := SUPERSELF.CanDoCommand(cmdNumber, checkIt);
+                END;
+    END;
+
+
+    FUNCTION  {TQuiWindow.}NewCommand{(cmdNumber: TCmdNumber): TCommand};
+        VAR d:      TQuiPtr;
+            lo, hi, b: INTEGER;
+            ok:     BOOLEAN;
+    BEGIN
+        NewCommand := NIL;
+        SELF.inTyping := FALSE;
+        d := DataOf(SELF.qDoc);
+        SelRange(SELF, lo, hi);
+        IF ((cmdNumber >= quModern) AND (cmdNumber <= quSize8)) OR
+           ((cmdNumber >= quPlain) AND (cmdNumber <= quOutline)) THEN
+            BEGIN
+            IF lo < hi THEN
+                NewCommand := TQuiCmd.CREATE(NIL, SELF.Heap, cmdNumber, SELF.qView, NIL)
+            ELSE
+                BEGIN
+                {no text selected: the style is for what is typed next}
+                b := StBit(cmdNumber);
+                lo := NewSt(SELF.curSt, cmdNumber, NOT Bit(SELF.curSt, b));
+                SELF.curSt := lo;
+                SELF.InvalAll;
+                END;
+            END
+        ELSE
+            CASE cmdNumber OF
+                uSelAll:
+                    BEGIN
+                    SELF.selA := 0;
+                    SELF.selB := d^.len;
+                    SELF.InvalAll;
+                    END;
+                uCopy:
+                    ok := CopySel(SELF);
+                quFind:
+                    IF FindNext(SELF) THEN
+                        BEGIN
+                        SELF.InvalAll;
+                        SELF.Reveal;
+                        END
+                    ELSE
+                        process.Note(phNotFound);
+                quLeft, quCenter, quRight, quJustify, quSingle, quOneHalf, quDouble, quIndent,
+                quSpAfter, quBreak, quNumber, quUpper, quLower, uCut, uPaste, uClear:
+                    NewCommand := TQuiCmd.CREATE(NIL, SELF.Heap, cmdNumber, SELF.qView, NIL);
+                OTHERWISE
+                    NewCommand := SUPERSELF.NewCommand(cmdNumber);
+                END;
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TQuiSel}
+
+METHODS OF TQuiSel;
+
+    FUNCTION  {TQuiSel.}CREATE{(object: TObject; heap: THeap; itsView: TQuiView;
+                                itsAnchorLPt: LPoint): TQuiSel};
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SELF := TQuiSel(TSelection.CREATE(object, heap, itsView, 1, itsAnchorLPt));
+        SELF.startH := itsAnchorLPt.h;
+        SELF.startV := itsAnchorLPt.v;
+    END;
+
+
+    {Typing makes one Undo command for each run of keys}
+    PROCEDURE {TQuiSel.}BeginEdit;
+        VAR win:    TQuiWindow;
+            img:    TQuiDoc;
+    BEGIN
+        win := TQuiWindow(SELF.window);
+        SELF.MarkChanged;
+        IF NOT win.inTyping THEN
+            BEGIN
+            img := TQuiDoc(win.qDoc.Clone(SELF.Heap));
+            win.PerformCommand(TQuiCmd.CREATE(NIL, SELF.Heap, quTyping, win.qView, img));
+            win.inTyping := TRUE;
+            END;
+    END;
+
+
+    PROCEDURE {TQuiSel.}InsertCh{(ch: CHAR)};
+        VAR win:    TQuiWindow;
+            d:      TQuiPtr;
+            lo, hi, pf: INTEGER;
+    BEGIN
+        win := TQuiWindow(SELF.window);
+        d := DataOf(win.qDoc);
+        SelRange(win, lo, hi);
+        IF hi > d^.len THEN hi := d^.len;
+        IF lo > hi THEN lo := hi;
+        IF (lo = hi) AND (d^.len >= maxChars) THEN
+            BEGIN
+            process.Stop(phFull);
+            EXIT(InsertCh);
+            END;
+        SELF.BeginEdit;
+        d := DataOf(win.qDoc);
+        pf := InsFmt(d, hi);
+        DelRange(d, lo, hi);
+        IF OpenRoom(d, lo, 1) THEN
+            BEGIN
+            d^.ch[lo + 1] := ch;
+            d^.st[lo + 1] := win.curSt;
+            d^.pa[lo + 1] := pf;
+            lo := lo + 1;
+            END;
+        win.selA := lo;
+        win.selB := lo;
+        win.InvalAll;
+        win.Reveal;
+    END;
+
+
+    PROCEDURE {TQuiSel.}KeyChar{(ch: CHAR)};
+    BEGIN
+        SELF.InsertCh(ch);
+    END;
+
+
+    PROCEDURE {TQuiSel.}KeyReturn;
+    BEGIN
+        SELF.InsertCh(CHR(chCR));
+    END;
+
+
+    PROCEDURE {TQuiSel.}KeyTab{(fBackward: BOOLEAN)};
+    BEGIN
+        SELF.InsertCh(CHR(chTab));
+    END;
+
+
+    PROCEDURE {TQuiSel.}KeyBack{(fWord: BOOLEAN)};
+        VAR win:    TQuiWindow;
+            d:      TQuiPtr;
+            lo, hi: INTEGER;
+    BEGIN
+        win := TQuiWindow(SELF.window);
+        d := DataOf(win.qDoc);
+        SelRange(win, lo, hi);
+        IF hi > d^.len THEN hi := d^.len;
+        IF lo > hi THEN lo := hi;
+        IF lo = hi THEN
+            BEGIN
+            IF lo = 0 THEN EXIT(KeyBack);
+            lo := lo - 1;
+            END;
+        SELF.BeginEdit;
+        d := DataOf(win.qDoc);
+        DelRange(d, lo, hi);
+        win.selA := lo;
+        win.selB := lo;
+        win.InvalAll;
+        win.Reveal;
+    END;
+
+
+    PROCEDURE {TQuiSel.}KeyForward{(fWord: BOOLEAN)};
+        VAR win:    TQuiWindow;
+            d:      TQuiPtr;
+            lo, hi: INTEGER;
+    BEGIN
+        win := TQuiWindow(SELF.window);
+        d := DataOf(win.qDoc);
+        SelRange(win, lo, hi);
+        IF hi > d^.len THEN hi := d^.len;
+        IF lo > hi THEN lo := hi;
+        IF lo = hi THEN
+            BEGIN
+            IF hi >= d^.len THEN EXIT(KeyForward);
+            hi := hi + 1;
+            END;
+        SELF.BeginEdit;
+        d := DataOf(win.qDoc);
+        DelRange(d, lo, hi);
+        win.selA := lo;
+        win.selB := lo;
+        win.InvalAll;
+    END;
+
+
+    {The arrow keys}
+    PROCEDURE {TQuiSel.}KeyEnter{(dh, dv: INTEGER)};
+        VAR win:    TQuiWindow;
+            d:      TQuiPtr;
+            lo, hi, pos, l, x: INTEGER;
+    BEGIN
+        win := TQuiWindow(SELF.window);
+        win.inTyping := FALSE;
+        d := DataOf(win.qDoc);
+        SelRange(win, lo, hi);
+        pos := win.selB;
+        IF dh < 0 THEN
+            BEGIN
+            IF lo < hi THEN pos := lo ELSE IF pos > 0 THEN pos := pos - 1;
+            END
+        ELSE IF dh > 0 THEN
+            BEGIN
+            IF lo < hi THEN pos := hi ELSE IF pos < d^.len THEN pos := pos + 1;
+            END
+        ELSE IF dv <> 0 THEN
+            BEGIN
+            Layout(win.qDoc, win.curSt);
+            l := LineOf(pos);
+            IF l > 0 THEN
+                BEGIN
+                d := DataOf(win.qDoc);
+                x := XAt(d, l, pos);
+                l := l + dv;
+                IF l < 1 THEN
+                    pos := 0
+                ELSE IF l > lnN THEN
+                    pos := d^.len
+                ELSE
+                    pos := PosIn(d, l, x);
+                END;
+            PlainFont;
+            END
+        ELSE
+            EXIT(KeyEnter);
+        IF pos > d^.len THEN pos := d^.len;
+        win.selA := pos;
+        win.selB := pos;
+        d := DataOf(win.qDoc);
+        x := StyleAt(d, pos, win.curSt);
+        win.curSt := x;
+        win.InvalAll;
+        win.Reveal;
+    END;
+
+
+    PROCEDURE {TQuiSel.}MouseMove{(mouseLPt: LPoint)};
+        VAR win:    TQuiWindow;
+            p:      Point;
+            pos:    INTEGER;
+    BEGIN
+        win := TQuiWindow(SELF.window);
+        {a click that does not move keeps what a double or triple click chose}
+        IF (mouseLPt.h = SELF.startH) AND (mouseLPt.v = SELF.startV) THEN EXIT(MouseMove);
+        SELF.startH := -1;
+        p.h := mouseLPt.h;
+        p.v := mouseLPt.v;
+        Layout(win.qDoc, win.curSt);
+        pos := PosAtPt(win.qDoc, p);
+        PlainFont;
+        IF pos <> win.selB THEN
+            BEGIN
+            win.selB := pos;
+            win.InvalAll;
+            win.Update(TRUE);
+            END;
+    END;
+
+
+    PROCEDURE {TQuiSel.}MouseRelease;
+        VAR win:    TQuiWindow;
+            d:      TQuiPtr;
+            lo, hi: INTEGER;
+    BEGIN
+        win := TQuiWindow(SELF.window);
+        d := DataOf(win.qDoc);
+        SelRange(win, lo, hi);
+        IF lo < hi THEN
+            win.curSt := d^.st[lo + 1]
+        ELSE
+            BEGIN
+            hi := StyleAt(d, lo, win.curSt);
+            win.curSt := hi;
+            END;
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TQuiCmd}
+
+METHODS OF TQuiCmd;
+
+    FUNCTION  {TQuiCmd.}CREATE{(object: TObject; heap: THeap; itsCmdNumber: TCmdNumber;
+                                itsView: TQuiView; itsBefore: TQuiDoc): TQuiCmd};
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SELF := TQuiCmd(TCommand.CREATE(object, heap, itsCmdNumber, itsView, TRUE, revealNone));
+        SELF.qView := itsView;
+        SELF.before := itsBefore;
+    END;
+
+
+    PROCEDURE {TQuiCmd.}Free;
+    BEGIN
+        IF SELF.before <> NIL THEN
+            SELF.before.Free;
+        SUPERSELF.Free;
+    END;
+
+
+    PROCEDURE {TQuiCmd.}Perform{(cmdPhase: TCmdPhase)};
+        VAR doc:    TQuiDoc;
+            img:    TQuiDoc;
+            win:    TQuiWindow;
+            d:      TQuiPtr;
+    BEGIN
+        doc := SELF.qView.qDoc;
+        win := TQuiWindow(SELF.qView.panel.window);
+        CASE cmdPhase OF
+            doPhase:
+                IF SELF.before = NIL THEN
+                    BEGIN
+                    img := TQuiDoc(doc.Clone(SELF.Heap));
+                    SELF.before := img;
+                    ApplyCmd(win, doc, SELF.cmdNumber);
+                    END;
+            undoPhase, redoPhase:
+                IF SELF.before <> NIL THEN
+                    BEGIN
+                    SwapDocs(doc, SELF.before);
+                    win.inTyping := FALSE;
+                    d := DataOf(doc);
+                    IF win.selA > d^.len THEN win.selA := d^.len;
+                    IF win.selB > d^.len THEN win.selB := d^.len;
+                    END;
+            END;
+        SELF.qView.panel.InvalLRect(SELF.qView.extentLRect);
+    END;
+
+END;

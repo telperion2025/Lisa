@@ -22,7 +22,7 @@ Folio cannot hold any more frames in this publication.
 1002 stop alert
 Folio cannot start another story; every story is in use.
 
-1003 note alert
+1003 stop alert
 Select a text frame first, then draw the linked frame.
 
 0

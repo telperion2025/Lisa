@@ -20,7 +20,7 @@ Ledger cannot hold any more cells in this sheet.
 1002 stop alert
 Ledger cannot hold any more charts in this sheet.
 
-1003 note alert
+1003 stop alert
 Select the cells to chart first: labels in the first column, numbers beside them.
 
 0
