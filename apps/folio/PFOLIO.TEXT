@@ -1,0 +1,88 @@
+;    PFOLIO.TEXT   phrase file for Folio
+;
+; Folio is an original page layout tool for the Lisa Office System,
+; written with the Lisa ToolKit 3.0.  Pages hold text frames, picture
+; frames, boxes and rules; text flows from frame to linked frame and is
+; set in paragraph styles.  Menus 1, 2, 99, 100 and 1000 come from the
+; ToolKit's standard phrase file; menus 11 to 14 are Folio's own.
+;   Tools    (4001-4006)  arrow, text, linked text, picture, box, rule
+;   Type     (4011-4016)  paragraph styles
+;   Layout   (4021-4049)  shading, borders, columns, order
+;   View     (4061-4062)  actual and half size
+; Alerts are numbered from 1001.
+;
+1
+3
+2300
+$-#boot-tk/PABC
+
+1001 stop alert
+Folio cannot hold any more frames in this publication.
+
+1002 stop alert
+Folio cannot start another story; every story is in use.
+
+1003 note alert
+Select a text frame first, then draw the linked frame.
+
+0
+
+1
+$-#boot-tk/PABC~File/Print
+
+2
+$-#boot-tk/PABC~Edit
+
+11
+Tools
+Arrow/A#4001
+Text Frame/T#4002
+Linked Text Frame/K#4003
+Picture Frame#4004
+Box#4005
+Rule#4006
+
+12
+Type
+Headline#4011
+Subhead#4012
+Body Text/B#4013
+Caption#4014
+Pull Quote#4015
+Byline#4016
+
+13
+Layout
+No Shading#4021
+White#4022
+Light Gray#4023
+Gray#4024
+Dark Gray#4025
+Black#4026
+-
+No Border#4031
+Thin Border#4032
+Thick Border#4033
+-
+Two Columns#4041
+Three Columns#4042
+-
+Bring to Front#4043
+Send to Back#4044
+Delete Frame#4045
+
+14
+View
+Actual Size#4061
+Half Size#4062
+
+99
+$-#boot-tk/PABC~Debug
+
+100
+$-#boot-tk/PABC~Buzzwords
+
+1000
+$-#boot-tk/PABC~Clipboard File/Print
+
+0

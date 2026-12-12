@@ -1,0 +1,1387 @@
+{UFolio2: the implementation of UFolio}
+
+TYPE
+    TStoryPtr = ^TStoryRec;
+
+CONST
+    dgCreate    = 1;    {a new frame}
+    dgMove      = 2;
+    dgSize      = 3;    {the bottom right corner}
+    maxLines    = 300;  {lines of one story}
+    inset       = 4;    {text sits this far inside its frame}
+    gutter      = 14;   {between columns}
+    chCR        = 13;
+
+VAR
+    {the lines of the story last laid out}
+    lnStory:    INTEGER;
+    lnN:        INTEGER;
+    lnFrame:    ARRAY [1..maxLines] OF INTEGER;
+    lnStart:    ARRAY [1..maxLines] OF INTEGER;     {first character}
+    lnLen:      ARRAY [1..maxLines] OF INTEGER;     {characters, less any ending return}
+    lnX:        ARRAY [1..maxLines] OF INTEGER;
+    lnBase:     ARRAY [1..maxLines] OF INTEGER;
+    lnWid:      ARRAY [1..maxLines] OF INTEGER;
+    lnAsc:      ARRAY [1..maxLines] OF INTEGER;
+    lnDesc:     ARRAY [1..maxLines] OF INTEGER;
+    lnStyle:    ARRAY [1..maxLines] OF INTEGER;
+    lnOver:     BOOLEAN;    {text is left over past the last frame}
+    lnLast:     INTEGER;    {the story's last frame}
+
+
+{---------------------------------------------------------------- data}
+
+FUNCTION DataOf(pub: TFolPub): TFolPtr;
+BEGIN
+    {$H-} DataOf := @pub.data; {$H+}
+END;
+
+
+PROCEDURE SwapPubs(a, b: TFolPub);
+    VAR pa, pb: TFolPtr;
+        fr:     TFrameRec;
+        st:     TStoryRec;
+        i, n:   INTEGER;
+BEGIN
+    pa := DataOf(a);
+    pb := DataOf(b);
+    FOR i := 1 TO maxFrames DO
+        BEGIN
+        fr := pa^.frame[i];
+        pa^.frame[i] := pb^.frame[i];
+        pb^.frame[i] := fr;
+        END;
+    FOR i := 1 TO maxStories DO
+        BEGIN
+        st := pa^.story[i];
+        pa^.story[i] := pb^.story[i];
+        pb^.story[i] := st;
+        END;
+    n := pa^.nFrames;
+    pa^.nFrames := pb^.nFrames;
+    pb^.nFrames := n;
+END;
+
+
+PROCEDURE ToPort(r: Rect; VAR q: Rect);
+    VAR lr: LRect;
+BEGIN
+    SetLRect(lr, r.left, r.top, r.right, r.bottom);
+    thePad.LRectToRect(lr, q);
+END;
+
+
+PROCEDURE PtToPort(h, v: INTEGER; VAR q: Point);
+    VAR lp: LPoint;
+BEGIN
+    SetLPt(lp, h, v);
+    thePad.LPtToPt(lp, q);
+END;
+
+
+PROCEDURE InvalFrame(win: TFolWindow; VAR fr: TFrameRec);
+    VAR lr: LRect;
+        r:  Rect;
+BEGIN
+    r := fr.r;
+    IF fr.kind = fkRule THEN
+        Pt2Rect(fr.r.topLeft, fr.r.botRight, r);
+    SetLRect(lr, r.left - 8, r.top - 8, r.right + 8, r.bottom + 8);
+    win.fView.panel.InvalLRect(lr);
+END;
+
+
+PROCEDURE ShadePat(fill: INTEGER; VAR pat: Pattern);
+BEGIN
+    CASE fill OF
+        1: pat := white;
+        2: pat := ltGray;
+        3: pat := gray;
+        4: pat := dkGray;
+        OTHERWISE pat := black;
+        END;
+END;
+
+
+{---------------------------------------------------------------- type}
+
+{Set the port's font for paragraph style code, and say how it sits}
+PROCEDURE UseStyle(code: INTEGER; VAR asc, desc, lead: INTEGER; VAR center: BOOLEAN);
+    VAR ts:     TTypeStyle;
+        info:   FontInfo;
+        fam, size: INTEGER;
+        face:   Style;
+BEGIN
+    center := FALSE;
+    face := [];
+    CASE code OF
+        1:  BEGIN fam := famClassic; size := size24Point; face := [bold]; center := TRUE; END;
+        2:  BEGIN fam := famModern;  size := size14Point; face := [bold]; END;
+        4:  BEGIN fam := famModern;  size := size12Pitch; face := [italic]; END;
+        5:  BEGIN fam := famClassic; size := size18Point; face := [italic]; center := TRUE; END;
+        6:  BEGIN fam := famModern;  size := size12Point; face := [italic]; END;
+        OTHERWISE
+            BEGIN fam := famClassic; size := size12Point; END;
+        END;
+    MakeTypeStyle(fam, size, [], ts);
+    SetQDTypeStyle(ts);
+    TextFace(face);
+    GetFontInfo(info);
+    asc := info.ascent;
+    desc := info.descent;
+    lead := info.leading;
+    IF lead < 1 THEN lead := 1;
+END;
+
+
+{The style a new paragraph takes after one in style code}
+FUNCTION NextStyle(code: INTEGER): INTEGER;
+BEGIN
+    IF (code = 1) OR (code = 2) OR (code = 6) THEN
+        NextStyle := 3
+    ELSE
+        NextStyle := code;
+END;
+
+
+{---------------------------------------------------------------- stories}
+
+FUNCTION StoryUsed(d: TFolPtr; s: INTEGER): BOOLEAN;
+    VAR i: INTEGER;
+BEGIN
+    StoryUsed := FALSE;
+    FOR i := 1 TO d^.nFrames DO
+        IF (d^.frame[i].kind = fkText) AND (d^.frame[i].story = s) THEN
+            StoryUsed := TRUE;
+END;
+
+
+FUNCTION MaxSeq(d: TFolPtr; s: INTEGER): INTEGER;
+    VAR i, m: INTEGER;
+BEGIN
+    m := 0;
+    FOR i := 1 TO d^.nFrames DO
+        IF (d^.frame[i].kind = fkText) AND (d^.frame[i].story = s) THEN
+            IF d^.frame[i].seq > m THEN m := d^.frame[i].seq;
+    MaxSeq := m;
+END;
+
+
+FUNCTION FramesOf(d: TFolPtr; s: INTEGER): INTEGER;
+    VAR i, n: INTEGER;
+BEGIN
+    n := 0;
+    FOR i := 1 TO d^.nFrames DO
+        IF (d^.frame[i].kind = fkText) AND (d^.frame[i].story = s) THEN
+            n := n + 1;
+    FramesOf := n;
+END;
+
+
+{Lay out story s through its chain of frames into the ln arrays}
+PROCEDURE Layout(pub: TFolPub; s: INTEGER);
+    VAR d:          TFolPtr;
+        chain:      ARRAY [1..maxFrames] OF INTEGER;
+        nChain, i, j, k, ci, f: INTEGER;
+        pos, len, code, asc, desc, lead, lineH, y, avail, w, cw, brk, last, next: INTEGER;
+        center, paraStart, firstInFrame, done: BOOLEAN;
+        c:          CHAR;
+BEGIN
+    d := DataOf(pub);
+    lnStory := s;
+    lnN := 0;
+    lnOver := FALSE;
+    lnLast := 0;
+    nChain := 0;
+    FOR i := 1 TO d^.nFrames DO
+        IF (d^.frame[i].kind = fkText) AND (d^.frame[i].story = s) THEN
+            BEGIN
+            {insert in order of seq}
+            j := nChain;
+            done := FALSE;
+            WHILE NOT done DO
+                IF j = 0 THEN
+                    done := TRUE
+                ELSE IF d^.frame[chain[j]].seq > d^.frame[i].seq THEN
+                    BEGIN
+                    chain[j + 1] := chain[j];
+                    j := j - 1;
+                    END
+                ELSE
+                    done := TRUE;
+            chain[j + 1] := i;
+            nChain := nChain + 1;
+            END;
+    IF nChain = 0 THEN EXIT(Layout);
+    lnLast := chain[nChain];
+
+    len := d^.story[s].len;
+    ci := 1;
+    f := chain[1];
+    y := d^.frame[f].r.top + inset;
+    firstInFrame := TRUE;
+    paraStart := TRUE;
+    pos := 1;
+    WHILE pos <= len + 1 DO
+        BEGIN
+        IF pos <= len THEN
+            code := d^.story[s].st[pos]
+        ELSE IF len > 0 THEN
+            BEGIN
+            code := d^.story[s].st[len];
+            IF ORD(d^.story[s].ch[len]) = chCR THEN code := NextStyle(code);
+            END
+        ELSE
+            code := 3;
+        UseStyle(code, asc, desc, lead, center);
+        lineH := asc + desc + lead;
+        IF paraStart AND NOT firstInFrame AND ((code = 1) OR (code = 2) OR (code = 5)) THEN
+            y := y + lineH DIV 2;
+
+        {find a frame with room for the line}
+        WHILE y + lineH > d^.frame[f].r.bottom - inset DO
+            BEGIN
+            ci := ci + 1;
+            IF ci > nChain THEN
+                BEGIN
+                lnOver := pos <= len;
+                EXIT(Layout);
+                END;
+            f := chain[ci];
+            y := d^.frame[f].r.top + inset;
+            firstInFrame := TRUE;
+            END;
+
+        {break the line where it fills the frame's width}
+        avail := d^.frame[f].r.right - d^.frame[f].r.left - 2 * inset;
+        i := pos;
+        w := 0;
+        brk := 0;
+        last := 0;
+        next := 0;
+        WHILE (next = 0) AND (i <= len) DO
+            BEGIN
+            c := d^.story[s].ch[i];
+            IF ORD(c) = chCR THEN
+                BEGIN
+                last := i - 1;
+                next := i + 1;
+                END
+            ELSE
+                BEGIN
+                cw := CharWidth(c);
+                IF (w + cw > avail) AND (i > pos) THEN
+                    BEGIN
+                    IF brk > 0 THEN
+                        BEGIN
+                        last := brk;
+                        next := brk + 1;
+                        END
+                    ELSE
+                        BEGIN
+                        last := i - 1;
+                        next := i;
+                        END;
+                    END
+                ELSE
+                    BEGIN
+                    IF c = ' ' THEN brk := i;
+                    w := w + cw;
+                    i := i + 1;
+                    END;
+                END;
+            END;
+        IF next = 0 THEN
+            BEGIN
+            last := len;
+            next := len + 2;
+            END;
+
+        IF lnN < maxLines THEN
+            BEGIN
+            lnN := lnN + 1;
+            lnFrame[lnN] := f;
+            lnStart[lnN] := pos;
+            lnLen[lnN] := last - pos + 1;
+            w := 0;
+            FOR k := pos TO last DO
+                IF d^.story[s].ch[k] <> ' ' THEN
+                    w := w + CharWidth(d^.story[s].ch[k])
+                ELSE IF k < last THEN
+                    w := w + CharWidth(' ');
+            lnWid[lnN] := w;
+            lnX[lnN] := d^.frame[f].r.left + inset;
+            IF center AND (w < avail) THEN
+                lnX[lnN] := lnX[lnN] + (avail - w) DIV 2;
+            lnBase[lnN] := y + asc;
+            lnAsc[lnN] := asc;
+            lnDesc[lnN] := desc;
+            lnStyle[lnN] := code;
+            END;
+        paraStart := next = last + 2;   {the line ended at a return}
+        y := y + lineH;
+        firstInFrame := FALSE;
+        pos := next;
+        END;
+END;
+
+
+{The insertion point nearest view point p, in frame f of the story laid out}
+FUNCTION PosAt(pub: TFolPub; f: INTEGER; p: Point): INTEGER;
+    VAR d:      TFolPtr;
+        i, k, best, x, cw, a, b, l: INTEGER;
+        center: BOOLEAN;
+BEGIN
+    d := DataOf(pub);
+    PosAt := d^.story[lnStory].len;
+    best := 0;
+    FOR i := 1 TO lnN DO
+        IF lnFrame[i] = f THEN
+            IF (best = 0) OR (p.v > lnBase[best] + lnDesc[best]) THEN
+                best := i;
+    IF best = 0 THEN EXIT(PosAt);
+    {best is the first line of f below the point, or the frame's last line}
+    FOR i := lnN DOWNTO 1 DO
+        IF (lnFrame[i] = f) AND (p.v <= lnBase[i] + lnDesc[i]) THEN
+            best := i;
+    UseStyle(lnStyle[best], a, b, l, center);
+    x := lnX[best];
+    k := lnStart[best];
+    WHILE k < lnStart[best] + lnLen[best] DO
+        BEGIN
+        cw := CharWidth(d^.story[lnStory].ch[k]);
+        IF x + cw DIV 2 > p.h THEN
+            BEGIN
+            PosAt := k - 1;
+            EXIT(PosAt);
+            END;
+        x := x + cw;
+        k := k + 1;
+        END;
+    PosAt := k - 1;
+END;
+
+
+{The line holding insertion point pos of the story laid out}
+FUNCTION LineOf(pos: INTEGER): INTEGER;
+    VAR i, l: INTEGER;
+BEGIN
+    l := 0;
+    FOR i := 1 TO lnN DO
+        IF lnStart[i] - 1 <= pos THEN
+            l := i;
+    LineOf := l;
+END;
+
+
+{---------------------------------------------------------------- drawing}
+
+PROCEDURE DrawLines(pub: TFolPub; f: INTEGER; half: BOOLEAN);
+    VAR i, a, b, l: INTEGER;
+        center: BOOLEAN;
+        q:      Point;
+        r:      Rect;
+        txt:    QDPtr;
+BEGIN
+    FOR i := 1 TO lnN DO
+        IF (lnFrame[i] = f) AND (lnLen[i] > 0) THEN
+            IF half THEN
+                BEGIN
+                {greeked: too small to read, so a gray bar for each line}
+                SetRect(r, lnX[i], lnBase[i] - (lnAsc[i] * 2) DIV 3, lnX[i] + lnWid[i], lnBase[i]);
+                ToPort(r, r);
+                IF r.bottom <= r.top THEN r.bottom := r.top + 1;
+                FillRect(r, gray);
+                END
+            ELSE
+                BEGIN
+                UseStyle(lnStyle[i], a, b, l, center);
+                PtToPort(lnX[i], lnBase[i], q);
+                MoveTo(q.h, q.v);
+                {$H-} txt := @pub.data.story[lnStory].ch; {$H+}
+                DrawText(txt, lnStart[i] - 1, lnLen[i]);
+                END;
+END;
+
+
+
+
+PROCEDURE DrawFrame(pub: TFolPub; f: INTEGER; half, guides: BOOLEAN);
+    VAR d:      TFolPtr;
+        fr:     TFrameRec;
+        a, b:   Point;
+        r, box: Rect;
+        pat:    Pattern;
+        w:      INTEGER;
+BEGIN
+    d := DataOf(pub);
+    fr := d^.frame[f];
+    PenNormal;
+    w := fr.pen;
+    IF half AND (w > 1) THEN w := w DIV 2;
+    IF fr.kind = fkRule THEN
+        BEGIN
+        PtToPort(fr.r.left, fr.r.top, a);
+        PtToPort(fr.r.right, fr.r.bottom, b);
+        IF w < 1 THEN w := 1;
+        PenSize(w, w);
+        MoveTo(a.h, a.v);
+        LineTo(b.h, b.v);
+        PenNormal;
+        EXIT(DrawFrame);
+        END;
+    ToPort(fr.r, r);
+    IF fr.fill > 0 THEN
+        BEGIN
+        ShadePat(fr.fill, pat);
+        FillRect(r, pat);
+        END;
+    IF (fr.kind = fkPict) AND guides THEN
+        BEGIN
+        {an empty picture frame shows a cross}
+        MoveTo(r.left, r.top);
+        LineTo(r.right - 1, r.bottom - 1);
+        MoveTo(r.right - 1, r.top);
+        LineTo(r.left, r.bottom - 1);
+        END;
+    IF w > 0 THEN
+        BEGIN
+        PenSize(w, w);
+        FrameRect(r);
+        PenNormal;
+        END
+    ELSE IF guides THEN
+        BEGIN
+        PenPat(gray);
+        FrameRect(r);
+        PenNormal;
+        END;
+    IF fr.kind = fkText THEN
+        BEGIN
+        IF lnStory <> fr.story THEN
+            Layout(pub, fr.story);
+        DrawLines(pub, f, half);
+        IF guides AND lnOver AND (f = lnLast) THEN
+            BEGIN
+            {more text than the frames hold: a plus sign at the corner}
+            SetRect(box, r.right - 9, r.bottom - 9, r.right, r.bottom);
+            EraseRect(box);
+            FrameRect(box);
+            MoveTo(box.left + 2, box.top + 4);
+            LineTo(box.right - 3, box.top + 4);
+            MoveTo(box.left + 4, box.top + 2);
+            LineTo(box.left + 4, box.bottom - 3);
+            END;
+        IF guides AND (FramesOf(DataOf(pub), fr.story) > 1) AND (fr.seq < 10) THEN
+            BEGIN
+            {linked frames carry their place in the story}
+            TextFont(0);
+            TextFace([]);
+            SetRect(box, r.right - 12, r.top, r.right, r.top + 11);
+            EraseRect(box);
+            FrameRect(box);
+            MoveTo(box.left + 3, box.bottom - 2);
+            DrawChar(CHR(ORD('0') + fr.seq));
+            END;
+        END;
+END;
+
+
+{---------------------------------------------------------------- hit testing}
+
+PROCEDURE FrameBounds(VAR fr: TFrameRec; VAR r: Rect);
+BEGIN
+    IF fr.kind = fkRule THEN
+        Pt2Rect(fr.r.topLeft, fr.r.botRight, r)
+    ELSE
+        r := fr.r;
+END;
+
+
+FUNCTION FrameAt(d: TFolPtr; p: Point; tol: INTEGER): INTEGER;
+    VAR i: INTEGER;
+        r: Rect;
+BEGIN
+    FrameAt := 0;
+    FOR i := d^.nFrames DOWNTO 1 DO
+        BEGIN
+        FrameBounds(d^.frame[i], r);
+        InsetRect(r, -tol, -tol);
+        IF (p.h >= r.left) AND (p.h <= r.right) AND (p.v >= r.top) AND (p.v <= r.bottom) THEN
+            BEGIN
+            FrameAt := i;
+            EXIT(FrameAt);
+            END;
+        END;
+END;
+
+
+{---------------------------------------------------------------- editing}
+
+{Make room at position at for n frames, after the ones already there}
+PROCEDURE OpenFrames(d: TFolPtr; at, n: INTEGER);
+    VAR i: INTEGER;
+BEGIN
+    FOR i := d^.nFrames DOWNTO at DO
+        d^.frame[i + n] := d^.frame[i];
+    d^.nFrames := d^.nFrames + n;
+END;
+
+
+PROCEDURE Columns(d: TFolPtr; f, n: INTEGER);
+    VAR fr:     TFrameRec;
+        i, cw:  INTEGER;
+BEGIN
+    IF d^.nFrames + n - 1 > maxFrames THEN EXIT(Columns);
+    fr := d^.frame[f];
+    cw := (fr.r.right - fr.r.left - (n - 1) * gutter) DIV n;
+    IF cw < 24 THEN EXIT(Columns);
+    FOR i := 1 TO d^.nFrames DO
+        IF (d^.frame[i].kind = fkText) AND (d^.frame[i].story = fr.story)
+           AND (d^.frame[i].seq > fr.seq) THEN
+            d^.frame[i].seq := d^.frame[i].seq + n - 1;
+    OpenFrames(d, f + 1, n - 1);
+    FOR i := 0 TO n - 1 DO
+        BEGIN
+        d^.frame[f + i] := fr;
+        d^.frame[f + i].r.left := fr.r.left + i * (cw + gutter);
+        d^.frame[f + i].r.right := d^.frame[f + i].r.left + cw;
+        d^.frame[f + i].seq := fr.seq + i;
+        END;
+END;
+
+
+{Apply a Type or Layout menu command}
+PROCEDURE ApplyCmd(win: TFolWindow; pub: TFolPub; cmd: INTEGER);
+    VAR d:      TFolPtr;
+        fr:     TFrameRec;
+        sel, s, a, b, i, code: INTEGER;
+        done:   BOOLEAN;
+BEGIN
+    d := DataOf(pub);
+    sel := win.selFrame;
+    IF (cmd >= foHead) AND (cmd <= foByline) THEN
+        BEGIN
+        code := cmd - foHead + 1;
+        IF win.edStory > 0 THEN
+            BEGIN
+            s := win.edStory;
+            {Pascal evaluates both sides of AND, so these loops test the
+             index before they look at the character}
+            a := win.edPos;
+            done := FALSE;
+            WHILE NOT done DO
+                IF a <= 0 THEN done := TRUE
+                ELSE IF ORD(d^.story[s].ch[a]) = chCR THEN done := TRUE
+                ELSE a := a - 1;
+            b := win.edPos + 1;
+            done := FALSE;
+            WHILE NOT done DO
+                IF b > d^.story[s].len THEN done := TRUE
+                ELSE IF ORD(d^.story[s].ch[b]) = chCR THEN done := TRUE
+                ELSE b := b + 1;
+            IF b > d^.story[s].len THEN b := d^.story[s].len;
+            IF a + 1 > b THEN
+                win.pending := code     {an empty paragraph: the next typing takes it}
+            ELSE
+                FOR i := a + 1 TO b DO
+                    d^.story[s].st[i] := code;
+            END
+        ELSE IF sel > 0 THEN
+            IF d^.frame[sel].kind = fkText THEN
+                BEGIN
+                s := d^.frame[sel].story;
+                FOR i := 1 TO d^.story[s].len DO
+                    d^.story[s].st[i] := code;
+                END;
+        EXIT(ApplyCmd);
+        END;
+    IF (sel < 1) OR (sel > d^.nFrames) THEN EXIT(ApplyCmd);
+    CASE cmd OF
+        foSNone:  d^.frame[sel].fill := 0;
+        foSWhite: d^.frame[sel].fill := 1;
+        foSLtGry: d^.frame[sel].fill := 2;
+        foSGray:  d^.frame[sel].fill := 3;
+        foSDkGry: d^.frame[sel].fill := 4;
+        foSBlack: d^.frame[sel].fill := 5;
+        foBNone:  d^.frame[sel].pen := 0;
+        foBThin:  d^.frame[sel].pen := 1;
+        foBThick: d^.frame[sel].pen := 3;
+        foCol2:   IF d^.frame[sel].kind = fkText THEN Columns(d, sel, 2);
+        foCol3:   IF d^.frame[sel].kind = fkText THEN Columns(d, sel, 3);
+        foFront:
+            BEGIN
+            fr := d^.frame[sel];
+            FOR i := sel TO d^.nFrames - 1 DO
+                d^.frame[i] := d^.frame[i + 1];
+            d^.frame[d^.nFrames] := fr;
+            win.selFrame := d^.nFrames;
+            END;
+        foBack:
+            BEGIN
+            fr := d^.frame[sel];
+            FOR i := sel DOWNTO 2 DO
+                d^.frame[i] := d^.frame[i - 1];
+            d^.frame[1] := fr;
+            win.selFrame := 1;
+            END;
+        foDelete:
+            BEGIN
+            FOR i := sel TO d^.nFrames - 1 DO
+                d^.frame[i] := d^.frame[i + 1];
+            d^.nFrames := d^.nFrames - 1;
+            win.selFrame := 0;
+            IF win.edStory > 0 THEN
+                IF NOT StoryUsed(d, win.edStory) THEN
+                    win.edStory := 0;
+            END;
+        END;
+END;
+
+
+{The frame as the drag would leave it, in view coordinates}
+PROCEDURE ProposedRect(drag: TFolDrag; VAR fr: TFrameRec);
+    VAR dh, dv: INTEGER;
+        d:      TFolPtr;
+BEGIN
+    dh := drag.lastPt.h - drag.startPt.h;
+    dv := drag.lastPt.v - drag.startPt.v;
+    CASE drag.mode OF
+        dgCreate:
+            IF TFolWindow(drag.view.panel.window).tool = foRule THEN
+                BEGIN
+                fr.kind := fkRule;
+                fr.r.topLeft := drag.startPt;
+                fr.r.botRight := drag.lastPt;
+                END
+            ELSE
+                BEGIN
+                fr.kind := fkBox;
+                Pt2Rect(drag.startPt, drag.lastPt, fr.r);
+                END;
+        dgMove:
+            BEGIN
+            d := DataOf(TFolView(drag.view).pub);
+            fr := d^.frame[drag.idx];
+            OffsetRect(fr.r, dh, dv);
+            END;
+        dgSize:
+            BEGIN
+            d := DataOf(TFolView(drag.view).pub);
+            fr := d^.frame[drag.idx];
+            fr.r.right := fr.r.right + dh;
+            fr.r.bottom := fr.r.bottom + dv;
+            IF fr.r.right < fr.r.left + 16 THEN fr.r.right := fr.r.left + 16;
+            IF fr.r.bottom < fr.r.top + 16 THEN fr.r.bottom := fr.r.top + 16;
+            END;
+        END;
+END;
+
+
+
+{---------------------------------------------------------------- TFolProcess}
+
+METHODS OF TFolProcess;
+
+    FUNCTION  {TFolProcess.}CREATE{: TFolProcess};
+    BEGIN
+        SELF := TFolProcess(TProcess.CREATE(NewObject(mainHeap, THISCLASS), mainHeap));
+    END;
+
+    FUNCTION  {TFolProcess.}NewDocManager{(volumePrefix: TFilePath; openAsTool: BOOLEAN): TDocManager};
+    BEGIN
+        NewDocManager := TFolDocManager.CREATE(NIL, mainHeap, volumePrefix);
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TFolDocManager}
+
+METHODS OF TFolDocManager;
+
+    FUNCTION  {TFolDocManager.}CREATE{(object: TObject; heap: THeap; itsPathPrefix: TFilePath)
+                                      : TFolDocManager};
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SELF := TFolDocManager(TDocManager.CREATE(object, heap, itsPathPrefix));
+    END;
+
+    FUNCTION  {TFolDocManager.}NewWindow{(heap: THeap; wmgrID: TWindowID): TWindow};
+    BEGIN
+        NewWindow := TFolWindow.CREATE(NIL, heap, wmgrID);
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TFolPub}
+
+METHODS OF TFolPub;
+
+    FUNCTION  {TFolPub.}CREATE{(object: TObject; heap: THeap): TFolPub};
+        VAR i: INTEGER;
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SELF := TFolPub(object);
+        SELF.data.nFrames := 0;
+        FOR i := 1 TO maxStories DO
+            SELF.data.story[i].len := 0;
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TFolView}
+
+METHODS OF TFolView;
+
+    FUNCTION  {TFolView.}CREATE{(object: TObject; heap: THeap; itsPanel: TPanel;
+                                 itsPub: TFolPub): TFolView};
+        VAR extent: LRect;
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SetLRect(extent, 0, 0, viewW, viewH);
+        SELF := TFolView(itsPanel.NewView(object, extent, TPrintManager.CREATE(NIL, heap),
+                                          stdMargins, TRUE));
+        SELF.pub := itsPub;
+    END;
+
+
+    FUNCTION  {TFolView.}CursorAt{(mouseLPt: LPoint): TCursorNumber};
+        VAR tool: INTEGER;
+    BEGIN
+        tool := TFolWindow(SELF.panel.window).tool;
+        IF NOT LPtInLRect(mouseLPt, SELF.extentLRect) THEN
+            CursorAt := arrowCursor
+        ELSE IF tool = foArrow THEN
+            CursorAt := arrowCursor
+        ELSE IF tool = foText THEN
+            CursorAt := textCursor
+        ELSE
+            CursorAt := smCrossCursor;
+    END;
+
+
+    PROCEDURE {TFolView.}Draw;
+        VAR win:    TFolWindow;
+            d:      TFolPtr;
+            r, q:   Rect;
+            fr:     TFrameRec;
+            i, top, l, a, b, ld, x, n: INTEGER;
+            half, guides, center: BOOLEAN;
+            p1, p2: Point;
+            txt:    QDPtr;
+    BEGIN
+        win := TFolWindow(SELF.panel.window);
+        half := win.half;
+        guides := NOT amPrinting;
+        lnStory := 0;
+        PenNormal;
+        IF guides THEN
+            BEGIN
+            SetRect(r, 0, 0, viewW, viewH);
+            ToPort(r, q);
+            FillRect(q, ltGray);
+            END;
+        FOR i := 0 TO numPages - 1 DO
+            BEGIN
+            top := pageGap + i * (pageH + pageGap);
+            SetRect(r, pageGap, top, pageGap + pageW, top + pageH);
+            IF guides THEN
+                BEGIN
+                ToPort(r, q);
+                OffsetRect(q, 3, 3);
+                FillRect(q, black);
+                END;
+            ToPort(r, q);
+            EraseRect(q);
+            FrameRect(q);
+            IF guides THEN
+                BEGIN
+                InsetRect(r, marginH, marginV);
+                ToPort(r, q);
+                PenPat(gray);
+                FrameRect(q);
+                PenNormal;
+                END;
+            END;
+
+        n := DataOf(SELF.pub)^.nFrames;
+        FOR i := 1 TO n DO
+            DrawFrame(SELF.pub, i, half, guides);
+
+        IF guides AND (win.selFrame > 0) AND (win.selFrame <= n) THEN
+            BEGIN
+            d := DataOf(SELF.pub);
+            fr := d^.frame[win.selFrame];
+            IF fr.kind = fkRule THEN
+                BEGIN
+                PtToPort(fr.r.left, fr.r.top, p1);
+                PtToPort(fr.r.right, fr.r.bottom, p2);
+                END
+            ELSE
+                BEGIN
+                PtToPort(fr.r.left, fr.r.top, p1);
+                PtToPort(fr.r.right, fr.r.bottom, p2);
+                END;
+            SetRect(q, p1.h - 2, p1.v - 2, p1.h + 3, p1.v + 3);  PaintRect(q);
+            SetRect(q, p2.h - 2, p2.v - 2, p2.h + 3, p2.v + 3);  PaintRect(q);
+            IF fr.kind <> fkRule THEN
+                BEGIN
+                SetRect(q, p2.h - 2, p1.v - 2, p2.h + 3, p1.v + 3);  PaintRect(q);
+                SetRect(q, p1.h - 2, p2.v - 2, p1.h + 3, p2.v + 3);  PaintRect(q);
+                END;
+            END;
+
+        IF guides AND (win.edStory > 0) THEN
+            BEGIN
+            Layout(SELF.pub, win.edStory);
+            l := LineOf(win.edPos);
+            IF l > 0 THEN
+                BEGIN
+                UseStyle(lnStyle[l], a, b, ld, center);
+                {$H-} txt := @SELF.pub.data.story[win.edStory].ch; {$H+}
+                x := lnX[l] + TextWidth(txt, lnStart[l] - 1, win.edPos - lnStart[l] + 1);
+                PtToPort(x, lnBase[l] - a, p1);
+                PtToPort(x, lnBase[l] + b, p2);
+                PenNormal;
+                MoveTo(p1.h, p1.v);
+                LineTo(p2.h, p2.v);
+                END;
+            END;
+        SetQDTypeStyle(sysTypeStyle);
+        TextFace([]);
+    END;
+
+
+    PROCEDURE {TFolView.}MousePress{(mouseLPt: LPoint)};
+        VAR win:        TFolWindow;
+            d:          TFolPtr;
+            p:          Point;
+            r:          Rect;
+            selection:  TSelection;
+            f, tol, mode, pos: INTEGER;
+    BEGIN
+        win := TFolWindow(SELF.panel.window);
+        p.h := mouseLPt.h;
+        p.v := mouseLPt.v;
+        tol := 3;
+        IF win.half THEN tol := 6;
+        d := DataOf(SELF.pub);
+        f := FrameAt(d, p, tol);
+        mode := 0;
+        win.pending := 0;
+
+        IF win.tool = foArrow THEN
+            BEGIN
+            IF win.edStory > 0 THEN
+                BEGIN
+                win.InvalStory(win.edStory);
+                win.edStory := 0;
+                END;
+            IF win.selFrame > 0 THEN
+                BEGIN
+                r := d^.frame[win.selFrame].r;
+                IF (ABS(p.h - r.right) <= tol + 1) AND (ABS(p.v - r.bottom) <= tol + 1)
+                   AND (d^.frame[win.selFrame].kind <> fkRule) THEN
+                    BEGIN
+                    mode := dgSize;
+                    f := win.selFrame;
+                    END;
+                END;
+            IF mode = 0 THEN
+                BEGIN
+                IF f <> win.selFrame THEN
+                    SELF.panel.InvalLRect(SELF.extentLRect);
+                win.selFrame := f;
+                IF f > 0 THEN mode := dgMove;
+                END;
+            END
+
+        ELSE IF (win.tool = foText) AND (f > 0) THEN
+            IF d^.frame[f].kind = fkText THEN
+                BEGIN
+                {click into the text: an insertion point}
+                IF win.edStory > 0 THEN
+                    win.InvalStory(win.edStory);
+                win.selFrame := f;
+                win.edStory := d^.frame[f].story;
+                Layout(SELF.pub, win.edStory);
+                pos := PosAt(SELF.pub, f, p);
+                win.edPos := pos;
+                win.InvalStory(win.edStory);
+                selection := SELF.panel.selection.FreedAndReplacedBy(
+                                TFolCaret.CREATE(NIL, SELF.Heap, SELF, mouseLPt));
+                EXIT(MousePress);
+                END;
+
+        IF (win.tool <> foArrow) AND (mode = 0) THEN
+            BEGIN
+            IF (win.tool = foLinked) AND (win.edStory = 0) THEN
+                IF win.selFrame > 0 THEN
+                    IF d^.frame[win.selFrame].kind <> fkText THEN
+                        BEGIN
+                        process.Stop(phNeedTx);
+                        EXIT(MousePress);
+                        END;
+            IF (win.tool = foLinked) AND (win.edStory = 0) AND (win.selFrame = 0) THEN
+                BEGIN
+                process.Stop(phNeedTx);
+                EXIT(MousePress);
+                END;
+            mode := dgCreate;
+            f := 0;
+            END;
+
+        IF mode > 0 THEN
+            selection := SELF.panel.selection.FreedAndReplacedBy(
+                            TFolDrag.CREATE(NIL, SELF.Heap, SELF, mouseLPt, mode, f))
+        ELSE
+            selection := SELF.panel.selection.FreedAndReplacedBy(SELF.NoSelection);
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TFolWindow}
+
+METHODS OF TFolWindow;
+
+    FUNCTION  {TFolWindow.}CREATE{(object: TObject; heap: THeap; itsWmgrID: TWindowID): TFolWindow};
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SELF := TFolWindow(TWindow.CREATE(object, heap, itsWmgrID, TRUE));
+        SELF.pub := NIL;
+        SELF.fView := NIL;
+        SELF.tool := foText;
+        SELF.selFrame := 0;
+        SELF.edStory := 0;
+        SELF.edPos := 0;
+        SELF.half := FALSE;
+        SELF.pending := 0;
+    END;
+
+
+    PROCEDURE {TFolWindow.}BlankStationery;
+        VAR panel: TPanel;
+            pub:   TFolPub;
+            view:  TFolView;
+    BEGIN
+        pub := TFolPub.CREATE(NIL, SELF.Heap);
+        SELF.pub := pub;
+        panel := TPanel.CREATE(NIL, SELF.Heap, SELF, 0, 0, [aScroll, aSplit], [aScroll, aSplit]);
+        view := TFolView.CREATE(NIL, SELF.Heap, panel, pub);
+        SELF.fView := view;
+    END;
+
+
+    PROCEDURE {TFolWindow.}InvalStory{(s: INTEGER)};
+        VAR d: TFolPtr;
+            fr: TFrameRec;
+            i: INTEGER;
+    BEGIN
+        d := DataOf(SELF.pub);
+        FOR i := 1 TO d^.nFrames DO
+            IF (d^.frame[i].kind = fkText) AND (d^.frame[i].story = s) THEN
+                BEGIN
+                fr := d^.frame[i];
+                InvalFrame(SELF, fr);
+                d := DataOf(SELF.pub);
+                END;
+    END;
+
+
+    FUNCTION  {TFolWindow.}CanDoCommand{(cmdNumber: TCmdNumber; VAR checkIt: BOOLEAN): BOOLEAN};
+        VAR hasSel, hasText: BOOLEAN;
+            d: TFolPtr;
+    BEGIN
+        d := DataOf(SELF.pub);
+        hasSel := (SELF.selFrame > 0) AND (SELF.selFrame <= d^.nFrames);
+        hasText := FALSE;
+        IF hasSel THEN
+            hasText := d^.frame[SELF.selFrame].kind = fkText;
+        CASE cmdNumber OF
+            foArrow, foText, foLinked, foPict, foBox, foRule:
+                BEGIN
+                checkIt := SELF.tool = cmdNumber;
+                CanDoCommand := TRUE;
+                END;
+            foHead, foSub, foBody, foCapt, foQuote, foByline:
+                CanDoCommand := (SELF.edStory > 0) OR hasText;
+            foSNone, foSWhite, foSLtGry, foSGray, foSDkGry, foSBlack, foBNone, foBThin, foBThick,
+            foFront, foBack, foDelete:
+                CanDoCommand := hasSel;
+            foCol2, foCol3:
+                CanDoCommand := hasText;
+            foZoom1:  BEGIN checkIt := NOT SELF.half; CanDoCommand := TRUE; END;
+            foZoom2:  BEGIN checkIt := SELF.half; CanDoCommand := TRUE; END;
+            OTHERWISE
+                CanDoCommand := SUPERSELF.CanDoCommand(cmdNumber, checkIt);
+            END;
+    END;
+
+
+    FUNCTION  {TFolWindow.}NewCommand{(cmdNumber: TCmdNumber): TCommand};
+        VAR num, den: Point;
+    BEGIN
+        NewCommand := NIL;
+        CASE cmdNumber OF
+            foArrow, foText, foLinked, foPict, foBox, foRule:
+                BEGIN
+                SELF.tool := cmdNumber;
+                IF (cmdNumber = foArrow) AND (SELF.edStory > 0) THEN
+                    BEGIN
+                    SELF.InvalStory(SELF.edStory);
+                    SELF.edStory := 0;
+                    END;
+                END;
+            foZoom1, foZoom2:
+                BEGIN
+                SELF.half := cmdNumber = foZoom2;
+                SetPt(num, 1, 1);
+                IF SELF.half THEN SetPt(den, 2, 2) ELSE SetPt(den, 1, 1);
+                SELF.fView.panel.SetZoomFactor(num, den);
+                SELF.fView.panel.InvalLRect(SELF.fView.extentLRect);
+                END;
+            foHead, foSub, foBody, foCapt, foQuote, foByline,
+            foSNone, foSWhite, foSLtGry, foSGray, foSDkGry, foSBlack, foBNone, foBThin, foBThick,
+            foCol2, foCol3, foFront, foBack, foDelete:
+                NewCommand := TFolCmd.CREATE(NIL, SELF.Heap, cmdNumber, SELF.fView, NIL);
+            OTHERWISE
+                NewCommand := SUPERSELF.NewCommand(cmdNumber);
+            END;
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TFolDrag}
+
+METHODS OF TFolDrag;
+
+    FUNCTION  {TFolDrag.}CREATE{(object: TObject; heap: THeap; itsView: TFolView;
+                                 itsAnchorLPt: LPoint; itsMode, itsIdx: INTEGER): TFolDrag};
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SELF := TFolDrag(TSelection.CREATE(object, heap, itsView, 1, itsAnchorLPt));
+        SELF.mode := itsMode;
+        SELF.idx := itsIdx;
+        SELF.startPt.h := itsAnchorLPt.h;
+        SELF.startPt.v := itsAnchorLPt.v;
+        SELF.lastPt := SELF.startPt;
+        SELF.ghost := FALSE;
+    END;
+
+
+    PROCEDURE {TFolDrag.}XorGhost;
+        VAR fr:     TFrameRec;
+            r:      Rect;
+            a, b:   Point;
+    BEGIN
+        ProposedRect(SELF, fr);
+        PenNormal;
+        PenMode(patXor);
+        IF fr.kind = fkRule THEN
+            BEGIN
+            PtToPort(fr.r.left, fr.r.top, a);
+            PtToPort(fr.r.right, fr.r.bottom, b);
+            MoveTo(a.h, a.v);
+            LineTo(b.h, b.v);
+            END
+        ELSE
+            BEGIN
+            ToPort(fr.r, r);
+            FrameRect(r);
+            END;
+        PenNormal;
+    END;
+
+
+    PROCEDURE {TFolDrag.}MouseMove{(mouseLPt: LPoint)};
+        VAR p: Point;
+    BEGIN
+        p.h := mouseLPt.h;
+        p.v := mouseLPt.v;
+        IF (p.h = SELF.lastPt.h) AND (p.v = SELF.lastPt.v) THEN EXIT(MouseMove);
+        IF SELF.ghost THEN
+            SELF.XorGhost;
+        SELF.lastPt := p;
+        SELF.XorGhost;
+        SELF.ghost := TRUE;
+    END;
+
+
+    PROCEDURE {TFolDrag.}MouseRelease;
+        VAR win:        TFolWindow;
+            fView:      TFolView;
+            pub, before: TFolPub;
+            d:          TFolPtr;
+            fr, old:    TFrameRec;
+            selection:  TSelection;
+            anchor:     LPoint;
+            caret:      TFolCaret;
+            mode, idx, tool, s, i: INTEGER;
+            big:        BOOLEAN;
+    BEGIN
+        win := TFolWindow(SELF.view.panel.window);
+        fView := TFolView(SELF.view);
+        pub := fView.pub;
+        IF SELF.ghost THEN
+            SELF.XorGhost;
+        ProposedRect(SELF, fr);
+        mode := SELF.mode;
+        idx := SELF.idx;
+        tool := win.tool;
+        anchor := SELF.anchorLPt;
+        big := (ABS(SELF.lastPt.h - SELF.startPt.h) > 3) OR (ABS(SELF.lastPt.v - SELF.startPt.v) > 3);
+        IF (tool = foRule) AND (mode = dgCreate) THEN
+            big := (ABS(SELF.lastPt.h - SELF.startPt.h) > 3) OR (ABS(SELF.lastPt.v - SELF.startPt.v) > 3)
+        ELSE IF mode = dgCreate THEN
+            big := (ABS(SELF.lastPt.h - SELF.startPt.h) > 8) AND (ABS(SELF.lastPt.v - SELF.startPt.v) > 8);
+        IF NOT big OR ((mode = dgCreate) AND (DataOf(pub)^.nFrames >= maxFrames)) THEN
+            BEGIN
+            selection := SELF.FreedAndReplacedBy(fView.NoSelection);
+            IF big THEN process.Stop(phFull);
+            EXIT(MouseRelease);
+            END;
+
+        before := TFolPub(pub.Clone(fView.Heap));
+        caret := NIL;
+        IF (mode = dgCreate) AND ((tool = foText) OR (tool = foLinked)) THEN
+            caret := TFolCaret.CREATE(NIL, fView.Heap, fView, anchor);
+        d := DataOf(pub);
+        IF mode = dgCreate THEN
+            BEGIN
+            fr.fill := 0;
+            fr.pen := 0;
+            fr.story := 0;
+            fr.seq := 0;
+            CASE tool OF
+                foText, foLinked:
+                    BEGIN
+                    fr.kind := fkText;
+                    IF tool = foLinked THEN
+                        BEGIN
+                        IF win.edStory > 0 THEN s := win.edStory
+                        ELSE s := d^.frame[win.selFrame].story;
+                        fr.story := s;
+                        fr.seq := MaxSeq(d, s) + 1;
+                        END
+                    ELSE
+                        BEGIN
+                        s := 0;
+                        FOR i := maxStories DOWNTO 1 DO
+                            IF NOT StoryUsed(d, i) THEN s := i;
+                        IF s = 0 THEN
+                            BEGIN
+                            before.Free;
+                            IF caret <> NIL THEN caret.Free;
+                            selection := SELF.FreedAndReplacedBy(fView.NoSelection);
+                            process.Stop(phNoStory);
+                            EXIT(MouseRelease);
+                            END;
+                        d^.story[s].len := 0;
+                        fr.story := s;
+                        fr.seq := 1;
+                        END;
+                    END;
+                foPict: BEGIN fr.kind := fkPict; fr.fill := 1; fr.pen := 1; END;
+                foBox:  BEGIN fr.kind := fkBox;  fr.fill := 2; fr.pen := 1; END;
+                foRule: BEGIN fr.kind := fkRule; fr.pen := 2; END;
+                END;
+            d^.nFrames := d^.nFrames + 1;
+            d^.frame[d^.nFrames] := fr;
+            idx := d^.nFrames;
+            win.selFrame := idx;
+            IF fr.kind = fkText THEN
+                BEGIN
+                win.edStory := fr.story;
+                win.edPos := d^.story[fr.story].len;
+                END
+            ELSE
+                win.edStory := 0;
+            END
+        ELSE
+            BEGIN
+            old := d^.frame[idx];
+            d^.frame[idx].r := fr.r;
+            END;
+
+        IF caret <> NIL THEN
+            selection := SELF.FreedAndReplacedBy(caret)
+        ELSE
+            selection := SELF.FreedAndReplacedBy(fView.NoSelection);
+        {SELF is gone now}
+        fView.panel.InvalLRect(fView.extentLRect);
+        win.PerformCommand(TFolCmd.CREATE(NIL, fView.Heap, foEdit, fView, before));
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TFolCaret}
+
+METHODS OF TFolCaret;
+
+    FUNCTION  {TFolCaret.}CREATE{(object: TObject; heap: THeap; itsView: TFolView;
+                                  itsAnchorLPt: LPoint): TFolCaret};
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SELF := TFolCaret(TSelection.CREATE(object, heap, itsView, 1, itsAnchorLPt));
+    END;
+
+
+    PROCEDURE {TFolCaret.}InsertCh{(ch: CHAR)};
+        VAR win:    TFolWindow;
+            d:      TFolPtr;
+            s, i, pos, code: INTEGER;
+    BEGIN
+        win := TFolWindow(SELF.window);
+        s := win.edStory;
+        IF s = 0 THEN EXIT(InsertCh);
+        SELF.MarkChanged;
+        d := DataOf(win.pub);
+        pos := win.edPos;
+        IF d^.story[s].len >= maxChars THEN EXIT(InsertCh);
+        IF win.pending > 0 THEN
+            code := win.pending
+        ELSE IF pos > 0 THEN
+            BEGIN
+            code := d^.story[s].st[pos];
+            IF (ORD(d^.story[s].ch[pos]) = chCR) AND (ORD(ch) <> chCR) THEN
+                IF pos = d^.story[s].len THEN
+                    code := NextStyle(code)
+                ELSE IF ORD(d^.story[s].ch[pos + 1]) = chCR THEN
+                    code := NextStyle(code)
+                ELSE
+                    code := d^.story[s].st[pos + 1];
+            END
+        ELSE IF d^.story[s].len > 0 THEN
+            code := d^.story[s].st[1]
+        ELSE
+            code := 3;
+        FOR i := d^.story[s].len DOWNTO pos + 1 DO
+            BEGIN
+            d^.story[s].ch[i + 1] := d^.story[s].ch[i];
+            d^.story[s].st[i + 1] := d^.story[s].st[i];
+            END;
+        d^.story[s].ch[pos + 1] := ch;
+        d^.story[s].st[pos + 1] := code;
+        d^.story[s].len := d^.story[s].len + 1;
+        win.edPos := pos + 1;
+        IF ORD(ch) <> chCR THEN win.pending := 0;
+        win.InvalStory(s);
+    END;
+
+
+    PROCEDURE {TFolCaret.}KeyChar{(ch: CHAR)};
+    BEGIN
+        SELF.InsertCh(ch);
+    END;
+
+
+    PROCEDURE {TFolCaret.}KeyReturn;
+    BEGIN
+        SELF.InsertCh(CHR(chCR));
+    END;
+
+
+    PROCEDURE {TFolCaret.}KeyTab{(fBackward: BOOLEAN)};
+    BEGIN
+        SELF.InsertCh(' ');
+    END;
+
+
+    PROCEDURE {TFolCaret.}KeyBack{(fWord: BOOLEAN)};
+        VAR win:    TFolWindow;
+            d:      TFolPtr;
+            sp:     TStoryPtr;
+            s, i, pos: INTEGER;
+    BEGIN
+        win := TFolWindow(SELF.window);
+        s := win.edStory;
+        IF (s = 0) OR (win.edPos = 0) THEN EXIT(KeyBack);
+        SELF.MarkChanged;
+        d := DataOf(win.pub);
+        pos := win.edPos;
+        sp := @d^.story[s];
+        FOR i := pos TO sp^.len - 1 DO
+            BEGIN
+            sp^.ch[i] := sp^.ch[i + 1];
+            sp^.st[i] := sp^.st[i + 1];
+            END;
+        sp^.len := sp^.len - 1;
+        win.edPos := pos - 1;
+        win.InvalStory(s);
+    END;
+
+
+    PROCEDURE {TFolCaret.}MouseMove{(mouseLPt: LPoint)};
+    BEGIN
+    END;
+
+
+    PROCEDURE {TFolCaret.}MouseRelease;
+    BEGIN
+    END;
+
+END;
+
+
+{---------------------------------------------------------------- TFolCmd}
+
+METHODS OF TFolCmd;
+
+    FUNCTION  {TFolCmd.}CREATE{(object: TObject; heap: THeap; itsCmdNumber: TCmdNumber;
+                                itsView: TFolView; itsBefore: TFolPub): TFolCmd};
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(heap, THISCLASS);
+        SELF := TFolCmd(TCommand.CREATE(object, heap, itsCmdNumber, itsView, TRUE, revealNone));
+        SELF.fView := itsView;
+        SELF.before := itsBefore;
+    END;
+
+
+    PROCEDURE {TFolCmd.}Free;
+    BEGIN
+        IF SELF.before <> NIL THEN
+            SELF.before.Free;
+        SUPERSELF.Free;
+    END;
+
+
+    PROCEDURE {TFolCmd.}Perform{(cmdPhase: TCmdPhase)};
+        VAR pub:    TFolPub;
+            img:    TFolPub;
+            win:    TFolWindow;
+    BEGIN
+        pub := SELF.fView.pub;
+        win := TFolWindow(SELF.fView.panel.window);
+        CASE cmdPhase OF
+            doPhase:
+                IF SELF.cmdNumber <> foEdit THEN
+                    BEGIN
+                    img := TFolPub(pub.Clone(SELF.Heap));
+                    SELF.before := img;
+                    ApplyCmd(win, pub, SELF.cmdNumber);
+                    END;
+            undoPhase, redoPhase:
+                IF SELF.before <> NIL THEN
+                    BEGIN
+                    SwapPubs(pub, SELF.before);
+                    win.selFrame := 0;
+                    win.edStory := 0;
+                    END;
+            END;
+        SELF.fView.panel.InvalLRect(SELF.fView.extentLRect);
+    END;
+
+END;
