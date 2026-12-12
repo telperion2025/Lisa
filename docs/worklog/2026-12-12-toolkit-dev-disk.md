@@ -33,9 +33,12 @@ MBOXER, links `{T201}OBJ` and installs tool 201: Boxer and Boxer Paper
 appear in the Internal Hard Disk window. The whole build takes under 300M
 steps (about 30 s at turbo speed).
 
-Open: tearing off Boxer Paper names the new document but the tool never
-starts (about 10 blocks read after the double click; Clock opens normally
-on the same disk). Next to look at.
+Double-clicking Boxer Paper tears off a new document ("Boxer Paper 12/12")
+and leaves its name selected for typing; a further double-click on the new
+document opens it, and Boxer starts with its own menus (Page Layout,
+Arrangement, Shades, Splits, Debug: the debug ToolKit library):
+
+![Boxer running](2026-12-12-boxer-running.png)
 
 ## Tools
 
