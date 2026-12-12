@@ -7,7 +7,6 @@ other.  Split out of the SOPHIE BASIC m68k module (2026-12-06).
 from __future__ import annotations
 
 import math
-import struct
 from typing import Literal
 
 MEM_SIZE = 0x10000  # legacy 64 KB default (SOPHIE); Lisa uses 24-bit addressing
