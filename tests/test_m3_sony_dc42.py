@@ -1,4 +1,5 @@
 import io
+import os
 import zipfile
 import unittest
 
@@ -12,6 +13,11 @@ from lisa_emu.io.sony_disk import (
     parse_dc42,
     sectors_per_track,
 )
+
+
+TOSEC = 'images/disks/Apple_Lisa_TOSEC_2012_04_23.zip'
+NEEDS_TOSEC = unittest.skipUnless(
+    os.path.exists(TOSEC), TOSEC + ' not fetched (scripts/fetch-resources.sh --os)')
 
 
 class SonyDC42Tests(unittest.TestCase):
@@ -31,8 +37,9 @@ class SonyDC42Tests(unittest.TestCase):
             self.assertEqual(b2, b)
             self.assertTrue(0 <= a.sector < sectors_per_track(a.track))
 
+    @NEEDS_TOSEC
     def test_dc42_parse_tosec_office_system_disk1(self):
-        z = zipfile.ZipFile('images/disks/Apple_Lisa_TOSEC_2012_04_23.zip')
+        z = zipfile.ZipFile(TOSEC)
         name = [n for n in z.namelist() if 'Lisa Office System (1984)(Apple)(Disk 1 of 5).zip' in n][0]
         z2 = zipfile.ZipFile(io.BytesIO(z.read(name)))
         img_name = [n for n in z2.namelist() if n.endswith('.image')][0]
@@ -49,8 +56,9 @@ class SonyDC42Tests(unittest.TestCase):
         self.assertEqual(disk.read_sector(0, 0, 0), b0)
         self.assertTrue(img.checksums_ok)
 
+    @NEEDS_TOSEC
     def test_dc42_checksums_catch_changes(self):
-        z = zipfile.ZipFile('images/disks/Apple_Lisa_TOSEC_2012_04_23.zip')
+        z = zipfile.ZipFile(TOSEC)
         name = [n for n in z.namelist() if 'LisaCalc (1984)' in n][0]
         z2 = zipfile.ZipFile(io.BytesIO(z.read(name)))
         raw = bytearray(z2.read([n for n in z2.namelist() if n.endswith('.image')][0]))

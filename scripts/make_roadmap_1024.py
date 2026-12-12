@@ -727,8 +727,13 @@ EVIDENCE = {
     "m1reruns": "make test from a fresh clone of main (Musashi's generated opcode tables now built into build/musashi; build_harness.sh links libm), docs/worklog/2026-12-12-m1-mmu-verification.md",
     "environments": "pascal/src/hdinstall.pas, lisarun --install office|workshop|office+workshop, the window's Disks page (New hard disk: Office System and Workshop; Add the Workshop / the Office System to this hard disk), scripts/check-environments.sh (both installed onto one ProFile, the Workshop with Don't Erase; the Environments window lists both; Set Default; the Workshop's editor started and exited; Another_shell back to the window; the Office System desktop; the default Workshop starts on its own), pascal/tests/swaptest.pas (installs), docs/worklog/2026-12-12-environments.md",
     "workshopdisks": "scripts/check-workshop-disks.sh, scripts/screen-text.py (Workshop 3.0 disks 2-9 inserted into a 2/5 started up from the Workshop's ProFile: FILE-MGR Online shows each as Workshop Pascal N 3.0 on #13, and List reads every file, each name found in the disk image), docs/worklog/2026-12-11-m1-m4-open-steps.md",
+    "asmround": "tests/test_m1_asm_crosscheck.py TestWholeOpcodeSpaceRoundTrip (every opcode word $0000-$FFFF the disassembler decodes and Asm68k('68000') accepts, 45,831, reassembles to the same bytes; the assembler gained d16(PC), the one 68000 mode it lacked), docs/worklog/2026-12-12-m1-asm-bcd-review.md",
 }
 DONE = {
+    "asmround": [
+        "Review: tools/asm_m68k.py encoder tables",
+        "Review: tools/disasm.py decoder chain",
+    ],
     "rm248": [
         "Verify SORG/SLIM register encodings against the RM248 boot ROM listing",
         "Verify MMU fault vector + status register format from RM248",
