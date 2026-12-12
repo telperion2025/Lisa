@@ -1,6 +1,6 @@
 # Checksums
 
-Generated: 2026-12-06; disk images and the ROM files under images/roms/lisa added 2026-12-11.
+Generated: 2026-12-06; disk images and the ROM files under images/roms/lisa added 2026-12-11; the Xenix and UniPlus disks added 2026-12-11.
 Note: MD5 used for provenance tracking of fetched reference files (not cryptographic assurance).
 
 ## images/roms
@@ -168,4 +168,39 @@ MD5 (workshop_3.0/688-0041_Pascal_Workshop_3.0_6.dc42) = 8452363ce84240d829f28d1
 MD5 (workshop_3.0/688-0042_Pascal_Workshop_3.0_7.dc42) = 2af34e517bda736f39f6ddc146e4aa91
 MD5 (workshop_3.0/688-0043_Pascal_Workshop_3.0_8.dc42) = 226fb191337d713048e69f3163f7ef47
 MD5 (workshop_3.0/688-0044_Pascal_Workshop_3.0_9.dc42) = fc7991da8e058dc328737e5f8fadc0fa
+```
+
+## bitsavers Xenix 3.0 release 1.0 disks (~/mirrors/bitsavers-lisa/bits/xenix_3.0_rel1.0, not in git; scripts/xenix.sh uses Xenix_Sys_#7118 and Xenix_Dev_#50248)
+```
+MD5 (xenix_3.0_rel1.0/XenixBoot.dc42) = e62730e0c86ebda0445ab03cac0dffe7
+MD5 (xenix_3.0_rel1.0/XenixBoot_patched_for_XProfile.dc42.zip) = dbffac2cba7260c5685740d9c3266020
+MD5 (xenix_3.0_rel1.0/Xenix_3.0_rel_1_#40067/boot.dc42) = 6079a5a144ef9191b88f7a88beedd774
+MD5 (xenix_3.0_rel1.0/Xenix_3.0_rel_1_#40067/devsys01.dc42) = 57787efb28cce80fd336304fc7cdfc0a
+MD5 (xenix_3.0_rel1.0/Xenix_3.0_rel_1_#40067/devsys02.dc42) = 99c560637484176af8942c6d02651842
+MD5 (xenix_3.0_rel1.0/Xenix_3.0_rel_1_#40067/devsys03.dc42) = 58a315388b1cabf39ca9b4c4091afcb8
+MD5 (xenix_3.0_rel1.0/Xenix_3.0_rel_1_#40067/devsys04.dc42) = e4612e64101bc825d7428bd5ec49a421
+MD5 (xenix_3.0_rel1.0/Xenix_3.0_rel_1_#40067/disk01.dc42) = d5e10e7d9e95270c84ac678e073ff3c3
+MD5 (xenix_3.0_rel1.0/Xenix_3.0_rel_1_#40067/disk02.dc42) = a396f2b79d13983385ea108e98b72a13
+MD5 (xenix_3.0_rel1.0/Xenix_3.0_rel_1_#40067/disk03.dc42) = 24ff0250785b2a0931e1c44f4911f274
+MD5 (xenix_3.0_rel1.0/Xenix_3.0_rel_1_#40067/disk04.dc42) = eb4792ea9c80133fa6a66789cea36b08
+MD5 (xenix_3.0_rel1.0/Xenix_3.0_rel_1_#40067/disk05.dc42) = c427974a3dabedea0f1f940861f55bcb
+MD5 (xenix_3.0_rel1.0/Xenix_3.0_rel_1_#40067/disk06.dc42) = 665b3e614b9b53b8a9d75aafd9030791
+MD5 (xenix_3.0_rel1.0/Xenix_3.0_rel_1_#40067/disk07.dc42) = 28539b875656234bc1ae8c0fba7e4b30
+MD5 (xenix_3.0_rel1.0/Xenix_Dev_#50248/dev_01.dc42) = 150158e38332bf326c85240728c3fade
+MD5 (xenix_3.0_rel1.0/Xenix_Dev_#50248/dev_02.dc42) = ac99713ef287768733a97f9e52cdde45
+MD5 (xenix_3.0_rel1.0/Xenix_Dev_#50248/dev_03.dc42) = 0d53c71cf81d430c736005560cca7d03
+MD5 (xenix_3.0_rel1.0/Xenix_Dev_#50248/dev_04.dc42) = 516402af44ce491bcba8999e33edb35d
+MD5 (xenix_3.0_rel1.0/Xenix_Sys_#7118/boot.dc42) = d0256fad9e9f4e24704c1b6507180647
+MD5 (xenix_3.0_rel1.0/Xenix_Sys_#7118/os_01.dc42) = d5ab09b50cdc04c03b8eb39788e94474
+MD5 (xenix_3.0_rel1.0/Xenix_Sys_#7118/os_02.dc42) = bb785b7d0665f7dfb6c8cf39f24a81ab
+MD5 (xenix_3.0_rel1.0/Xenix_Sys_#7118/os_03.dc42) = f6bc80cc5d2df099ba09f9d1d13457b1
+MD5 (xenix_3.0_rel1.0/Xenix_Sys_#7118/os_04.dc42) = 565b702dee77daf3a02a3198f157ab12
+MD5 (xenix_3.0_rel1.0/Xenix_Sys_#7118/os_05.dc42) = 41e7b318aa9ec2e90662432125c43b40
+MD5 (xenix_3.0_rel1.0/Xenix_Sys_#7118/os_06.dc42) = 6f5ce314921c6aa484957e9fb1d9225c
+MD5 (xenix_3.0_rel1.0/Xenix_Sys_#7118/os_07.dc42) = ae126c3ebe57b5c7919fb5034a39360b
+```
+
+## UniPlus+ System V serialized boot floppy (github.com/arcanebyte/uniplus, boot-serialization-a-serialized.image.zip; not in git)
+```
+MD5 (boot-serialization-a-serialized.image) = 45f1a24211736c5877b005c1f4c37ece
 ```
