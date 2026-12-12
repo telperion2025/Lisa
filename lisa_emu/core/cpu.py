@@ -23,6 +23,32 @@ from ..defs import (AsmError, _68_MAX, _BF68, _M68K_FP_FMT, _M68K_FP_IMM,
                    packed_to_float)
 from ..lisa_mmu import LisaBusError
 
+def _bcd(dst: int, src: int, x: int, add: bool) -> tuple[int, int, int]:
+    """ABCD/SBCD on two bytes: (result, carry/extend, overflow), as the
+    Pascal core's Bcd does (pascal/src/m68k.pas), which matches Musashi
+    for every input, invalid BCD digits included."""
+    if add:
+        res = (src & 0x0F) + (dst & 0x0F) + x
+        vtmp = ~res
+        if res > 9:
+            res += 6
+        res += (src & 0xF0) + (dst & 0xF0)
+        carry = res > 0x99
+        if carry:
+            res -= 0xA0
+    else:
+        res = ((dst & 0x0F) - (src & 0x0F) - x) & 0xFFFFFFFF
+        vtmp = ~res
+        if res > 9:
+            res = (res - 6) & 0xFFFFFFFF
+        res = (res + (dst & 0xF0) - (src & 0xF0)) & 0xFFFFFFFF
+        carry = res > 0x99
+        if carry:
+            res = (res + 0xA0) & 0xFFFFFFFF
+    res &= 0xFF
+    return res, int(carry), int((vtmp & res & 0x80) != 0)
+
+
 class Emu68k:
     def __init__(self, mem: bytearray, model: str = "68000",
                  copro: str = "fpu", lisa_mmu=None) -> None:
@@ -475,23 +501,23 @@ class Emu68k:
 
     @staticmethod
     def _fp_cond(cc: int, fpcc: int) -> bool:
-        return _fp_cond(cc, fpcc)
+        return fp_cond(cc, fpcc)
 
     @staticmethod
     def _ext_to_float(raw: int) -> float:
-        return _ext_to_float(raw)
+        return ext_to_float(raw)
 
     @staticmethod
     def _float_to_ext(value: float) -> bytes:
-        return _float_to_ext(value)
+        return float_to_ext(value)
 
     @staticmethod
     def _packed_to_float(raw: int) -> float:
-        return _packed_to_float(raw)
+        return packed_to_float(raw)
 
     @staticmethod
     def _float_to_packed(value: float, k: int = 0) -> bytes:
-        return _float_to_packed(value, k)
+        return float_to_packed(value, k)
 
     def _full_ea_addr(self, d: list[int], a: list[int], base: int,
                       ext: int, pc: int) -> tuple[int, int]:
@@ -1948,9 +1974,13 @@ class Emu68k:
                     else:
                         r = (-v - xf) & mask
                         carry = int(v != 0 or xf)
-                    over = int(r == (1 << (bits - 1)))
+                    # V: source and result both negative (68000 PRM).
+                    over = ((v & r) >> (bits - 1)) & 1
+                    zero_before = f[1]
                     self._set(c, size, r, d, a)
                     self._flags(f, r, size, carry, over)
+                    if opn == 0x4000:  # NEGX: Z only cleared, never set
+                        f[1] = int(zero_before and r == 0)
                     xf = carry
                     continue
                 if (op & 0xFFC0) == 0x4840:
@@ -2212,92 +2242,45 @@ class Emu68k:
                         return d[0]  # test harness: STOP ends the run
                     stopped = True
                     continue
-                if (op & 0xF1F0) in (0xC100, 0x8100) and not (op & 0x08):
-                    opn = op & 0xF1F0
-                    dx = (op >> 9) & 7
-                    dy = op & 7
-                    add = opn == 0xC100
-                    vx, vy = d[dx], d[dy]
-                    if add:
-                        lo = (vx & 0xF) + (vy & 0xF) + xf
-                        hi = (vx >> 4) + (vy >> 4)
+                if (op & 0xF1F0) in (0xC100, 0x8100, 0xC108, 0x8108):  # ABCD/SBCD
+                    # Same arithmetic as pascal/src/m68k.pas Bcd (checked against
+                    # Musashi): invalid digits, V and a sticky Z as the 68000 does.
+                    rx = (op >> 9) & 7
+                    ry = op & 7
+                    if op & 8:                                   # -(Ay),-(Ax)
+                        a[ry] = (a[ry] - 1) & _68_MAX
+                        sv = self._read(a[ry], 1)
+                        a[rx] = (a[rx] - 1) & _68_MAX
+                        dv = self._read(a[rx], 1)
                     else:
-                        lo = (vx & 0xF) - (vy & 0xF) - xf
-                        hi = (vx >> 4) - (vy >> 4)
-                        if lo < 0:
-                            lo -= 6
-                            hi -= 1
-                        if hi < 0:
-                            hi -= 6
-                    if add:
-                        if lo > 9:
-                            lo += 6
-                            hi += 1
-                        if hi > 9:
-                            hi += 6
-                        carry = int(hi > 15)
+                        sv = d[ry] & 0xFF
+                        dv = d[rx] & 0xFF
+                    result, xf, f[2] = _bcd(dv, sv, xf, (op & 0xF000) == 0xC000)
+                    if op & 8:
+                        self._write(a[rx], 1, result)
                     else:
-                        carry = int(lo < 0 or hi < 0)
-                    d[dx] = ((hi & 0xF) << 4) | (lo & 0xF)
-                    f[1] = int(d[dx] == 0)
-                    f[0] = (d[dx] >> 7) & 1
-                    f[2] = int(carry and (d[dx] & 0x80) == 0)
-                    f[3] = carry
-                    xf = carry
-                    continue
-                if (op & 0xF1F0) in (0xC108, 0x8108):
-                    opn = op & 0xF1F0
-                    ax = (op >> 9) & 7
-                    ay = op & 7
-                    a[ay] = (a[ay] - 1) & _68_MAX
-                    a[ax] = (a[ax] - 1) & _68_MAX
-                    vx = self._read(a[ax], 1)
-                    vy = self._read(a[ay], 1)
-                    add = opn == 0xC108
-                    if add:
-                        lo = (vx & 0xF) + (vy & 0xF) + xf
-                        hi = (vx >> 4) + (vy >> 4)
-                        if lo > 9:
-                            lo += 6
-                            hi += 1
-                        if hi > 9:
-                            hi += 6
-                        carry = int(hi > 15)
-                    else:
-                        lo = (vx & 0xF) - (vy & 0xF) - xf
-                        hi = (vx >> 4) - (vy >> 4)
-                        if lo < 0:
-                            lo -= 6
-                            hi -= 1
-                        if hi < 0:
-                            hi -= 6
-                        carry = int(lo < 0 or hi < 0)
-                    result = ((hi & 0xF) << 4) | (lo & 0xF)
-                    self._write(a[ax], 1, result)
-                    f[1] = int(result == 0)
-                    f[0] = (result >> 7) & 1
-                    f[2] = int(carry and (result & 0x80) == 0)
-                    f[3] = carry
-                    xf = carry
+                        d[rx] = (d[rx] & 0xFFFFFF00) | result
+                    f[3] = xf
+                    f[0] = result >> 7
+                    if result:
+                        f[1] = 0
                     continue
                 if (op & 0xFFC0) == 0x4800:               # NBCD
                     c, pc = self._ea(d, a, (op >> 3) & 7, op & 7, 0, pc)
                     v = self._get(c, 0, d, a)
-                    lo = 0 - (v & 0xF) - xf
-                    hi = 0 - ((v >> 4) & 0xF)
-                    if lo < 0:
-                        lo += 10
-                        hi -= 1
-                    carry = 0
-                    if hi < 0:
-                        hi += 10
-                        carry = 1
-                    result = ((hi & 0xF) << 4) | (lo & 0xF)
-                    self._set(c, 0, result, d, a)
-                    f[1] = int(result == 0) and f[1]
-                    f[0] = (result >> 7) & 1
-                    f[3] = carry
-                    xf = carry
+                    result = (0x9A - v - xf) & 0xFF
+                    if result != 0x9A:
+                        vf = (~result & 0x80) != 0
+                        if (result & 0x0F) == 0x0A:
+                            result = ((result & 0xF0) + 0x10) & 0xFF
+                        f[2] = int(vf and (result & 0x80) != 0)
+                        self._set(c, 0, result, d, a)
+                        if result:
+                            f[1] = 0
+                        f[3] = xf = 1
+                    else:
+                        f[2] = f[3] = xf = 0
+                    f[0] = result >> 7
                     continue
                 if (op & 0xF138) == 0xB108:               # CMPM
                     size = (op >> 6) & 3
@@ -2306,13 +2289,16 @@ class Emu68k:
                     ax = (op >> 9) & 7
                     ay = op & 7
                     n = {0: 1, 1: 2, 2: 4}[size]
-                    vx = self._read(a[ax], n)
+                    # Source (Ay)+ first, then (Ax)+, so CMPM (An)+,(An)+
+                    # compares two successive items; A7 steps by 2 on bytes.
                     vy = self._read(a[ay], n)
-                    a[ax] = (a[ax] + n) & _68_MAX
-                    a[ay] = (a[ay] + n) & _68_MAX
-                    mask = (1 << self._bits(size)) - 1
-                    r = (vx - vy) & mask
-                    self._flags(f, r, size, int(vx < vy), 0)
+                    a[ay] = (a[ay] + (2 if n == 1 and ay == 7 else n)) & _68_MAX
+                    vx = self._read(a[ax], n)
+                    a[ax] = (a[ax] + (2 if n == 1 and ax == 7 else n)) & _68_MAX
+                    bits = self._bits(size)
+                    r = (vx - vy) & ((1 << bits) - 1)
+                    over = (((vx ^ vy) & (vx ^ r)) >> (bits - 1)) & 1
+                    self._flags(f, r, size, int(vx < vy), over)
                     continue
                 if (op & 0xFFF8) == 0xF620:               # MOVE16 (Ax)+,(Ay)+
                     ax = op & 7
@@ -2355,13 +2341,16 @@ class Emu68k:
                     total = bin(mask).count("1") * n
                     if not direction:
                         if ea_mode == 4:
-                            a[ea_reg] = (a[ea_reg] - total) & _68_MAX
-                            addr = a[ea_reg]
+                            # The 68000 stores An's value from before the
+                            # instruction when An is in the list.
+                            addr = (a[ea_reg] - total) & _68_MAX
+                            start = addr
                             for reg in range(16):
                                 if mask & (1 << (15 - reg)):
                                     val = d[reg] if reg < 8 else a[reg - 8]
                                     self._write(addr, n, val)
                                     addr = (addr + n) & _68_MAX
+                            a[ea_reg] = start
                         else:
                             c, pc = self._ea(d, a, ea_mode, ea_reg, size, pc)
                             addr = c[1]
@@ -2381,6 +2370,8 @@ class Emu68k:
                             if mask & (1 << bit):
                                 val = self._read(addr, n)
                                 addr = (addr + n) & _68_MAX
+                                if n == 2 and val & 0x8000:  # words sign-extend
+                                    val |= 0xFFFF0000
                                 if bit < 8:
                                     d[bit] = val
                                 else:
@@ -2448,58 +2439,6 @@ class Emu68k:
                     self._set(dst, size, v, d, a)
                     if dst[0] != "a":  # MOVEA leaves the flags (68000 PRM)
                         self._flags(f, v, size, 0, 0)
-                    continue
-                # ABCD
-                if (op & 0xF1F0) == 0xC100:
-                    ry = (op >> 9) & 7
-                    rx = op & 7
-                    if op & 8:
-                        a[rx] = (a[rx] - 1) & _68_MAX
-                        a[ry] = (a[ry] - 1) & _68_MAX
-                        sv = self._read(a[rx], 1); dv = self._read(a[ry], 1)
-                    else:
-                        sv = d[rx] & 0xFF; dv = d[ry] & 0xFF
-                    lo = (dv & 0xF) + (sv & 0xF) + xf
-                    hi = (dv >> 4) + (sv >> 4)
-                    if lo > 9:
-                        lo += 6; hi += 1
-                    carry = 0
-                    if hi > 9:
-                        hi += 6; carry = 1
-                    result = ((hi & 0xF) << 4) | (lo & 0xF)
-                    if op & 8:
-                        self._write(a[ry], 1, result)
-                    else:
-                        d[ry] = (d[ry] & 0xFFFFFF00) | result
-                    f[1] = int(result == 0) and f[1]
-                    f[3] = carry; xf = carry
-                    f[0] = (result >> 7) & 1
-                    continue
-                # SBCD
-                if (op & 0xF1F0) == 0x8100:
-                    ry = (op >> 9) & 7
-                    rx = op & 7
-                    if op & 8:
-                        a[rx] = (a[rx] - 1) & _68_MAX
-                        a[ry] = (a[ry] - 1) & _68_MAX
-                        sv = self._read(a[rx], 1); dv = self._read(a[ry], 1)
-                    else:
-                        sv = d[rx] & 0xFF; dv = d[ry] & 0xFF
-                    lo = (dv & 0xF) - (sv & 0xF) - xf
-                    hi = (dv >> 4) - (sv >> 4)
-                    if lo < 0:
-                        lo += 10; hi -= 1
-                    carry = 0
-                    if hi < 0:
-                        hi += 10; carry = 1
-                    result = ((hi & 0xF) << 4) | (lo & 0xF)
-                    if op & 8:
-                        self._write(a[ry], 1, result)
-                    else:
-                        d[ry] = (d[ry] & 0xFFFFFF00) | result
-                    f[1] = int(result == 0) and f[1]
-                    f[3] = carry; xf = carry
-                    f[0] = (result >> 7) & 1
                     continue
                 if (op & 0xF000) in (0x8000, 0x9000, 0xB000, 0xC000, 0xD000):
                     size = (op >> 6) & 3
