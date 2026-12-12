@@ -1,0 +1,125 @@
+;    PSTACKS.TEXT   phrase file for Stacks
+;
+; Stacks is an original card-stack authoring tool for the Lisa Office
+; System, written with the Lisa ToolKit 3.0.  Menus 1, 99, 100 and 1000
+; come from the ToolKit's standard phrase file; the rest are Stacks' own.
+;   Edit     (4001-4003)  new and delete card, edit the background
+;   Go       (4011-4017)  moving through the stack, find, the message box
+;   Tools    (4021-4033)  browse, button, field and the paint tools
+;   Paint    (4041-4049)  patterns, line weight, clear and invert
+;   Objects  (4051-4062)  info panels, new parts, layering, scripts
+;   Level    (4071-4075)  user levels
+; Alerts are numbered from 1001.
+;
+1
+3
+2300
+$-#boot-tk/PABC
+
+1001 stop alert
+This stack is full: there is no room for any more cards, parts, text or pictures.
+
+1002 stop alert
+Script error: ^1
+
+1003 note alert
+^1
+
+1004 caution ok alert
+^1
+
+1005 stop alert
+Stacks cannot delete the only card in a stack.
+
+0
+
+1
+$-#boot-tk/PABC~File/Print
+
+2
+Edit
+Undo Last Change#205
+-
+New Card/N#4001
+Delete Card#4002
+-
+Background/B#4003
+
+11
+Go
+Back/~#4011
+First/1#4012
+Prev/2#4013
+Next/3#4014
+Last/4#4015
+-
+Find.../F#4016
+Message/M#4017
+
+12
+Tools
+Browse/R#4021
+Button#4022
+Field#4023
+-
+Pencil#4024
+Brush#4025
+Eraser#4026
+Line#4027
+Rectangle#4028
+Oval#4029
+Filled Rectangle#4030
+Filled Oval#4031
+Bucket#4032
+Spray#4033
+
+13
+Paint
+Black#4041
+Dark Gray#4042
+Gray#4043
+Light Gray#4044
+White#4045
+-
+Thin Lines#4046
+Thick Lines#4047
+-
+Clear Picture#4048
+Invert Picture#4049
+
+14
+Objects
+Button Info...#4051
+Field Info...#4052
+Card Info...#4053
+Background Info...#4054
+Stack Info...#4055
+-
+New Button#4056
+New Field#4057
+New Background#4058
+-
+Bring Closer#4059
+Send Farther#4060
+Delete Button or Field#4061
+-
+Close Script/W#4062
+
+15
+Level
+Browsing#4071
+Typing#4072
+Painting#4073
+Authoring#4074
+Scripting#4075
+
+99
+$-#boot-tk/PABC~Debug
+
+100
+$-#boot-tk/PABC~Buzzwords
+
+1000
+$-#boot-tk/PABC~Clipboard File/Print
+
+0
