@@ -96,9 +96,7 @@ domain VGA fonts.
 - **Microsoft and The Santa Cruz Operation**, for Xenix 3.0 for the Lisa 2,
   and bitsavers.org for its disks and its Installation Guide, which
   `scripts/xenix.sh` follows.
-- **arcanebyte/uniplus** (https://github.com/arcanebyte/uniplus), for the
-  serialized UniPlus+ boot floppy and its notes on how UniPlus drives the
-  ProFile; and LisaEm's `patchxenix.c`, read for the X/ProFile patches it
+- LisaEm's `patchxenix.c`, read for the X/ProFile patches it
   describes (not needed here, and nothing taken from it).
 
 Where a fact in this repository comes from a particular source, the research

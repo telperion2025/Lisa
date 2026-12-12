@@ -3,7 +3,7 @@
 The design-spec milestones (M0-M6), then the Lisa 2 family
 models (M7), polish for everyday use (M8: settings, disk swapping
 and real-world testing in lisarun's own window), Unix (M9: Xenix
-and UniPlus) and releases (M10: the Mac app, then Linux, Windows
+and our own Lisa BSD) and releases (M10: the Mac app, then Linux, Windows
 and BSD), divided into exactly 1024 bite-sized, checkable steps,
 per the house doctrine of one meaningful bite per commit:
 **commit and push to GitHub early and often; never let a
@@ -984,33 +984,33 @@ milestone exist only in the sandbox.**
 919. [x] Xenix: worklog with screenshots
 920. [x] Checkpoint: commit+push+byte-verify after the first Xenix login
 
-## M9-UniPlus (steps 921-941)
+## M9-LisaBSD (steps 921-941)
 
-921. [ ] UniPlus: find Lisa UniPlus disk images and record their MD5s
-922. [ ] UniPlus: read the install notes; record RAM and hard disk needs
-923. [ ] UniPlus: boot floppy loads the kernel
-924. [ ] UniPlus: kernel MMU setup works (watch SORG/SLIM writes under UniPlus)
-925. [ ] UniPlus: clock interrupt drives the scheduler
-926. [ ] UniPlus: console prints text on the Lisa screen
-927. [ ] UniPlus: keyboard input reaches the shell
-928. [ ] UniPlus: install onto the ProFile from the floppy set
-929. [ ] UniPlus: boot from the ProFile to single-user
-930. [ ] UniPlus: go multi-user and log in
-931. [ ] UniPlus: ls, cat, ed and vi work
-932. [ ] UniPlus: cc compiles and runs hello world
-933. [ ] UniPlus: fsck is clean after shutdown and reboot
-934. [ ] UniPlus: second login on serial port B through a host pty
-935. [ ] UniPlus: install onto the Widget on the Lisa 2/10
-936. [ ] UniPlus: printing to the ImageWriter
-937. [ ] UniPlus: scripts/install-uniplus.sh installs unattended
-938. [ ] UniPlus: regression boot-to-login script
-939. [ ] UniPlus: machine preset in the settings file
-940. [ ] UniPlus: worklog with screenshots
-941. [ ] Checkpoint: commit+push+byte-verify after the first UniPlus login
+921. [ ] LisaBSD: design note docs/lisabsd.md (Pascal kernel layout, swapping not paging, one MMU context per process, sources and their licences)
+922. [ ] LisaBSD: host cross toolchains for the 68000 (Free Pascal m68k-embedded -Cp68000 for the kernel, gcc -m68000 for the userland) set up by make lisabsd-tools
+923. [ ] LisaBSD: boot block on the ProFile that the boot ROM loads, which loads the kernel
+924. [ ] LisaBSD: kernel sets up the MMU (SORG/SLIM for the kernel and a user context)
+925. [ ] LisaBSD: console driver prints text on the Lisa screen, with scrolling
+926. [ ] LisaBSD: keyboard driver through the COPS feeds a tty with line editing
+927. [ ] LisaBSD: clock interrupt drives a process table and scheduler
+928. [ ] LisaBSD: fork, exec, exit and wait, each process in its own MMU context
+929. [ ] LisaBSD: swapping whole processes to the hard disk when memory is full
+930. [ ] LisaBSD: ProFile and Widget block driver with a buffer cache
+931. [ ] LisaBSD: Berkeley fast file system on the hard disk; host tool builds the root disk image
+932. [ ] LisaBSD: libc and system calls; init and sh reach single-user
+933. [ ] LisaBSD: go multi-user and log in (getty, login, /etc/passwd)
+934. [ ] LisaBSD: ls, cat, cp, mv, rm, ed and vi from the BSD sources
+935. [ ] LisaBSD: pipes, signals and job control in csh
+936. [ ] LisaBSD: hello world cross-compiled on the host runs on the Lisa
+937. [ ] LisaBSD: fsck is clean after shutdown and reboot
+938. [ ] LisaBSD: second login on serial port B through a host pty
+939. [ ] LisaBSD: runs on the Lisa 2/5, the Lisa 2/10 Widget and the Macintosh XL; lpr prints to the ImageWriter
+940. [ ] LisaBSD: lisarun --install lisabsd builds a bootable disk unattended; machine preset; regression boot-to-login script
+941. [ ] Checkpoint: commit+push+byte-verify after the first Lisa BSD login, with a worklog and screenshots
 
 ## M9-wrap (steps 942-943)
 
-942. [ ] Unix: README section on running Xenix and UniPlus
+942. [ ] Unix: README section on running Xenix and Lisa BSD
 943. [ ] Unix: both systems share the hard disk and serial code with Office System (no Unix-only hacks)
 
 ## M10-MacApp (steps 944-978)
@@ -1130,7 +1130,7 @@ milestone exist only in the sandbox.**
 | M8-Disks | 12 | 16 |
 | M8-RealWorld | 0 | 20 |
 | M9-Xenix | 19 | 21 |
-| M9-UniPlus | 0 | 21 |
+| M9-LisaBSD | 0 | 21 |
 | M9-wrap | 0 | 2 |
 | M10-MacApp | 0 | 35 |
 | M10-Linux | 0 | 11 |
