@@ -60,6 +60,15 @@ class Volume:
         assert len(data) == 512
         p = self.phys(self.base + P) * BLOCK
         self.d[p + TAG:p + BLOCK] = data
+        # When bit 7 of tag byte 6 is set, tag byte 11 is a checksum: the
+        # XOR of all 532 bytes (tag and data) must be zero, or the ProFile
+        # driver reports a checksum error (LISA_OS PROFILEASM, S7/CS_OK).
+        if self.d[p + 6] & 0x80:
+            x = 0
+            for i, b in enumerate(self.d[p:p + BLOCK]):
+                if i != 11:
+                    x ^= b
+            self.d[p + 11] = x
 
     def save(self):
         open(self.path, 'wb').write(self.d)
@@ -106,6 +115,14 @@ class Volume:
         off = (sf % per) * 14
         x = self.page(P)[1]
         return struct.unpack('>iiih', x[off:off + 14])   # hintaddr fileaddr filesize version
+
+    def set_filesize(self, sf, size):
+        per = self.mddf['slist_packing']
+        P = self.mddf['slist_addr'] + sf // per
+        off = (sf % per) * 14
+        x = bytearray(self.page(P)[1])
+        x[off + 8:off + 12] = struct.pack('>i', size)
+        self.write_page_data(P, bytes(x))
 
     def filemap(self, sf):
         """The data pages of s-file sf, in order (from its small file map)."""
@@ -181,12 +198,12 @@ def text_pages(src):
     for line in src.replace(b'\r\n', b'\n').split(b'\n'):
         n = len(line) - len(line.lstrip(b' '))
         enc = bytearray()
-        if n > 2:
+        if n > 1:
             enc += bytes([16, 32 + min(n, 223)]); line = line[min(n, 223):]
         enc += line + b'\r'
         if len(enc) > 1023:
             raise SystemExit('line too long: %r' % line[:40])
-        if len(cur) + len(enc) > 1024:
+        if len(cur) + len(enc) > 1023:      # keep a NUL at the end of each page
             body.append(bytes(cur) + bytes(1024 - len(cur))); cur = bytearray()
         cur += enc
     if cur:
@@ -223,6 +240,13 @@ def main(argv):
         data = data + bytes(room - len(data))
         for i, P in enumerate(pages[:room // 512]):
             v.write_page_data(P, data[i * 512:(i + 1) * 512])
+        if cmd == 'puttext':
+            # The Workshop's text readers (the Pascal compiler among them)
+            # read every page up to the logical end of file, and an all-NUL
+            # page is an error to them, so set the s-file's LEOF (the
+            # s-list entry's filesize) to the end of the last text page.
+            # The catalog entry keeps the old size.
+            v.set_filesize(r['sfile'], len(hdr + text_pages(open(argv[4], 'rb').read())[1024:]))
         v.save()
         print('%s: %d of %d bytes used' % (r['name'], len(data.rstrip(b'\0')), room))
     else:
