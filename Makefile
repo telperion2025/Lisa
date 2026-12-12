@@ -7,9 +7,9 @@ SRC      := pascal/src
 P2P      := third_party/python_to_pascal
 PASCAL   := $(FPC) $(FPCFLAGS) -FUbuild -FEbuild -Fu$(SRC) -Fu$(P2P)
 
-.PHONY: all test mmutest swaptest swapcheck cputest fdctest profiletest serialtest viatest schedtest videotest gcrtest disktest hdtest twiggytest cpuexc bench lockstep clean
+.PHONY: all test mmutest swaptest swapcheck cputest fdctest profiletest serialtest scclinktest viatest schedtest videotest gcrtest disktest hdtest twiggytest cpuexc bench lockstep clean
 
-all: build/lisarun build/cpuvec build/cpubench build/fdctest build/profiletest build/serialtest build/viatest build/mmutest build/schedtest build/videotest build/gcrtest build/disktest build/hdtest build/twiggytest build/swaptest build/cpuexc build/musashi_dasm build/musashi_vectors build/musashi_vectors_exc
+all: build/lisarun build/cpuvec build/cpubench build/fdctest build/profiletest build/serialtest build/scclinktest build/viatest build/mmutest build/schedtest build/videotest build/gcrtest build/disktest build/hdtest build/twiggytest build/swaptest build/cpuexc build/musashi_dasm build/musashi_vectors build/musashi_vectors_exc
 
 build:
 	mkdir -p build
@@ -27,6 +27,9 @@ build/profiletest: pascal/tests/profiletest.pas $(wildcard $(SRC)/*.pas) | build
 	$(PASCAL) $<
 
 build/serialtest: pascal/tests/serialtest.pas $(wildcard $(SRC)/*.pas) | build
+	$(PASCAL) $<
+
+build/scclinktest: pascal/tests/scclinktest.pas $(SRC)/scc.pas $(SRC)/seriallink.pas | build
 	$(PASCAL) $<
 
 build/viatest: pascal/tests/viatest.pas $(wildcard $(SRC)/*.pas) | build
@@ -113,6 +116,10 @@ profiletest: build/profiletest
 serialtest: build/serialtest
 	build/serialtest
 
+# The serial ports' host links: the modem, TCP, a pseudo-terminal.
+scclinktest: build/scclinktest
+	build/scclinktest
+
 # The 6522 VIA, the scheduling of E clocks, and the screen (M2 units).
 viatest: build/viatest
 	build/viatest
@@ -149,7 +156,7 @@ swaptest: build/swaptest
 swapcheck: build/lisarun build/disks/tosec/LisaOffice-Disk1of5.image
 	scripts/check-disk-swap.sh
 
-test: cputest mmutest fdctest profiletest serialtest viatest schedtest videotest gcrtest disktest hdtest twiggytest swaptest swapcheck build/musashi_dasm
+test: cputest mmutest fdctest profiletest serialtest scclinktest viatest schedtest videotest gcrtest disktest hdtest twiggytest swaptest swapcheck build/musashi_dasm
 	python3 -m pytest tests -q -p no:cacheprovider
 
 # Boot trace compared step by step with the Python reference
