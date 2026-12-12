@@ -212,7 +212,7 @@ class Machine:
     # io_board: IOBoard(6504 ROM, VIAs, SCC)           [S]
     # floppy: TwiggyController / SonyController        [C] kinds
     # hard_disk: ProFileController / WidgetController  [C] kinds
-    # lisa_mmu: installs behind cpu._translate seam    [S]
+    # lisa_mmu: installs behind cpu._translate seam    [C] (test_m1_kat_through_mmu)
 
     @property
     def cpu_hz(self) -> int:

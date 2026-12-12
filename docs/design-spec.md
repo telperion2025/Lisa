@@ -52,7 +52,8 @@ The attached SOPHIE modules are directly reusable, which shortens the CPU-core p
   - Its 68881-style copro paths are irrelevant to the Lisa (no FPU); gate them off. [C]
 - **`common.py`** — the two-pass assembler driver: reusable as-is for building test fixtures and known-answer tests in 68k assembly. [C]
 - **`disasm.py`** — `_dis68k`: practical 68k disassembler for the debugging console (dump PC, trace boot). [C]
-- Caution: these are **tooling and test assets**, not the shipped emulator core. The Lisa emulator gets its own `cpu.py` (derived from Emu68k) inside the new repo, so SOPHIE keeps a clean boundary. Model-gate behaviour (strict per-model opcode rejection) is worth carrying over. [S]
+- Caution: these are **tooling and test assets**, not the shipped emulator core. The Lisa emulator gets its own `cpu.py` (derived from Emu68k) inside the new repo, so SOPHIE keeps a clean boundary. Model-gate behaviour (strict per-model opcode rejection) is carried over: `Asm68k("68000")` refuses 68010+ forms (tests/test_m1_asm_model_gate.py). [C]
+- Outcome (2026-12-12): the shipped core became Free Pascal (`pascal/src/m68k.pas`), checked against Musashi on 420,000+ random vectors with 0 failures; the Python `cpu.py` stays as the reference model, reviewed against Musashi and the 68000 PRM ([docs/m1-cpu-coverage.md](m1-cpu-coverage.md)). [C]
 
 ## 5. Emulator architecture (Python-first)
 
@@ -106,7 +107,7 @@ Step-by-step progress is in `docs/roadmap-1024.md`.
 ## 8. Risks and open questions
 
 - Twiggy/Sony bit-level timing is the highest-risk subsystem (flagged in the Banana discussion too) — mitigated by doing Sony before Twiggy and by the OS source's driver code. [S]
-- MMU subtleties: Lisa's map-based MMU has no 68851 analogue; the Emu68k translation seam must not silently leak paged-MMU semantics. [S]
+- MMU subtleties: Lisa's map-based MMU has no 68851 analogue; the Emu68k translation seam must not silently leak paged-MMU semantics. Checked: the 130 CPU KAT programs give byte-identical results flat and through scrambled Lisa MMU maps (tests/test_m1_kat_through_mmu.py). [C] The remaining MMU encoding checks against RM248 B/G/M/S are roadmap steps 235-241. [S]
 - License hygiene: no CHM source redistribution; hardware notes written in our own words. [C]
 - Open: which Lisa OS version to anchor on (3.1 matches the released source; earlier versions for Lisa 1 authenticity). [TBD]
 - Open: image format for Profile/Widget (raw vs. headers) — decide in M4 after reading Widget command handling in the OS source. [TBD]

@@ -19,7 +19,7 @@ milestone exist only in the sandbox.**
 - Theorised expansion cards (an accelerator and a colour graphics
   card) are planned after the 1024, in docs/roadmap-cards.md (M11).
 
-**Progress: 788 of 1024 steps done.**
+**Progress: 802 of 1024 steps done.**
 
 
 ## M0-closure (steps 1-16)
@@ -229,8 +229,8 @@ milestone exist only in the sandbox.**
 200. [x] KAT: exception/int - USP/SSP switching
 201. [x] KAT: exception/int - PC wrap at 16MB for PC-relative
 202. [x] KAT: exception/int - Reset vector SSP/PC load
-203. [ ] KAT pipeline pass 2: rerun full suite, fix fallout
-204. [ ] KAT pipeline pass 3: rerun full suite, fix fallout
+203. [x] KAT pipeline pass 2: rerun full suite, fix fallout
+204. [x] KAT pipeline pass 3: rerun full suite, fix fallout
 205. [x] Assembler: verify Asm68k encodes every KAT fixture (cross-check)
 206. [x] Assembler: model-gate tests (68010+ opcodes rejected on 68000)
 207. [x] Disassembler: round-trip every KAT fixture through disassemble_68k
@@ -238,19 +238,19 @@ milestone exist only in the sandbox.**
 209. [x] Fuzz: random opcode words through the emulator never crash
 210. [x] Fuzz: random opcode words through the disassembler never crash
 211. [x] Perf: baseline instructions/sec benchmark for Emu68k
-212. [ ] Perf: profile the decode loop, record hot spots
+212. [x] Perf: profile the decode loop, record hot spots
 213. [x] Docs: tests/README explaining the KAT fixture format
-214. [ ] Docs: M1 CPU coverage summary in docs/
-215. [ ] Review: core/cpu.py against the 68000 PRM
-216. [ ] Review: tools/asm_m68k.py encoder tables
-217. [ ] Review: tools/disasm.py decoder chain
+214. [x] Docs: M1 CPU coverage summary in docs/
+215. [x] Review: core/cpu.py against the 68000 PRM
+216. [x] Review: tools/asm_m68k.py encoder tables
+217. [x] Review: tools/disasm.py decoder chain
 218. [x] CI: single entry point to run all tests
-219. [ ] Style: lint pass over lisa_emu/
-220. [ ] Docs: refresh machine.py confidence marks after CPU verification
-221. [ ] Docs: update campaign progress tracker (CPU done)
+219. [x] Style: lint pass over lisa_emu/
+220. [x] Docs: refresh machine.py confidence marks after CPU verification
+221. [x] Docs: update campaign progress tracker (CPU done)
 222. [x] Checkpoint: commit+push+byte-verify after KAT suite lands
-223. [ ] Checkpoint: commit+push+byte-verify after exception suite lands
-224. [ ] Drill: sandbox-rebuild from GitHub main proves repo is durable state
+223. [x] Checkpoint: commit+push+byte-verify after exception suite lands
+224. [x] Drill: sandbox-rebuild from GitHub main proves repo is durable state
 
 ## M1-MMU (steps 225-382)
 
@@ -417,8 +417,8 @@ milestone exist only in the sandbox.**
 
 383. [x] M1 acceptance: full CPU+MMU suite green
 384. [x] M1 acceptance: MMU-enabled KAT suite green
-385. [ ] M1 docs: design-spec section 4/8 confidence marks upgraded
-386. [ ] M1 checkpoint: commit+push+byte-verify
+385. [x] M1 docs: design-spec section 4/8 confidence marks upgraded
+386. [x] M1 checkpoint: commit+push+byte-verify
 
 ## M2 (steps 387-473)
 
@@ -1117,9 +1117,9 @@ milestone exist only in the sandbox.**
 | Area | Done | Steps |
 |---|---|---|
 | M0-closure | 10 | 16 |
-| M1-CPU | 196 | 208 |
+| M1-CPU | 208 | 208 |
 | M1-MMU | 147 | 158 |
-| M1-wrap | 2 | 4 |
+| M1-wrap | 4 | 4 |
 | M2 | 77 | 87 |
 | M3 | 89 | 101 |
 | M4 | 101 | 115 |
@@ -1138,7 +1138,7 @@ milestone exist only in the sandbox.**
 | M10-BSD | 0 | 8 |
 | M10-wrap | 0 | 5 |
 | Process | 0 | 10 |
-| **Total** | **788** | **1024** |
+| **Total** | **802** | **1024** |
 
 ## Evidence for ticked steps
 
@@ -1200,3 +1200,4 @@ milestone exist only in the sandbox.**
 - Steps 864-866, 869-870, 872-877, 879: pascal/src/winmenu.pas and display.pas (Disks page, F8 insert, F9 eject, the title with the disks and drive activity, the hard disk only while off), floppyctl.pas (OnEject, PressButton, ForceEject, write protect error 20), machine.pas (SaveDisk on eject), pascal/tests/swaptest.pas, scripts/check-disk-swap.sh in make test (the Office System installed headless by swapping its five disks, each saved back as a good DC42 image, then the hard disk starts up); in the window under Xvfb: the Office System 3.0 installed by swapping its five disks through the menu, a blank 400K disk made in the menu and initialized by the Office System, the Workshop installed from its disks and disks 7-9 inserted and listed, docs/worklog/2026-12-11-settings-disk-swapping.md
 - Steps 631-638: scripts/check-workshop-disks.sh, scripts/screen-text.py (Workshop 3.0 disks 2-9 inserted into a 2/5 started up from the Workshop's ProFile: FILE-MGR Online shows each as Workshop Pascal N 3.0 on #13, and List reads every file, each name found in the disk image), docs/worklog/2026-12-11-m1-m4-open-steps.md
 - Steps 900-912, 914, 916-920: scripts/xenix.sh (install, start, check; WIDGET=1 for the 2/10 Widget), docs/checksums.md (the Xenix disk MD5s), pascal/src/cops.pas and lisaio.pas (a COPS byte waits while the VIA flag is set), pascal/src/lisabus.pas (word and long accesses to the floppy RAM and cards a byte at a time), pascal/src/inputscript.pas (wait, end); Xenix 3.0 installed from its eleven floppies on a 2/5 with two ProFiles and on a 2/10 Widget, ed, vi, cc hello world, haltsys and fsck clean after a restart, docs/worklog/2026-12-11-xenix.md
+- Steps 203-204, 212, 214-217, 219-221, 223-224, 385-386: docs/worklog/2026-12-12-m1-cpu-close.md (suite passes 2 and 3 from a fresh clone, Makefile generates Musashi's m68kops; callgrind profile of the decode loop; Python core reviewed against Musashi by random differential, BCD/NEGX/MOVEM/CMPM fixed, tests/test_m1_cpu_review.py; every 68000 opcode round-trips disassembler -> assembler, d16(PC) added, tests/test_m1_asm_crosscheck.py; ruff F/E9 clean over lisa_emu/; checkpoint push and fresh-clone rebuild), docs/m1-cpu-coverage.md, design-spec sections 4 and 8, lisa_emu/machine.py
