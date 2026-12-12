@@ -1683,11 +1683,7 @@ METHODS OF TStkView;
             ELSE
                 key := idx;
             RunSys(win, key, 'mouseDown');
-            END
-        ELSE IF what = wPaint THEN
-            IF (win.tool = skPencil) OR (win.tool = skBrush) OR (win.tool = skEraser)
-               OR (win.tool = skSpray) THEN
-                sel.MouseMove(mouseLPt);
+            END;
     END;
 
 END;
@@ -2070,6 +2066,7 @@ METHODS OF TStkSel;
                         win.sView.panel.InvalLRect(lr);
                         win.Update(TRUE);
                         SELF.lastPt := p;
+                        SELF.ghost := TRUE;
                         END;
                     skLine, skRect, skOval, skFRect, skFOval:
                         IF (p.h <> SELF.lastPt.h) OR (p.v <> SELF.lastPt.v) OR NOT SELF.ghost THEN
@@ -2167,6 +2164,32 @@ METHODS OF TStkSel;
             wPaint:
                 BEGIN
                 tool := win.tool;
+                IF (tool = skPencil) OR (tool = skBrush) OR (tool = skEraser) OR (tool = skSpray) THEN
+                    BEGIN
+                    {a click without a move: one dab}
+                    IF NOT SELF.ghost THEN
+                        BEGIN
+                        IF tool = skPencil THEN size := 1
+                        ELSE IF tool = skEraser THEN size := 12
+                        ELSE IF win.thick THEN size := 6
+                        ELSE size := 3;
+                        BeginPicDraw(CurBits(win), savePort);
+                        PenSize(size, size);
+                        IF tool = skEraser THEN PenPat(white)
+                        ELSE IF (tool = skPencil) AND (win.pat = skWhite) THEN PenPat(white)
+                        ELSE IF tool = skPencil THEN PenPat(black)
+                        ELSE
+                            BEGIN
+                            PatOf(win.pat, pat);
+                            PenPat(pat);
+                            END;
+                        MoveTo(SELF.startPt.h - size DIV 2, SELF.startPt.v - size DIV 2);
+                        LineTo(SELF.startPt.h - size DIV 2, SELF.startPt.v - size DIV 2);
+                        EndPicDraw(savePort);
+                        PicDirty(win);
+                        END;
+                    SELF.ghost := FALSE;
+                    END;
                 IF SELF.ghost THEN SELF.XorGhost;
                 SELF.ghost := FALSE;
                 IF (tool = skLine) OR (tool = skRect) OR (tool = skFRect) OR (tool = skOval)
