@@ -259,7 +259,9 @@ end;
 procedure TLisaBus.PokeLogical(Addr: LongWord; Value: Byte; Sup: Boolean);
 var phys: LongWord;
 begin
-  phys := Mmu.Translate(Addr and $FFFFFF, True, Sup) and $FFFFFF;
+  { a host poke, not a CPU write: translated as a read so it may patch a
+    read-only (code) segment }
+  phys := Mmu.Translate(Addr and $FFFFFF, False, Sup) and $FFFFFF;
   Mem[phys] := Value;
   if phys < LongWord(Length(Rom)) then OverlayDirty[phys] := True;
 end;

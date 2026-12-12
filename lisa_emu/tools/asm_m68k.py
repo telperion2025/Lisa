@@ -1,18 +1,11 @@
 """m68k backend for the SOPHIE inline assembler."""
 from __future__ import annotations
 
-import math
 import re
 import struct
-from collections.abc import Callable
 
-from ..defs import (AsmError, _68_MAX, _BF68, _M68K_FP_FMT, _M68K_FP_IMM,
-                    _M68K_FP_ROM, _M68K_FP_SIZE, _M68K_MMU_REGS, _mmu_mask,
-                    _MMU030_B, _MMU030_I, _MMU030_L, _MMU030_M, _MMU030_S,
-                    _MMU030_T, _MMU030_W, _MMU040_B, _MMU040_CM, _MMU040_G,
-                    _MMU040_M, _MMU040_R, _MMU040_S, _MMU040_T, _MMU040_U0,
-                    _MMU040_U1, _MMU040_WP, _read_mem, _write_mem,
-                    ext_to_float, float_to_ext, float_to_packed, fp_cond,
+from ..defs import (AsmError, _BF68, _M68K_FP_FMT, _M68K_FP_IMM,
+                    _M68K_FP_SIZE, _M68K_MMU_REGS, ext_to_float, float_to_ext, float_to_packed, fp_cond,
                     packed_to_float)
 from .asm_common import Assembler, _AnyLabels, _int_value
 

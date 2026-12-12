@@ -70,9 +70,14 @@ DTC/IA; RM248.M.TEXT equates match):
   - `MEMLMT=$0700` (memory segments, R/W), `IOLMT=$0900` / `$0901` (I/O space;
     $0901 “no reset feature”), `SPLMT=$0F00` (special I/O/ROM space),
     `INVPAG=$0C00` (invalid page). Inverses/masks also present (`NMEMLMT=$08FF`, etc.).
-  - Exact 4-bit access-control bit pattern semantics (read-only/stack variants)
-    remain to be fully decoded from a clean manual table / RM248 usage; ROM
-    confirms at least R/W-memory, I/O, special-I/O, invalid-page encodings.
+  - Access control, bits 11-8 [C, 2026-12-12: manual Jul81 table; OS
+    MMPRIM/LOADER `mmureadonly`=5, `mmustack`=6, `mmureadwrite`=7, `mmuio`=8,
+    `mmuabsent`=$C, `mmuspecial`=$F; RM248.E ROM4K builds use IOLMT $0800]:
+    $4 read-only stack, $5 read-only, $6 read/write stack, $7 read/write,
+    $8 and $9 I/O space, $F special I/O; any other value is "page invalid".
+    Bit 8 clear marks a stack segment. A write to a read-only segment is
+    taken as a bus error [S: OS EXCEPASM VALID_ADDR refuses writes to
+    mmureadonly segments].
 - SETUP/context: `SETUPON=$00FCE010` / `SETUP off=$00FCE012`; contexts 4 sets,
   selected by `SEG1ON/OFF $00FCE00A/$00FCE008`, `SEG2ON/OFF $00FCE00E/$00FCE00C`;
   supervisor accesses always translate through context 0; SEG1/SEG2 select the
@@ -86,8 +91,9 @@ DTC/IA; RM248.M.TEXT equates match):
   System status register `STATREG=$00FCF801` reports cause bits. [C, manual + RM248]
   - Status bits (RM248 equates): `SFER` bit 0 (soft error), `PBIT` bit 1 (hard/parity),
     `VRBIT` bit 2 (vertical retrace), `VIDBIT` bit 4, `CSBIT` bit 5 (HSync),
-    `INVIDBIT` bit 6. (Manual Jul81 text names bits 6/7 as serial-number data/sync;
-    ROM names bit 6 INVIDBIT — revision/name discrepancy to resolve.) [S/TBD]
+    `INVIDBIT` bit 6. (Manual Jul81 text names bits 6/7 as serial-number data/sync,
+    the older design; ROM H tests bit 6 for inverse video and reads the serial
+    number at $FE8000.) [C, 2026-12-12]
 - This is Apple's own MMU design, *not* a Motorola 68851-style paged MMU.
 
 **Interrupts, VIAs and status register (2026-12-10).**
@@ -117,10 +123,11 @@ and the stack grows down from the top. MAME's `lisammu.cpp` uses the same
 rule [S]. The emulator previously allowed pages 0..limit, which made the
 Workshop loader's switch to user mode end in a double bus fault.
 
-[TBD] Exact SLIM access-control bit semantics for read-only/stack cases (clean
-manual table or more RM248 evidence); “page invalid / not allowed” exception
-vector confirmation beyond bus error; confirm status-bit polarity (manual text
-is ambiguous on some bits) and bit 6/7 naming across ROM revisions.
+Closed 2026-12-12 (Q1): access-control semantics (above); invalid page and
+limit faults are bus errors [C]; read-only writes are modelled as bus errors
+too [S]; the status
+register is active low (above); bit 6 is INVIDBIT on ROM H, and the serial
+number is read as data words at $FE8000, not through status bits 6/7.
 
 **Emulation impact:** the Lisa MMU slots behind `Emu68k._translate`.
 Implementation shape: 128 (SORG, SLIM) pairs per context (4 contexts), logical
@@ -338,7 +345,7 @@ abandonware, development use, removed on rights-holder request.
 
 | # | Question | Status / where the answer will come from |
 |---|---|---|
-| Q1 | SORG/SLIM encoding, fault vector, status register | **Partially closed (2026-12-06, RM248 listing + HW manual):** SORG/SLIM 16-bit, low 12 bits significant; SORG=base page (<<9), SLIM=len[7:0]+access[11:8] ($0700 mem R/W, $0900/$0901 I/O, $0F00 special I/O, $0C00 invalid); reg addrs $00008000/$00008008+seg<<17; SETUP $00FCE010/$00FCE012; SEG1/2 $00FCE008/0A/0C/0E. Bus error on limit fault ($0008); NMI on hard/soft mem err ($007C); MEALTCH $00FCF000 (seg+page high 16), STATREG $00FCF801 (SFER0/PBIT1/VR2/VID4/CS5/INVID6). **Remaining:** full access-control bit semantics (RO/stack), invalid-page exception nuance, status-bit polarity/bit6-7 naming, confirm vs clean manual+OS source. |
+| Q1 | SORG/SLIM encoding, fault vector, status register | **Closed (2026-12-12).** SORG/SLIM 16-bit, low 12 bits significant; SORG=base page (<<9), SLIM=len[7:0]+access[11:8]; reg addrs $00008000/$00008008+seg<<17; SETUP $00FCE010/$00FCE012; SEG1/2 $00FCE008/0A/0C/0E. Access codes [C, manual table + OS MMPRIM/LOADER constants]: $4 RO stack, $5 RO, $6 RW stack, $7 RW, $8/$9 I/O (OS mmuio=8, ROM4K IOLMT $0800, ROM IOLMT $0900), $F special, anything else ($C INVPAG) page invalid. Limit and invalid-page faults are bus errors ($0008) [C, manual]; a write to a read-only segment is taken as a bus error too [S: the manual lists read-only access; the OS's VALID_ADDR in EXCEPASM refuses writes to mmureadonly segments]. NMI on hard/soft mem err ($007C); MEALTCH $00FCF000 holds A20-A5 (RM248.S shifts it left 5 to get the physical address); STATREG $00FCF801 active low. Bits 6/7: the Jul81 manual's serial-number data/sync is the older design; ROM H tests bit 6 as INVIDBIT (RM248.K INVTST) and both ROM (RM248.S RDSERN) and OS (SERNUM) read the serial number as data words at $FE8000. Evidence: docs/worklog/2026-12-12-m1-mmu-verification.md. |
 | Q2 | Video stride, video latch + page register addresses | **Partially closed (2026-12-06, RM248 + HW manual):** 720x360 active, 90 bytes/row (R offsets +90), VIDLTCH $00FCE800 (VA20..VA15 in D5-D0), DEFVID $2F, DEFVID2 $AF (LED+page2F), VR enable/disable $00FCE01A/$00FCE018. **Remaining:** total stride/padding, word bit/byte order, high VIDLTCH bit meanings, confirm vs OS video driver. |
 | Q3 | Sony 400 KB sector layout and GCR specifics | OS floppy driver source |
 | Q4 | Twiggy command set and bit timing | **Command set closed (2026-12-10):** the Sony interface with two drives, see section 6 (Twiggy interface). **Remaining:** bit-level timing and GCR, which need a 6504 core running 341-0138. |
