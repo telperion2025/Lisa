@@ -1,0 +1,21 @@
+PROGRAM MDark;
+
+{ Darkroom: a bitmap paint and retouching tool for the Lisa Office System.
+  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+
+USES
+    {$U UObject     } UObject,
+    {$U QuickDraw   } QuickDraw,
+    {$U UDraw       } UDraw,
+    {$U UABC        } UABC,
+    {$U UDark       } UDark;
+
+CONST
+    phraseVersion = 1;
+
+BEGIN
+    process := TDarkProcess.CREATE;
+    process.Commence(phraseVersion);
+    process.Run;
+    process.Complete(TRUE);
+END.

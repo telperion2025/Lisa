@@ -1,0 +1,85 @@
+;    PDARK.TEXT   phrase file for Darkroom
+;
+; Darkroom is an original paint and retouch tool for the Lisa Office System,
+; written with the Lisa ToolKit 3.0.  Menus 1, 2, 99, 100 and 1000 come
+; from the ToolKit's standard phrase file; menus 11 to 14 are Darkroom's own.
+;   Tools    (4001-4010)  pencil, brush, spray, eraser, bucket and shapes
+;   Ink      (4021-4034)  ink shade and brush size
+;   Retouch  (4041-4048)  whole-picture filters, each one undoable
+;   View     (4061-4064)  zoom by 1, 2, 4 or 8
+; Alerts are numbered from 1001.
+;
+1
+3
+2300
+$-#boot-tk/PABC
+
+1001 stop alert
+Darkroom cannot fill an area that large.
+
+0
+
+1
+$-#boot-tk/PABC~File/Print
+
+2
+$-#boot-tk/PABC~Edit
+
+11
+Tools
+Pencil/P#4001
+Brush/B#4002
+Spray Can#4003
+Eraser/E#4004
+Paint Bucket#4005
+-
+Line/L#4006
+Rectangle#4007
+Filled Rectangle#4008
+Oval#4009
+Filled Oval#4010
+
+12
+Ink
+Black#4021
+Dark Gray#4022
+Gray#4023
+Light Gray#4024
+White#4025
+Invert#4026
+-
+Fine Brush#4031
+Small Brush#4032
+Medium Brush#4033
+Large Brush#4034
+
+13
+Retouch
+Invert Picture#4041
+Flip Horizontal#4042
+Flip Vertical#4043
+-
+Smooth#4044
+Thicken#4045
+Thin#4046
+Outline#4047
+-
+Clear Picture#4048
+
+14
+View
+Actual Size#4061
+Double Size#4062
+Four Times Size#4063
+Eight Times Size#4064
+
+99
+$-#boot-tk/PABC~Debug
+
+100
+$-#boot-tk/PABC~Buzzwords
+
+1000
+$-#boot-tk/PABC~Clipboard File/Print
+
+0

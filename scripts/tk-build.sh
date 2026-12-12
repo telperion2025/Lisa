@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# tk-build.sh APPDIR NAME BASE OUT
+#
+# Build a Lisa ToolKit application from host source files and install it
+# on the Office desktop.
+#
+#   APPDIR  folder of host text files U<NAME>.TEXT, U<NAME>2.TEXT,
+#           M<NAME>.TEXT, P<NAME>.TEXT and X<NAME>.TEXT (LF line ends)
+#   NAME    the name TK/MAKE takes, e.g. DARK
+#   BASE    a ToolKit development disk (build/toolkit-dev.img or a copy)
+#           that already holds .TEXT files of those five names, each at
+#           least as large as the new text (lisafs.py puttext never
+#           allocates; make them once with FILE-MGR Copy in the Workshop)
+#   OUT     the disk to write; OUT.pram goes with it
+#
+# Runs <TK/MAKE(NAME) in the Workshop, then quits and powers off through
+# the OS so the disk boots again. The compiler's listing is ERRORS.TEXT on
+# the disk: scripts/lisafs.py get OUT ERRORS.TEXT and drop the first 1024
+# bytes to read it.
+#
+# Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+DIR=$1; NAME=$2; BASE=$3; OUT=$4
+cp "$BASE" "$OUT"; cp "${BASE%.img}.pram" "${OUT%.img}.pram"; chmod u+w "$OUT" "${OUT%.img}.pram"
+for f in U$NAME U${NAME}2 P$NAME M$NAME X$NAME; do
+    python3 -I scripts/lisafs.py puttext "$OUT" $f.TEXT "$DIR/$f.TEXT"
+done
+SPEC=$(mktemp); INPUT=$(mktemp)
+printf '%s\n' ws "type R" "wait 10000000" "type <TK/MAKE($NAME)\\n" \
+    "wait ${BUILDWAIT:-700000000}" "screen ${OUT%.img}-make.pbm" \
+    "type Q" "wait 10000000" "type Y" "wait 60000000" "type P" "wait 60000000" > "$SPEC"
+python3 -I scripts/lisa-script.py < "$SPEC" > "$INPUT"
+build/lisarun --disk '' --hd "$OUT" --pram "${OUT%.img}.pram" --no-forcing \
+    --input "$INPUT" --steps ${STEPS:-1100000000} > "${OUT%.img}.log" 2>&1 || true
+python3 scripts/pbm-to-png.py "${OUT%.img}-make.pbm"
+rm -f "$SPEC" "$INPUT"
+grep -q "powered off" "${OUT%.img}.log" && echo "$OUT: built and powered off" || { echo "$OUT: no clean power-off"; exit 1; }
