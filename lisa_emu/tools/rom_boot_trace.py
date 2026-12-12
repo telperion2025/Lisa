@@ -9,7 +9,6 @@ import argparse
 from pathlib import Path
 
 from lisa_emu.machine import Machine
-from lisa_emu.tools.disasm import disassemble_68k
 
 
 def main() -> int:

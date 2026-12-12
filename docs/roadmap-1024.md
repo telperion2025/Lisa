@@ -19,7 +19,7 @@ milestone exist only in the sandbox.**
 - Theorised expansion cards (an accelerator and a colour graphics
   card) are planned after the 1024, in docs/roadmap-cards.md (M11).
 
-**Progress: 788 of 1024 steps done.**
+**Progress: 810 of 1024 steps done.**
 
 
 ## M0-closure (steps 1-16)
@@ -29,7 +29,7 @@ milestone exist only in the sandbox.**
 3. [x] Verify video stride/latch/page-register details from RM248
 4. [x] Obtain CHM Lisa OS 3.1 source locally (read-only, never committed)
 5. [ ] Map Lisa OS boot unit -> hardware register touches in notes
-6. [ ] Map Lisa OS MMU setup -> SORG/SLIM encodings in notes
+6. [x] Map Lisa OS MMU setup -> SORG/SLIM encodings in notes
 7. [x] Map Sony floppy driver -> sector layout constants in notes
 8. [x] Map Twiggy driver -> command set in notes
 9. [x] Map Profile/Widget driver -> parallel-port protocol in notes
@@ -229,8 +229,8 @@ milestone exist only in the sandbox.**
 200. [x] KAT: exception/int - USP/SSP switching
 201. [x] KAT: exception/int - PC wrap at 16MB for PC-relative
 202. [x] KAT: exception/int - Reset vector SSP/PC load
-203. [ ] KAT pipeline pass 2: rerun full suite, fix fallout
-204. [ ] KAT pipeline pass 3: rerun full suite, fix fallout
+203. [x] KAT pipeline pass 2: rerun full suite, fix fallout
+204. [x] KAT pipeline pass 3: rerun full suite, fix fallout
 205. [x] Assembler: verify Asm68k encodes every KAT fixture (cross-check)
 206. [x] Assembler: model-gate tests (68010+ opcodes rejected on 68000)
 207. [x] Disassembler: round-trip every KAT fixture through disassemble_68k
@@ -238,19 +238,19 @@ milestone exist only in the sandbox.**
 209. [x] Fuzz: random opcode words through the emulator never crash
 210. [x] Fuzz: random opcode words through the disassembler never crash
 211. [x] Perf: baseline instructions/sec benchmark for Emu68k
-212. [ ] Perf: profile the decode loop, record hot spots
+212. [x] Perf: profile the decode loop, record hot spots
 213. [x] Docs: tests/README explaining the KAT fixture format
-214. [ ] Docs: M1 CPU coverage summary in docs/
-215. [ ] Review: core/cpu.py against the 68000 PRM
+214. [x] Docs: M1 CPU coverage summary in docs/
+215. [x] Review: core/cpu.py against the 68000 PRM
 216. [ ] Review: tools/asm_m68k.py encoder tables
 217. [ ] Review: tools/disasm.py decoder chain
 218. [x] CI: single entry point to run all tests
-219. [ ] Style: lint pass over lisa_emu/
-220. [ ] Docs: refresh machine.py confidence marks after CPU verification
-221. [ ] Docs: update campaign progress tracker (CPU done)
+219. [x] Style: lint pass over lisa_emu/
+220. [x] Docs: refresh machine.py confidence marks after CPU verification
+221. [x] Docs: update campaign progress tracker (CPU done)
 222. [x] Checkpoint: commit+push+byte-verify after KAT suite lands
-223. [ ] Checkpoint: commit+push+byte-verify after exception suite lands
-224. [ ] Drill: sandbox-rebuild from GitHub main proves repo is durable state
+223. [x] Checkpoint: commit+push+byte-verify after exception suite lands
+224. [x] Drill: sandbox-rebuild from GitHub main proves repo is durable state
 
 ## M1-MMU (steps 225-382)
 
@@ -264,27 +264,27 @@ milestone exist only in the sandbox.**
 232. [x] Model the MMU status register
 233. [ ] Model the map RAM (maps held in main RAM)
 234. [x] Implement map-read/map-write instructions or I/O access per RM248
-235. [ ] Verify encoding decisions against RM248.B.TEXT boot source
+235. [x] Verify encoding decisions against RM248.B.TEXT boot source
 236. [x] Verify encoding decisions against RM248.E.TEXT
-237. [ ] Verify encoding decisions against RM248.G.TEXT
+237. [x] Verify encoding decisions against RM248.G.TEXT
 238. [x] Verify encoding decisions against RM248.K.TEXT
-239. [ ] Verify encoding decisions against RM248.M.TEXT
-240. [ ] Verify encoding decisions against RM248.S.TEXT
-241. [ ] Cross-check with the Lisa OS MMU setup source
+239. [x] Verify encoding decisions against RM248.M.TEXT
+240. [x] Verify encoding decisions against RM248.S.TEXT
+241. [x] Cross-check with the Lisa OS MMU setup source
 242. [x] Unit: SORG base + offset computation
 243. [x] Unit: SLIM fault on overrun access
 244. [x] Unit: invalid segment access faults
-245. [ ] Unit: supervisor-only segment faults in user mode
+245. [x] Unit: supervisor-only segment faults in user mode
 246. [x] Unit: contiguous segment chain covers full 16MB logical space
 247. [x] Unit: segment identity map (SORG=segment base)
 248. [x] Integration: run KAT suite translated through identity maps
 249. [x] Integration: run KAT suite with scrambled maps, verify data lands right
 250. [ ] Differential: compare translated fetches against LisaEm traces
 251. [x] Doc: lisa_mmu.py module docstring with the RM248 references
-252. [ ] Doc: hardware-notes Q1 answered and closed
-253. [ ] Perf: MMU lookup cost benchmark (dict vs array maps)
+252. [x] Doc: hardware-notes Q1 answered and closed
+253. [x] Perf: MMU lookup cost benchmark (dict vs array maps)
 254. [x] Checkpoint: commit+push+byte-verify after MMU lands
-255. [ ] MMU segment sweep test: segment 0 map/fault
+255. [x] MMU segment sweep test: segment 0 map/fault
 256. [x] MMU segment sweep test: segment 1 map/fault
 257. [x] MMU segment sweep test: segment 2 map/fault
 258. [x] MMU segment sweep test: segment 3 map/fault
@@ -417,8 +417,8 @@ milestone exist only in the sandbox.**
 
 383. [x] M1 acceptance: full CPU+MMU suite green
 384. [x] M1 acceptance: MMU-enabled KAT suite green
-385. [ ] M1 docs: design-spec section 4/8 confidence marks upgraded
-386. [ ] M1 checkpoint: commit+push+byte-verify
+385. [x] M1 docs: design-spec section 4/8 confidence marks upgraded
+386. [x] M1 checkpoint: commit+push+byte-verify
 
 ## M2 (steps 387-473)
 
@@ -1116,10 +1116,10 @@ milestone exist only in the sandbox.**
 
 | Area | Done | Steps |
 |---|---|---|
-| M0-closure | 10 | 16 |
-| M1-CPU | 196 | 208 |
-| M1-MMU | 147 | 158 |
-| M1-wrap | 2 | 4 |
+| M0-closure | 11 | 16 |
+| M1-CPU | 206 | 208 |
+| M1-MMU | 156 | 158 |
+| M1-wrap | 4 | 4 |
 | M2 | 77 | 87 |
 | M3 | 89 | 101 |
 | M4 | 101 | 115 |
@@ -1138,7 +1138,7 @@ milestone exist only in the sandbox.**
 | M10-BSD | 0 | 8 |
 | M10-wrap | 0 | 5 |
 | Process | 0 | 10 |
-| **Total** | **788** | **1024** |
+| **Total** | **810** | **1024** |
 
 ## Evidence for ticked steps
 
@@ -1152,7 +1152,7 @@ milestone exist only in the sandbox.**
 - Steps 225-232, 234, 242-244, 246-247, 251: lisa_emu/lisa_mmu.py, pascal/src/lisammu.pas, tests/test_m1_mmu*.py, docs/worklog/2026-12-10-mmu-hardware-rules.md
 - Steps 238, 405: docs/worklog/2026-12-10-rom-memory-sizing.md (ROM H MEMSIZ/RSTMMU per RM248.K run unpatched)
 - Steps 256-382: tests/test_m1_mmu_kat.py (all 128 segments map; segments 1-127 fault), tests/test_m1_mmu2.py
-- Steps 222, 254, 427, 468-473, 497, 567-570, 678-685, 782-785, 824-825, 845: work landed on GitHub main
+- Steps 222-223, 254, 386, 427, 468-473, 497, 567-570, 678-685, 782-785, 824-825, 845: work landed on GitHub main
 - Steps 390, 398, 418: pascal/src/lisaio.pas, lisa_emu/core/via.py, docs/worklog/2026-12-10-boot-waits-for-interrupt.md (6522 T1/T2, IFR/IER, IRQ to levels 1/2, 60 Hz retrace)
 - Steps 391-394, 455: lisarun --screen (frame buffer at the video latch $FCE800, 90-byte rows), lisa_emu/core/video.py, tests/test_m2_video.py
 - Steps 400, 408-409, 422, 429, 486-490: docs/worklog/2026-12-10-floppy-controller.md (ROM H POST and boot from the Workshop 3.0 disk, OS mounts it)
@@ -1198,5 +1198,10 @@ milestone exist only in the sandbox.**
 - Step 383: make test (cputest, cpuexc, the device tests and the Python suite, 264 passed with the MMU tests and the KAT suite through the MMU), docs/worklog/2026-12-11-m1-m4-open-steps.md
 - Steps 846-855, 858-863: pascal/src/settings.pas, docs/settings.md, lisarun --settings/--print-settings, the window's Settings page (pascal/src/winmenu.pas: each change saved at once, * marks the ones that take effect at the next start-up, boot and I/O ROM file CRC-32s, Reset to defaults, settings-file errors shown in the menu), pascal/tests/swaptest.pas (round trip, errors, choices), scripts/check-disk-swap.sh (a flag overrides the file), docs/worklog/2026-12-11-settings-disk-swapping.md
 - Steps 864-866, 869-870, 872-877, 879: pascal/src/winmenu.pas and display.pas (Disks page, F8 insert, F9 eject, the title with the disks and drive activity, the hard disk only while off), floppyctl.pas (OnEject, PressButton, ForceEject, write protect error 20), machine.pas (SaveDisk on eject), pascal/tests/swaptest.pas, scripts/check-disk-swap.sh in make test (the Office System installed headless by swapping its five disks, each saved back as a good DC42 image, then the hard disk starts up); in the window under Xvfb: the Office System 3.0 installed by swapping its five disks through the menu, a blank 400K disk made in the menu and initialized by the Office System, the Workshop installed from its disks and disks 7-9 inserted and listed, docs/worklog/2026-12-11-settings-disk-swapping.md
-- Steps 631-638: scripts/check-workshop-disks.sh, scripts/screen-text.py (Workshop 3.0 disks 2-9 inserted into a 2/5 started up from the Workshop's ProFile: FILE-MGR Online shows each as Workshop Pascal N 3.0 on #13, and List reads every file, each name found in the disk image), docs/worklog/2026-12-11-m1-m4-open-steps.md
 - Steps 900-912, 914, 916-920: scripts/xenix.sh (install, start, check; WIDGET=1 for the 2/10 Widget), docs/checksums.md (the Xenix disk MD5s), pascal/src/cops.pas and lisaio.pas (a COPS byte waits while the VIA flag is set), pascal/src/lisabus.pas (word and long accesses to the floppy RAM and cards a byte at a time), pascal/src/inputscript.pas (wait, end); Xenix 3.0 installed from its eleven floppies on a 2/5 with two ProFiles and on a 2/10 Widget, ed, vi, cc hello world, haltsys and fsck clean after a restart, docs/worklog/2026-12-11-xenix.md
+- Steps 6, 235, 237, 239-241, 245, 252, 255: docs/worklog/2026-12-12-m1-mmu-verification.md, tests/test_m1_mmu_access.py, pascal/tests/mmutest.pas (make mmutest), docs/research/hardware-notes.md Q1 (RM248.B/G/M/S and the OS loader's DO_AN_MMU/INITMMUTIL/BOOTINIT checked against the MMU; access codes $4/$5 read only, $8 I/O and the invalid codes fixed in lisa_mmu.py and lisammu.pas; Office System, Workshop, MacWorks XL and Plus, Xenix and the model checks rerun on the stricter MMU)
+- Steps 215, 219: scripts/pycpuvec.py (the Musashi vectors replayed through the Python core), docs/worklog/2026-12-12-m1-mmu-verification.md (brief extension word, SR mask, MOVEM.W sign extension, NEG/NEGX flags and the FPU helper names fixed in cpu.py; what the Python core does not model listed), ruff F/E9/B023 clean over lisa_emu/
+- Steps 214, 220-221, 385: docs/m1-cpu-coverage.md, docs/design-spec.md sections 3/4/8, lisa_emu/machine.py, README.md Status, docs/research/progress-log.md (2026-12-12)
+- Steps 212, 253: docs/worklog/2026-12-12-m1-mmu-verification.md (gprof of lisarun on the Office System start-up: bus reads and MMU translation lead; scripts/bench-mmu.py dict vs list vs flat array; build/mmutest --bench)
+- Steps 203-204, 224: make test from a fresh clone of main (Musashi's generated opcode tables now built into build/musashi; build_harness.sh links libm), docs/worklog/2026-12-12-m1-mmu-verification.md
+- Steps 631-638: scripts/check-workshop-disks.sh, scripts/screen-text.py (Workshop 3.0 disks 2-9 inserted into a 2/5 started up from the Workshop's ProFile: FILE-MGR Online shows each as Workshop Pascal N 3.0 on #13, and List reads every file, each name found in the disk image), docs/worklog/2026-12-11-m1-m4-open-steps.md
