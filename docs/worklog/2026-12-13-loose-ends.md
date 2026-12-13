@@ -89,13 +89,18 @@ those steps stay open.
   Twiggy drives, presses both eject buttons (the OS puts both away), and
   puts in LisaGraph and LisaProject (`2026-12-13-twiggy-both-drives.png`,
   `2026-12-13-twiggy-swapped.png`).
-- 871: `scripts/macworks-plus.sh` installs MacWorks Plus 1.0 (Sun
-  Remarketing, 1988) on a 2/5's ProFile: the 400K boot disk, then the 800K
-  install disk in the double-sided drive, MW+Install onto Internal Hard
-  Disk ("Installation Complete!"), the System Folder dragged to MW+
-  HardDisk, Shut Down; then the Lisa starts from the ProFile alone to the
-  Finder (`2026-12-13-macworks-plus-installed.png`,
-  `2026-12-13-macworks-plus-hd-start.png`).
+- 871: in the live window under Xvfb, with no input script: lisarun
+  `--model 2/5 --double-sided --speed lisa --window` with the MacWorks Plus
+  1.0 boot disk and a new ProFile. MacWorks Plus loaded and ejected its
+  disk; the 800K installer disk was dropped onto the window
+  (`scripts/xdnd-drop.py`); then, with xdotool clicks in the window, the
+  disk opened, MW+Install, Internal Hard Disk, Continue: "Installation
+  Complete!" (`2026-12-13-window-macworks-plus-complete.png`). The System
+  Folder was dragged to MW+ HardDisk, Special > Shut Down turned the Lisa
+  off (the window's menu, `2026-12-13-window-macworks-plus-off.png`), and
+  Start up again with no floppy brought up the Finder from the hard disk
+  (`2026-12-13-window-macworks-plus-hd.png`). The clicks work at lisa
+  speed if each press waits for the pointer to arrive (about a second).
 - 878: `scripts/check-initialize-duplicate.sh` initializes a blank
   floppy in the Office System, duplicates a LisaWrite document and drags
   it onto the floppy; the floppy's window lists it and the text is in the

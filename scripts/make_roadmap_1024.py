@@ -740,7 +740,7 @@ EVIDENCE = {
     "video2": "docs/research/hardware-notes.md Q2 (no inverse-video bit: the latch's D7 is the LED [C]), tests/test_m2_video.py",
     "packaging": "pyproject.toml (lisa-emu 0.1.0), lisa_emu/cli.py (lisa-emu run/rom-trace/disasm), docs/running.md, README.md Quick start, NOTICE, tests/test_m6_packaging.py",
     "settings2": "pascal/src/seriallink.pas (off, pty, pty:LINK, file:PATH), pascal/src/imagewriter.pas (printer to .png/.pdf), docs/settings.md, pascal/tests/scclinktest.pas, pascal/tests/iwtest.pas, tests/test_m8_printer.py",
-    "disks2": "scripts/xdnd-drop.py (drop under Xvfb), scripts/check-twiggy-swaps.sh, scripts/macworks-plus.sh, scripts/check-initialize-duplicate.sh, docs/worklog/2026-12-13-loose-ends.md",
+    "disks2": "scripts/xdnd-drop.py (drop under Xvfb), scripts/check-twiggy-swaps.sh, the MacWorks Plus install in the window under Xvfb (drop and xdotool, no input script), scripts/check-initialize-duplicate.sh, docs/worklog/2026-12-13-loose-ends.md",
     "sonywp": "pascal/tests/swaptest.pas (M8 disks: write protect: a protected Sony disk refuses writes and formats, is not saved; locked files go in write-protected)",
 }
 DONE = {
