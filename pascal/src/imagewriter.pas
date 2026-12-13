@@ -10,9 +10,11 @@
   ESC r (feed forwards / backwards), the pitch codes ESC n N E e q Q p P
   (72, 80, 96, 107, 120, 136, 144 and 160 dots an inch), ESC L nnn (left
   margin), LF, CR and FF. A graphics byte is one column of eight dots,
-  the low bit at the top, the dots 1/72 inch apart. Characters are not
-  drawn: the Lisa sends none. A page is 8 x 11 inches at 160 x 144 dots
-  an inch.
+  the low bit at the top, the dots 1/72 inch apart. A printable character
+  (32-126, as Xenix's lpr sends) is drawn from iwfont.inc, ten rows 1/72
+  inch apart in a cell eight dots wide at the pitch set, or 96 dots an
+  inch (12 characters an inch) before any pitch code [TBD: the factory
+  setting]. A page is 8 x 11 inches at 160 x 144 dots an inch.
 
   lisarun --printer FILE.png saves page N as FILE-N.png; --printer
   FILE.pdf saves every page in one PDF, each page 8 x 11 inches.
@@ -48,12 +50,14 @@ implementation
 
 uses zstream, crc;
 
+{$I iwfont.inc}
+
 function RenderImageWriter(const Data: TBytes): TIwPages;
 var
   page: TIwPage;
   x, margin: Double;
   y, lf, dpi, i, n, k, b, len: Integer;
-  forward, inked: Boolean;
+  forward, inked, pitchSet: Boolean;
 
   procedure NewPage;
   begin
@@ -97,6 +101,25 @@ var
     x := x + 160 / dpi;
   end;
 
+  procedure Character(c: Byte);
+  var row, col, fill, wide, px, cdpi: Integer;
+  begin
+    if pitchSet then cdpi := dpi else cdpi := 96;
+    wide := Trunc(160 / cdpi + 0.999);
+    for row := 0 to 9 do
+      for col := 0 to 7 do
+        if IwFont[c, row] and ($80 shr col) <> 0 then
+        begin
+          px := Trunc(x + col * 160 / cdpi);
+          for fill := 0 to wide - 1 do
+          begin
+            Dot(px + fill, y + row * 2);
+            Dot(px + fill, y + row * 2 + 1);
+          end;
+        end;
+    x := x + 8 * 160 / cdpi;
+  end;
+
   function Num(at, count: Integer): Integer;
   var s: string; j: Integer;
   begin
@@ -110,7 +133,7 @@ begin
   Result := nil;
   len := Length(Data);
   x := 0; margin := 0; lf := 24; dpi := 160;
-  forward := True; inked := False;
+  forward := True; inked := False; pitchSet := False;
   page := nil;
   NewPage;
   i := 0;
@@ -147,14 +170,14 @@ begin
         'Z', 'D': Inc(i, 2);          { option switches }
         'f': forward := True;
         'r': forward := False;
-        'n': dpi := 72;
-        'N': dpi := 80;
-        'E': dpi := 96;
-        'e': dpi := 107;
-        'q': dpi := 120;
-        'Q': dpi := 136;
-        'p': dpi := 144;
-        'P': dpi := 160;
+        'n': begin dpi := 72; pitchSet := True; end;
+        'N': begin dpi := 80; pitchSet := True; end;
+        'E': begin dpi := 96; pitchSet := True; end;
+        'e': begin dpi := 107; pitchSet := True; end;
+        'q': begin dpi := 120; pitchSet := True; end;
+        'Q': begin dpi := 136; pitchSet := True; end;
+        'p': begin dpi := 144; pitchSet := True; end;
+        'P': begin dpi := 160; pitchSet := True; end;
       end;
       { Others (ESC c reset, < > direction and so on) draw nothing. }
       Continue;
@@ -167,6 +190,7 @@ begin
         end;
       13: x := margin;
       12: NewPage;
+      32..126: Character(Data[i]);
     end;
     Inc(i);
   end;

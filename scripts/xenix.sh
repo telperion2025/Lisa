@@ -4,6 +4,7 @@
 #   scripts/xenix.sh install                 install Xenix on two ProFiles
 #   scripts/xenix.sh start   [lisarun options] start up from the ProFile
 #   scripts/xenix.sh check                   headless check, screens
+#   scripts/xenix.sh serial                  port B login and lpr, headless
 #   scripts/xenix.sh floppy  [lisarun options] the boot floppy in a window
 #
 # The machine is the one the XENIX Installation Guide describes for a Lisa
@@ -42,6 +43,20 @@
 #   the file and runs fsck on /usr and (read-only) on the root. Reads the
 #   screens with scripts/screen-text.py --xenix; screens go to
 #   build/xenix-*.png.
+#
+# serial: headless, about 5 minutes, on copies of the hard disks. The
+#   setup a Xenix owner does once: /etc/ttys turns on a login on serial
+#   port B (12tty0b: getty at 9600), and /dev/lp and /dev/slp are made
+#   links to port A (tty0a), where the ImageWriter is, so /etc/rc starts
+#   /etc/lpopen to hold the port open with its modes (newline as CR LF).
+#   Then it starts up again with port B on a host pty (lisarun --port-b
+#   pty:build/xenix-ttyb) and the printer on port A saving pages
+#   (--printer build/xenix-print.pdf). scripts/serial-login.py logs in
+#   as root on the pty and runs uname, tty and who there; on the console,
+#   who lists root on both console and tty0b, and pr | lpr prints
+#   /etc/motd and that list. Fails unless the pty login worked, tty0b is
+#   in who, and lpr's pages came out (build/xenix-print.pdf; the serial
+#   session in build/xenix-serial.log).
 #
 # WIDGET=1 scripts/xenix.sh MODE: the same on a Lisa 2/10, Xenix on its
 #   internal 10 MB Widget alone (build/xenix-widget.img, hdinit size 10,
@@ -128,7 +143,8 @@ run() {                     # run INPUT STEPS [hd usr]: a headless run
   local card=()
   [ -n "$USR" ] && card=(--card-hd "${4:-$USR}")
   build/lisarun "${MACHINE[@]}" $force --pram "$PRAM" --disk "${DISK:-}" \
-    --hd "${3:-$HD}" ${card[@]+"${card[@]}"} --input "$1" --steps "$2" 2>&1 | grep -v '^input:'
+    --hd "${3:-$HD}" ${card[@]+"${card[@]}"} --input "$1" --steps "$2" \
+    ${XARGS[@]+"${XARGS[@]}"} 2>&1 | grep -v '^input:'
 }
 
 case "$MODE" in
@@ -272,6 +288,54 @@ case "$MODE" in
     echo "xenix.sh: check passed (ed, vi, cc, haltsys, fsck clean)"
     ;;
 
+  serial)
+    [ -f "$HD" ] || { echo "xenix.sh: no $HD: run scripts/xenix.sh install" >&2; exit 1; }
+    cp "$HD" build/xenix-serial-hd.img
+    [ -n "$USR" ] && cp "$USR" build/xenix-serial-usr.img
+    {
+      login build/xenix-serial1
+      type_text $'ed /etc/ttys\n'
+      type_text $'/tty0b/s/^0/1/\nw\nq\n'
+      echo "+20000000 wait"
+      type_text $'ln /dev/tty0a /dev/lp; ln /dev/tty0a /dev/slp\n'
+      type_text $'cat /etc/ttys; ls -l /dev/lp /dev/slp\n'
+      echo "+40000000 screen build/xenix-serial-setup.pbm"
+      type_text $'/etc/haltsys\n'
+      echo "+150000000 screen build/xenix-serial-halt.pbm"
+      echo "+1 end"
+    } > build/xenix-serial1.input
+    DISK= run build/xenix-serial1.input 1500000000 build/xenix-serial-hd.img build/xenix-serial-usr.img
+    expect build/xenix-serial-setup.pbm "12tty0b"
+    expect build/xenix-serial-halt.pbm "Normal System Shutdown"
+    {
+      login build/xenix-serial2
+      echo "+700000000 wait"
+      type_text $'who > /tmp/who; cat /tmp/who\n'
+      echo "+20000000 wait"
+      type_text $'pr -h "Xenix on the Lisa" /etc/motd /tmp/who | lpr\n'
+      echo "+600000000 screen build/xenix-serial-who.pbm"
+      echo "+1 end"
+    } > build/xenix-serial2.input
+    LINK=build/xenix-ttyb
+    rm -f "$LINK" build/xenix-print*.png build/xenix-print.pdf
+    python3 -I scripts/serial-login.py "$LINK" root 'uname -a; tty; who' 600 \
+      > build/xenix-serial.log 2>&1 &
+    pid=$!
+    XARGS=(--port-b "pty:$LINK" --printer build/xenix-print.pdf)
+    DISK= run build/xenix-serial2.input 2000000000 build/xenix-serial-hd.img build/xenix-serial-usr.img \
+      | tee build/xenix-serial-run.log
+    XARGS=()
+    wait "$pid" || true
+    png build/xenix-serial-setup.pbm build/xenix-serial-who.pbm
+    cat build/xenix-serial.log
+    grep -q '^/dev/tty0b' build/xenix-serial.log ||
+      { echo "xenix.sh: no login on port B (build/xenix-serial.log)" >&2; exit 1; }
+    expect build/xenix-serial-who.pbm "tty0b"
+    grep -q '^printer: .*page' build/xenix-serial-run.log ||
+      { echo "xenix.sh: lpr printed nothing" >&2; exit 1; }
+    echo "xenix.sh: serial passed (root on tty0b through $LINK; lpr to build/xenix-print.pdf)"
+    ;;
+
   floppy)
     rm -f build/xenix-floppy-hd.img
     printf '60000000 key 48 down\n+30000 key 48 up\n' > build/xenix-floppy.input
@@ -280,7 +344,7 @@ case "$MODE" in
     ;;
 
   *)
-    echo "usage: scripts/xenix.sh install|start|check|floppy" >&2
+    echo "usage: scripts/xenix.sh install|start|check|serial|floppy" >&2
     exit 2
     ;;
 esac

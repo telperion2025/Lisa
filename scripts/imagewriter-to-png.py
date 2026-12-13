@@ -15,8 +15,11 @@ ESC g nnn (nnn x 8 bytes), ESC V nnnn b (byte b, nnnn times), ESC F nnnn
 (feed forwards / backwards), the pitch codes ESC n N E e q Q p P (72, 80,
 96, 107, 120, 136, 144 and 160 dots an inch), ESC L nnn (left margin),
 LF, CR and FF. A graphics byte is one column of eight dots, the low bit
-at the top, the dots 1/72 inch apart. Printed characters are not drawn:
-the Lisa sends none. The page is 8 x 11 inches at 160 x 144 dots an inch.
+at the top, the dots 1/72 inch apart. A printable character (32-126, as
+Xenix's lpr sends) is drawn from scripts/xenix-font.txt, ten rows 1/72
+inch apart in a cell eight dots wide at the pitch set, or 96 dots an inch
+(12 characters an inch) before any pitch code [TBD: the factory setting].
+The page is 8 x 11 inches at 160 x 144 dots an inch.
 
 Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
 """
@@ -48,7 +51,19 @@ def write_png(path, rows):
     open(path, 'wb').write(png)
 
 
+def load_font():
+    font = {}
+    here = os.path.dirname(os.path.abspath(__file__))
+    for line in open(os.path.join(here, 'xenix-font.txt'), encoding='latin-1'):
+        line = line.rstrip('\n')
+        if len(line) == 22 and ord(line[21]) not in font:
+            font[ord(line[21])] = bytes.fromhex(line[:20])
+    return font
+
+
 def render(data):
+    font = load_font()
+    pitch_set = False
     pages, page = [], [bytearray(W) for _ in range(H)]
     x = 0.0          # head position, 1/160 inch
     y = 0            # paper position, 1/144 inch
@@ -78,6 +93,23 @@ def render(data):
                                 if 0 <= y + bit * 2 + dy < H:
                                     page[y + bit * 2 + dy][px + fill] = 1
         x += 160 / dpi
+
+    def character(c):
+        nonlocal x, inked
+        cdpi = dpi if pitch_set else 96
+        wide = int(160 / cdpi + 0.999)
+        rows = font.get(c, bytes(10))
+        for row in range(10):
+            for col in range(8):
+                if rows[row] & (0x80 >> col):
+                    px = int(x + col * 160 / cdpi)
+                    for fill in range(wide):
+                        for dy in (0, 1):
+                            yy = y + row * 2 + dy
+                            if 0 <= px + fill < W and 0 <= yy < H:
+                                page[yy][px + fill] = 1
+                                inked = True
+        x += 8 * 160 / cdpi
 
     def num(i, n):
         try:
@@ -127,6 +159,7 @@ def render(data):
                 forward = False
             elif k in PITCH:
                 dpi = PITCH[k]
+                pitch_set = True
             # Others (ESC c reset, < > direction, " Y o and so on) draw nothing.
             continue
         if c == 10:
@@ -137,6 +170,8 @@ def render(data):
             x = margin
         elif c == 12:
             new_page()
+        elif 32 <= c <= 126:
+            character(c)
         i += 1
     new_page()
     return pages

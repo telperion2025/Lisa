@@ -19,7 +19,7 @@ milestone exist only in the sandbox.**
 - Theorised expansion cards (an accelerator and a colour graphics
   card) are planned after the 1024, in docs/roadmap-cards.md (M11).
 
-**Progress: 837 of 1024 steps done.**
+**Progress: 839 of 1024 steps done.**
 
 
 ## M0-closure (steps 1-16)
@@ -975,9 +975,9 @@ milestone exist only in the sandbox.**
 910. [x] Xenix: ls, cat, ed and vi work
 911. [x] Xenix: cc compiles and runs hello world
 912. [x] Xenix: fsck is clean after shutdown and reboot
-913. [ ] Xenix: second login on serial port B through a host pty
+913. [x] Xenix: second login on serial port B through a host pty
 914. [x] Xenix: install onto the Widget on the Lisa 2/10
-915. [ ] Xenix: printing to the ImageWriter
+915. [x] Xenix: printing to the ImageWriter
 916. [x] Xenix: scripts/xenix.sh install installs unattended
 917. [x] Xenix: regression boot-to-login script
 918. [x] Xenix: machine preset in the settings file
@@ -1129,7 +1129,7 @@ milestone exist only in the sandbox.**
 | M8-Settings | 18 | 18 |
 | M8-Disks | 16 | 16 |
 | M8-RealWorld | 0 | 20 |
-| M9-Xenix | 19 | 21 |
+| M9-Xenix | 21 | 21 |
 | M9-Carthage | 0 | 21 |
 | M9-wrap | 0 | 2 |
 | M10-MacApp | 0 | 35 |
@@ -1138,7 +1138,7 @@ milestone exist only in the sandbox.**
 | M10-BSD | 0 | 8 |
 | M10-wrap | 0 | 5 |
 | Process | 0 | 10 |
-| **Total** | **837** | **1024** |
+| **Total** | **839** | **1024** |
 
 ## Evidence for ticked steps
 
@@ -1208,6 +1208,7 @@ milestone exist only in the sandbox.**
 - Steps 631-638: scripts/check-workshop-disks.sh, scripts/screen-text.py (Workshop 3.0 disks 2-9 inserted into a 2/5 started up from the Workshop's ProFile: FILE-MGR Online shows each as Workshop Pascal N 3.0 on #13, and List reads every file, each name found in the disk image), docs/worklog/2026-12-11-m1-m4-open-steps.md
 - Steps 216-217: tests/test_m1_asm_crosscheck.py TestWholeOpcodeSpaceRoundTrip (every opcode word $0000-$FFFF the disassembler decodes and Asm68k('68000') accepts, 45,831, reassembles to the same bytes; the assembler gained d16(PC), the one 68000 mode it lacked), docs/worklog/2026-12-12-m1-asm-bcd-review.md
 - Steps 426, 818: docs/worklog/2026-12-13-loose-ends.md
+- Steps 913, 915: scripts/xenix.sh serial: getty on tty0b in /etc/ttys, root logs in over lisarun --port-b pty: with scripts/serial-login.py; /dev/lp and /dev/slp on tty0a, lpr prints banner and listings to the ImageWriter (text drawn by imagewriter.pas); docs/worklog/2026-12-13-xenix-serial-printer.md
 - Steps 5, 15-16: docs/research/hardware-notes.md (section 7a: the OS boot unit's hardware touches from LDEQU/LDASM/starasm/STARTUP; section 8 slots; Q1-Q8 closed or reassigned), docs/worklog/2026-12-13-loose-ends.md
 - Steps 13, 424: LisaEm built locally (arcanebyte lisaem, plus a --with-tracelog build) and scripts/lisaem-diff.py: ROM H POST, 5,654,364 instructions matched, 36 divergences all explained (power-on MMU warm-start path, polling-loop counts); docs/worklog/2026-12-13-loose-ends.md
 - Steps 401, 417: pascal/src/floppyctl.pas LoadIoRom (size, reset vector, shared-RAM table, Twiggy/Sony id), cpu6504.pas RomImage, machine.pas LoadRomPair size checks and BootRomSum, pascal/tests/fdctest.pas IoRomTests
