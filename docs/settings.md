@@ -198,11 +198,13 @@ one PDF, each page 8 by 11 inches (`imagewriter.pas`, checked dot for
 dot against the Python script by `tests/test_m8_printer.py`). The pages
 are written when lisarun ends. `off` is no printer.
 
-## Not yet
+## Notes
 
-- Dragging a file onto the window is handled (SDL's drop event), but the
-  check here could not drag a file onto the window, so step 867 waits for a
-  check on a Mac.
+- Dragging a file onto the window is handled (SDL's drop event). It was
+  checked under Xvfb with `scripts/xdnd-drop.py`: two drops started MacWorks
+  XL 3.0 and then its System Disk to the Finder (step 867, see
+  `docs/worklog/2026-12-13-drop-macworks-finder.png`). A check on a Mac with
+  the Finder is still welcome.
 - At `turbo` speed a host key held for a moment lasts many times longer in
   the Lisa's time, so the OS may repeat it, and a host double-click may be
   too slow for MacWorks. Use `lisa` speed for typing.
