@@ -121,7 +121,10 @@
   --printer attaches a printer to serial port A that is always ready and
   saves every byte the Lisa sends it to FILE (print to file: the Office
   System's Imagewriter driver sends ImageWriter codes; see
-  scripts/imagewriter-to-png.py). Without it nothing is on the port, and
+  scripts/imagewriter-to-png.py). A FILE ending .png or .pdf gets the
+  printed pages instead, drawn as an ImageWriter would print them
+  (imagewriter.pas): FILE-1.png, FILE-2.png and so on, or one PDF.
+  off, or nothing, is no printer. Without it nothing is on the port, and
   a print job waits in the queue as it would on a Lisa with no printer.
 
   --port-a and --port-b plug something on the host into a serial port
@@ -129,9 +132,16 @@
   a TCP connection, telnet's port 23 by default, ATDS [user@]host runs
   ssh to it; ATH hangs up, +++ returns to command mode), tcp:HOST:PORT
   (a cable to a TCP port), exec:COMMAND (a cable to COMMAND run in a
-  pseudo-terminal, e.g. exec:ssh me@mac.local) or loop (a loopback
-  plug). Port B is the one terminal programs use; --port-a cannot go
+  pseudo-terminal, e.g. exec:ssh me@mac.local), pty[:LINK] (a host
+  pseudo-terminal, named on standard error, LINK a symbolic link to it,
+  for screen, minicom or cu on the host), file:PATH (what the Lisa sends,
+  saved to PATH), loop (a loopback plug) or off. Port B is the one terminal programs use; --port-a cannot go
   with --printer.
+
+  --debug runs the Lisa under a command line on standard input instead
+  of for --steps: s [N] steps, r [N] runs (Control-C stops it), b ADDR
+  sets a breakpoint, x shows the registers, m ADDR [LEN] memory, screen
+  FILE saves the screen, save/load FILE the machine state (debugcon.pas).
 
   --trace writes one line per step to standard output (the lockstep format,
   see machine.pas); the summary goes to standard error.
@@ -177,16 +187,17 @@ program lisarun;
 
 {$mode objfpc}{$H+}{$R-}{$Q-}
 
-uses SysUtils, Classes, DateUtils, Math, ArgParse, m68k, lisammu, machine, bringup, floppyctl, inputscript, speaker,
+uses SysUtils, Classes, DateUtils, Math, ArgParse, imagewriter, debugcon, m68k, lisammu, machine, bringup, floppyctl, inputscript, speaker,
   cops, settings, display, seriallink, hdinstall{$ifdef unix}, BaseUnix, Unix{$endif};
 
 var
   M: TLisaMachine;
   steps, done: QWord;
-  disk, disk2, romDir, screenFile, inputFile, hdFile, clockArg, bootRom, romLo, romHi, soundFile, speed: string;
+  ioRomFile, ioRomMsg, disk, disk2, romDir, screenFile, inputFile, hdFile, clockArg, bootRom, romLo, romHi, soundFile, speed: string;
   lisa1, diskGiven, doubleSided, widget: Boolean;
   model: string;
-  hdLog, fixedClock: Boolean;
+  hdLog, fixedClock, debugMode: Boolean;
+  c0: QWord;
   useWindow, noAudio, stepsGiven: Boolean;
   scale: Integer;
   win: TLisaWindow;
@@ -201,7 +212,8 @@ var
   printerFile, pramFile: string;
   cardHd, cardPort: string;
   cardSlot: Integer;
-  printer: TFileStream;
+  printer: TStream;
+  printed: TBytes;
   showMmu: Boolean;
   Cfg: TLisaSettings;
   settingsFile: string;
@@ -453,6 +465,7 @@ begin
       HelpText := 'the card''s port the ProFile is on: upper (default) or lower';
     end;
     Flag('--boot-hd', 'start up from the hard disk, not the floppy');
+    Flag('--debug', 'step, run and stop the Lisa from a command line on standard input (debugcon.pas)');
     Opt('--rom-dir', 'DIR', 'where the ROM images are (default images/roms/lisa)');
     Flag('--no-forcing', 'leave out the boot forcing');
     Flag('--no-fdc', 'leave out the floppy controller (as the Python reference does)');
@@ -470,9 +483,9 @@ begin
     Opt('--input', 'FILE', 'run a script of keyboard and mouse events (see inputscript.pas)');
     Opt('--screen', 'FILE.pbm', 'save the screen as a PBM image after the run');
     Opt('--sound', 'FILE.wav', 'record the speaker to a WAV file');
-    Opt('--printer', 'FILE', 'attach a printer to serial port A that saves what it gets to FILE');
-    Opt('--port-a', 'SPEC', 'plug modem, tcp:HOST:PORT, exec:COMMAND or loop into serial port A');
-    Opt('--port-b', 'SPEC', 'plug modem, tcp:HOST:PORT, exec:COMMAND or loop into serial port B');
+    Opt('--printer', 'FILE', 'attach a printer to serial port A: FILE gets its codes, FILE.png or FILE.pdf the printed pages');
+    Opt('--port-a', 'SPEC', 'plug modem, tcp:HOST:PORT, exec:COMMAND, pty[:LINK], file:PATH or loop into serial port A');
+    Opt('--port-b', 'SPEC', 'plug modem, tcp:HOST:PORT, exec:COMMAND, pty[:LINK], file:PATH or loop into serial port B');
     Opt('--serial-speed', 'lisa|turbo', 'lisa: the baud rate the Lisa sets (up to 57600); turbo: about 230,000 baud, which no real Lisa has');
     Flag('--window', 'show the screen live in a window (SDL2)');
     Opt('--scale', 'N', 'window size (1 = 720x546)', atInteger);
@@ -615,6 +628,7 @@ begin
       doubleSided := Cfg['floppy'] = '800K';
       hdFile := Cfg['hd'];
       hdLog := Args.GetBoolean('hd_log');
+      debugMode := Args.GetBoolean('debug');
       cardHd := Cfg['card-hd'];
       cardSlot := StrToInt(Cfg['card-slot']);
       cardPort := Cfg['card-port'];
@@ -640,6 +654,7 @@ begin
       screenFile := Args.GetString('screen');
       soundFile := Args.GetString('sound');
       printerFile := Cfg['printer'];
+      if LowerCase(printerFile) = 'off' then printerFile := '';
       scale := StrToInt(Cfg['scale']);
       noAudio := Cfg['sound'] = 'off';
       if Args.GetBoolean('trace') then M.Trace := True;
@@ -767,8 +782,21 @@ begin
   begin
     romLo := 'lisa2_boot_lo_' + bootRom + '.bin'; romHi := 'lisa2_boot_hi_' + bootRom + '.bin';
   end;
-  M.LoadRomPair(IncludeTrailingPathDelimiter(romDir) + romLo,
-                IncludeTrailingPathDelimiter(romDir) + romHi);
+  try
+    M.LoadRomPair(IncludeTrailingPathDelimiter(romDir) + romLo,
+                  IncludeTrailingPathDelimiter(romDir) + romHi);
+  except
+    on E: Exception do
+    begin
+      WriteLn(StdErr, 'lisarun: boot ROM ', bootRom, ': ', E.Message);
+      Halt(2);
+    end;
+  end;
+  { The ROM's own checksum (ROMTST): a bad dump stops in its self-test
+    loop, as the real ROM would, so it is only reported. }
+  if not M.RomChecksumOk then
+    WriteLn(StdErr, Format('lisarun: boot ROM %s fails its own checksum ($%.4x, not 0): the ROM will stop in its self-test',
+      [bootRom, M.RomChecksum]));
   if lisa1 then
   begin
     { the default disk is a Lisa 2 (Sony) disk: a Lisa 1 has none }
@@ -792,6 +820,23 @@ begin
     end;
     M.Bus.IO.Fdc.DoubleSided := True;
     M.Bus.IO.Fdc.Reset;
+  end;
+  { The I/O board's floppy controller ROM for the model: loaded, checked
+    and its shared-RAM defaults (the ROM id among them) taken from it;
+    without the file the built-in copies of those tables stand in. }
+  if lisa1 then
+  begin
+    ioRomMsg := Cfg['io-rom'];
+    if (ioRomMsg = 'model') or (ioRomMsg = '') then ioRomMsg := 'D';
+    ioRomFile := 'lisa1_io_rom_twiggy_0138' + ioRomMsg + '.bin';
+  end
+  else if model = '2/5' then ioRomFile := 'lisa2_5_disk_rom_290B.bin'
+  else ioRomFile := 'lisa2_10_disk_rom_281D.bin';
+  ioRomFile := IncludeTrailingPathDelimiter(romDir) + ioRomFile;
+  if FileExists(ioRomFile) then
+  begin
+    if M.Bus.IO.Fdc.LoadIoRom(ReadFileBytes(ioRomFile), ioRomMsg) then M.Bus.IO.Fdc.Reset
+    else WriteLn(StdErr, 'lisarun: I/O ROM ', ioRomFile, ': ', ioRomMsg, '; using the built-in tables');
   end;
   M.SaveFloppies := (useWindow or Cfg.Given('save-floppies')) and (Cfg['save-floppies'] = 'on');
   if disk <> '' then M.InsertDisk(disk);
@@ -818,7 +863,10 @@ begin
     else if not fixedClock then M.Bus.IO.Cops.SetClockFromHost;
     if printerFile <> '' then
     begin
-      printer := TFileStream.Create(printerFile, fmCreate);
+      { FILE.png or FILE.pdf: the pages are drawn at the end; any other
+        name keeps the ImageWriter codes as they came. }
+      if PrinterWantsPages(printerFile) then printer := TMemoryStream.Create
+      else printer := TFileStream.Create(printerFile, fmCreate);
       M.Bus.IO.Scc.Printer := printer;
     end;
     if (printerFile <> '') and (Cfg['port-a'] <> '') then
@@ -830,6 +878,12 @@ begin
       M.Bus.IO.Scc.Link[0] := OpenSerialLink(Cfg['port-a']);
       M.Bus.IO.Scc.Link[1] := OpenSerialLink(Cfg['port-b']);
       M.Bus.IO.Scc.Turbo := Cfg['serial-speed'] = 'turbo';
+      { A pseudo-terminal's name is only known now: say it, so a host
+        program can be pointed at it. }
+      if (M.Bus.IO.Scc.Link[0] <> nil) and (Copy(Cfg['port-a'], 1, 3) = 'pty') then
+        WriteLn(StdErr, 'serial port A: ', M.Bus.IO.Scc.Link[0].Description);
+      if (M.Bus.IO.Scc.Link[1] <> nil) and (Copy(Cfg['port-b'], 1, 3) = 'pty') then
+        WriteLn(StdErr, 'serial port B: ', M.Bus.IO.Scc.Link[1].Description);
     except
       on E: ESerialLink do
       begin
@@ -878,6 +932,13 @@ begin
     script.Free;
   end
   else if win <> nil then done := win.RunSteps(M, steps)
+  else if debugMode then
+  begin
+    DebugSaveScreen := @SaveScreen;
+    c0 := M.Cpu.Cycles;
+    DebugConsole(M);
+    done := 0;
+  end
   else done := M.Run(steps);
   ms := MilliSecondsBetween(Now, t0);
   Flush(Output);
@@ -915,7 +976,15 @@ begin
       [Commands, DiskReads, DiskWrites, Ram[ST_IST], Ram[ST_IMSK]]));
   if printer <> nil then
   begin
-    WriteLn(StdErr, Format('printer: %d bytes saved to %s', [printer.Size, printerFile]));
+    if printer is TMemoryStream then
+    begin
+      printed := nil;
+      SetLength(printed, printer.Size);
+      if printer.Size > 0 then Move(TMemoryStream(printer).Memory^, printed[0], printer.Size);
+      WriteLn(StdErr, SavePrinterOutput(printed, printerFile));
+    end
+    else
+      WriteLn(StdErr, Format('printer: %d bytes saved to %s', [printer.Size, printerFile]));
     M.Bus.IO.Scc.Printer := nil;
     printer.Free;
   end;

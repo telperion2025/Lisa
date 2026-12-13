@@ -234,6 +234,85 @@ begin
   end;
 end;
 
+{ I/O ROM loading (LoadIoRom): each model's ROM file gives its id and
+  shared-RAM defaults, and the 6504 core reads the ROM's tables. }
+function RomFile(const Name: string): TBytes;
+var fs: TFileStream;
+begin
+  Result := nil;
+  fs := TFileStream.Create('images/roms/lisa/' + Name, fmOpenRead);
+  try
+    SetLength(Result, fs.Size);
+    if fs.Size > 0 then fs.ReadBuffer(Result[0], fs.Size);
+  finally
+    fs.Free;
+  end;
+end;
+
+procedure IoRomTests;
+const
+  { $0220: LDA $1139 / STA $30 / LDA $1141 / STA $31 / RTS - the first
+    speed code and the ROM id from the ROM's ShareRam table. }
+  RD: array[0..12] of Byte = ($AD, $39, $11, $85, $30, $AD, $41, $11, $85,
+    $31, $60, $00, $00);
+var err: string; img: TBytes; i: Integer;
+begin
+  if not FileExists('images/roms/lisa/lisa2_5_disk_rom_290B.bin') then
+  begin
+    WriteLn('skip I/O ROM tests: no images/roms/lisa');
+    Exit;
+  end;
+  F := TFloppyController.Create;
+  try
+    F.SonyRomId := SONY_ROM_ID_2_10;
+    Check(F.LoadIoRom(RomFile('lisa2_5_disk_rom_290B.bin'), err), 'I/O ROM 341-0290-B loads: ' + err);
+    F.Reset;
+    Check(Peek(ROM_ID) = $A8, 'I/O ROM 290B: ROM id $A8 from the ROM');
+    Check((Peek($10) = $D5) and (Peek($1C) = $4F), 'I/O ROM 290B: shared-RAM defaults from the ROM');
+    for i := 0 to High(RD) do Poke($220 + i, RD[i]);
+    Poke(IOB_COMMAND, $20); Poke(IOB_DRIVE, $02);
+    Go($84);
+    Check((Peek($30) = $D5) and (Peek($31) = $A8), '6504 core reads the ROM at $1000-$1FFF');
+  finally
+    F.Free;
+  end;
+  F := TFloppyController.Create;
+  try
+    Check(F.LoadIoRom(RomFile('lisa2_10_disk_rom_281D.bin'), err), 'I/O ROM 341-0281-D loads');
+    F.Reset;
+    Check(Peek(ROM_ID) = $88, 'I/O ROM 281D: ROM id $88');
+    Check(not F.LoadIoRom(RomFile('lisa1_io_rom_twiggy_0138D.bin'), err) and (Pos('Twiggy', err) > 0),
+      'a Twiggy ROM is refused on a Lisa 2 board: ' + err);
+    img := nil; SetLength(img, 2048);
+    Check(not F.LoadIoRom(img, err) and (Pos('4096', err) > 0), 'a 2K image is refused: ' + err);
+    img := RomFile('lisa2_10_disk_rom_281D.bin');
+    img[$FFD] := $00;
+    Check(not F.LoadIoRom(img, err) and (Pos('reset vector', err) > 0), 'a reset vector outside the ROM is refused');
+  finally
+    F.Free;
+  end;
+  F := TFloppyController.Create;
+  try
+    F.Twiggy := True;
+    Check(F.LoadIoRom(RomFile('lisa1_io_rom_twiggy_0138F.bin'), err), 'I/O ROM 341-0138-F loads: ' + err);
+    F.Reset;
+    Check(Peek(ROM_ID) = $52, 'I/O ROM 0138F: ROM id $52 from the ROM');
+    Check(Peek($1B) = $09, 'I/O ROM 0138F: its own defaults ($1B = $09, D/E have $02)');
+    Check(not F.LoadIoRom(RomFile('lisa2_5_disk_rom_290B.bin'), err), 'a Sony ROM is refused on a Lisa 1 board');
+  finally
+    F.Free;
+  end;
+  F := TFloppyController.Create;
+  try
+    F.Twiggy := True;
+    Check(F.LoadIoRom(RomFile('lisa1_io_rom_twiggy_0138D.bin'), err), 'I/O ROM 341-0138-D loads');
+    F.Reset;
+    Check((Peek(ROM_ID) = $40) and (Peek($1B) = $02), 'I/O ROM 0138D: ROM id $40, $1B = $02');
+  finally
+    F.Free;
+  end;
+end;
+
 procedure TwiggyTests;
 var p0, p1: string; up, low: TSonyImage; ok: Boolean; i: Integer;
 begin
@@ -460,6 +539,7 @@ begin
   TwiggyTests;
   DoubleSidedTests;
   CallTests;
+  IoRomTests;
   if Failures = 0 then WriteLn('fdctest: all checks passed')
   else
   begin

@@ -130,6 +130,8 @@ type
   private
     Cpu: TCpu6504;
     FTwiggy: Boolean;
+    FShareFromRom: Boolean;
+    FShareAt: Integer;              { offset of the defaults in IoRom }
     function GetDisk: TSonyImage;
     procedure SetDisk(ADisk: TSonyImage);
     procedure SetTwiggy(Value: Boolean);
@@ -158,6 +160,18 @@ type
     { Statistics for the runner. }
     Commands, DiskReads, DiskWrites: LongWord;
     Ticks: QWord;                   { E clocks since power-on }
+    { The I/O ROM image when one was loaded (LoadIoRom), else empty. }
+    IoRom: TBytes;
+    { Loads the controller's ROM (4096 bytes at 6504 $1000-$1FFF):
+      checks its size and reset vector, finds the shared-RAM defaults
+      the ROM copies to $10 at reset (its LDA table,X / STA $10,X loop)
+      and takes them, the ROM id among them, from the ROM rather than
+      from the built-in tables; the 6504 core then reads the ROM, so
+      6504 code handed to the controller sees the real ROM's tables.
+      False with Error set if the image is not a usable I/O ROM; the
+      built-in tables stay. Call before Reset, after Twiggy is set. }
+    function LoadIoRom(const Image: TBytes; out Error: string): Boolean;
+  public
     Log: Boolean;                   { print each command on stderr }
     constructor Create;
     destructor Destroy; override;
@@ -301,13 +315,17 @@ begin
   if FTwiggy then
   begin
     for i := 0 to High(TwiggyShareRom) do Ram[SHARE_RAM + i] := TwiggyShareRom[i];
-    Ram[ROM_ID] := TwiggyRomId;
+    if FShareFromRom then
+      for i := 0 to High(TwiggyShareRom) do Ram[SHARE_RAM + i] := IoRom[FShareAt + i]
+    else Ram[ROM_ID] := TwiggyRomId;
     Ram[TW_STST] := 0;                  { self-test passed }
   end
   else
   begin
     for i := 0 to High(ShareRom) do Ram[SHARE_RAM + i] := ShareRom[i];
-    Ram[ROM_ID] := SonyRomId;
+    if FShareFromRom then
+      for i := 0 to High(ShareRom) do Ram[SHARE_RAM + i] := IoRom[FShareAt + i]
+    else Ram[ROM_ID] := SonyRomId;
     { [S] ChkDrv: a Lisa 2/5's single-sided 400K Sony, or the double-sided
       800K drive. }
     if DoubleSided then Ram[IOB_NOSIDES] := 2 else Ram[IOB_NOSIDES] := 1;
@@ -554,6 +572,7 @@ begin
     Cpu.Ram := @Ram[0];
     Cpu.RamSize := FDC_RAM_SIZE;
     Cpu.Rom := @Rom6504;
+    if Length(IoRom) > 0 then Cpu.RomImage := @IoRom[0];
   end;
   if not Cpu.Call(Addr) then
     WriteLn(StdErr, Format('fdc: call %.4x: %s', [Addr, Cpu.Error]))
@@ -739,6 +758,58 @@ begin
   State := fsIdle;
   Ram[ST_IST] := Ram[ST_IST] or DoneBit;
   UpdInt;
+end;
+
+
+function TFloppyController.LoadIoRom(const Image: TBytes; out Error: string): Boolean;
+var
+  i, at, len, rv: Integer;
+begin
+  Result := False;
+  Error := '';
+  if Length(Image) <> 4096 then
+  begin
+    Error := Format('an I/O ROM is 4096 bytes, not %d', [Length(Image)]);
+    Exit;
+  end;
+  { The 6504 reset vector at $1FFC [C, ROM 88 HIMEM: RstJmp; the
+    vectors at $1FFA-$1FFF]. }
+  rv := Image[$FFC] or (Image[$FFD] shl 8);
+  if (rv < $1000) or (rv > $1FFF) then
+  begin
+    Error := Format('its reset vector $%.4x is outside the ROM', [rv]);
+    Exit;
+  end;
+  if FTwiggy then len := Length(TwiggyShareRom) else len := Length(ShareRom);
+  { Restart: LDA table,X ($BD lo hi) / STA $10,X ($95 $10) [C, ROM 88
+    LOOP Restart2; 341-0138-D/E at $1333, -F at $1332]. }
+  at := -1;
+  for i := 0 to Length(Image) - 5 do
+    if (Image[i] = $BD) and (Image[i + 3] = $95) and (Image[i + 4] = SHARE_RAM) then
+    begin
+      at := (Image[i + 1] or (Image[i + 2] shl 8)) - $1000;
+      Break;
+    end;
+  if (at < 0) or (at + len > Length(Image)) then
+  begin
+    Error := 'no shared-RAM table (the reset''s copy to $10) in it';
+    Exit;
+  end;
+  { The id's high bit says which board: set on the Lisa 2's Sony
+    boards ($88, $A8), clear on the Lisa 1's ($40, $52). }
+  if ((Image[at + ROM_ID - SHARE_RAM] and $80) <> 0) = FTwiggy then
+  begin
+    if FTwiggy then Error := Format('ROM id $%.2x is a Lisa 2 Sony ROM, not a Twiggy one', [Image[at + ROM_ID - SHARE_RAM]])
+    else Error := Format('ROM id $%.2x is a Lisa 1 Twiggy ROM, not a Sony one', [Image[at + ROM_ID - SHARE_RAM]]);
+    Exit;
+  end;
+  IoRom := Copy(Image);
+  FShareAt := at;
+  FShareFromRom := True;
+  if FTwiggy then TwiggyRomId := IoRom[at + ROM_ID - SHARE_RAM]
+  else SonyRomId := IoRom[at + ROM_ID - SHARE_RAM];
+  if Cpu <> nil then Cpu.RomImage := @IoRom[0];
+  Result := True;
 end;
 
 end.

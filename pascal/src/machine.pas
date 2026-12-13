@@ -29,6 +29,8 @@ type
   end;
 
   TLisaMachine = class
+  public
+    RomChecksum: Word;
   private
     FHooks: array of THookEntry;
     FFilter: array[0..8191] of Byte;   { one bit per value of PC and $FFFF }
@@ -73,7 +75,13 @@ type
     IrqCount: array[0..7] of QWord;    { interrupts taken per level }
     constructor Create(RamBytes: LongWord = DEFAULT_RAM);
     destructor Destroy; override;
+    { Loads a boot ROM pair (two 8K chips, 341-0176 lo and 341-0175 hi,
+      interleaved a byte each). Raises if a chip is missing or not 8K.
+      RomChecksum is the ROM's own sum (RM248.K ROMTST: each word added
+      and the sum rotated left one bit, then the last word added); 0 on
+      a good ROM, RomChecksumOk. }
     procedure LoadRomPair(const LoPath, HiPath: string);
+    function RomChecksumOk: Boolean;
     { Drive -1: the default drive (the Sony drive, or a Lisa 1's upper
       Twiggy drive); 0 the upper Twiggy drive, 1 the lower. }
     procedure InsertDisk(const Path: string; Drive: Integer = -1);
@@ -95,6 +103,8 @@ type
       turned on, or a pause). }
     procedure ResetPace;
   end;
+
+function ReadFileBytes(const Path: string): TBytes;
 
 implementation
 
@@ -130,19 +140,47 @@ begin
   inherited Destroy;
 end;
 
+function BootRomSum(const Img: TBytes): Word;
+var i, n: Integer; d: Word;
+begin
+  { RM248.K ROMTST: CLR.L D0; DOSUM ADD (A0)+,D0; ROL #1,D0 up to LAST;
+    then ADD (A0)+,D0 adds the checksum word; 0 is a good ROM. }
+  d := 0;
+  n := Length(Img) div 2;
+  for i := 0 to n - 2 do
+  begin
+    d := Word(d + ((Img[2 * i] shl 8) or Img[2 * i + 1]));
+    d := Word((d shl 1) or (d shr 15));
+  end;
+  if n > 0 then d := Word(d + ((Img[2 * n - 2] shl 8) or Img[2 * n - 1]));
+  Result := d;
+end;
+
 procedure TLisaMachine.LoadRomPair(const LoPath, HiPath: string);
 var lo, hi, img: TBytes; i: Integer;
 begin
+  if not FileExists(LoPath) then raise Exception.Create('no ROM file ' + LoPath);
+  if not FileExists(HiPath) then raise Exception.Create('no ROM file ' + HiPath);
   lo := ReadFileBytes(LoPath);
   hi := ReadFileBytes(HiPath);
-  if Length(lo) <> Length(hi) then raise Exception.Create('ROM pair size mismatch');
+  if Length(lo) <> 8192 then
+    raise Exception.CreateFmt('%s is %d bytes; a boot ROM chip is 8192', [LoPath, Length(lo)]);
+  if Length(hi) <> 8192 then
+    raise Exception.CreateFmt('%s is %d bytes; a boot ROM chip is 8192', [HiPath, Length(hi)]);
+  img := nil;
   SetLength(img, 2 * Length(lo));
   for i := 0 to High(lo) do
   begin
     img[2 * i] := hi[i];
     img[2 * i + 1] := lo[i];
   end;
+  RomChecksum := BootRomSum(img);
   Bus.LoadRom(img);
+end;
+
+function TLisaMachine.RomChecksumOk: Boolean;
+begin
+  Result := RomChecksum = 0;
 end;
 
 procedure TLisaMachine.InsertDisk(const Path: string; Drive: Integer);

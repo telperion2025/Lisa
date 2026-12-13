@@ -18,3 +18,6 @@ __MACOSX/
 /build/
 *.ppu
 *.o
+
+# pip install . leaves these
+*.egg-info/

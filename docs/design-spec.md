@@ -102,6 +102,16 @@ Design decisions:
 - **M9 — Unix.** Microsoft Xenix, and Carthage: our own BSD-style Unix for the Lisa, written entirely in Pascal (docs/carthage.md).
 - **M10 — Releases.** The Mac app, then Linux, Windows and BSD builds and releases.
 
+### Milestone checklist (2026-12-13)
+
+- [x] **M0**: the OS source, ROMs and disk images are in hand and checksummed (docs/checksums.md); hardware notes written from the OS source and the boot ROM listing, with the open questions Q1-Q8 closed or reassigned (docs/research/hardware-notes.md section 10) and the OS boot unit's hardware touches mapped (section 7a). Open: building LisaEm and granny-smith as differential runners.
+- [x] **M1**: the 68000 core passes the known-answer suite and 260,000 Musashi vectors with cycle counts; the Lisa MMU follows the boot ROM and OS sources (docs/m1-cpu-coverage.md). Open: the map-RAM modelling note and the LisaEm translation traces.
+- [x] **M2**: ROM H's power-on self-test runs unforced to its start-up menu, shown live in the window (lisarun --window); the boot ROM's own checksum and chip sizes are checked at load, the I/O ROM is loaded and checked; lisarun --debug steps, runs and stops the machine with breakpoints.
+- [x] **M3**: the Sony 400K and 800K floppy paths boot the Workshop and the Office System installer; all 30 TOSEC diskettes go through ROM H.
+- [x] **M4**: the ProFile and the Widget hold the Office System 3.0 with all seven applications; the 7/7 desktop opens, saves and prints.
+- [x] **M5**: the Lisa 1's two Twiggy drives boot Office System 1.0 on ROMs H, B and F and install it to the ProFile.
+- [x] **M6**: MacWorks XL and the Mac XL's square-dot screen; headless runs with scripted input; the acceptance session is a regression test. Open: packaging, the release tag and the final review passes.
+
 Step-by-step progress is in `docs/roadmap-1024.md`.
 
 ## 8. Risks and open questions

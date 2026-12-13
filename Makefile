@@ -9,7 +9,7 @@ PASCAL   := $(FPC) $(FPCFLAGS) -FUbuild -FEbuild -Fu$(SRC) -Fu$(P2P)
 
 .PHONY: all test mmutest swaptest swapcheck envcheck cputest fdctest profiletest serialtest scclinktest viatest schedtest videotest gcrtest disktest hdtest twiggytest cpuexc bench lockstep clean
 
-all: build/lisarun build/cpuvec build/cpubench build/fdctest build/profiletest build/serialtest build/scclinktest build/viatest build/mmutest build/schedtest build/videotest build/gcrtest build/disktest build/hdtest build/twiggytest build/swaptest build/cpuexc build/musashi_dasm build/musashi_vectors build/musashi_vectors_exc
+all: build/lisarun build/cpuvec build/cpubench build/fdctest build/profiletest build/serialtest build/scclinktest build/viatest build/mmutest build/schedtest build/videotest build/gcrtest build/disktest build/hdtest build/twiggytest build/swaptest build/iwtest build/cpuexc build/musashi_dasm build/musashi_vectors build/musashi_vectors_exc
 
 build:
 	mkdir -p build
@@ -24,6 +24,9 @@ build/fdctest: pascal/tests/fdctest.pas $(SRC)/floppyctl.pas $(SRC)/sonydisk.pas
 	$(PASCAL) $<
 
 build/profiletest: pascal/tests/profiletest.pas $(wildcard $(SRC)/*.pas) | build
+	$(PASCAL) $<
+
+build/iwtest: pascal/tests/iwtest.pas $(SRC)/imagewriter.pas | build
 	$(PASCAL) $<
 
 build/serialtest: pascal/tests/serialtest.pas $(wildcard $(SRC)/*.pas) | build
@@ -161,7 +164,7 @@ swapcheck: build/lisarun build/disks/tosec/LisaOffice-Disk1of5.image
 envcheck: build/lisarun
 	scripts/check-environments.sh
 
-test: cputest mmutest fdctest profiletest serialtest scclinktest viatest schedtest videotest gcrtest disktest hdtest twiggytest swaptest swapcheck build/musashi_dasm
+test: cputest mmutest fdctest profiletest serialtest scclinktest viatest schedtest videotest gcrtest disktest hdtest twiggytest swaptest swapcheck build/musashi_dasm build/iwtest
 	python3 -m pytest tests -q -p no:cacheprovider
 
 # Boot trace compared step by step with the Python reference

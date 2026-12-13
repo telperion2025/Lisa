@@ -1,0 +1,52 @@
+Apple Lisa emulator
+Copyright (c) 2026 telperion2025
+
+The emulator, its tools, tests, scripts and the project's own
+documentation are under the MIT licence (LICENSE).
+
+THIRD-PARTY MATERIAL IN THIS REPOSITORY
+---------------------------------------
+
+The repository also holds material that is not the project's own and is
+not covered by the MIT licence. It keeps its own terms:
+
+  third_party/musashi/           Musashi 68000 core, (c) Karl Stenerud
+                                 (see its readme.txt)
+  third_party/python_to_pascal/  ArgParse.pas (a translation of CPython's
+                                 argparse, PSF-2.0) and PyTypes.pas (MIT)
+  images/roms/                   Apple Lisa, Macintosh XL and peripheral
+                                 ROM images
+  images/source/                 Apple Lisa OS 3.1 source (Computer History
+                                 Museum release, 2023)
+  docs/manuals/, docs/research/external/
+                                 captured text of Apple manuals, listings
+                                 and other documents, with provenance
+
+ABANDONWARE POLICY
+------------------
+
+Apple Computer's Lisa (1983-1985) and its software have been out of
+production and unsupported for about forty years. The ROM images, Apple
+source and captured documents kept here are presumed abandonware, and are
+held for the development and regression testing of this emulator only:
+
+  - They are not sold, and nothing here grants any right to them.
+  - Disk images of the Lisa's software (the Office System, the Workshop,
+    MacWorks, Xenix and so on) are not committed: the scripts use copies
+    the user fetches from public archives (bitsavers, the TOSEC set).
+  - A rights holder who objects to any item can open an issue on the
+    repository (https://github.com/telperion2025/lisa/issues); the item
+    will be removed promptly.
+
+The Lisa OS 3.1 source was released by the Computer History Museum under
+the Apple Academic License Agreement (images/source/Lisa_Source/Apple
+Academic License Agreement.txt); it is kept here at the project owner's
+direction (README, "Software assets and licensing").
+
+OTHER EMULATORS
+---------------
+
+LisaEm, MAME and Musashi have been read and run for reference; MAME
+(BSD-3-Clause) and Musashi code that is adapted keeps its notice. LisaEm
+(GPL v3) is read for behaviour only and none of its code is copied.
+ACKNOWLEDGEMENTS.md records each use. This is not a clean-room project.
