@@ -733,6 +733,7 @@ EVIDENCE = {
     "workshopdisks": "scripts/check-workshop-disks.sh, scripts/screen-text.py (Workshop 3.0 disks 2-9 inserted into a 2/5 started up from the Workshop's ProFile: FILE-MGR Online shows each as Workshop Pascal N 3.0 on #13, and List reads every file, each name found in the disk image), docs/worklog/2026-12-11-m1-m4-open-steps.md",
     "asmround": "tests/test_m1_asm_crosscheck.py TestWholeOpcodeSpaceRoundTrip (every opcode word $0000-$FFFF the disassembler decodes and Asm68k('68000') accepts, 45,831, reassembles to the same bytes; the assembler gained d16(PC), the one 68000 mode it lacked), docs/worklog/2026-12-12-m1-asm-bcd-review.md",
     "looseends": "docs/worklog/2026-12-13-loose-ends.md",
+    "xenixserial": "scripts/xenix.sh serial: getty on tty0b in /etc/ttys, root logs in over lisarun --port-b pty: with scripts/serial-login.py; /dev/lp and /dev/slp on tty0a, lpr prints banner and listings to the ImageWriter (text drawn by imagewriter.pas); docs/worklog/2026-12-13-xenix-serial-printer.md",
     "m0close": "docs/research/hardware-notes.md (section 7a: the OS boot unit's hardware touches from LDEQU/LDASM/starasm/STARTUP; section 8 slots; Q1-Q8 closed or reassigned), docs/worklog/2026-12-13-loose-ends.md",
     "lisaem": "LisaEm built locally (arcanebyte lisaem, plus a --with-tracelog build) and scripts/lisaem-diff.py: ROM H POST, 5,654,364 instructions matched, 36 divergences all explained (power-on MMU warm-start path, polling-loop counts); docs/worklog/2026-12-13-loose-ends.md",
     "iorom": "pascal/src/floppyctl.pas LoadIoRom (size, reset vector, shared-RAM table, Twiggy/Sony id), cpu6504.pas RomImage, machine.pas LoadRomPair size checks and BootRomSum, pascal/tests/fdctest.pas IoRomTests",
@@ -1144,6 +1145,8 @@ DONE = {
                "Disks: MacWorks Plus install by swapping disks in the window",
                "Disks: Office System Initialize and Duplicate work on a blank image"],
     "sonywp": ["Sony: media-write-protect handling"],
+    "xenixserial": ["Xenix: second login on serial port B through a host pty",
+                    "Xenix: printing to the ImageWriter"],
 }
 DONE_BY_TEXT = {}
 for key, texts in DONE.items():

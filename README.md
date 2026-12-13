@@ -4,7 +4,7 @@ An emulator of the Apple Lisa line (Lisa 1, 1983, and Lisa 2 / Macintosh XL, 198
 
 ## Status
 
-837 of 1024 roadmap steps done ([`docs/roadmap-1024.md`](docs/roadmap-1024.md)). The Free Pascal `lisarun` runs the Lisa Office System 3.0 and its seven applications, the Workshop, MacWorks XL and MacWorks Plus, on the Lisa 1, Lisa 2/5, Lisa 2/10 and Macintosh XL. The Office System and the Workshop can share one hard disk, with the Lisa's Environments window to choose at start-up (`lisarun --install office+workshop`, or the window's Disks page). Xenix 3.0 installs from its floppies onto a ProFile or the Widget, and compiles and runs C programs. Workshop disks 2 to 9 mount and list inside the Workshop, and the CPU test suite passes through the MMU. M1, the 68000 core and the Lisa MMU, is done apart from three review and modelling steps and the LisaEm comparison; the MMU now enforces the Lisa's read-only and I/O access codes as checked against the boot ROM and Lisa OS sources ([docs/m1-cpu-coverage.md](docs/m1-cpu-coverage.md)). The window has its own menu for swapping floppies and changing settings, kept in a plain text settings file ([docs/settings.md](docs/settings.md)). Next come the rest of M8 (real-world use), the rest of Xenix and Carthage, our own Unix for the Lisa written entirely in Pascal (M9, [docs/carthage.md](docs/carthage.md)), and releases (M10): the Mac app, then Linux, Windows and BSD. Design spec: [`docs/design-spec.md`](docs/design-spec.md)
+839 of 1024 roadmap steps done ([`docs/roadmap-1024.md`](docs/roadmap-1024.md)). The Free Pascal `lisarun` runs the Lisa Office System 3.0 and its seven applications, the Workshop, MacWorks XL and MacWorks Plus, on the Lisa 1, Lisa 2/5, Lisa 2/10 and Macintosh XL. The Office System and the Workshop can share one hard disk, with the Lisa's Environments window to choose at start-up (`lisarun --install office+workshop`, or the window's Disks page). Xenix 3.0 installs from its floppies onto a ProFile or the Widget, and compiles and runs C programs. Workshop disks 2 to 9 mount and list inside the Workshop, and the CPU test suite passes through the MMU. M1, the 68000 core and the Lisa MMU, is done apart from three review and modelling steps and the LisaEm comparison; the MMU now enforces the Lisa's read-only and I/O access codes as checked against the boot ROM and Lisa OS sources ([docs/m1-cpu-coverage.md](docs/m1-cpu-coverage.md)). The window has its own menu for swapping floppies and changing settings, kept in a plain text settings file ([docs/settings.md](docs/settings.md)). Next come the rest of M8 (real-world use), the rest of Xenix and Carthage, our own Unix for the Lisa written entirely in Pascal (M9, [docs/carthage.md](docs/carthage.md)), and releases (M10): the Mac app, then Linux, Windows and BSD. Design spec: [`docs/design-spec.md`](docs/design-spec.md)
 
 ## Quick start
 
@@ -42,9 +42,10 @@ SCO Xenix 3.0 (1984) runs on the emulated Lisa 2/5 with two ProFiles and on the 
 scripts/xenix.sh install            # headless, about 5 minutes
 scripts/xenix.sh start              # a window: Apple-D, Return, log in as root
 WIDGET=1 scripts/xenix.sh install   # on a Lisa 2/10 instead
+scripts/xenix.sh serial             # a login on serial port B and lpr printing
 ```
 
-Apple is CONTROL and Clear (Num Lock on a PC keyboard) is ESCAPE. Shut down with `/etc/haltsys` before closing the window. Details: [docs/worklog/2026-12-11-xenix.md](docs/worklog/2026-12-11-xenix.md)
+Apple is CONTROL and Clear (Num Lock on a PC keyboard) is ESCAPE. Shut down with `/etc/haltsys` before closing the window. For a second login from the host, turn on `tty0b` in `/etc/ttys` and start lisarun with `--port-b pty:LINK`, then use a terminal program such as `screen LINK 9600`. To print, link `/dev/lp` and `/dev/slp` to `/dev/tty0a` and give lisarun `--printer FILE.pdf`; `lpr` then prints there. `scripts/xenix.sh serial` does both. Details: [docs/worklog/2026-12-11-xenix.md](docs/worklog/2026-12-11-xenix.md), [docs/worklog/2026-12-13-xenix-serial-printer.md](docs/worklog/2026-12-13-xenix-serial-printer.md)
 
 ## Models
 

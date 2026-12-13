@@ -105,6 +105,26 @@ class TestImageWriterPages(unittest.TestCase):
                     continue
                 self.assertEqual(len(zlib.decompress(body)), (ref.W + 7) // 8 * ref.H)
 
+    def test_text_lines_match_reference(self):
+        # As Xenix's lpr sends a listing: plain text, CR LF, then a pitch
+        # change and more text, then a form feed.
+        ref = load_reference()
+        data = (b'Printed from Xenix on the Lisa\r\n'
+                b'  ~!@#$%^&*()_+{}|:"<>? 0123456789\r\n'
+                b'\x1bN10 characters an inch\r\n\x0c')
+        want = ref.render(data)
+        self.assertEqual(len(want), 1)
+        # The first line has ink in its first cell row band only.
+        self.assertTrue(any(any(want[0][y]) for y in range(0, 24)))
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, 'job.iw')
+            open(src, 'wb').write(data)
+            subprocess.run([IWTEST, src, os.path.join(d, 'page')],
+                           capture_output=True, text=True, check=True)
+            got = read_png_bits(os.path.join(d, 'page-1.png'))
+            for y in range(ref.H):
+                self.assertEqual(got[y], bytes(want[0][y]), 'row %d' % y)
+
 
 if __name__ == '__main__':
     unittest.main()
