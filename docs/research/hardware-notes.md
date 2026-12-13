@@ -319,11 +319,46 @@ tools) [S].
 ROM; the RM248 source plus the CHM Lisa OS source give ground truth for
 every register touch. This is the emulator's single biggest advantage.
 
-## 8. Slots and expansion [S]
+## 7a. The Lisa OS boot unit's hardware touches [C, OS source]
 
-Three expansion slots (slot devices are memory-mapped through the MMU
-segment map) [S]. Common cards: serial, parallel, 5/10 MB ProFile host
-adapters. [TBD] exact slot address windows.
+M0 step 5. What the OS's boot unit (the boot-block loader, the LDR unit,
+and the start-up code it hands over to) reads and writes in hardware, from
+the CHM Lisa OS 3.1 source (images/source/Lisa_Source/LISA_OS/OS: source-LDEQU,
+source-LDASM, source-starasm1/2/3, SOURCE-STARTUP). Each is modelled where
+lisarun shows it:
+
+| Address | Name in the source | What the boot unit does with it | lisarun |
+|---|---|---|---|
+| $020000 | `prom_assumes` (LDEQU) | the boot ROM loads the boot block (one 512-byte page, `preloaded`) here and jumps to it; `boot_id` $AAAA marks a real boot block | boot ROM H, unchanged |
+| $0110, $0160, $0170, $0174 | `prom_screen`, `realscreenptr`, `altscreenptr`, `mainscreenptr` | the ROM's screen address, then the OS's mapped and unmapped screen pointers | RAM |
+| $0294, $02A4, $02A8 | `prom_memsize`, `prom_byte0`, `prom_realsize` | memory size and first physical byte as the ROM's MEMSIZ found them | lisabus RAM sizing (worklog 2026-12-10-rom-memory-sizing) |
+| $01B3 | `prom_bootdev` | which device the ROM started up from | RAM, set by ROM H |
+| $00FCE800 | `vidlatch` | the video page latch, written when the OS moves the screen | videoframe.pas, lisaio (Q2) |
+| $00FCD901 | `disk_control` | the parallel VIA's port B: ProFile busy (PB1) and the other handshake lines | profile.pas (Q5) |
+| $00FCC031 | `adr_machinfo` / `adr_ioboard` | the floppy controller's ROM id (6504 $18): negative = a Lisa 2 ("pepsi") board, bits 5/6 the 2/5 and 2/10 differences | floppyctl.pas SonyRomId/TwiggyRomId, now read from the I/O ROM (LoadIoRom) |
+| $00FCC015 | `adr_intdisk` (STARTUP) | the built-in disk type (0 Twiggy) from the controller's shared RAM | floppyctl.pas shared RAM |
+| $00FCC181 | `par_mem_ptr` (STARASM2) | parameter memory, 64 bytes in the controller RAM, with its checksum | floppyctl.pas PARAM_LO, --pram |
+| $00FCE008-$00FCE00E | `ctbit1off/on`, `ctbit2off/on` | the two segment bits that choose the MMU context | lisammu.pas (Q1) |
+| $00FCE010 / $00FCE012 | `setupon` / `setupoff` | MMU setup mode on and off around the map writes; done from `safeplace` $7800 | lisammu.pas (Q1) |
+| seg << 17 + $8000 / $8008 | `slim` / `sorg` | the segment limit and origin registers, written in setup mode for each segment of the new map (`next_mmu` $20000 between segments) | lisammu.pas (Q1) |
+| $00FE0084, $00FE0088, $00FE0090, $00FE0094, $00FE00B0, $00FE00BC | `prom_monitor`, `prom_message`, `prof_entry`, `twig_entry`, `prom_value`, `prom_cksum` | the boot ROM's jump table: restart, display a string, read a ProFile or Twiggy block, display a value, checksum | boot ROM H |
+| $00FE3FFC | `prom_version` / `prom_sn` | the ROM's version word, which the loader checks | boot ROM H |
+
+The loader decides the boot device from `dev_type` (0 Twiggy, 1 ProFile,
+2 Sony, 3 Widget) and reads the rest of the system through the ROM's
+entry points until its own drivers are loaded; nothing else in hardware
+is touched before the MMU map is built.
+
+## 8. Slots and expansion [C]
+
+Three expansion slots. Each card answers at its own 16 KB window:
+slot 1 at $FC0000, slot 2 at $FC4000, slot 3 at $FC8000 [C, RM248.E
+SLOT1L/SLOT2L/SLOT3L = $FC0001/$FC4001/$FC8001]; the card's ID ROM is
+read a byte at a time on the odd addresses (RM248.S RDSLOTS, MOVEP), and
+an empty slot is found by its bus error. Interrupts: slot 1 on level 5,
+slot 2 on level 4, slot 3 on level 3 [C, RM248.K LVL5VCT/LVL4VCT/LVL3VCT,
+"I/O SLOT 0/1/2"]. Common cards: Apple's Dual Parallel Port card
+(modelled, lisaio.pas TParallelCard), serial cards, the Priam card.
 
 ## 9. ROM/disk image set required for development
 
@@ -346,10 +381,10 @@ abandonware, development use, removed on rights-holder request.
 | # | Question | Status / where the answer will come from |
 |---|---|---|
 | Q1 | SORG/SLIM encoding, fault vector, status register | **Closed (2026-12-12).** SORG/SLIM 16-bit, low 12 bits significant; SORG=base page (<<9), SLIM=len[7:0]+access[11:8]; reg addrs $00008000/$00008008+seg<<17; SETUP $00FCE010/$00FCE012; SEG1/2 $00FCE008/0A/0C/0E. Access codes [C, manual table + OS MMPRIM/LOADER constants]: $4 RO stack, $5 RO, $6 RW stack, $7 RW, $8/$9 I/O (OS mmuio=8, ROM4K IOLMT $0800, ROM IOLMT $0900), $F special, anything else ($C INVPAG) page invalid. Limit and invalid-page faults are bus errors ($0008) [C, manual]; a write to a read-only segment is taken as a bus error too [S: the manual lists read-only access; the OS's VALID_ADDR in EXCEPASM refuses writes to mmureadonly segments]. NMI on hard/soft mem err ($007C); MEALTCH $00FCF000 holds A20-A5 (RM248.S shifts it left 5 to get the physical address); STATREG $00FCF801 active low. Bits 6/7: the Jul81 manual's serial-number data/sync is the older design; ROM H tests bit 6 as INVIDBIT (RM248.K INVTST) and both ROM (RM248.S RDSERN) and OS (SERNUM) read the serial number as data words at $FE8000. Evidence: docs/worklog/2026-12-12-m1-mmu-verification.md. |
-| Q2 | Video stride, video latch + page register addresses | **Partially closed (2026-12-06, RM248 + HW manual):** 720x360 active, 90 bytes/row (R offsets +90), VIDLTCH $00FCE800 (VA20..VA15 in D5-D0), DEFVID $2F, DEFVID2 $AF (LED+page2F), VR enable/disable $00FCE01A/$00FCE018. **Remaining:** total stride/padding, word bit/byte order, high VIDLTCH bit meanings, confirm vs OS video driver. |
-| Q3 | Sony 400 KB sector layout and GCR specifics | OS floppy driver source |
-| Q4 | Twiggy command set and bit timing | **Command set closed (2026-12-10):** the Sony interface with two drives, see section 6 (Twiggy interface). **Remaining:** bit-level timing and GCR, which need a 6504 core running 341-0138. |
-| Q5 | ProFile/Widget command protocol | OS Profile/Widget driver; LisaEm |
-| Q6 | I/O board 6504 protocol and I/O ROM entry points | I/O ROM dump; LisaEm source |
-| Q7 | Slot address windows | hardware manual (full PDF, catalog) |
-| Q8 | Interrupt priority chain (VIA/CSC/... vectors) | hardware manual; RM248 |
+| Q2 | Video stride, video latch + page register addresses | **Closed for the emulator (2026-12-13).** 720x364 frame, 90 bytes a row, no padding, most significant bit leftmost, 1 = black (pascal/src/videoframe.pas, make videotest, 32 checks; the OS screen matches across the Office System, the Workshop and MacWorks); VIDLTCH $00FCE800 [C, RM248 + OS LDEQU `vidlatch`]. The latch's top bit, D7, is the front-panel LED [C, RM248.E DEFVID2 $AF "video latch setting and LED on", RM248.K sets and clears it around its tests]; D6 is not used by the ROM or the OS [S]. There is no inverse-video bit: white on black is drawn by software. |
+| Q3 | Sony 400 KB sector layout and GCR specifics | **Closed (2026-12-11).** 80 tracks in five speed classes of 12 to 8 sectors, 524-byte sectors (12 tag + 512), the address and data fields, the 6-and-2 nibble table [C, I/O ROM 88 source TABLES/NEWRWADDR/NREAD16]; pascal/src/gcr.pas and sonydisk.pas, make gcrtest (44 checks) and make disktest (48); docs/worklog/2026-12-11-m3-sony-tests.md. |
+| Q4 | Twiggy command set and bit timing | **Command set closed (2026-12-10):** the Sony interface with two drives, see section 6 (Twiggy interface); make twiggytest, 371 checks. **Bit timing reassigned to M5** (steps 695 and 708): lisarun copies sectors whole, as the 6504's command interface sees them, so the drive's bit-level timing is not observable to the Lisa's software. |
+| Q5 | ProFile/Widget command protocol | **Closed (2026-12-10).** The parallel-port handshake, the command bytes, the 532-byte blocks and the status block [C, RM248.B PROINIT..DOCRES, OS SOURCE-PROFILEASM/source-PROFILE]; pascal/src/profile.pas, make hdtest (87 checks), the Office System, the Workshop, MacWorks and Xenix on the ProFile and the Widget. |
+| Q6 | I/O board 6504 protocol and I/O ROM entry points | **Closed (2026-12-13).** The shared-RAM command interface (go byte, RWTS commands, IST/IMSK, the restart sequence) [C, I/O ROM 88 source VAR/CMD/LOOP]; pascal/src/floppyctl.pas, make fdctest; the ROM's shared-RAM defaults and id now come from the I/O ROM file itself (LoadIoRom, found through its reset copy loop); ROM entry points that 6504 code handed to the controller calls are modelled at their ROM 88 addresses (Rom6504). The Twiggy ROM's IMSK location stays [TBD], reassigned to M5. |
+| Q7 | Slot address windows | **Closed (2026-12-13).** $FC0000, $FC4000, $FC8000, 16 KB each, ID ROM on odd bytes [C, RM248.E SLOT1L-SLOT3L, RM248.S RDSLOTS]; section 8. |
+| Q8 | Interrupt priority chain (VIA/CSC/... vectors) | **Closed (2026-12-13).** Autovectors [C, RM248.K LVL1VCT-LVL7VCT]: 1 internal I/O (floppy controller FDIR, vertical retrace, the parallel VIA), 2 keyboard (the COPS VIA), 3 slot 3, 4 slot 2, 5 slot 1, 6 RS-232 (the SCC), 7 NMI (memory error, power switch); pascal/src/lisaio.pas IrqLevel, make cputest (cpuexc: every level against every mask). |

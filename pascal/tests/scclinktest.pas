@@ -175,6 +175,54 @@ begin
   Check(Pos('abc'#13#10'abc'#13#10, r) = 1, 'exec: a pseudo-terminal echoes and cat answers, CR to CR LF');
 end;
 
+procedure TestPtyFileOff;
+var
+  r, link, got: string;
+  fd: LongInt;
+  buf: array[0..63] of Char;
+  n, i: Integer;
+  f: TextFile;
+begin
+  { pty:LINK: a host program opens LINK as a serial line. }
+  link := GetTempDir + 'scclinktest-pty-' + IntToStr(FpGetPid);
+  SetUp(1, OpenSerialLink('pty:' + link));
+  Check(FpReadLink(link) <> '', 'pty: LINK is a symbolic link to the pseudo-terminal');
+  Run(50);
+  Check((RReg(0) and $08) <> 0, 'pty: carrier on with no host program on the line yet');
+  fd := FpOpen(link, O_RDWR or O_NOCTTY or O_NONBLOCK);
+  Check(fd >= 0, 'pty: the host opens LINK');
+  FpWrite(fd, 'host'#13, 5);
+  r := Run(3000, 'host'#13);
+  Check(r = 'host'#13, 'pty: the host''s bytes reach the Lisa raw (no echo, CR kept)');
+  Type_('lisa'#13);
+  got := '';
+  for i := 1 to 300 do
+  begin
+    Run(10);
+    n := FpRead(fd, buf, SizeOf(buf));
+    if n > 0 then got := got + Copy(buf, 1, n);
+    if Length(got) >= 5 then Break;
+  end;
+  Check(got = 'lisa'#13, 'pty: the Lisa''s bytes reach the host raw (no CR LF)');
+  FpClose(fd);
+  Run(50);
+  Check((RReg(0) and $08) <> 0, 'pty: the line stays up when the host program closes it');
+  SetUp(1, nil);
+  Check(FpReadLink(link) = '', 'pty: LINK removed when the port is unplugged');
+
+  { file:PATH: what the Lisa sends, saved. }
+  link := GetTempDir + 'scclinktest-file-' + IntToStr(FpGetPid);
+  SetUp(1, OpenSerialLink('file:' + link));
+  Type_('to a file'#13#10);
+  Run(300);
+  SetUp(1, nil);
+  AssignFile(f, link); Reset(f); ReadLn(f, got); CloseFile(f);
+  Check(got = 'to a file', 'file: the Lisa''s bytes are saved to PATH');
+  DeleteFile(link);
+
+  Check(OpenSerialLink('off') = nil, 'off: nothing plugged in');
+end;
+
 procedure TestLoopAndInterrupts;
 var r: string; i, k: Integer; ok: Boolean;
 begin
@@ -279,6 +327,7 @@ begin
   TestModemCommands;
   TestModemTcp;
   TestExec;
+  TestPtyFileOff;
   TestLoopAndInterrupts;
   TestBaud;
   S.Free;

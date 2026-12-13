@@ -568,7 +568,7 @@ begin
       skPath: hint := 'Choose a file (or none)';
       skText: if d.Key = 'clock' then hint := 'host or fixed here; a date can be put in the settings file'
               else if Copy(d.Key, 1, 5) = 'port-' then
-                hint := 'Return: nothing or a modem; tcp: and exec: in the settings file'
+                hint := 'Return: none, modem, pty, loop; tcp:, exec:, pty:LINK, file: in the settings file'
               else hint := 'Change it in the settings file';
     end;
     if d.Key = 'boot-rom' then hint := 'ROM file CRC-32: ' + FRomCrc
@@ -762,7 +762,11 @@ begin
             if Cfg['clock'] = 'host' then ChangeSetting('clock', 'fixed')
             else ChangeSetting('clock', 'host')
           else if Copy(it.Key, 1, 5) = 'port-' then
-            if Cfg[it.Key] = '' then ChangeSetting(it.Key, 'modem')
+            { none -> modem -> pty -> loop -> none; anything longer
+              (tcp:, exec:, file:) goes back to none. }
+            if (Cfg[it.Key] = '') or (Cfg[it.Key] = 'off') then ChangeSetting(it.Key, 'modem')
+            else if Cfg[it.Key] = 'modem' then ChangeSetting(it.Key, 'pty')
+            else if Cfg[it.Key] = 'pty' then ChangeSetting(it.Key, 'loop')
             else ChangeSetting(it.Key, '');
       end;
     A_RESET:

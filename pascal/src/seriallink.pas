@@ -23,6 +23,15 @@
     exec:COMMAND   a null-modem cable to COMMAND run by /bin/sh in a
                    pseudo-terminal (exec:ssh me@mac.local, exec:bash -l)
     loop           a loopback plug: every byte comes straight back
+    pty[:LINK]     a pseudo-terminal on the host, as if the port were a
+                   host serial device: lisarun prints its name (and
+                   makes LINK a symbolic link to it), and any host
+                   program opens it as a serial line (screen LINK,
+                   minicom -p LINK, cu -l LINK). The line is raw: bytes
+                   go both ways unchanged
+    file:PATH      a cable to a file: every byte the Lisa sends is
+                   written to PATH; nothing comes back
+    off            nothing (as an empty specification)
 
   All of them are polled, never blocking the emulation, except the TCP
   connect and the name lookup, which the modem does while the Lisa waits
@@ -72,10 +81,13 @@ type
     FOut: array of Byte;
     FClosed: Boolean;
     FWhat: string;
+    FSlaveFd: LongInt;    { pty: our own hold on the slave side }
+    FLink: string;        { pty: the symbolic link made to it }
     procedure Flush;
   public
     constructor CreateTcp(const Host: string; Port: Word);
     constructor CreateExec(const Command: string);
+    constructor CreatePty(const Link: string);
     destructor Destroy; override;
     procedure Close;
     procedure Send(B: Byte); override;
@@ -107,6 +119,18 @@ type
     function Description: string; override;
   end;
 
+  { file:PATH: what the Lisa sends, saved; nothing comes back. }
+  TFileLink = class(TSerialLink)
+  private
+    FFile: TFileStream;
+    FPath: string;
+  public
+    constructor Create(const Path: string);
+    destructor Destroy; override;
+    procedure Send(B: Byte); override;
+    function Description: string; override;
+  end;
+
   ESerialLink = class(Exception);
 
 { Makes the link a port specification names ('' is nothing: nil). }
@@ -116,7 +140,7 @@ procedure SplitHostPort(const S: string; Default: Word; out Host: string; out Po
 
 implementation
 
-uses BaseUnix, Unix, Sockets, ssockets, ctypes;
+uses BaseUnix, Unix, Sockets, ssockets, ctypes, TermIO;
 
 {$linklib c}
 function posix_openpt(flags: cint): cint; cdecl; external 'c';
@@ -214,6 +238,7 @@ begin
   inherited Create;
   FFd := -1;
   FPid := -1;
+  FSlaveFd := -1;
   try
     s := TInetSocket.Create(Host, Port);
   except
@@ -237,6 +262,7 @@ begin
   inherited Create;
   FWhat := Command;
   FPid := -1;
+  FSlaveFd := -1;
   FFd := posix_openpt(O_RDWR or O_NOCTTY);
   if (FFd < 0) or (grantpt(FFd) <> 0) or (unlockpt(FFd) <> 0) then
     raise ESerialLink.Create('cannot open a pseudo-terminal');
@@ -266,6 +292,43 @@ begin
   SetNonBlocking(FFd);
 end;
 
+constructor TFdLink.CreatePty(const Link: string);
+var
+  slave: string;
+  tio: TermIOS;
+begin
+  inherited Create;
+  FPid := -1;
+  FSlaveFd := -1;
+  FFd := posix_openpt(O_RDWR or O_NOCTTY);
+  if (FFd < 0) or (grantpt(FFd) <> 0) or (unlockpt(FFd) <> 0) then
+    raise ESerialLink.Create('cannot open a pseudo-terminal');
+  slave := StrPas(ptsname(FFd));
+  { Hold the slave open ourselves, so the master reads "nothing yet"
+    rather than EIO while no host program has the line open, and the
+    line stays up when one closes it; and make it raw, a plain serial
+    line with no echo or line editing. }
+  FSlaveFd := FpOpen(slave, O_RDWR or O_NOCTTY);
+  if FSlaveFd >= 0 then
+  begin
+    if TCGetAttr(FSlaveFd, tio) = 0 then
+    begin
+      CFMakeRaw(tio);
+      TCSetAttr(FSlaveFd, TCSANOW, tio);
+    end;
+  end;
+  if Link <> '' then
+  begin
+    FpUnlink(Link);
+    if FpSymlink(PChar(slave), PChar(Link)) <> 0 then
+      raise ESerialLink.CreateFmt('cannot make %s a link to %s', [Link, slave]);
+    FLink := Link;
+    FWhat := Format('pseudo-terminal %s (%s)', [slave, Link]);
+  end
+  else FWhat := 'pseudo-terminal ' + slave;
+  SetNonBlocking(FFd);
+end;
+
 destructor TFdLink.Destroy;
 begin
   Close;
@@ -277,6 +340,10 @@ var status: cint;
 begin
   if FFd >= 0 then FpClose(FFd);
   FFd := -1;
+  if FSlaveFd >= 0 then FpClose(FSlaveFd);
+  FSlaveFd := -1;
+  if FLink <> '' then FpUnlink(FLink);
+  FLink := '';
   FClosed := True;
   if FPid > 0 then
   begin
@@ -548,10 +615,43 @@ begin
   Result := 'modem';
 end;
 
+{ TFileLink }
+
+constructor TFileLink.Create(const Path: string);
+begin
+  inherited Create;
+  FPath := Path;
+  try
+    FFile := TFileStream.Create(Path, fmCreate);
+  except
+    on E: Exception do
+      raise ESerialLink.CreateFmt('cannot write %s: %s', [Path, E.Message]);
+  end;
+end;
+
+destructor TFileLink.Destroy;
+begin
+  FFile.Free;
+  inherited Destroy;
+end;
+
+procedure TFileLink.Send(B: Byte);
+begin
+  FFile.WriteByte(B);
+end;
+
+function TFileLink.Description: string;
+begin
+  Result := 'file ' + FPath;
+end;
+
 function OpenSerialLink(const Spec: string): TSerialLink;
 var host: string; port: Word;
 begin
-  if Spec = '' then Exit(nil);
+  if (Spec = '') or (Spec = 'off') then Exit(nil);
+  if Spec = 'pty' then Exit(TFdLink.CreatePty(''));
+  if Copy(Spec, 1, 4) = 'pty:' then Exit(TFdLink.CreatePty(Copy(Spec, 5, MaxInt)));
+  if (Copy(Spec, 1, 5) = 'file:') and (Length(Spec) > 5) then Exit(TFileLink.Create(Copy(Spec, 6, MaxInt)));
   if Spec = 'modem' then Exit(THayesModem.Create);
   if Spec = 'loop' then Exit(TLoopLink.Create);
   if Copy(Spec, 1, 4) = 'tcp:' then
@@ -560,7 +660,7 @@ begin
     Exit(TFdLink.CreateTcp(host, port));
   end;
   if Copy(Spec, 1, 5) = 'exec:' then Exit(TFdLink.CreateExec(Copy(Spec, 6, MaxInt)));
-  raise ESerialLink.Create('expected modem, tcp:HOST:PORT, exec:COMMAND or loop, got ''' + Spec + '''');
+  raise ESerialLink.Create('expected off, modem, tcp:HOST:PORT, exec:COMMAND, pty[:LINK], file:PATH or loop, got ''' + Spec + '''');
 end;
 
 end.

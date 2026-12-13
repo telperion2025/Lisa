@@ -48,6 +48,8 @@ type
     PC: Word;
     Ram: PByte;            { the controller RAM, RamSize bytes at $0000 }
     RamSize: Word;
+    { The I/O ROM, read at $1000-$1FFF when loaded (nil: reads 0). }
+    RomImage: PByte;
     Rom: TRomCall;
     Steps: LongWord;
     Error: string;         { why the last Call stopped early, or '' }
@@ -86,7 +88,9 @@ const
 function TCpu6504.Rd(Addr: Word): Byte;
 begin
   Addr := Addr and $1FFF;                 { 13 address lines }
-  if Addr < RamSize then Result := Ram[Addr] else Result := 0;
+  if Addr < RamSize then Result := Ram[Addr]
+  else if (Addr >= $1000) and (RomImage <> nil) then Result := RomImage[Addr - $1000]
+  else Result := 0;
 end;
 
 procedure TCpu6504.Wr(Addr: Word; V: Byte);

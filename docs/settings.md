@@ -146,9 +146,9 @@ settings a run would use and stops.
 | `pixels` | `lisa` (2:3 dots, as the Lisa's screen), `square` | `lisa` | | now |
 | `sound` | `on`, `off` | `on` | `--no-audio` | now |
 | `volume` | `0`-`100` in tens | `100` | | now |
-| `printer` | a file for the printer on serial port A | none | `--printer` | start-up |
-| `port-a` | what is plugged into serial port A: `modem`, `tcp:HOST:PORT`, `exec:COMMAND` or `loop` (not with `printer`) | none | `--port-a` | start-up |
-| `port-b` | the same for serial port B, the one terminal programs use; the menu toggles none and `modem` | none | `--port-b` | start-up |
+| `printer` | an ImageWriter on serial port A: a file for the codes it is sent, or `FILE.png` / `FILE.pdf` for the printed pages; `off` or empty for none | none | `--printer` | start-up |
+| `port-a` | what is plugged into serial port A: `off`, `modem`, `tcp:HOST:PORT`, `exec:COMMAND`, `pty[:LINK]`, `file:PATH` or `loop` (not with `printer`) | none | `--port-a` | start-up |
+| `port-b` | the same for serial port B, the one terminal programs use; the menu steps through none, `modem`, `pty` and `loop` | none | `--port-b` | start-up |
 | `serial-speed` | `lisa` (characters take as long as at the real baud rate), `turbo` (about 22,700 characters a second, whatever the baud rate) | `lisa` | `--serial-speed` | now |
 | `clock` | `host`, `fixed`, `YYYY-MM-DD[THH:MM]` (1980-1995) | `host` | `--fixed-clock`, `--clock` | start-up |
 | `keyboard` | `us`, `uk`, `de`, `fr` | `us` | `--keyboard` | now |
@@ -173,14 +173,38 @@ the reset code and the new id, so the OS switches at once. Host keys are
 still taken by position; the key beside the left Shift on an ISO keyboard is
 the European layout's extra key (keycode `$43`).
 
-## Not yet
+### Serial ports
 
-- Serial ports on a host pty, TCP or a file (step 856), and printing
-  straight to PDF or PNG (step 857: `printer` saves the ImageWriter codes;
-  `scripts/imagewriter-to-png.py` draws them).
-- Dragging a file onto the window is handled (SDL's drop event), but the
-  check here could not drag a file onto the window, so step 867 waits for a
-  check on a Mac.
+What a port can have plugged into it (`seriallink.pas`):
+
+| Value | What it is |
+|---|---|
+| `off` (or empty) | nothing: a port with no cable |
+| `modem` | a Hayes modem that dials over the internet: `ATDT host[:port]` telnet, `ATDS user@host` ssh |
+| `tcp:HOST:PORT` | a null-modem cable to a TCP port |
+| `exec:COMMAND` | a null-modem cable to COMMAND, run in a pseudo-terminal |
+| `pty` or `pty:LINK` | a host pseudo-terminal, as if the port were a serial device on the host. lisarun prints its name at start-up (`serial port B: pseudo-terminal /dev/ttys004 (/tmp/lisa-b)`), and with `LINK` makes a symbolic link to it, so `screen /tmp/lisa-b 9600`, `minicom -p /tmp/lisa-b` or `cu -l /tmp/lisa-b` talks to the Lisa. The line is raw: bytes go both ways unchanged |
+| `file:PATH` | a cable to a file: what the Lisa sends is saved to PATH |
+| `loop` | a loopback plug |
+
+### Printer
+
+`printer = FILE` puts an ImageWriter on serial port A. A plain file
+name gets the codes the Lisa sends it, as before
+(`scripts/imagewriter-to-png.py` draws them). A name ending `.png` gets
+the printed pages, drawn as the ImageWriter would print them, as
+`FILE-1.png`, `FILE-2.png` and so on; one ending `.pdf` gets them all in
+one PDF, each page 8 by 11 inches (`imagewriter.pas`, checked dot for
+dot against the Python script by `tests/test_m8_printer.py`). The pages
+are written when lisarun ends. `off` is no printer.
+
+## Notes
+
+- Dragging a file onto the window is handled (SDL's drop event). It was
+  checked under Xvfb with `scripts/xdnd-drop.py`: two drops started MacWorks
+  XL 3.0 and then its System Disk to the Finder (step 867, see
+  `docs/worklog/2026-12-13-drop-macworks-finder.png`). A check on a Mac with
+  the Finder is still welcome.
 - At `turbo` speed a host key held for a moment lasts many times longer in
   the Lisa's time, so the OS may repeat it, and a host double-click may be
   too slow for MacWorks. Use `lisa` speed for typing.

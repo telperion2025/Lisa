@@ -179,9 +179,11 @@ begin
       end
       else if (d.Key = 'port-a') or (d.Key = 'port-b') then
       begin
-        if (Value <> '') and (Value <> 'modem') and (Value <> 'loop') and
+        if (Value <> '') and (Value <> 'off') and (Value <> 'modem') and (Value <> 'loop') and
+           (Value <> 'pty') and (Copy(Value, 1, 4) <> 'pty:') and
+           not ((Copy(Value, 1, 5) = 'file:') and (Length(Value) > 5)) and
            (Copy(Value, 1, 4) <> 'tcp:') and (Copy(Value, 1, 5) <> 'exec:') then
-          Result := d.Key + ' must be empty, modem, tcp:HOST:PORT, exec:COMMAND or loop, not "' + Value + '"';
+          Result := d.Key + ' must be empty, off, modem, tcp:HOST:PORT, exec:COMMAND, pty[:LINK], file:PATH or loop, not "' + Value + '"';
       end;
     skPath: ;
   end;
