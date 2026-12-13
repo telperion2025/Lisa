@@ -9,7 +9,9 @@
   nnnn (head to dot nnnn), ESC T nn (line feed of nn/144 inch), ESC f /
   ESC r (feed forwards / backwards), the pitch codes ESC n N E e q Q p P
   (72, 80, 96, 107, 120, 136, 144 and 160 dots an inch), ESC L nnn (left
-  margin), LF, CR and FF. A graphics byte is one column of eight dots,
+  margin), ESC R nnn c (character c, nnn times), ESC c (reset: pitch,
+  line feed, margin and direction back to their power-on settings), LF,
+  CR and FF. A graphics byte is one column of eight dots,
   the low bit at the top, the dots 1/72 inch apart. A printable character
   (32-126, as Xenix's lpr sends) is drawn from iwfont.inc, ten rows 1/72
   inch apart in a cell eight dots wide at the pitch set, or 96 dots an
@@ -166,7 +168,19 @@ begin
         'F': begin x := margin + Num(i, 4) * 160 / dpi; Inc(i, 4); end;
         'T': begin lf := Num(i, 2); Inc(i, 2); end;
         'L': begin margin := Num(i, 3) * 160 / dpi; Inc(i, 3); end;
-        'R': Inc(i, 4);               { repeat a character }
+        'R':                          { ESC R nnn c: c, nnn times }
+          begin
+            n := Num(i, 3);
+            if i + 3 < len then b := Data[i + 3] else b := 0;
+            Inc(i, 4);
+            if (b >= 32) and (b <= 126) then
+              for k := 1 to n do Character(b);
+          end;
+        'c':                          { reset: the power-on settings }
+          begin
+            dpi := 160; pitchSet := False; lf := 24;
+            margin := 0; x := 0; forward := True;
+          end;
         'Z', 'D': Inc(i, 2);          { option switches }
         'f': forward := True;
         'r': forward := False;
@@ -179,7 +193,7 @@ begin
         'p': begin dpi := 144; pitchSet := True; end;
         'P': begin dpi := 160; pitchSet := True; end;
       end;
-      { Others (ESC c reset, < > direction and so on) draw nothing. }
+      { Others (< > direction and so on) draw nothing. }
       Continue;
     end;
     case Data[i] of

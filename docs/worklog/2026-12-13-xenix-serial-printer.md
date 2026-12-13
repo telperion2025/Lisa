@@ -56,3 +56,19 @@ wide at the pitch set by ESC n/N/E/e/q/Q/p/P. Before any pitch code it is
 12 characters an inch [TBD: the printer's factory setting].
 `tests/test_m8_printer.py` checks that the two renderers draw text the
 same, dot for dot. The Office System's graphics output is unchanged.
+
+## Follow-ups from the review
+
+- ESC c (reset) puts the pitch, the line feed, the margin and the feed
+  direction back to their power-on settings in both renderers, so text
+  after a reset is 12 characters an inch again. The Office System's
+  driver ends every job with ESC c (`LibPr-cidev`, CiDevClose).
+- ESC R nnn c draws c nnn times instead of being skipped.
+- The Office driver also has a text path (`CiPrText`), with European
+  letters sent by switching the country with ESC Z / ESC D. Any Office
+  text now comes out in the Xenix console font, and the country switch
+  is not followed, so those letters print as `[ \ ] {` [TBD].
+- `tests/test_m8_printer.py` now checks that text lines stay in their
+  band and that ESC N gives 10 characters an inch, and has tests for
+  ESC R and ESC c (both fail on the renderers before this change).
+- `xenix.sh serial` stops `serial-login.py` if lisarun fails.
