@@ -19,7 +19,7 @@ milestone exist only in the sandbox.**
 - Theorised expansion cards (an accelerator and a colour graphics
   card) are planned after the 1024, in docs/roadmap-cards.md (M11).
 
-**Progress: 813 of 1024 steps done.**
+**Progress: 837 of 1024 steps done.**
 
 
 ## M0-closure (steps 1-16)
@@ -28,7 +28,7 @@ milestone exist only in the sandbox.**
 2. [x] Verify MMU fault vector + status register format from RM248
 3. [x] Verify video stride/latch/page-register details from RM248
 4. [x] Obtain CHM Lisa OS 3.1 source locally (read-only, never committed)
-5. [ ] Map Lisa OS boot unit -> hardware register touches in notes
+5. [x] Map Lisa OS boot unit -> hardware register touches in notes
 6. [x] Map Lisa OS MMU setup -> SORG/SLIM encodings in notes
 7. [x] Map Sony floppy driver -> sector layout constants in notes
 8. [x] Map Twiggy driver -> command set in notes
@@ -36,10 +36,10 @@ milestone exist only in the sandbox.**
 10. [x] Run scripts/fetch-resources.sh on the dev machine
 11. [x] Collect binary ROM dumps (boot ROM + I/O ROM) into images/roms/
 12. [x] Record MD5s of all ROM/disk images in docs/checksums.md
-13. [ ] Build LisaEm locally as the differential runner
+13. [x] Build LisaEm locally as the differential runner
 14. [ ] Verify granny-smith boots Lisa OS as second differential runner
-15. [ ] Clear open questions Q1-Q8 or reassign them to owning milestones
-16. [ ] Final M0 review + push of hardware-notes updates
+15. [x] Clear open questions Q1-Q8 or reassign them to owning milestones
+16. [x] Final M0 review + push of hardware-notes updates
 
 ## M1-CPU (steps 17-224)
 
@@ -432,11 +432,11 @@ milestone exist only in the sandbox.**
 394. [x] Video: implement the video latch
 395. [x] Video: renderer to host window (SDL or tkinter blit)
 396. [x] Video: 1bpp -> host pixels fast path
-397. [ ] Video: palette/inverse video handling
+397. [x] Video: palette/inverse video handling
 398. [x] Video: timing: 60Hz refresh driven from scheduler
 399. [x] Video: Mac XL square-pixel mode stub (off by default)
 400. [x] ROM: load boot ROM image into the physical bus
-401. [ ] ROM: checksum/size validation at load
+401. [x] ROM: checksum/size validation at load
 402. [x] ROM: Lisa 1 vs Lisa 2 boot ROM variant selection
 403. [x] Boot: reset vector entry, first fetch trace
 404. [x] Boot: trace ROM execution with debug console
@@ -449,19 +449,19 @@ milestone exist only in the sandbox.**
 411. [x] Debug: breakpoints
 412. [x] Debug: memory dump + MMU map dump
 413. [x] Debug: register view
-414. [ ] Debug: step/run/stop controls
+414. [x] Debug: step/run/stop controls
 415. [ ] Debug: save/restore machine state
 416. [x] IO: 6504 core selection (write or port a 6502-family core)
-417. [ ] IO: I/O ROM loading
+417. [x] IO: I/O ROM loading
 418. [x] IO: 6522 VIA model (timers, ports, control lines)
 419. [x] IO: keyboard stub feeding the VIA
 420. [x] IO: mouse stub feeding the VIA
 421. [x] IO: software power-on/off and floppy-eject lines stubbed
 422. [x] Integration: ROM POST completes against stubbed IO board
 423. [x] Integration: video RAM visible on host display during POST
-424. [ ] Differential: ROM POST traces vs LisaEm
+424. [x] Differential: ROM POST traces vs LisaEm
 425. [x] Docs: M2 hardware-notes updates (Q2, Q6 partially)
-426. [ ] Docs: design-spec M2 checklist ticked
+426. [x] Docs: design-spec M2 checklist ticked
 427. [x] Checkpoint: commit+push+byte-verify
 428. [ ] Perf: frame-zero time budget profile
 429. [x] Regression: automated ROM-POST script
@@ -521,7 +521,7 @@ milestone exist only in the sandbox.**
 480. [x] Sony: implement IWM-style read/write handshakes at sector level
 481. [ ] Sony: verify read path against LisaEm on identical image
 482. [x] Sony: verify write path round-trips
-483. [ ] Sony: media-write-protect handling
+483. [x] Sony: media-write-protect handling
 484. [ ] Sony: motor-on timing behaviour
 485. [x] Sony: eject signal handling
 486. [x] Boot: boot block load from Sony image
@@ -842,13 +842,13 @@ milestone exist only in the sandbox.**
 792. [x] Headless: run machine without display for regression
 793. [x] Headless: scripted input injection
 794. [ ] Headless: golden-session capture format
-795. [ ] Packaging: pip-installable package metadata
-796. [ ] Packaging: console entry point (lisa-emu)
-797. [ ] Packaging: macOS run instructions
-798. [ ] Packaging: Linux run instructions
+795. [x] Packaging: pip-installable package metadata
+796. [x] Packaging: console entry point (lisa-emu)
+797. [x] Packaging: macOS run instructions
+798. [x] Packaging: Linux run instructions
 799. [ ] Packaging: Raspberry Pi sanity run
-800. [ ] Docs: README end-user quickstart
-801. [ ] Docs: NOTICE file with the abandonware policy
+800. [x] Docs: README end-user quickstart
+801. [x] Docs: NOTICE file with the abandonware policy
 802. [ ] Docs: full repo documentation pass
 803. [ ] Docs: design-spec final confidence-mark pass
 804. [ ] Docs: campaign progress tracker final update
@@ -865,7 +865,7 @@ milestone exist only in the sandbox.**
 815. [x] Acceptance: Mac XL boot acceptance
 816. [ ] Release: tag v0.1.0
 817. [ ] Release: announcement notes
-818. [ ] M6 regression: green run 1 of the full suite
+818. [x] M6 regression: green run 1 of the full suite
 819. [ ] M6 regression: green run 2 of the full suite
 820. [ ] M6 regression: green run 3 of the full suite
 821. [ ] M6 regression: green run 4 of the full suite
@@ -909,8 +909,8 @@ milestone exist only in the sandbox.**
 853. [x] Settings: default speed
 854. [x] Settings: display scale and pixel shape
 855. [x] Settings: sound on/off and volume
-856. [ ] Settings: serial ports A and B (off, host pty, TCP or file)
-857. [ ] Settings: printer (ImageWriter to PDF/PNG, or off)
+856. [x] Settings: serial ports A and B (off, host pty, TCP or file)
+857. [x] Settings: printer (ImageWriter to PDF/PNG, or off)
 858. [x] Settings: clock (host time or fixed)
 859. [x] Settings: keyboard layout (US, UK, German, French)
 860. [x] Settings: changes that need a restart say so; the rest apply live
@@ -923,18 +923,18 @@ milestone exist only in the sandbox.**
 864. [x] Disks: insert a floppy image while the Lisa runs
 865. [x] Disks: software eject from the Lisa writes changes back to the image
 866. [x] Disks: eject with a key command; the Lisa sees the disk leave
-867. [ ] Disks: drag an image onto the window to insert it
-868. [ ] Disks: swap Twiggy disks in both drives on the Lisa 1
+867. [x] Disks: drag an image onto the window to insert it
+868. [x] Disks: swap Twiggy disks in both drives on the Lisa 1
 869. [x] Disks: Office System install by swapping disks in the window, no script
 870. [x] Disks: Workshop 9-disk install by swapping disks in the window
-871. [ ] Disks: MacWorks Plus install by swapping disks in the window
+871. [x] Disks: MacWorks Plus install by swapping disks in the window
 872. [x] Disks: write-protect toggle per image
 873. [x] Disks: locked (read-only) image files insert as write-protected
 874. [x] Disks: DC42, raw .image and .dsk images all insert by key command or drag
 875. [x] Disks: the window title shows drive activity and the inserted image names
 876. [x] Disks: hard disk image changes only while powered off, with a clear message
 877. [x] Disks: create a blank 400K or 800K floppy image
-878. [ ] Disks: Office System Initialize and Duplicate work on a blank image
+878. [x] Disks: Office System Initialize and Duplicate work on a blank image
 879. [x] Regression: scripted disk-swap test in make test
 
 ## M8-RealWorld (steps 880-899)
@@ -1116,18 +1116,18 @@ milestone exist only in the sandbox.**
 
 | Area | Done | Steps |
 |---|---|---|
-| M0-closure | 11 | 16 |
+| M0-closure | 15 | 16 |
 | M1-CPU | 208 | 208 |
 | M1-MMU | 156 | 158 |
 | M1-wrap | 4 | 4 |
-| M2 | 77 | 87 |
-| M3 | 89 | 101 |
+| M2 | 83 | 87 |
+| M3 | 90 | 101 |
 | M4 | 102 | 115 |
 | M5 | 90 | 98 |
-| M6 | 13 | 42 |
+| M6 | 20 | 42 |
 | M7-Lisa2 | 16 | 16 |
-| M8-Settings | 16 | 18 |
-| M8-Disks | 12 | 16 |
+| M8-Settings | 18 | 18 |
+| M8-Disks | 16 | 16 |
 | M8-RealWorld | 0 | 20 |
 | M9-Xenix | 19 | 21 |
 | M9-Carthage | 0 | 21 |
@@ -1138,7 +1138,7 @@ milestone exist only in the sandbox.**
 | M10-BSD | 0 | 8 |
 | M10-wrap | 0 | 5 |
 | Process | 0 | 10 |
-| **Total** | **813** | **1024** |
+| **Total** | **837** | **1024** |
 
 ## Evidence for ticked steps
 
@@ -1207,3 +1207,13 @@ milestone exist only in the sandbox.**
 - Step 593: pascal/src/hdinstall.pas, lisarun --install office|workshop|office+workshop, the window's Disks page (New hard disk: Office System and Workshop; Add the Workshop / the Office System to this hard disk), scripts/check-environments.sh (both installed onto one ProFile, the Workshop with Don't Erase; the Environments window lists both; Set Default; the Workshop's editor started and exited; Another_shell back to the window; the Office System desktop; the default Workshop starts on its own), pascal/tests/swaptest.pas (installs), docs/worklog/2026-12-12-environments.md
 - Steps 631-638: scripts/check-workshop-disks.sh, scripts/screen-text.py (Workshop 3.0 disks 2-9 inserted into a 2/5 started up from the Workshop's ProFile: FILE-MGR Online shows each as Workshop Pascal N 3.0 on #13, and List reads every file, each name found in the disk image), docs/worklog/2026-12-11-m1-m4-open-steps.md
 - Steps 216-217: tests/test_m1_asm_crosscheck.py TestWholeOpcodeSpaceRoundTrip (every opcode word $0000-$FFFF the disassembler decodes and Asm68k('68000') accepts, 45,831, reassembles to the same bytes; the assembler gained d16(PC), the one 68000 mode it lacked), docs/worklog/2026-12-12-m1-asm-bcd-review.md
+- Steps 426, 818: docs/worklog/2026-12-13-loose-ends.md
+- Steps 5, 15-16: docs/research/hardware-notes.md (section 7a: the OS boot unit's hardware touches from LDEQU/LDASM/starasm/STARTUP; section 8 slots; Q1-Q8 closed or reassigned), docs/worklog/2026-12-13-loose-ends.md
+- Steps 13, 424: LisaEm built locally (arcanebyte lisaem, plus a --with-tracelog build) and scripts/lisaem-diff.py: ROM H POST, 5,654,364 instructions matched, 36 divergences all explained (power-on MMU warm-start path, polling-loop counts); docs/worklog/2026-12-13-loose-ends.md
+- Steps 401, 417: pascal/src/floppyctl.pas LoadIoRom (size, reset vector, shared-RAM table, Twiggy/Sony id), cpu6504.pas RomImage, machine.pas LoadRomPair size checks and BootRomSum, pascal/tests/fdctest.pas IoRomTests
+- Step 414: pascal/src/debugcon.pas (lisarun --debug: s/r/b/d/x/m/screen/q, Control-C stops), tests/test_m2_debugcon.py
+- Step 397: docs/research/hardware-notes.md Q2 (no inverse-video bit: the latch's D7 is the LED [C]), tests/test_m2_video.py
+- Steps 795-798, 800-801: pyproject.toml (lisa-emu 0.1.0), lisa_emu/cli.py (lisa-emu run/rom-trace/disasm), docs/running.md, README.md Quick start, NOTICE, tests/test_m6_packaging.py
+- Steps 856-857: pascal/src/seriallink.pas (off, pty, pty:LINK, file:PATH), pascal/src/imagewriter.pas (printer to .png/.pdf), docs/settings.md, pascal/tests/scclinktest.pas, pascal/tests/iwtest.pas, tests/test_m8_printer.py
+- Steps 867-868, 871, 878: scripts/xdnd-drop.py (drop under Xvfb), scripts/check-twiggy-swaps.sh, scripts/macworks-plus.sh, scripts/check-initialize-duplicate.sh, docs/worklog/2026-12-13-loose-ends.md
+- Step 483: pascal/tests/swaptest.pas (M8 disks: write protect: a protected Sony disk refuses writes and formats, is not saved; locked files go in write-protected)
