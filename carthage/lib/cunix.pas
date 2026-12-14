@@ -150,8 +150,29 @@ procedure fdputs(fd: LongInt; const s: ShortString);
 procedure errputs(const s: ShortString);
 procedure progerr(const msg: ShortString);   { "prog: msg" on fd 2 }
 
+{ buffered standard output: flushed when full, by flushout, and when the
+  program ends normally }
+procedure out(const s: ShortString);
+procedure outc(c: Char);
+procedure outln(const s: ShortString);
+procedure flushout;
+
+{ reading lines from a descriptor; a line longer than 255 characters
+  comes back in pieces }
+type
+  TLineReader = record
+    fd, len, pos: LongInt;
+    eof: Boolean;
+    buf: array[0..1023] of Char;
+  end;
+procedure lrinit(var r: TLineReader; fd: LongInt);
+function lrread(var r: TLineReader; var line: ShortString): Boolean;
+function lrgetc(var r: TLineReader; var c: Char): Boolean;
+
 var
   progname: ShortString;
+  outbuf: array[0..1023] of Char;
+  outlen: LongInt;
 
 implementation
 
@@ -804,6 +825,81 @@ begin
   errputs(progname + ': ' + msg + #10);
 end;
 
+procedure flushout;
+begin
+  if outlen > 0 then fdwrite(1, outbuf, outlen);
+  outlen := 0;
+end;
+
+procedure outc(c: Char);
+begin
+  if outlen >= SizeOf(outbuf) then flushout;
+  outbuf[outlen] := c;
+  Inc(outlen);
+end;
+
+procedure out(const s: ShortString);
+var i: LongInt;
+begin
+  if outlen + Length(s) > SizeOf(outbuf) then flushout;
+  for i := 1 to Length(s) do
+  begin
+    outbuf[outlen] := s[i];
+    Inc(outlen);
+  end;
+end;
+
+procedure outln(const s: ShortString);
+begin
+  out(s);
+  outc(#10);
+end;
+
+procedure lrinit(var r: TLineReader; fd: LongInt);
+begin
+  r.fd := fd;
+  r.len := 0;
+  r.pos := 0;
+  r.eof := False;
+end;
+
+function lrgetc(var r: TLineReader; var c: Char): Boolean;
+begin
+  if r.pos >= r.len then
+  begin
+    if r.eof then Exit(False);
+    r.len := fdread(r.fd, r.buf, SizeOf(r.buf));
+    r.pos := 0;
+    if r.len <= 0 then
+    begin
+      r.len := 0;
+      r.eof := True;
+      Exit(False);
+    end;
+  end;
+  c := r.buf[r.pos];
+  Inc(r.pos);
+  Result := True;
+end;
+
+function lrread(var r: TLineReader; var line: ShortString): Boolean;
+var c: Char; got: Boolean;
+begin
+  line := '';
+  got := False;
+  while lrgetc(r, c) do
+  begin
+    got := True;
+    if c = #10 then Exit(True);
+    line := line + c;
+    if Length(line) = 255 then Exit(True);
+  end;
+  Result := got;
+end;
+
 initialization
   progname := basename(ParamStr(0));
+  outlen := 0;
+finalization
+  flushout;
 end.

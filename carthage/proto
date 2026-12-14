@@ -15,6 +15,16 @@ c /dev/zero   666 0 0 2 3
 c /dev/rhd0   640 0 0 3 0
 c /dev/tty    666 0 0 4 0
 c /dev/lp     220 0 0 5 0
-f /sbin/init  755 0 0 build/carthage/cmd/init
-f /bin/hello  755 0 0 build/carthage/cmd/hello
-f /bin/sh     755 0 0 build/carthage/cmd/hello
+d /root       700 0 0
+d /home       755 0 0
+d /home/lisa  755 100 100
+d /usr        755 0 0
+d /usr/bin    755 0 0
+f /etc/passwd 644 0 0 carthage/etc/passwd
+f /etc/group  644 0 0 carthage/etc/group
+f /etc/ttys   644 0 0 carthage/etc/ttys
+f /etc/rc     644 0 0 carthage/etc/rc
+f /etc/motd   644 0 0 carthage/etc/motd
+f /etc/profile 644 0 0 carthage/etc/profile
+f /root/.profile 644 0 0 carthage/etc/dot.profile
+f /home/lisa/.profile 644 100 100 carthage/etc/dot.profile

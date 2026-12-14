@@ -157,6 +157,7 @@ var
   runrun: Boolean;
   slice: LongInt;
   lastrun: LongInt;
+  inswtch: Boolean;     { swtch is swapping in: curproc may go out }
   nextpid: LongInt;
   ticks: LongWord;            { since boot }
   boottime: LongInt;          { seconds since 1970 at boot }
@@ -204,6 +205,7 @@ procedure rminit(var m: TRmap);
 function rmalloc(var m: TRmap; size: LongWord): LongWord;
 procedure rmfree(var m: TRmap; size, addr: LongWord);
 function rmtotal(var m: TRmap): LongWord;
+function rmallocat(var m: TRmap; addr, size: LongWord): Boolean;
 function imagesize(p: PProc): LongWord;
 function procmalloc(size: LongWord; keep1, keep2: PProc): LongWord;
 procedure procfree(p: PProc);
@@ -241,16 +243,18 @@ var
   i, j: LongInt;
   np: PProc;
   s: Word;
+  failed: LongWord;     { by slot: runnable but no room to swap in }
 begin
   if savectx(@curproc^.ctx) <> 0 then Exit;
   s := splhigh;
+  failed := 0;
   while True do
   begin
     np := nil;
     for j := 1 to NPROC do
     begin
       i := (lastrun + j) mod NPROC;
-      if proc[i].stat = SRUN then
+      if (proc[i].stat = SRUN) and ((failed and (LongWord(1) shl i)) = 0) then
       begin
         np := @proc[i];
         Break;
@@ -258,6 +262,9 @@ begin
     end;
     if np = nil then
     begin
+      { nothing that can run: wait for an interrupt (a process may
+        exit or wake and make room) }
+      failed := 0;
       idle;
       splhigh;
       Continue;
@@ -265,9 +272,13 @@ begin
     if (np^.flag and SLOAD) = 0 then
     begin
       spl0;
-      if not swapin(np) then
-        panic('swapin: no memory');
+      { the process being left may go out to make room: its kernel
+        context is saved, and swtch brings it back when it runs }
+      inswtch := True;
+      if not swapin(np) then failed := failed or (LongWord(1) shl i);
+      inswtch := False;
       splhigh;
+      if (np^.flag and SLOAD) = 0 then Continue;
       if np^.stat <> SRUN then Continue;
     end;
     Break;
@@ -690,6 +701,26 @@ begin
   Inc(m.n);
 end;
 
+{ take [addr, addr+size) if it is free: for growing in place }
+function rmallocat(var m: TRmap; addr, size: LongWord): Boolean;
+var i: LongInt;
+begin
+  Result := False;
+  for i := 0 to m.n - 1 do
+    if (m.e[i].addr = addr) and (m.e[i].size >= size) then
+    begin
+      Inc(m.e[i].addr, size);
+      Dec(m.e[i].size, size);
+      if m.e[i].size = 0 then
+      begin
+        if i < m.n - 1 then
+          Move(m.e[i + 1], m.e[i], (m.n - 1 - i) * SizeOf(TRmapEnt));
+        Dec(m.n);
+      end;
+      Exit(True);
+    end;
+end;
+
 function rmtotal(var m: TRmap): LongWord;
 var i: LongInt;
 begin
@@ -869,7 +900,7 @@ begin
         case pass of
           0: if q^.stat <> SSTOP then Continue;
           1: if q^.stat <> SSLEEP then Continue;
-          2: if (q^.stat <> SRUN) or (q = curproc) then Continue;
+          2: if (q^.stat <> SRUN) or ((q = curproc) and not inswtch) then Continue;
         end;
         if (best < 0) or (q^.slptime > proc[best].slptime) then best := i;
       end;

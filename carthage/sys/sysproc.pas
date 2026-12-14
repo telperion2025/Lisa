@@ -774,6 +774,17 @@ begin
   if nd > MAXDSIZE then Exit(ENOMEM);
   osz := imagesize(p);
   nsz := p^.tsize + nd + p^.ssize;
+  { grow in place when the memory after the image is free: the stack
+    moves up, the data grows into where it was }
+  if rmallocat(coremap, p^.paddr + osz, nsz - osz) then
+  begin
+    bcopy(Pointer(p^.paddr + p^.tsize + p^.dsize), Pointer(p^.paddr + p^.tsize + nd), p^.ssize);
+    bzero(Pointer(p^.paddr + p^.tsize + p^.dsize), nd - p^.dsize);
+    p^.dsize := nd;
+    invalctx(p);
+    rv := 0;
+    Exit(0);
+  end;
   addr := procmalloc(nsz, p, nil);
   if addr = 0 then Exit(ENOMEM);
   bcopy(Pointer(p^.paddr), Pointer(addr), p^.tsize + p^.dsize);
@@ -819,7 +830,7 @@ begin
             SZOMB: kp.kp_stat := 3;
             SSTOP: kp.kp_stat := 4;
           end;
-          kp.kp_flag := q^.flag and SLOAD;
+          if (q^.flag and SLOAD) <> 0 then kp.kp_flag := 1 else kp.kp_flag := 0;
           if q^.ttyp <> nil then kp.kp_tty := q^.ttyp^.dev else kp.kp_tty := -1;
           kp.kp_size := imagesize(q);
           kp.kp_time := q^.utime + q^.stime;

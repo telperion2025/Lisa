@@ -607,7 +607,7 @@ var
   w: Word;
   c: Byte;
   canon: Boolean;
-  vmin, vtime: LongInt;
+  minchars, tenths: LongInt;
 begin
   done := 0;
   while True do
@@ -621,9 +621,9 @@ begin
       splx(s);
       Break;
     end;
-    vmin := tp^.t.c_cc[VMIN];
-    vtime := tp^.t.c_cc[VTIME];
-    if (not canon) and (vmin = 0) and (vtime = 0) then
+    minchars := tp^.t.c_cc[VMIN];
+    tenths := tp^.t.c_cc[VTIME];
+    if (not canon) and (minchars = 0) and (tenths = 0) then
     begin
       splx(s);
       Exit(0);
@@ -633,9 +633,9 @@ begin
       splx(s);
       Exit(EAGAIN);
     end;
-    if (not canon) and (vmin = 0) then
+    if (not canon) and (minchars = 0) then
     begin
-      Result := tsleep(tp, True, vtime * HZ div 10 + 1);
+      Result := tsleep(tp, True, tenths * HZ div 10 + 1);
       splx(s);
       if Result = EAGAIN then Exit(0);
     end

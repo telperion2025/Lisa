@@ -60,7 +60,7 @@ for src in carthage/cmd/*.pas; do
   n=$(basename $src .pas)
   $PC $PCFLAGS -Fu$B/rtl -Fucarthage/lib -Ficarthage/sys -Ficarthage/lib \
     -FU$B/cmd/o -FE$B/cmd/o $src 2>&1 | quiet
-  OBJ=$(sed -n '/^INPUT (/,/^)/p' $B/cmd/o/link*.res | grep '\.o$' | grep -v prt0.o)
+  OBJ=$(sed -n '/^INPUT (/,/^)/p' $B/cmd/o/link*.res | grep '\.o$' | grep -v prt0.o | awk '!seen[$0]++')
   rm -f $B/cmd/o/link*.res $B/cmd/o/ppas.sh
   ${X}ld -T carthage/rtl/user.ld --gc-sections -e _start -o $B/cmd/$n \
     $B/rtl/crt0.o $B/rtl/m68kmath.o $OBJ
@@ -68,4 +68,21 @@ done
 
 # the root disk
 fpc -O2 -Ficarthage/sys -FU$B/tools -FE$B/tools carthage/tools/mkroot.pas 2>&1 | quiet
-$B/tools/mkroot $B/boot/boot.bin $B/sys/kernel.bin carthage/proto $B/carthage.img
+# carthage/proto names the directories and files; every command not in
+# it goes in /bin (or /sbin for the system ones)
+cp carthage/proto $B/proto
+for f in $B/cmd/*; do
+  [ -f "$f" ] || continue
+  n=$(basename $f)
+  grep -q "build/carthage/cmd/$n\$" carthage/proto && continue
+  case $n in
+    init|getty|fsck|reboot) d=/sbin ;;
+    *) d=/bin ;;
+  esac
+  echo "f $d/$n 755 0 0 $f" >> $B/proto
+done
+cat >> $B/proto <<EOP
+h /sbin/halt /sbin/reboot
+h /sbin/poweroff /sbin/reboot
+EOP
+$B/tools/mkroot $B/boot/boot.bin $B/sys/kernel.bin $B/proto $B/carthage.img
