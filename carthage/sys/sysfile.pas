@@ -672,6 +672,8 @@ begin
   fp := getf(a[0]);
   if (fp = nil) or (fp^.ftype <> DTYPE_INODE) then Exit(EBADF);
   if not isdir(fp^.ip) then Exit(ENOTDIR);
+  Result := iaccess(fp^.ip, X_OK);
+  if Result <> 0 then Exit;
   iref(fp^.ip);
   if curproc^.cdir <> nil then iput(curproc^.cdir);
   curproc^.cdir := fp^.ip;
@@ -763,6 +765,9 @@ begin
   case a[1] of
     F_DUPFD:
       begin
+        { the kernel runs without range checks: a start outside the table
+          would reach past ofile }
+        if (LongInt(a[2]) < 0) or (LongInt(a[2]) >= NOFILE) then Exit(EINVAL);
         Result := fdalloc(a[2], fd);
         if Result <> 0 then Exit;
         curproc^.ofile[fd] := fp;

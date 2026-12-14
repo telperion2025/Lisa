@@ -22,7 +22,7 @@
 #   Clear key is ESCAPE (for vi), Apple is CONTROL. poweroff shuts down
 #   and turns the Lisa off; reboot starts again.
 #
-# check: headless, about 3 minutes a model (all three by default), each
+# check: headless, under a minute for all three models (the default), each
 #   on a fresh disk (build/carthage-check-MODEL.img). The first start-up
 #   logs in as root and runs uname, hello, a pipe, ls and df, writes a
 #   file, and powers off; the second starts up from the same disk, where
