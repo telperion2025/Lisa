@@ -241,4 +241,4 @@ copy list, because Stacks' units need larger placeholder files.
 - 808, 809: full code read-throughs. Only the code changed in this
   campaign was read through.
 - 816, 817: the release tag and announcement are Andrew's.
-- The interim pushes and green runs are ticked as they happen.
+- Green runs 2-6 passed (339 tests each); seven pushes tick seven interim-push steps (M3 5-8, M4 9-11). M4 12, M5 5-6 and M6 3-6 stay open.

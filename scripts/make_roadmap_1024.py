@@ -756,6 +756,8 @@ EVIDENCE = {
     "mnotes": "docs/research/hardware-notes.md section 10 (Q3, Q4, Q5 closed) and section 6a, docs/research/progress-log.md",
     "macxldisks": "tests/golden/macxl-400k-font-da-mover.session (Font/DA Mover from the 400K MacWorks System Disk), tests/golden/macxl-800k-mw-install.session (MW+Install from the 800K MacWorks Plus installer), Macintosh XL; docs/worklog/2026-12-14-sixty-loose-ends.md",
     "m6passes": "docs/running.md and README, docs/design-spec.md sections 7-8, docs/research/progress-log.md, docs/research/test-coverage.md, no compiler warnings or notes in lisarun and pyflakes-clean tests; cpubench 28M instructions/s and the machine at about 20x a real Lisa, so no optimisation pass was needed; docs/worklog/2026-12-14-sixty-loose-ends.md",
+    "greens": "make test green five times in a row on 2026-12-14 (339 passed, 491 subtests each), after the changes in docs/worklog/2026-12-14-sixty-loose-ends.md",
+    "pushes2": "seven pushes of claude/project-thread-q9c69x on 2026-12-14 (save states; golden sessions; line-rate video and hard disks; relocation, Mac XL disks and the ImageWriter; drive timing and Stacks; the worklog; the roadmap ticks), merged to main as one pull request",
     "sonywp": "pascal/tests/swaptest.pas (M8 disks: write protect: a protected Sony disk refuses writes and formats, is not saved; locked files go in write-protected)",
 }
 DONE = {
@@ -1184,6 +1186,9 @@ DONE = {
         "Perf: final optimization pass on MMU lookup if needed",
         "Style: final lint pass",
         "Review: test-suite coverage review"],
+    "greens": ["M6 regression: green run %d of the full suite" % i for i in range(2, 7)],
+    "pushes2": ["M3 checkpoint: interim push %d" % i for i in (5, 6, 7, 8)]
+             + ["M4 checkpoint: interim push %d" % i for i in (9, 10, 11)],
     "sonywp": ["Sony: media-write-protect handling"],
     "xenixserial": ["Xenix: second login on serial port B through a host pty",
                     "Xenix: printing to the ImageWriter"],

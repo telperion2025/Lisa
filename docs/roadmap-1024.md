@@ -19,7 +19,7 @@ milestone exist only in the sandbox.**
 - Theorised expansion cards (an accelerator and a colour graphics
   card) are planned after the 1024, in docs/roadmap-cards.md (M11).
 
-**Progress: 865 of 1024 steps done.**
+**Progress: 877 of 1024 steps done.**
 
 
 ## M0-closure (steps 1-16)
@@ -609,10 +609,10 @@ milestone exist only in the sandbox.**
 568. [x] M3 checkpoint: interim push 2
 569. [x] M3 checkpoint: interim push 3
 570. [x] M3 checkpoint: interim push 4
-571. [ ] M3 checkpoint: interim push 5
-572. [ ] M3 checkpoint: interim push 6
-573. [ ] M3 checkpoint: interim push 7
-574. [ ] M3 checkpoint: interim push 8
+571. [x] M3 checkpoint: interim push 5
+572. [x] M3 checkpoint: interim push 6
+573. [x] M3 checkpoint: interim push 7
+574. [x] M3 checkpoint: interim push 8
 
 ## M4 (steps 575-689)
 
@@ -727,9 +727,9 @@ milestone exist only in the sandbox.**
 683. [x] M4 checkpoint: interim push 6
 684. [x] M4 checkpoint: interim push 7
 685. [x] M4 checkpoint: interim push 8
-686. [ ] M4 checkpoint: interim push 9
-687. [ ] M4 checkpoint: interim push 10
-688. [ ] M4 checkpoint: interim push 11
+686. [x] M4 checkpoint: interim push 9
+687. [x] M4 checkpoint: interim push 10
+688. [x] M4 checkpoint: interim push 11
 689. [ ] M4 checkpoint: interim push 12
 
 ## M5 (steps 690-787)
@@ -866,11 +866,11 @@ milestone exist only in the sandbox.**
 816. [ ] Release: tag v0.1.0
 817. [ ] Release: announcement notes
 818. [x] M6 regression: green run 1 of the full suite
-819. [ ] M6 regression: green run 2 of the full suite
-820. [ ] M6 regression: green run 3 of the full suite
-821. [ ] M6 regression: green run 4 of the full suite
-822. [ ] M6 regression: green run 5 of the full suite
-823. [ ] M6 regression: green run 6 of the full suite
+819. [x] M6 regression: green run 2 of the full suite
+820. [x] M6 regression: green run 3 of the full suite
+821. [x] M6 regression: green run 4 of the full suite
+822. [x] M6 regression: green run 5 of the full suite
+823. [x] M6 regression: green run 6 of the full suite
 824. [x] M6 checkpoint: interim push 1
 825. [x] M6 checkpoint: interim push 2
 826. [ ] M6 checkpoint: interim push 3
@@ -1121,10 +1121,10 @@ milestone exist only in the sandbox.**
 | M1-MMU | 157 | 158 |
 | M1-wrap | 4 | 4 |
 | M2 | 87 | 87 |
-| M3 | 93 | 101 |
-| M4 | 108 | 115 |
+| M3 | 97 | 101 |
+| M4 | 111 | 115 |
 | M5 | 93 | 98 |
-| M6 | 28 | 42 |
+| M6 | 33 | 42 |
 | M7-Lisa2 | 16 | 16 |
 | M8-Settings | 18 | 18 |
 | M8-Disks | 16 | 16 |
@@ -1138,7 +1138,7 @@ milestone exist only in the sandbox.**
 | M10-BSD | 0 | 8 |
 | M10-wrap | 0 | 5 |
 | Process | 0 | 10 |
-| **Total** | **865** | **1024** |
+| **Total** | **877** | **1024** |
 
 ## Evidence for ticked steps
 
@@ -1231,4 +1231,6 @@ milestone exist only in the sandbox.**
 - Steps 496, 598, 709: docs/research/hardware-notes.md section 10 (Q3, Q4, Q5 closed) and section 6a, docs/research/progress-log.md
 - Step 890: tests/golden/macxl-400k-font-da-mover.session (Font/DA Mover from the 400K MacWorks System Disk), tests/golden/macxl-800k-mw-install.session (MW+Install from the 800K MacWorks Plus installer), Macintosh XL; docs/worklog/2026-12-14-sixty-loose-ends.md
 - Steps 802-807, 810: docs/running.md and README, docs/design-spec.md sections 7-8, docs/research/progress-log.md, docs/research/test-coverage.md, no compiler warnings or notes in lisarun and pyflakes-clean tests; cpubench 28M instructions/s and the machine at about 20x a real Lisa, so no optimisation pass was needed; docs/worklog/2026-12-14-sixty-loose-ends.md
+- Steps 819-823: make test green five times in a row on 2026-12-14 (339 passed, 491 subtests each), after the changes in docs/worklog/2026-12-14-sixty-loose-ends.md
+- Steps 571-574, 686-688: seven pushes of claude/project-thread-q9c69x on 2026-12-14 (save states; golden sessions; line-rate video and hard disks; relocation, Mac XL disks and the ImageWriter; drive timing and Stacks; the worklog; the roadmap ticks), merged to main as one pull request
 - Step 483: pascal/tests/swaptest.pas (M8 disks: write protect: a protected Sony disk refuses writes and formats, is not saved; locked files go in write-protected)
