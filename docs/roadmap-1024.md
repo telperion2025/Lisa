@@ -19,7 +19,7 @@ milestone exist only in the sandbox.**
 - Theorised expansion cards (an accelerator and a colour graphics
   card) are planned after the 1024, in docs/roadmap-cards.md (M11).
 
-**Progress: 839 of 1024 steps done.**
+**Progress: 861 of 1024 steps done.**
 
 
 ## M0-closure (steps 1-16)
@@ -986,31 +986,31 @@ milestone exist only in the sandbox.**
 
 ## M9-Carthage (steps 921-941)
 
-921. [ ] Carthage: design note docs/carthage.md (all-Pascal layout, swapping not paging, one MMU context per process, sources and their licences)
-922. [ ] Carthage: Free Pascal cross toolchain for the 68000 (m68k-embedded, -Cp68000) set up by make carthage-tools
-923. [ ] Carthage: boot block on the ProFile that the boot ROM loads, which loads the kernel
-924. [ ] Carthage: kernel sets up the MMU (SORG/SLIM for the kernel and a user context)
-925. [ ] Carthage: console driver prints text on the Lisa screen, with scrolling
-926. [ ] Carthage: keyboard driver through the COPS feeds a tty with line editing
-927. [ ] Carthage: clock interrupt drives a process table and scheduler
-928. [ ] Carthage: fork, exec, exit and wait, each process in its own MMU context
-929. [ ] Carthage: swapping whole processes to the hard disk when memory is full
-930. [ ] Carthage: ProFile and Widget block driver with a buffer cache
-931. [ ] Carthage: Berkeley fast file system on the hard disk; host tool builds the root disk image
-932. [ ] Carthage: Pascal runtime library (system and unix units over the system calls); init and the Pascal shell reach single-user
-933. [ ] Carthage: go multi-user and log in (getty, login, /etc/passwd)
-934. [ ] Carthage: ls, cat, cp, mv, rm, ed and vi written in Pascal
-935. [ ] Carthage: pipes, signals and job control in the Pascal shell
-936. [ ] Carthage: a Pascal hello world cross-compiled on the host runs on the Lisa
-937. [ ] Carthage: fsck is clean after shutdown and reboot
-938. [ ] Carthage: second login on serial port B through a host pty
-939. [ ] Carthage: runs on the Lisa 2/5, the Lisa 2/10 Widget and the Macintosh XL; lpr prints to the ImageWriter
-940. [ ] Carthage: lisarun --install carthage builds a bootable disk unattended; machine preset; regression boot-to-login script
-941. [ ] Checkpoint: commit+push+byte-verify after the first Carthage login, with a worklog and screenshots
+921. [x] Carthage: design note docs/carthage.md (all-Pascal layout, swapping not paging, one MMU context per process, sources and their licences)
+922. [x] Carthage: Free Pascal cross toolchain for the 68000 (m68k-embedded, -Cp68000) set up by make carthage-tools
+923. [x] Carthage: boot block on the ProFile that the boot ROM loads, which loads the kernel
+924. [x] Carthage: kernel sets up the MMU (SORG/SLIM for the kernel and a user context)
+925. [x] Carthage: console driver prints text on the Lisa screen, with scrolling
+926. [x] Carthage: keyboard driver through the COPS feeds a tty with line editing
+927. [x] Carthage: clock interrupt drives a process table and scheduler
+928. [x] Carthage: fork, exec, exit and wait, each process in its own MMU context
+929. [x] Carthage: swapping whole processes to the hard disk when memory is full
+930. [x] Carthage: ProFile and Widget block driver with a buffer cache
+931. [x] Carthage: Berkeley fast file system on the hard disk; host tool builds the root disk image
+932. [x] Carthage: Pascal runtime library (system and unix units over the system calls); init and the Pascal shell reach single-user
+933. [x] Carthage: go multi-user and log in (getty, login, /etc/passwd)
+934. [x] Carthage: ls, cat, cp, mv, rm, ed and vi written in Pascal
+935. [x] Carthage: pipes, signals and job control in the Pascal shell
+936. [x] Carthage: a Pascal hello world cross-compiled on the host runs on the Lisa
+937. [x] Carthage: fsck is clean after shutdown and reboot
+938. [x] Carthage: second login on serial port B through a host pty
+939. [x] Carthage: runs on the Lisa 2/5, the Lisa 2/10 Widget and the Macintosh XL; lpr prints to the ImageWriter
+940. [x] Carthage: lisarun --install carthage builds a bootable disk unattended; machine preset; regression boot-to-login script
+941. [x] Checkpoint: commit+push+byte-verify after the first Carthage login, with a worklog and screenshots
 
 ## M9-wrap (steps 942-943)
 
-942. [ ] Unix: README section on running Xenix and Carthage
+942. [x] Unix: README section on running Xenix and Carthage
 943. [ ] Unix: both systems share the hard disk and serial code with Office System (no Unix-only hacks)
 
 ## M10-MacApp (steps 944-978)
@@ -1130,15 +1130,15 @@ milestone exist only in the sandbox.**
 | M8-Disks | 16 | 16 |
 | M8-RealWorld | 0 | 20 |
 | M9-Xenix | 21 | 21 |
-| M9-Carthage | 0 | 21 |
-| M9-wrap | 0 | 2 |
+| M9-Carthage | 21 | 21 |
+| M9-wrap | 1 | 2 |
 | M10-MacApp | 0 | 35 |
 | M10-Linux | 0 | 11 |
 | M10-Windows | 0 | 12 |
 | M10-BSD | 0 | 8 |
 | M10-wrap | 0 | 5 |
 | Process | 0 | 10 |
-| **Total** | **839** | **1024** |
+| **Total** | **861** | **1024** |
 
 ## Evidence for ticked steps
 
@@ -1209,6 +1209,8 @@ milestone exist only in the sandbox.**
 - Steps 216-217: tests/test_m1_asm_crosscheck.py TestWholeOpcodeSpaceRoundTrip (every opcode word $0000-$FFFF the disassembler decodes and Asm68k('68000') accepts, 45,831, reassembles to the same bytes; the assembler gained d16(PC), the one 68000 mode it lacked), docs/worklog/2026-12-12-m1-asm-bcd-review.md
 - Steps 426, 818: docs/worklog/2026-12-13-loose-ends.md
 - Steps 913, 915: scripts/xenix.sh serial: getty on tty0b in /etc/ttys, root logs in over lisarun --port-b pty: with scripts/serial-login.py; /dev/lp and /dev/slp on tty0a, lpr prints banner and listings to the ImageWriter (text drawn by imagewriter.pas); docs/worklog/2026-12-13-xenix-serial-printer.md
+- Steps 921-941: carthage/ (boot block, kernel, runtime library, cunix/cpwd/cregex, 42 commands, mkroot), scripts/carthage-tools.sh and carthage-build.sh (make carthage-tools, make carthage), lisarun --install carthage with the HD.settings preset, scripts/carthage.sh check (make carthage-check: boot to login, commands, poweroff, clean fsck after restart on the 2/5, 2/10 and Macintosh XL) and serial (login on port B through lisarun --port-b exec:, a pty), lpr through --printer; docs/carthage.md, docs/worklog/2026-12-14-carthage.md with screenshots
+- Step 942: README.md: the Unix section, Xenix (scripts/xenix.sh) and Carthage (scripts/carthage.sh, lisarun --install carthage)
 - Steps 5, 15-16: docs/research/hardware-notes.md (section 7a: the OS boot unit's hardware touches from LDEQU/LDASM/starasm/STARTUP; section 8 slots; Q1-Q8 closed or reassigned), docs/worklog/2026-12-13-loose-ends.md
 - Steps 13, 424: LisaEm built locally (arcanebyte lisaem, plus a --with-tracelog build) and scripts/lisaem-diff.py: ROM H POST, 5,654,364 instructions matched, 36 divergences all explained (power-on MMU warm-start path, polling-loop counts); docs/worklog/2026-12-13-loose-ends.md
 - Steps 401, 417: pascal/src/floppyctl.pas LoadIoRom (size, reset vector, shared-RAM table, Twiggy/Sony id), cpu6504.pas RomImage, machine.pas LoadRomPair size checks and BootRomSum, pascal/tests/fdctest.pas IoRomTests

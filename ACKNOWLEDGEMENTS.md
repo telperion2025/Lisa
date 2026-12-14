@@ -82,6 +82,22 @@ font in `pascal/src/font8x8.inc`, taken from Daniel Hepper's
 domain; it comes from Marcel Sondaar's `font8_8.asm` and IBM's public
 domain VGA fonts.
 
+### Free Pascal run-time library (Carthage)
+
+Carthage's `system` unit (`carthage/rtl/system.pp`) is Free Pascal 3.2.2's
+system unit for embedded targets (`rtl/embedded/system.pp`), changed for
+Carthage (the changes are marked "Carthage"), and `rtldefs.inc`,
+`sysosh.inc` and `systhrd.inc` beside it are Free Pascal's embedded
+target files. They keep their Free Pascal copyright notices and stay
+under the Free Pascal run-time library licence: the GNU Library General
+Public License with the static linking exception, in
+`carthage/rtl/COPYING.FPC`, which lets Carthage's programs link them
+whatever the programs' own licence. The rest of Carthage (kernel, boot
+block, runtime additions, shell and commands) is written here under this
+repository's MIT licence. The Free Pascal compiler itself is fetched and
+built on the host by `scripts/carthage-tools.sh` and is not in the
+repository.
+
 ## Documentation and preservation
 
 - **Apple Computer**, for the Lisa hardware manuals, the boot ROM source

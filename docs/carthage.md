@@ -1,12 +1,44 @@
-# Carthage: a Pascal Unix for the Lisa (draft)
+# Carthage: a Pascal Unix for the Lisa
 
 Carthage is a Unix written in Pascal: a PUNIX, and Carthage was the Punic
 city.
 
-Status: draft design, roadmap M9-Carthage (steps 921-941). Nothing is built
-yet. This replaces the UniPlus milestone: no complete Lisa UniPlus floppy set
-is available, and a Unix of our own can be kept, changed and shipped with the
-emulator, which UniSoft's could not.
+Status: Carthage 0.1 boots multi-user on the Lisa 2/5, the Lisa 2/10 and the
+Macintosh XL, with logins on the console and serial port B (roadmap
+M9-Carthage, steps 921-941; the worklog is
+docs/worklog/2026-12-14-carthage.md). It replaces the UniPlus milestone: no
+complete Lisa UniPlus floppy set is available, and a Unix of our own can be
+kept, changed and shipped with the emulator, which UniSoft's could not.
+
+## Running it
+
+    make carthage-tools                  # once: the 68000 cross compiler
+    scripts/carthage.sh install          # make carthage, then a fresh disk
+    scripts/carthage.sh start            # a window; log in as root or lisa
+
+`install` and `start` take a model, `2/5` (a 5 MB ProFile, the default),
+`2/10` (the internal Widget) or `macxl`. `lisarun --install carthage --hd FILE`
+writes the disk on its own (sized for the model's drive) and the machine
+preset `FILE.settings` beside it. `make carthage-check` (or
+`scripts/carthage.sh check`) is the regression test: on each model it boots,
+logs in, runs a few commands, powers off, boots again and checks that the
+file system was left clean. `scripts/carthage.sh serial` logs in on port B.
+In the window the Clear key is ESCAPE (for vi) and Apple is CONTROL;
+`poweroff` shuts down and turns the Lisa off.
+
+The commands: `cat chmod clear cp date df echo ed env false grep head hello
+hostname kill ln login lpr ls mkdir more mv passwd ps pwd rm rmdir sh sleep
+stty sync tail tee touch true uname vi wc` in /bin, and `fsck getty init
+reboot` (with `halt` and `poweroff`) in /sbin. `sh` is a Bourne-style
+shell with pipes, redirection, `if`/`while`/`for`, command substitution,
+globbing and job control (^Z, `jobs`, `fg`, `bg`). `lpr` prints on the
+ImageWriter on port A (`lisarun --printer FILE.pdf`).
+
+Limits in 0.1: 20 processes, 64 open files, 28 disk buffers; a process's
+text, data and stack are one block of physical memory (about 250 KB at most
+on a 1 MB Lisa), so text is not shared; the clock reads the COPS and is
+taken as UTC; there is no networking, no C compiler and no native Pascal
+compiler.
 
 ## What it is
 
@@ -39,9 +71,10 @@ V7 and 2.11BSD, with the 4.4BSD system call interface and commands.
 - **Contexts.** The MMU holds four sets of segment registers. Context 0 is the
   kernel; contexts 1-3 hold the three most recently run processes, and a switch
   to any other process reloads a context's registers. A process gets text,
-  data and stack segments; text is read-only and shared between processes
-  running the same program.
-- **Devices.** Console on the 720x364 screen (a fixed-width font, 90x40 text),
+  data and stack segments in one block of physical memory; text is
+  read-only (sharing it between processes is for later).
+- **Devices.** Console on the 720x364 screen (a fixed-width font, 90x40 text;
+  76x47 on the Macintosh XL's 608x431, found from the boot ROM's version),
   keyboard and mouse through the COPS, clock from the COPS and the VIA timers,
   ProFile and Widget through the parallel port, serial A and B on the Z8530,
   and the ImageWriter on a serial port. All of these already work in lisarun
@@ -50,31 +83,47 @@ V7 and 2.11BSD, with the 4.4BSD system call interface and commands.
 ## Layout
 
 Everything is built by Free Pascal on the host, cross-compiling for the
-`m68k-embedded` target with `-Cp68000`.
+`m68k-embedded` target with `-Cp68000` (`scripts/carthage-tools.sh` builds
+the compiler; `scripts/carthage-build.sh`, run by `make carthage`, builds
+the rest into `build/carthage/`).
 
-- `carthage/sys/`: the kernel, plus a little 68000 assembly for traps, context
-  switch and the boot block. Units follow the classic kernel split: `proc`,
-  `sched`, `swap`, `trap`, `sysent`, `bio`, `ffs`, `tty`, and one unit per
-  device driver.
-- `carthage/boot/`: the ProFile boot block and second-stage loader.
-- `carthage/rtl/`: the Carthage runtime library, a Free Pascal `system` unit
-  and a `unix` unit for this target, so ordinary Free Pascal programs
-  (`WriteLn`, files, the heap, `ParamStr`) build for Carthage unchanged. It
-  takes the place of libc.
-- `carthage/bin/`, `carthage/usr.bin/`, `carthage/sbin/`: `init`, `getty`,
-  `login`, the shell (`psh`, with pipes, redirection and job control) and the
-  commands, each a Pascal program.
-- `scripts/carthage-mkroot`: builds a Berkeley fast file system root disk
-  image on the host, so no install floppies are needed.
+- `carthage/boot/boot.s`: the boot block. The boot ROM loads it from block 0
+  of the ProFile or Widget; it reads the disk label at offset $1E0 and loads
+  the kernel from the blocks after it to $30000.
+- `carthage/sys/`: the kernel. `locore.s` (traps, interrupts, context
+  switch, copying), `machdep` (MMU, COPS, VIA), `kern` (processes, memory
+  and swap maps, the scheduler and swapping), `traps` (exceptions, the
+  clock, system call dispatch), `sysent` and `sysent.inc` (the 4.4BSD
+  system call numbers and constants, shared with the runtime library),
+  `sysproc` and `sysfile` (the calls), `bio` (the buffer cache), `hd` (the
+  ProFile and Widget driver, ProFile commands on both), `ffs` and `fs.inc`
+  (the Berkeley fast file system, 1 KB blocks), `file_` (open files and
+  pipes), `tty` (terminals with termios, process groups and job control;
+  serial output driven by the Z8530's transmit interrupt), `cons` (the
+  screen and keyboard), `dev` (the device switch: console, ttya, ttyb,
+  mem/null/zero, rhd0, tty, lp).
+- `carthage/rtl/`: the runtime library: Free Pascal's embedded `system`
+  unit changed for Carthage (the heap over `break`, files over the system
+  calls, `ParamStr` from exec's stack), `crt0.s` and `m68kmath.s` (32-bit
+  multiply and divide with MULU and DIVU, in place of the RTL's bit-at-a-
+  time ones).
+- `carthage/lib/`: `cunix` (the system calls and the C library's share of
+  helpers, written in Pascal), `cpwd` (passwd and group files, password
+  hashes), `cregex` (ed-style regular expressions).
+- `carthage/cmd/`: each command one Pascal program.
+- `carthage/etc/` and `carthage/proto`: the root file system's
+  configuration files and the list of what goes where.
+- `carthage/tools/mkroot.pas`: a host program that builds the root disk
+  image (boot block, label, kernel, file system, swap area) from the proto
+  list, converting each ELF program to Carthage's a.out format.
 - `lisarun --install carthage`: writes that image to a ProFile or Widget file.
-
-The system call interface is the 4.4BSD one (numbers, argument layout and
-`errno` values), declared once in `carthage/sys/sysent.pas` and shared by the
-kernel and the runtime library.
 
 ## Sources and licences
 
-- All code is written here, in Pascal, under this repository's licence.
+- All code is written here, in Pascal (and a little 68000 assembly), under
+  this repository's licence, except the Free Pascal run-time library files
+  in `carthage/rtl/`, which keep their LGPL-with-linking-exception licence
+  (`carthage/rtl/COPYING.FPC`, ACKNOWLEDGEMENTS.md).
 - 4.4BSD-Lite2 (BSD-licensed) is the reference for what each command and
   system call does: its manual pages, options and output formats. Where a
   routine is translated from it rather than written fresh, the file keeps the
