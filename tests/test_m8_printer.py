@@ -105,6 +105,20 @@ class TestImageWriterPages(unittest.TestCase):
                     continue
                 self.assertEqual(len(zlib.decompress(body)), (ref.W + 7) // 8 * ref.H)
 
+    def assert_pascal_matches(self, ref, data):
+        """Renders data with both renderers; returns the Python pages."""
+        want = ref.render(data)
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, 'job.iw')
+            open(src, 'wb').write(data)
+            subprocess.run([IWTEST, src, os.path.join(d, 'page')],
+                           capture_output=True, text=True, check=True)
+            for n, page in enumerate(want, 1):
+                got = read_png_bits(os.path.join(d, 'page-%d.png' % n))
+                for y in range(ref.H):
+                    self.assertEqual(got[y], bytes(page[y]), 'page %d row %d' % (n, y))
+        return want
+
     def test_text_lines_match_reference(self):
         # As Xenix's lpr sends a listing: plain text, CR LF, then a pitch
         # change and more text, then a form feed.
@@ -112,18 +126,45 @@ class TestImageWriterPages(unittest.TestCase):
         data = (b'Printed from Xenix on the Lisa\r\n'
                 b'  ~!@#$%^&*()_+{}|:"<>? 0123456789\r\n'
                 b'\x1bN10 characters an inch\r\n\x0c')
-        want = ref.render(data)
+        want = self.assert_pascal_matches(ref, data)
         self.assertEqual(len(want), 1)
-        # The first line has ink in its first cell row band only.
-        self.assertTrue(any(any(want[0][y]) for y in range(0, 24)))
-        with tempfile.TemporaryDirectory() as d:
-            src = os.path.join(d, 'job.iw')
-            open(src, 'wb').write(data)
-            subprocess.run([IWTEST, src, os.path.join(d, 'page')],
-                           capture_output=True, text=True, check=True)
-            got = read_png_bits(os.path.join(d, 'page-1.png'))
-            for y in range(ref.H):
-                self.assertEqual(got[y], bytes(want[0][y]), 'row %d' % y)
+        page = want[0]
+
+        def band(top):          # a line's ink: rows top .. top+23
+            return [page[y] for y in range(top, top + 24)]
+
+        # Each line's glyphs (ten rows, 1/72 inch apart) stay in the first
+        # 20 of its 24 dot rows, so no line runs into the next.
+        for top in (0, 24, 48):
+            rows = band(top)
+            self.assertTrue(any(any(r) for r in rows[:20]), top)
+            self.assertFalse(any(any(r) for r in rows[20:]), top)
+
+        def right(top):         # the rightmost inked column of a line
+            return max(x for r in band(top) for x in range(ref.W) if r[x])
+
+        # 30 characters at 12 an inch (13.3 dots of 1/160 inch each) on
+        # the first line; 21 at 10 an inch (16 dots each) after ESC N.
+        self.assertLessEqual(right(0), 30 * 160 / 12)
+        self.assertGreater(right(0), 29 * 160 / 12)
+        self.assertLessEqual(right(48), 21 * 16)
+        self.assertGreater(right(48), 20 * 16)
+
+    def test_repeat_draws_the_character(self):
+        # ESC R nnn c prints c nnn times, the same as sending it nnn times.
+        ref = load_reference()
+        got = self.assert_pascal_matches(ref, b'>\x1bR005X<\r\n')
+        self.assertEqual(got, ref.render(b'>XXXXX<\r\n'))
+        # A non-printing c draws nothing but still moves past the code.
+        self.assertEqual(ref.render(b'\x1bR005\x01A\r\n'), ref.render(b'A\r\n'))
+
+    def test_reset_restores_power_on_settings(self):
+        # After ESC c, text is back at 12 characters an inch with 1/6 inch
+        # line feeds and no margin, as if the codes before it never came.
+        ref = load_reference()
+        data = b'\x1bP\x1bT40\x1bL020\x1br\x1bcCD\r\nEF\r\n'
+        got = self.assert_pascal_matches(ref, data)
+        self.assertEqual(got, ref.render(b'CD\r\nEF\r\n'))
 
 
 if __name__ == '__main__':

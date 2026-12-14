@@ -321,11 +321,14 @@ case "$MODE" in
     python3 -I scripts/serial-login.py "$LINK" root 'uname -a; tty; who' 600 \
       > build/xenix-serial.log 2>&1 &
     pid=$!
+    # If lisarun fails, set -e ends the script here: stop the login too.
+    trap 'kill "$pid" 2>/dev/null || true' EXIT
     XARGS=(--port-b "pty:$LINK" --printer build/xenix-print.pdf)
     DISK= run build/xenix-serial2.input 2000000000 build/xenix-serial-hd.img build/xenix-serial-usr.img \
       | tee build/xenix-serial-run.log
     XARGS=()
     wait "$pid" || true
+    trap - EXIT
     png build/xenix-serial-setup.pbm build/xenix-serial-who.pbm
     cat build/xenix-serial.log
     grep -q '^/dev/tty0b' build/xenix-serial.log ||

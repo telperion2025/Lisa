@@ -14,7 +14,8 @@ ESC g nnn (nnn x 8 bytes), ESC V nnnn b (byte b, nnnn times), ESC F nnnn
 (head to dot nnnn), ESC T nn (line feed of nn/144 inch), ESC f / ESC r
 (feed forwards / backwards), the pitch codes ESC n N E e q Q p P (72, 80,
 96, 107, 120, 136, 144 and 160 dots an inch), ESC L nnn (left margin),
-LF, CR and FF. A graphics byte is one column of eight dots, the low bit
+ESC R nnn c (character c, nnn times), ESC c (reset: pitch, line feed,
+margin and direction back to their power-on settings), LF, CR and FF. A graphics byte is one column of eight dots, the low bit
 at the top, the dots 1/72 inch apart. A printable character (32-126, as
 Xenix's lpr sends) is drawn from scripts/xenix-font.txt, ten rows 1/72
 inch apart in a cell eight dots wide at the pitch set, or 96 dots an inch
@@ -149,8 +150,16 @@ def render(data):
                 lf = num(i, 2); i += 2
             elif k == b'L':
                 margin = num(i, 3) * 160 / dpi; i += 3
-            elif k == b'R':
-                i += 4                                  # repeat a character
+            elif k == b'R':                             # ESC R nnn c: c, nnn times
+                n = num(i, 3)
+                b = data[i + 3] if i + 3 < len(data) else 0
+                i += 4
+                if 32 <= b <= 126:
+                    for _ in range(n):
+                        character(b)
+            elif k == b'c':                             # reset: the power-on settings
+                dpi, pitch_set, lf = 160, False, 24
+                margin, x, forward = 0.0, 0.0, True
             elif k in (b'Z', b'D'):
                 i += 2                                  # option switches
             elif k == b'f':
@@ -160,7 +169,7 @@ def render(data):
             elif k in PITCH:
                 dpi = PITCH[k]
                 pitch_set = True
-            # Others (ESC c reset, < > direction, " Y o and so on) draw nothing.
+            # Others (< > direction, " Y o and so on) draw nothing.
             continue
         if c == 10:
             y += lf if forward else -lf
