@@ -918,6 +918,22 @@ begin
     else WriteLn(StdErr, 'lisarun: I/O ROM ', ioRomFile, ': ', ioRomMsg, '; using the built-in tables');
   end;
   M.SaveFloppies := (useWindow or Cfg.Given('save-floppies')) and (Cfg['save-floppies'] = 'on');
+  { The built-in default floppy is the Workshop's disk 1 in a bitsavers
+    mirror under the home folder; where there is none, the drive is left
+    empty (the boot ROM shows its start-up screen). A disk that was asked
+    for and is missing is an error, not a crash. }
+  if (disk <> '') and not FileExists(disk) then
+    if diskGiven then
+    begin
+      WriteLn(StdErr, 'lisarun: no such floppy image: ', disk);
+      Halt(2);
+    end
+    else disk := '';
+  if (disk2 <> '') and not FileExists(disk2) then
+  begin
+    WriteLn(StdErr, 'lisarun: no such floppy image: ', disk2);
+    Halt(2);
+  end;
   if disk <> '' then M.InsertDisk(disk);
   if disk2 <> '' then M.InsertDisk(disk2, 1);
   { The floppy stubs stand in for the controller; with it they are not
