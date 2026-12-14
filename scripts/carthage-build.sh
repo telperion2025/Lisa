@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # carthage-build.sh - builds Carthage: the boot block, the kernel, the
 # runtime library, the commands, and the root disk image
 # build/carthage/carthage.img (a 5 MB ProFile image for lisarun --hd).
@@ -6,7 +6,7 @@
 # Free Pascal for the mkroot tool.
 #
 # Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
-set -e
+set -eo pipefail
 cd "$(dirname "$0")/.."
 TOOLS=build/carthage-tools
 T=$TOOLS/fpc/lib/fpc/3.2.2

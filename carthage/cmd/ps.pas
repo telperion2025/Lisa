@@ -28,8 +28,8 @@ begin
     case kp[i].kp_tty of
       -1: tty := '? ';
       0: tty := 'co';
-      $100: tty := 'a ';
-      $101: tty := 'b ';
+      1: tty := 'a ';
+      2: tty := 'b ';
     else tty := '??';
     end;
     t := kp[i].kp_time div 60;

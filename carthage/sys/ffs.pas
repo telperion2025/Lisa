@@ -58,6 +58,9 @@ function isdir(ip: PInode): Boolean; inline;
 function dtypeof(mode: Word): Byte;
 procedure itouch(ip: PInode; flags: LongInt);
 
+var
+  fswasclean: Boolean;     { the root was clean when mounted }
+
 implementation
 
 uses machdep, cons;
@@ -108,8 +111,9 @@ begin
   Move(bp^.data, sb, SizeOf(sb));
   brelse(bp);
   if sb.fs_magic <> FS_MAGIC then Exit(EINVAL);
-  if sb.fs_clean = 0 then
-    kputs('warning: the root file system was not unmounted cleanly; run fsck'#10);
+  fswasclean := sb.fs_clean <> 0;
+  if not fswasclean then
+    kputs('warning: the root file system was not unmounted cleanly'#10);
   for i := 0 to NINODE - 1 do inodes[i].count := 0;
   sb.fs_clean := 0;
   sb.fs_time := curtime;

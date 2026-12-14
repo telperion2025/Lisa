@@ -791,17 +791,22 @@ begin
 end;
 
 function sc_getfsstat(var a: TSysArgs; var rv: LongInt): LongInt;
-var info: array[0..5] of LongInt;
+var info: array[0..7] of LongInt; n: LongWord;
 begin
   { Carthage's own: total blocks, free blocks, total inodes, free
-    inodes, block size, directories }
+    inodes, block size, directories, 1 if it was clean when mounted,
+    the time it was mounted }
   info[0] := sb.fs_size;
   info[1] := sb.fs_nbfree;
   info[2] := sb.fs_ncg * sb.fs_ipg;
   info[3] := sb.fs_nifree;
   info[4] := BSIZE;
   info[5] := sb.fs_ndir;
-  if a[0] <> 0 then Result := copyout(@info, a[0], SizeOf(info)) else Result := 0;
+  if fswasclean then info[6] := 1 else info[6] := 0;
+  info[7] := sb.fs_time;
+  n := a[1];
+  if (n = 0) or (n > SizeOf(info)) then n := SizeOf(info);
+  if a[0] <> 0 then Result := copyout(@info, a[0], n) else Result := 0;
   rv := 1;
 end;
 

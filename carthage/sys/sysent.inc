@@ -90,7 +90,7 @@ const
   DT_REG = 8; DT_LNK = 10;
 
   { reboot }
-  RB_AUTOBOOT = 0; RB_HALT = 8; RB_POWEROFF = $4000;
+  RB_AUTOBOOT = 0; RB_NOSYNC = 4; RB_HALT = 8; RB_POWEROFF = $4000;
 
   { ioctls (sys/ttycom.h) }
   TIOCGETA = $402C7413; TIOCSETA = $802C7414; TIOCSETAW = $802C7415;

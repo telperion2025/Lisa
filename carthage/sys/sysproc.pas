@@ -728,7 +728,9 @@ end;
 procedure shutdown(how: LongInt);
 var i: LongInt;
 begin
-  fssync(True);
+  { RB_NOSYNC: fsck has fixed the disk under the kernel, whose copies
+    in memory are now wrong and must not be written back }
+  if (how and RB_NOSYNC) = 0 then fssync(True);
   for i := 0 to 100000 do ;
   if (how and RB_POWEROFF) <> 0 then
   begin

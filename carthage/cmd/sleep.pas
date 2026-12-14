@@ -3,8 +3,10 @@
 program sleep_;
 {$mode objfpc}{$H-}
 uses cunix;
-var n: LongInt;
+var n, t: LongInt;
 begin
   if not atoi(ParamStr(1), n) then begin errputs('usage: sleep seconds' + #10); Halt(1); end;
-  sleepsec(n);
+  { a stop and continue cuts a sleep short: sleep again for the rest }
+  t := unixtime + n;
+  while unixtime < t do sleepsec(t - unixtime);
 end.

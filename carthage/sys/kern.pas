@@ -143,6 +143,10 @@ type
     column: LongInt;
     stopped: Boolean;         { ^S }
     unit_: LongInt;           { serial channel }
+    { serial output, sent a character per transmit interrupt }
+    outq: array[0..255] of Char;
+    outhead, outcount: LongInt;
+    busy: Boolean;            { the transmitter is sending }
   end;
 
   TRmapEnt = record size, addr: LongWord; end;

@@ -113,9 +113,45 @@ begin
   pokeb(data, Ord(c));
 end;
 
+{ serial output goes through a queue the transmit interrupt empties, so
+  a slow line (or no cable) holds up only the process writing to it.
+  From an interrupt (echo) a full queue drops the character. }
 procedure serialoutput(tp: PTty; c: Char);
+var s: Word; data, ctl: LongWord;
 begin
-  sccputc(tp^.unit_, c);
+  if tp^.unit_ = 0 then begin ctl := SCC_ACTL; data := SCC_ADATA; end
+  else begin ctl := SCC_BCTL; data := SCC_BDATA; end;
+  s := spltty;
+  if not tp^.busy and ((peekb(ctl) and 4) <> 0) then
+  begin
+    tp^.busy := True;
+    pokeb(data, Ord(c));
+  end
+  else if tp^.outcount < Length(tp^.outq) then
+  begin
+    tp^.outq[(tp^.outhead + tp^.outcount) mod Length(tp^.outq)] := c;
+    Inc(tp^.outcount);
+  end;
+  splx(s);
+end;
+
+{ the transmitter of tp is empty: send the next character }
+procedure sccstart(tp: PTty; ctl, data: LongWord);
+begin
+  if tp^.outcount > 0 then
+  begin
+    pokeb(data, Ord(tp^.outq[tp^.outhead]));
+    tp^.outhead := (tp^.outhead + 1) mod Length(tp^.outq);
+    Dec(tp^.outcount);
+    tp^.busy := True;
+    if tp^.outcount = Length(tp^.outq) div 4 then wakeup(@tp^.outcount);
+  end
+  else
+  begin
+    pokeb(ctl, $28);          { reset the transmit interrupt pending }
+    tp^.busy := False;
+    wakeup(@tp^.outcount);
+  end;
 end;
 
 procedure ttyoutput(tp: PTty; c: Char);
@@ -478,7 +514,7 @@ begin
   sccw(ctl, 3, $C1);          { receiver on }
   sccw(ctl, 5, $EA);          { transmitter on }
   sccw(ctl, 15, 0);
-  sccw(ctl, 1, $10);          { receive interrupts on every character }
+  sccw(ctl, 1, $12);          { interrupts on every character received, and transmitter empty }
 end;
 
 procedure sccinit;
@@ -491,8 +527,18 @@ begin
 end;
 
 procedure sccintr;
-var n: LongInt;
+var n: LongInt; rr3: Byte;
 begin
+  { RR3, on channel A: which interrupts are pending }
+  pokeb(SCC_ACTL, 3);
+  rr3 := peekb(SCC_ACTL);
+  if (rr3 and $02) <> 0 then sccstart(@ttys[TTY_B], SCC_BCTL, SCC_BDATA);
+  if (rr3 and $10) <> 0 then sccstart(@ttys[TTY_A], SCC_ACTL, SCC_ADATA);
+  if (rr3 and $09) <> 0 then
+  begin
+    pokeb(SCC_BCTL, $10);     { reset external/status interrupts }
+    pokeb(SCC_ACTL, $10);
+  end;
   n := 0;
   while ((peekb(SCC_BCTL) and 1) <> 0) and (n < 32) do
   begin
@@ -700,7 +746,28 @@ begin
     if (tp = @ttys[TTY_CONSOLE]) and ((tp^.t.c_oflag and OPOST) = 0) then
       cnwrite(@buf, cnt)
     else
-      for i := 0 to cnt - 1 do ttyoutput(tp, buf[i]);
+      for i := 0 to cnt - 1 do
+      begin
+        { a serial line: wait while its queue is nearly full (a newline
+          may become two characters) }
+        while (tp <> @ttys[TTY_CONSOLE]) and (tp^.outcount >= Length(tp^.outq) - 2) do
+        begin
+          Result := tsleep(@tp^.outcount, True, HZ);
+          if (Result <> 0) and (Result <> EAGAIN) then
+          begin
+            Inc(done, i);
+            Exit;
+          end;
+          { no transmit interrupt for a second: the line is dead; drop
+            what is queued rather than hang }
+          if (Result = EAGAIN) and (tp^.outcount >= Length(tp^.outq) - 2) then
+          begin
+            tp^.outcount := 0;
+            tp^.busy := False;
+          end;
+        end;
+        ttyoutput(tp, buf[i]);
+      end;
     Inc(ua, cnt);
     Inc(done, cnt);
     Dec(n, cnt);
