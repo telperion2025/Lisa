@@ -155,7 +155,8 @@ begin
         if cnt > SizeOf(buf) then cnt := SizeOf(buf);
         Result := copyin(ua + LongWord(done), @buf, cnt);
         if Result <> 0 then Exit;
-        for i := 0 to cnt - 1 do sccputc(0, buf[i]);
+        for i := 0 to cnt - 1 do
+          if not sccsend(0, buf[i]) then Exit(EIO);
         Inc(done, cnt);
       end;
   else

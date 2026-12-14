@@ -74,8 +74,10 @@ begin
     for i := 0 to 7 do
       glyph[c, i] := rev8(FONT8X8[c, i]);
   screenbase := peekl(PROM_SCREEN);
-  { ROM 3A (the Mac XL Screen Kit) has version $3A.. at $FE3FFC [S] }
-  macxl := (peekw(PROM_VERSION) shr 8) = $3A;
+  { The ROM's version word at $FE3FFC is $02 and a letter on a Lisa 2
+    ($0248 for H) and $0341 for 3A, the Mac XL Screen Kit's ROM [C, the
+    ROM images in images/roms/lisa] }
+  macxl := (peekw(PROM_VERSION) shr 8) = 3;
   if macxl then
   begin
     stride := 76; height := 431;

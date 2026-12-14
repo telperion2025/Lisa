@@ -53,6 +53,9 @@ procedure copscmd(c: Byte);
 procedure ttyoutput(tp: PTty; c: Char);
 procedure readcopsclock;
 procedure sccputc(ch: LongInt; c: Char);
+{ sends c on channel ch (0 = A) when the transmitter is free; False if
+  it stays busy (no printer, or one that is off line) }
+function sccsend(ch: LongInt; c: Char): Boolean;
 
 implementation
 
@@ -98,6 +101,11 @@ begin
 end;
 
 procedure sccputc(ch: LongInt; c: Char);
+begin
+  sccsend(ch, c);
+end;
+
+function sccsend(ch: LongInt; c: Char): Boolean;
 var ctl, data: LongWord; n: LongInt;
 begin
   if ch = 0 then
@@ -110,7 +118,8 @@ begin
   end;
   n := 0;
   while ((peekb(ctl) and 4) = 0) and (n < 100000) do Inc(n);
-  pokeb(data, Ord(c));
+  Result := (peekb(ctl) and 4) <> 0;
+  if Result then pokeb(data, Ord(c));
 end;
 
 { serial output goes through a queue the transmit interrupt empties, so
