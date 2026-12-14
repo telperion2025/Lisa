@@ -1,0 +1,20 @@
+# proto - what goes on Carthage's root disk (carthage/tools/mkroot.pas).
+# Paths on the host are from the top of the repository.
+d /           755 0 0
+d /bin        755 0 0
+d /dev        755 0 0
+d /etc        755 0 0
+d /sbin       755 0 0
+d /tmp        1777 0 0
+c /dev/console 622 0 0 0 0
+c /dev/ttya   622 0 0 1 0
+c /dev/ttyb   622 0 0 1 1
+c /dev/mem    640 0 0 2 0
+c /dev/null   666 0 0 2 2
+c /dev/zero   666 0 0 2 3
+c /dev/rhd0   640 0 0 3 0
+c /dev/tty    666 0 0 4 0
+c /dev/lp     220 0 0 5 0
+f /sbin/init  755 0 0 build/carthage/cmd/init
+f /bin/hello  755 0 0 build/carthage/cmd/hello
+f /bin/sh     755 0 0 build/carthage/cmd/hello

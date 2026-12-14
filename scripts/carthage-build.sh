@@ -1,0 +1,71 @@
+#!/bin/sh
+# carthage-build.sh - builds Carthage: the boot block, the kernel, the
+# runtime library, the commands, and the root disk image
+# build/carthage/carthage.img (a 5 MB ProFile image for lisarun --hd).
+# Needs the cross compiler scripts/carthage-tools.sh builds and a host
+# Free Pascal for the mkroot tool.
+#
+# Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+set -e
+cd "$(dirname "$0")/.."
+TOOLS=build/carthage-tools
+T=$TOOLS/fpc/lib/fpc/3.2.2
+PC=$T/ppcross68k
+S=$TOOLS/fpc-3.2.2/rtl
+X=m68k-linux-gnu-
+[ -f $TOOLS/binutils-prefix ] && X=$(cat $TOOLS/binutils-prefix)
+[ -x $PC ] || { echo "carthage-build: run scripts/carthage-tools.sh first" >&2; exit 1; }
+B=build/carthage
+mkdir -p $B/boot $B/sys $B/rtl $B/cmd $B/tools
+PCFLAGS="-Tembedded -Cp68000 -O2 -XP$X -Cn -vew"
+# the RTL's generic 32-bit multiply and divide give way to m68kmath.s
+WEAK=""
+for f in mul_dword mul_longint div_dword mod_dword div_longint mod_longint; do
+  F=$(echo $f | tr a-z A-Z)
+  WEAK="$WEAK -W fpc_$f -W FPC_$F"
+done
+quiet() { grep -v "Note: \|^Free Pascal\|^Copyright\|^Target OS\|^Compiling\|^Assembling\|lines compiled\|^Closing\|^Linking" || true; }
+
+# the boot block
+${X}as -m68000 -o $B/boot/boot.o carthage/boot/boot.s
+${X}ld -Ttext=0x20000 --oformat binary -o $B/boot/boot.bin $B/boot/boot.o
+
+# the kernel
+$PC $PCFLAGS -Fu$T/units/m68k-embedded/rtl -Fipascal/src -Ficarthage/sys \
+  -Fucarthage/sys -FU$B/sys -FE$B/sys carthage/sys/kernel.pas 2>&1 | quiet
+${X}as -m68000 -o $B/sys/locore.o carthage/sys/locore.s
+${X}as -m68000 -o $B/sys/m68kmath.o carthage/rtl/m68kmath.s
+${X}objcopy $WEAK $T/units/m68k-embedded/rtl/system.o $B/sys/system.o
+KOBJ=$(sed -n '/^INPUT (/,/^)/p' $B/sys/link*.res | grep '\.o$' | grep -v 'prt0.o\|/system.o')
+rm -f $B/sys/link*.res $B/sys/ppas.sh
+${X}ld -T carthage/sys/kernel.ld --gc-sections -e _start -Map $B/sys/kernel.map \
+  -o $B/sys/kernel.elf $B/sys/locore.o $B/sys/m68kmath.o $KOBJ $B/sys/system.o
+${X}objcopy -O binary $B/sys/kernel.elf $B/sys/kernel.bin
+
+# the runtime library
+$PC $PCFLAGS -Us -Sg -Fi$S/inc -Fi$S/m68k -Ficarthage/rtl -Ficarthage/sys \
+  -FE$B/rtl -FU$B/rtl carthage/rtl/system.pp 2>&1 | quiet
+${X}objcopy $WEAK $B/rtl/system.o
+${X}as -m68000 -o $B/rtl/crt0.o carthage/rtl/crt0.s
+${X}as -m68000 -o $B/rtl/m68kmath.o carthage/rtl/m68kmath.s
+$PC $PCFLAGS -Fu$B/rtl -Fi$S/inc -Fi$S/objpas -Fi$S/m68k -Ficarthage/rtl \
+  -FU$B/rtl -FE$B/rtl $S/objpas/objpas.pp 2>&1 | quiet
+for u in carthage/lib/*.pas; do
+  [ -f "$u" ] || continue
+  $PC $PCFLAGS -Fu$B/rtl -Fucarthage/lib -Ficarthage/sys -FU$B/rtl -FE$B/rtl "$u" 2>&1 | quiet
+done
+
+# the commands: carthage/cmd/NAME.pas becomes $B/cmd/NAME
+for src in carthage/cmd/*.pas; do
+  n=$(basename $src .pas)
+  $PC $PCFLAGS -Fu$B/rtl -Fucarthage/lib -Ficarthage/sys -Ficarthage/lib \
+    -FU$B/cmd/o -FE$B/cmd/o $src 2>&1 | quiet
+  OBJ=$(sed -n '/^INPUT (/,/^)/p' $B/cmd/o/link*.res | grep '\.o$' | grep -v prt0.o)
+  rm -f $B/cmd/o/link*.res $B/cmd/o/ppas.sh
+  ${X}ld -T carthage/rtl/user.ld --gc-sections -e _start -o $B/cmd/$n \
+    $B/rtl/crt0.o $B/rtl/m68kmath.o $OBJ
+done
+
+# the root disk
+fpc -O2 -Ficarthage/sys -FU$B/tools -FE$B/tools carthage/tools/mkroot.pas 2>&1 | quiet
+$B/tools/mkroot $B/boot/boot.bin $B/sys/kernel.bin carthage/proto $B/carthage.img

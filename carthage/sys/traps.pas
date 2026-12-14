@@ -144,9 +144,10 @@ begin
   if (fp^.sr and PSL_S) = 0 then Inc(p^.utime) else Inc(p^.stime);
   Dec(slice);
   if slice <= 0 then runrun := True;
+  p := @proc[0];
   for i := 0 to NPROC - 1 do
   begin
-    p := @proc[i];
+    if i > 0 then Inc(p);
     if p^.stat = SNONE then Continue;
     if (p^.stat = SSLEEP) and (p^.timo > 0) then
     begin
@@ -165,8 +166,12 @@ begin
   end;
   if (ticks mod HZ) = 0 then
   begin
+    p := @proc[0];
     for i := 0 to NPROC - 1 do
-      if (proc[i].stat = SSLEEP) or (proc[i].stat = SSTOP) then Inc(proc[i].slptime);
+    begin
+      if (p^.stat = SSLEEP) or (p^.stat = SSTOP) then Inc(p^.slptime);
+      Inc(p);
+    end;
     wakeup(@lbolt);
     if (ticks mod (30 * HZ)) = 0 then wantsync := True;
   end;

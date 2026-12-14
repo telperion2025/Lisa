@@ -233,21 +233,22 @@ bcopy:
         subq.l  #1,%d0
         bpl.s   51b
         rts
-6:      adda.l  %d0,%a0
-        adda.l  %d0,%a1
+6:      adda.l  %d0,%a0                 | the odd tail first, so the
+        adda.l  %d0,%a1                 | longs that follow stay even
         move.l  %d0,%d1
         lsr.l   #4,%d1
-        beq.s   62f
+        and.w   #15,%d0
+        bra.s   64f
+63:     move.b  -(%a0),-(%a1)
+64:     dbra    %d0,63b
+        tst.l   %d1
+        beq.s   9b
 61:     move.l  -(%a0),-(%a1)
         move.l  -(%a0),-(%a1)
         move.l  -(%a0),-(%a1)
         move.l  -(%a0),-(%a1)
         subq.l  #1,%d1
         bne.s   61b
-62:     and.w   #15,%d0
-        bra.s   64f
-63:     move.b  -(%a0),-(%a1)
-64:     dbra    %d0,63b
         rts
 7:      adda.l  %d0,%a0
         adda.l  %d0,%a1
