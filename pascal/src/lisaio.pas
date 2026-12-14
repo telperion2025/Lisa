@@ -14,7 +14,7 @@ unit lisaio;
 
 interface
 
-uses savestate, floppyctl, cops, profile, scc, speaker;
+uses savestate, floppyctl, cops, profile, scc, speaker, videotiming;
 
 type
   TVIA6522 = class
@@ -173,7 +173,18 @@ type
       UseMacXLScreen. }
     ScreenW, ScreenH, ScreenStride: Integer;
     SquarePixels: Boolean;
+    { Where the beam is: half states of the video timing (2.5 states, 5
+      half states, an E clock) since the frame began, and whether this
+      frame's retrace interrupt has been asked for. }
     FrameTicks: Integer;
+    FrameIrqDone: Boolean;
+    { The frame's timing: the Lisa's video state PROM, or the plain 60 Hz
+      frame for the Mac XL Screen Kit. }
+    Video: TVideoTiming;
+    { The line the beam is on (0 at the top; lines from ShownLines on are
+      the vertical blanking). }
+    function VideoLine: Integer;
+  public
     { COPS reset line, keyboard VIA PB0 (low = reset), as last seen. }
     CopsResetHigh: Boolean;
     { E clocks run since power on: the emulated time. }
@@ -248,6 +259,7 @@ type
     { The card answering at Phys, or nil. }
     function CardAt(Phys: LongWord): TParallelCard;
   private
+    FXLVideo: TVideoTiming;
     procedure TickHardDisk;
     procedure HardDiskLines;
     function DecodeVia(Phys: LongWord; out Via: TVIA6522): Integer;
@@ -685,12 +697,25 @@ procedure TLisaIO.UseMacXLScreen;
 begin
   ScreenW := 608; ScreenH := 431; ScreenStride := 76;
   SquarePixels := True;
+  { the Screen Kit's own video PROM is not modelled: the old fixed frame }
+  FXLVideo.Free;
+  FXLVideo := TVideoTiming.Create;
+  FXLVideo.BuildPlain(VR_PERIOD * 5 div 2, 431 + 31);
+  Video := FXLVideo;
+  FrameTicks := 0;
+  FrameIrqDone := False;
+end;
+
+function TLisaIO.VideoLine: Integer;
+begin
+  Result := Video.States[FrameTicks shr 1].Line;
 end;
 
 constructor TLisaIO.Create;
 begin
   inherited Create;
   ScreenW := 720; ScreenH := 364; ScreenStride := 90;
+  Video := LisaVideoTiming;
   SetSerialNumber(DEFAULT_SERIAL);
   Via1 := TVIA6522.Create('VIA1');
   Via2 := TVIA6522.Create('VIA2');
@@ -891,6 +916,7 @@ destructor TLisaIO.Destroy;
 var i: Integer;
 begin
   for i := 0 to 2 do Cards[i].Free;
+  FXLVideo.Free;
   HardDisk.Free;
   Scc.Free;
   Via1.Free;
@@ -950,11 +976,18 @@ begin
   if HardDisk <> nil then TickHardDisk
   { No drive on the parallel port: OCD (PB0) reads 1, cable open. }
   else if FdcEnabled then Via1.IrbIn := Via1.IrbIn or $01;
-  Inc(FrameTicks);
-  if FrameTicks >= VR_PERIOD then
+  { The beam: the retrace interrupt is asked for when it reaches the
+    blanking lines (the PROM's interrupt output goes low), once a frame. }
+  Inc(FrameTicks, 5);
+  if not FrameIrqDone and (FrameTicks >= 2 * Video.IrqStart) then
   begin
-    FrameTicks := 0;
+    FrameIrqDone := True;
     if VrEnabled then VrPending := True;
+  end;
+  if FrameTicks >= 2 * Video.Count then
+  begin
+    Dec(FrameTicks, 2 * Video.Count);
+    FrameIrqDone := False;
   end;
 end;
 
@@ -974,6 +1007,9 @@ function TLisaIO.StatusReg: Byte;
 begin
   Result := $0B;
   if not VrPending then Result := Result or $04;
+  { bit 5: composite sync from the video PROM [C: MAME lisavideo.cpp]; bit 4,
+    the dot being shown, reads 0 [TBD] }
+  if Video.States[FrameTicks shr 1].CSync then Result := Result or $20;
   if ParityError then Result := Result and not $02;
 end;
 
@@ -1177,7 +1213,9 @@ begin
   S.Bool(HdBusyLine); S.Bool(FdcEnabled); S.I(Cdd81Polls);
   S.Bool(VrEnabled); S.Bool(VrPending); S.B(VideoLatch);
   S.I(ScreenW); S.I(ScreenH); S.I(ScreenStride); S.Bool(SquarePixels);
-  S.I(FrameTicks); S.Bool(CopsResetHigh); S.Q(Ticks);
+  S.I(FrameTicks); S.Bool(FrameIrqDone);
+  if (FrameTicks < 0) or (FrameTicks >= 2 * Video.Count) then
+    raise EStateError.Create('the state''s video frame does not fit this model''s'); S.Bool(CopsResetHigh); S.Q(Ticks);
   S.Bool(FastVias); S.Bool(FViaPhase); S.I(PendingTicks); S.I(SerialPos);
   S.Bool(ParityOn); S.Bool(WwpOn); S.Bool(ParityError); S.Bool(NmiPending);
   S.L(ErrAddr);

@@ -580,6 +580,85 @@ begin
   Check(ok, 'ten blocks written, saved, read back by a new machine');
 end;
 
+function ReadAll(const Path: string): TBytes;
+var f: TFileStream;
+begin
+  f := TFileStream.Create(Path, fmOpenRead);
+  try
+    SetLength(Result, f.Size);
+    if f.Size > 0 then f.ReadBuffer(Result[0], f.Size);
+  finally
+    f.Free;
+  end;
+end;
+
+function SameBytes(const A, B: TBytes): Boolean;
+begin
+  Result := (Length(A) = Length(B)) and ((Length(A) = 0) or CompareMem(@A[0], @B[0], Length(A)));
+end;
+
+{ Step 587: DC42 hard disk images, LisaEm's form: read, written back the
+  same, block B at sector Deinterleave5(B), with good checksums. }
+procedure DC42Images;
+var P, Q: TProFile; i: Integer; f: TFileStream; h: array[0..83] of Byte;
+    raw: TBytes; same: Boolean; err: string;
+begin
+  Section := 'DC42 hard disk images';
+  P := TProFile.Create;
+  P.Open(Tmp + 'new.dc42');
+  Check(P.IsDC42, 'a new file named .dc42 is made a DC42 image');
+  for i := 0 to High(P.Data) do P.Data[i] := Byte((i * 7 + i div 532) and $FF);
+  P.Dirty := True;
+  P.Save;
+  f := TFileStream.Create(Tmp + 'new.dc42', fmOpenRead);
+  try
+    Check(f.Size = 84 + 9728 * 512 + 9728 * 20, Format('84 + 9728 x 532 bytes (%d)', [f.Size]));
+    f.ReadBuffer(h, 84);
+    Check((h[64] = $00) and (h[65] = $4C) and (h[66] = $00) and (h[67] = $00),
+      'data size 9728 x 512 in the header');
+    Check((h[82] = 1) and (h[83] = 0), 'the DC42 magic');
+    { block 1 is at sector Deinterleave5(1) = 13: its data at 84 + 13 x 512 }
+    f.Position := 84 + 13 * 512;
+    SetLength(raw, 512);
+    f.ReadBuffer(raw[0], 512);
+    same := True;
+    for i := 0 to 511 do if raw[i] <> P.Data[532 + 20 + i] then same := False;
+    Check(same, 'block 1''s data at sector 13, as LisaEm files it');
+  finally
+    f.Free;
+  end;
+  Q := TProFile.Create;
+  Q.Open(Tmp + 'new.dc42');
+  same := True;
+  for i := 0 to High(P.Data) do if P.Data[i] <> Q.Data[i] then same := False;
+  Check(same, 'read back block for block');
+  Q.Dirty := True;
+  Q.Path := Tmp + 'again.dc42';
+  Q.DC42Name := P.DC42Name;
+  Q.Save;
+  raw := ReadAll(Tmp + 'new.dc42');
+  Check(SameBytes(raw, ReadAll(Tmp + 'again.dc42')), 'saved again: the same file');
+  Q.Free;
+  { a 5 MB image does not go in a 10 MB Widget }
+  Q := TProFile.Create;
+  Q.MakeWidget;
+  err := '';
+  try
+    Q.Open(Tmp + 'new.dc42');
+  except
+    on E: EProFileImage do err := E.Message;
+  end;
+  Check(Pos('9728 blocks; this drive has 19456', err) > 0, 'a DC42 image of another size is refused: ' + err);
+  Q.Free;
+  { a raw image stays raw }
+  P.Path := Tmp + 'raw.img';
+  P.DC42Name := '';
+  P.Dirty := True;
+  P.Save;
+  Check(Length(ReadAll(Tmp + 'raw.img')) = 9728 * 532, 'a raw image is saved raw');
+  P.Free;
+end;
+
 begin
   Tmp := IncludeTrailingPathDelimiter(GetTempDir) + 'hdtest-' + IntToStr(GetProcessID) + '/';
   ForceDirectories(Tmp);
@@ -587,6 +666,7 @@ begin
   ProFileCommands;
   WidgetCommands;
   ImageIntegrity;
+  DC42Images;
   IO.Free;
   if Failures = 0 then WriteLn(Format('hdtest: all %d checks passed', [Checks]))
   else

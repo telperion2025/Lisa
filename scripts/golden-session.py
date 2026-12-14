@@ -9,6 +9,7 @@ at named checkpoints. It is one text file (tests/golden/*.session):
     title   Office System desktop on a Lisa 2/5
     args    --model 2/5 --no-forcing --disk ''       lisarun options
     hd      build/apps-hd.img                         copied, then --hd COPY
+                                                      (hd blank: a new, empty drive)
     disk    $TOSEC_OFFICE1                            a floppy, copied, --disk COPY
     needs   build/apps-hd.img                         skip the session without it
     steps   60000000                                  --steps
@@ -103,7 +104,8 @@ class Session:
             raise SystemExit('%s: no steps line' % path)
 
     def missing(self):
-        return [p for p in self.needs + ([self.hd] if self.hd else []) + self.disks
+        hd = [self.hd] if self.hd and self.hd != 'blank' else []
+        return [p for p in self.needs + hd + self.disks
                 if not os.path.exists(os.path.join(ROOT, p))]
 
     def command(self, work):
@@ -118,7 +120,7 @@ class Session:
 
     def run(self, work):
         """Runs the session in WORK; returns {checkpoint: pbm path}."""
-        if self.hd:
+        if self.hd and self.hd != 'blank':
             shutil.copyfile(os.path.join(ROOT, self.hd), os.path.join(work, 'hd.img'))
         for i, d in enumerate(self.disks):
             shutil.copyfile(os.path.join(ROOT, d), os.path.join(work, 'disk%d%s' % (i, os.path.splitext(d)[1])))

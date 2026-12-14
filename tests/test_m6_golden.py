@@ -32,7 +32,7 @@ class TestGoldenSessions(unittest.TestCase):
         self.assertGreaterEqual(len(sessions), 3)
         r = golden('check', *sessions)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertEqual(r.stdout.count('ok    '), 8, r.stdout)
+        self.assertEqual(r.stdout.count('ok    '), 9, r.stdout)
 
     def test_changed_screen_is_reported_with_a_diff(self):
         src = os.path.join(ROOT, 'tests', 'golden', 'rom-h-2-5.session')

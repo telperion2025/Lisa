@@ -10,7 +10,7 @@ program schedtest;
 
 {$mode objfpc}{$H+}
 
-uses SysUtils, m68k, lisaio, lisabus, machine, floppyctl;
+uses SysUtils, m68k, lisaio, lisabus, machine, floppyctl, videotiming;
 
 const
   { MOVE.W #$2000,SR; L: ADDQ.L #1,D0; BRA L }
@@ -114,6 +114,12 @@ begin
   M.Free;
 end;
 
+{ E clocks a frame: 2.5 video states to an E clock. }
+function FramePeriod: Integer;
+begin
+  Result := LisaVideoTiming.Count * 2 div 5;
+end;
+
 procedure RefreshRate;
 var M: TLisaMachine; n: QWord;
 begin
@@ -123,8 +129,9 @@ begin
   { one emulated second }
   n := 0;
   while M.Bus.IO.Ticks < E_PER_SECOND do Inc(n, M.Run(1000));
-  Check((M.Cpu.D[7] >= 59) and (M.Cpu.D[7] <= 60),
-    Format('60 retrace interrupts in an emulated second (%d)', [M.Cpu.D[7]]));
+  { the video state PROM's frame: 20,776 states of 4 CPU clocks, 61.29 Hz }
+  Check((M.Cpu.D[7] >= 60) and (M.Cpu.D[7] <= 62),
+    Format('61 retrace interrupts in an emulated second (%d)', [M.Cpu.D[7]]));
   Check(M.IrqCount[1] = M.Cpu.D[7], 'each one taken once, at level 1');
   M.Free;
   { the period itself }
@@ -134,8 +141,46 @@ begin
   n := M.Bus.IO.Ticks;
   while M.Cpu.D[7] = 1 do M.Run(1);
   n := M.Bus.IO.Ticks - n;
-  Check((n >= VR_PERIOD - 10) and (n <= VR_PERIOD + 10),
-    Format('one frame is %d E clocks (got %d)', [VR_PERIOD, n]));
+  Check((n >= FramePeriod - 1) and (n <= FramePeriod + 1),
+    Format('one frame is %d E clocks (got %d)', [FramePeriod, n]));
+  M.Free;
+end;
+
+{ Step 389: the frame at line rate, from the video state PROM. }
+procedure LineRate;
+var T: TVideoTiming; M: TLisaMachine; i, lastLine: Integer; ok: Boolean;
+begin
+  Section := 'video timing at line rate';
+  T := LisaVideoTiming;
+  Check(T.FromProm, 'the Lisa''s timing comes from the PROM');
+  Check(T.Count = 20776, Format('20,776 states a frame (%d)', [T.Count]));
+  Check(T.Lines = 371, Format('371 lines (%d)', [T.Lines]));
+  Check(T.StatesPerLine = 56, Format('56 states (896 dots) a line (%d)', [T.StatesPerLine]));
+  Check(T.ShownLines = 364, Format('the interrupt is asked for from line 364 (%d)', [T.ShownLines]));
+  ok := True;
+  for i := 0 to T.Count - 1 do
+    if T.States[i].Display and (T.States[i].Line < 364) and (T.States[i].X < 720) then
+      if T.States[i].Address <> T.States[i].Line * 45 + T.States[i].X div 16 then ok := False;
+  Check(ok, '45 words a shown line: the address is line * 45 + dot / 16 on all 364 lines');
+  { the interrupt comes as the beam reaches line 364, at the same place in
+    every frame }
+  M := NewMachine(P_SPIN, True);
+  M.Bus.IO.VrEnabled := True;
+  lastLine := -1;
+  ok := True;
+  for i := 1 to 5 do
+  begin
+    while M.Cpu.D[7] < LongWord(i) do M.Run(1);
+    if (M.Bus.IO.VideoLine < 364) or (M.Bus.IO.VideoLine > 365) then ok := False;
+    if (lastLine >= 0) and (M.Bus.IO.VideoLine <> lastLine) then ok := False;
+    lastLine := M.Bus.IO.VideoLine;
+  end;
+  Check(ok, Format('each interrupt is taken on line 364 (line %d)', [lastLine]));
+  M.Free;
+  { the Mac XL keeps the plain 60 Hz frame }
+  M := NewMachine(P_SPIN, True);
+  M.Bus.IO.UseMacXLScreen;
+  Check(M.Bus.IO.Video.Count * 2 div 5 = VR_PERIOD, 'Mac XL: the 8490 E clock frame');
   M.Free;
 end;
 
@@ -152,7 +197,7 @@ begin
   Check(M.Bus.IO.Ticks > t, 'devices keep running while stopped');
   Check(M.Cpu.D[1] = 0, 'no instruction runs while stopped');
   { the retrace wakes it once a frame }
-  while M.Bus.IO.Ticks < 10 * VR_PERIOD + 100 do M.Run(1000);
+  while M.Bus.IO.Ticks < 10 * FramePeriod + 100 do M.Run(1000);
   Check((M.Cpu.D[7] = 10) and (M.Cpu.D[1] = 10),
     Format('10 frames: 10 interrupts and 10 wake-ups (%d, %d)', [M.Cpu.D[7], M.Cpu.D[1]]));
   { a stopped step costs 4 cycles, so 10 stopped steps are 4 E clocks }
@@ -191,8 +236,8 @@ begin
   A.Bus.IO.VrEnabled := True;
   while A.Cpu.Cycles < 10000000 do A.Run(100000);
   Check(not A.Cpu.Halted and (A.Cpu.D[7] > 0), 'spin + interrupts for 10M cycles');
-  Check(Abs(Int64(A.Cpu.D[7]) - Int64(A.Bus.IO.Ticks div VR_PERIOD)) <= 1,
-    Format('one interrupt a frame over %d frames', [A.Bus.IO.Ticks div VR_PERIOD]));
+  Check(Abs(Int64(A.Cpu.D[7]) - Int64(A.Bus.IO.Ticks div FramePeriod)) <= 1,
+    Format('one interrupt a frame over %d frames', [A.Bus.IO.Ticks div FramePeriod]));
   A.Free;
 end;
 
@@ -274,6 +319,7 @@ end;
 begin
   CycleBudget;
   RefreshRate;
+  LineRate;
   IdleCatchUp;
   LongRun;
   ResetMidRun;

@@ -188,7 +188,7 @@ program lisarun;
 {$mode objfpc}{$H+}{$R-}{$Q-}
 
 uses SysUtils, Classes, DateUtils, Math, ArgParse, imagewriter, debugcon, m68k, lisammu, machine, bringup, floppyctl, inputscript, speaker,
-  cops, settings, display, seriallink, hdinstall{$ifdef unix}, BaseUnix, Unix{$endif};
+  cops, settings, display, seriallink, hdinstall, profile{$ifdef unix}, BaseUnix, Unix{$endif};
 
 var
   M: TLisaMachine;
@@ -919,7 +919,15 @@ begin
     end;
     if hdFile <> '' then
     begin
-      M.Bus.IO.AttachHardDisk(hdFile, widget);
+      try
+        M.Bus.IO.AttachHardDisk(hdFile, widget);
+      except
+        on E: EProFileImage do
+        begin
+          WriteLn(StdErr, 'lisarun: --hd: ', E.Message);
+          Halt(2);
+        end;
+      end;
       M.Bus.IO.HardDisk.Log := hdLog;
     end;
     if cardHd <> '' then
