@@ -55,4 +55,4 @@ build/lisarun --hd build/office-hd.img --install office   # the Office System 3.
 build/lisarun --window --hd build/office-hd.img           # start it up
 ```
 
-`make test` runs the test suite (it needs `python3 -m pip install pytest`).
+`make test` runs the test suite (it needs `python3 -m pip install pytest`, and the TOSEC zip in `images/disks` for the disk tests); `make check` runs the tests that need no disk images.

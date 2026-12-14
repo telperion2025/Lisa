@@ -1,6 +1,7 @@
 # Tests
 
-`make test` runs everything: the Free Pascal unit tests under
+`make test` runs everything (`make check` leaves out the tests that
+need disk images): the Free Pascal unit tests under
 `pascal/tests` (see the Makefile), then this directory with
 `python3 -m pytest tests`.
 
