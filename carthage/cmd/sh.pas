@@ -1116,7 +1116,13 @@ var pid, st: LongInt;
 begin
   while jobalive(j) and not jobs[j].stopped do
   begin
-    pid := syscall(SYS_wait4, -jobs[j].pgid, LongInt(@st), WUNTRACED, 0);
+    { without job control the job's processes stay in the shell's own
+      process group, so there is no group of the job's to wait for:
+      take any child (notestatus files it under its job) }
+    if jobctl then
+      pid := syscall(SYS_wait4, -jobs[j].pgid, LongInt(@st), WUNTRACED, 0)
+    else
+      pid := syscall(SYS_wait4, -1, LongInt(@st), WUNTRACED, 0);
     if pid < 0 then
     begin
       if errno = EINTR then Continue;
