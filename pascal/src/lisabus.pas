@@ -28,7 +28,7 @@ unit lisabus;
 
 interface
 
-uses SysUtils, m68k, lisammu, lisaio, floppyctl;
+uses savestate, SysUtils, m68k, lisammu, lisaio, floppyctl;
 
 const
   PHYS_SIZE = $1000000;
@@ -49,6 +49,7 @@ type
     constructor Create(ARamBytes: LongWord);
     destructor Destroy; override;
     procedure LoadRom(const Image: array of Byte);
+    procedure SyncState(S: TStateIO);
     function ReadN(Addr: LongWord; N: Integer; Sup: Boolean; Fetch: Boolean): LongWord;
     procedure WriteN(Addr: LongWord; N: Integer; Value: LongWord; Sup: Boolean);
     { Hook writes: translate, then store to RAM directly (no I/O, ROM or
@@ -286,5 +287,23 @@ begin WriteN(Addr, 2, Value, Sup); end;
 
 procedure TLisaBus.Write32(Addr: LongWord; Value: LongWord; Sup: Boolean);
 begin WriteN(Addr, 4, Value, Sup); end;
+
+procedure TLisaBus.SyncState(S: TStateIO);
+var n: Integer;
+begin
+  S.Section('bus');
+  S.L(RamBytes);
+  n := S.Len(Length(Mem));
+  if n <> Length(Mem) then raise EStateError.Create('bus: memory size differs');
+  S.Block(Mem[0], n);
+  n := S.Len(Length(Rom));
+  if not S.Saving then SetLength(Rom, n);
+  S.Block(Rom[0], n);
+  n := S.Len(Length(OverlayDirty));
+  if not S.Saving then SetLength(OverlayDirty, n);
+  S.Block(OverlayDirty[0], n);
+  Mmu.SyncState(S);
+  IO.SyncState(S);
+end;
 
 end.

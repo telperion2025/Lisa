@@ -14,7 +14,7 @@ unit lisaio;
 
 interface
 
-uses floppyctl, cops, profile, scc, speaker;
+uses savestate, floppyctl, cops, profile, scc, speaker;
 
 type
   TVIA6522 = class
@@ -66,6 +66,7 @@ type
     { CA2 output (handshake, pulse or manual); high when idle. }
     Ca2: Boolean;
     Ca2Pulse, Cb2Pulse: Boolean;
+    procedure SyncState(S: TStateIO);
     function ShiftingOut: Boolean; inline;
     { Control line inputs from outside: a change in the PCR's active
       direction sets the line's IFR flag. }
@@ -122,6 +123,7 @@ type
     constructor Create(ASlot: Integer; const RomPath: string);
     destructor Destroy; override;
     procedure Attach(Port: Integer; const Path: string; AWidget: Boolean = False);
+    procedure SyncState(S: TStateIO);
     function Contains(Phys: LongWord): Boolean; inline;
     function Read(Phys: LongWord): Byte;
     procedure Write(Phys: LongWord; Value: Byte);
@@ -211,6 +213,7 @@ type
     SerialBits: array[0..111] of Byte;
     { The 8-digit serial number in the PROM (see InitSerial). }
     SerialNumber: LongWord;
+    procedure SyncState(S: TStateIO);
     procedure SetSerialNumber(Number: LongWord);
     { System status register $FCF801, active low [C, manual]: bit 0 soft
       error, 1 hard error, 2 vertical retrace, 3 bus timeout. Bits 4-7
@@ -1119,6 +1122,79 @@ begin
     Scc.Write((Phys shr 1) and 3, Byte(Value));
   if FdcEnabled and (Phys >= FDC_BASE) and (Phys <= FDC_LAST) then Fdc.Write(Phys - FDC_BASE, Byte(Value));
   Result := (Phys >= $FC0000) and (Phys <= $FDFFFF);
+end;
+
+procedure TVIA6522.SyncState(S: TStateIO);
+var n: Integer;
+begin
+  S.Section('via ' + Name);
+  S.Block(Regs, SizeOf(Regs));
+  S.B(DdrA); S.B(DdrB); S.B(Orb); S.B(Ora); S.B(IrbIn); S.B(IraIn); S.B(Ifr); S.B(Ier);
+  n := S.Len(Length(InputQueue));
+  if not S.Saving then SetLength(InputQueue, n);
+  if n > 0 then S.Block(InputQueue[0], n);
+  S.Bool(DirectInput); S.Bool(CopsReadyStub); S.I(CopsPolls);
+  S.W(T1Counter); S.W(T1Latch); S.W(T2Counter); S.B(T2LatchLo); S.B(Acr);
+  S.Bool(T1Armed); S.Bool(T2Armed);
+  S.B(Sr); S.I(SrCount); S.Bool(SrPhase); S.I(SrBits); S.Bool(SrRunning);
+  S.Bool(Cb2); S.B(Pcr);
+  S.Bool(Ca1Line); S.Bool(Ca2Line); S.Bool(Cb1Line); S.Bool(Cb2In);
+  S.Bool(Ca2); S.Bool(Ca2Pulse); S.Bool(Cb2Pulse);
+end;
+
+procedure TParallelCard.SyncState(S: TStateIO);
+var k: Integer; present: Boolean;
+begin
+  S.Section('card');
+  S.I(Slot); S.L(Base);
+  for k := 0 to 1 do
+  begin
+    Via[k].SyncState(S);
+    S.Bool(BusyLine[k]);
+    present := Drive[k] <> nil;
+    S.Bool(present);
+    if present <> (Drive[k] <> nil) then
+      raise EStateError.CreateFmt('the state has %s hard disk on slot %d port %d: give the same --card-hd',
+        [BoolToStr(present, 'a', 'no'), Slot + 1, k]);
+    if present then Drive[k].SyncState(S);
+  end;
+end;
+
+procedure TLisaIO.SyncState(S: TStateIO);
+var k, n: Integer; present: Boolean;
+begin
+  S.Section('io');
+  Via1.SyncState(S); Via2.SyncState(S);
+  Fdc.SyncState(S);
+  Cops.SyncState(S);
+  Scc.SyncState(S);
+  present := HardDisk <> nil;
+  S.Bool(present);
+  if present <> (HardDisk <> nil) then
+    raise EStateError.CreateFmt('the state was saved %s a hard disk: give the same --hd (or none)',
+      [BoolToStr(present, 'with', 'without')]);
+  if present then HardDisk.SyncState(S);
+  S.Bool(HdBusyLine); S.Bool(FdcEnabled); S.I(Cdd81Polls);
+  S.Bool(VrEnabled); S.Bool(VrPending); S.B(VideoLatch);
+  S.I(ScreenW); S.I(ScreenH); S.I(ScreenStride); S.Bool(SquarePixels);
+  S.I(FrameTicks); S.Bool(CopsResetHigh); S.Q(Ticks);
+  S.Bool(FastVias); S.Bool(FViaPhase); S.I(PendingTicks); S.I(SerialPos);
+  S.Bool(ParityOn); S.Bool(WwpOn); S.Bool(ParityError); S.Bool(NmiPending);
+  S.L(ErrAddr);
+  n := S.Len(Length(BadParity));
+  if not S.Saving then SetLength(BadParity, n);
+  if n > 0 then S.Block(BadParity[0], n * SizeOf(LongWord));
+  S.Block(SerialBits, SizeOf(SerialBits));
+  S.L(SerialNumber);
+  for k := 0 to 2 do
+  begin
+    present := Cards[k] <> nil;
+    S.Bool(present);
+    if present <> (Cards[k] <> nil) then
+      raise EStateError.CreateFmt('the state has %s card in slot %d: give the same --card-hd and --card-slot',
+        [BoolToStr(present, 'a', 'no'), k + 1]);
+    if present then Cards[k].SyncState(S);
+  end;
 end;
 
 end.

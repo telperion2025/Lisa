@@ -65,6 +65,8 @@ unit profile;
 
 interface
 
+uses savestate;
+
 const
   PROFILE_BLOCK = 532;
   PROFILE_BLOCKS = 9728;     { 5 MB ProFile [C, source-PROFILE: discsize <= 9728] }
@@ -106,6 +108,7 @@ type
     WNative: Boolean;   { the response pending is to a native command }
     constructor Create;
     { Makes the drive a 10 MB Widget. Call before Open. }
+    procedure SyncState(S: TStateIO);
     procedure MakeWidget;
     { Loads Path if it exists, else a blank (zeroed) drive. }
     procedure Open(const APath: string);
@@ -482,6 +485,33 @@ begin
   if State = psWaitReply then Exit(Response);
   if OutPos < Length(OutBuf) then Exit(OutBuf[OutPos]);
   Result := 0;
+end;
+
+{ The whole drive, its blocks with it: a state loaded later carries the
+  disk as it was when the state was saved. Path stays as lisarun opened
+  it, so the drive is saved there at the end of the run. }
+procedure TProFile.SyncState(S: TStateIO);
+var n, k: Integer;
+begin
+  S.Section('profile');
+  S.Bool(Widget); S.L(Blocks);
+  n := S.Len(Length(Data));
+  if not S.Saving then SetLength(Data, n);
+  if n > 0 then S.Block(Data[0], n);
+  S.Bool(Dirty);
+  k := Ord(State); S.I(k); State := TProFileState(k);
+  k := Ord(Phase); S.I(k); Phase := TProFilePhase(k);
+  S.Bool(Busy); S.B(Response); S.I(Countdown); S.Bool(CmdAsserted);
+  n := S.Len(Length(InBuf));
+  if not S.Saving then SetLength(InBuf, n);
+  if n > 0 then S.Block(InBuf[0], n);
+  n := S.Len(Length(OutBuf));
+  if not S.Saving then SetLength(OutBuf, n);
+  if n > 0 then S.Block(OutBuf[0], n);
+  S.I(OutPos); S.Block(Command, SizeOf(Command));
+  S.L(Reads); S.L(Writes);
+  S.I(WCount); S.L(WBlock); S.Bool(WWrite); S.Bool(WNative);
+  if not S.Saving then Dirty := True;
 end;
 
 end.

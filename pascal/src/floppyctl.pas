@@ -74,7 +74,7 @@ unit floppyctl;
 
 interface
 
-uses SysUtils, sonydisk, cpu6504;
+uses savestate, SysUtils, sonydisk, cpu6504;
 
 const
   FDC_BASE = $FCC000;
@@ -178,6 +178,7 @@ type
     { The parameter memory as a battery that has run down leaves it:
       every byte $FF, which fails the checksums, so the boot ROM, the OS
       or MacWorks put in their defaults. }
+    procedure SyncState(S: TStateIO);
     procedure RunDownParamMem;
     { Loads the parameter memory from a file saved by SaveParamMem; False
       if there is none. }
@@ -810,6 +811,26 @@ begin
   else SonyRomId := IoRom[at + ROM_ID - SHARE_RAM];
   if Cpu <> nil then Cpu.RomImage := @IoRom[0];
   Result := True;
+end;
+
+{ The disks in the drives are the machine's (TLisaMachine.SyncState puts
+  them back); this is the controller and its 6504. }
+procedure TFloppyController.SyncState(S: TStateIO);
+var st: Integer;
+begin
+  S.Section('fdc');
+  S.Bool(FTwiggy); S.Bool(FShareFromRom); S.I(FShareAt);
+  S.Block(Ram, SizeOf(Ram));
+  S.B(TwiggyRomId); S.B(SonyRomId); S.Bool(DoubleSided);
+  st := Ord(State); S.I(st); State := TFdcState(st);
+  S.I(Countdown);
+  S.L(Commands); S.L(DiskReads); S.L(DiskWrites); S.Q(Ticks);
+  S.Bytes(IoRom);
+  S.Block(Iiob, SizeOf(Iiob));
+  { The 6504 core only runs code MacWorks hands the controller, to the
+    end of each call, so it holds nothing between instructions. }
+  if not S.Saving and (Cpu <> nil) then
+    if Length(IoRom) > 0 then Cpu.RomImage := @IoRom[0] else Cpu.RomImage := nil;
 end;
 
 end.

@@ -36,6 +36,8 @@ unit cpu6504;
 
 interface
 
+uses savestate;
+
 type
   TCpu6504 = class;
   { Does what the ROM routine at Addr does; returns False if the routine
@@ -55,6 +57,7 @@ type
     Error: string;         { why the last Call stopped early, or '' }
     { Runs the routine at Addr until it returns (RTS from the top level),
       at most MaxSteps instructions. True if it returned. }
+    procedure SyncState(St: TStateIO);
     function Call(Addr: Word; MaxSteps: LongWord = 100000): Boolean;
     function Carry: Boolean;
     procedure SetCarry(V: Boolean);
@@ -389,6 +392,12 @@ begin
   end;
   Error := Format('6504 code at $%.4x still running after %d instructions', [Addr, MaxSteps]);
   Result := False;
+end;
+
+procedure TCpu6504.SyncState(St: TStateIO);
+begin
+  St.Section('cpu6504');
+  St.B(A); St.B(X); St.B(Y); St.B(S); St.B(P); St.W(PC); St.L(Steps);
 end;
 
 end.

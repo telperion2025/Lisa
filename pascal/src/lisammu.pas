@@ -22,7 +22,7 @@ unit lisammu;
 
 interface
 
-uses m68k;
+uses savestate, m68k;
 
 const
   PHYS_MEM_MASK = $1FFFFF;
@@ -45,6 +45,7 @@ type
       as LisaMMU(bringup=True) does in Python. }
     Bringup: Boolean;
     constructor Create;
+    procedure SyncState(S: TStateIO);
     function Translate(Logical: LongWord; IsWrite, Sup: Boolean): LongWord;
     function ReadReg(Addr: LongWord): Word;
     procedure WriteReg(Addr: LongWord; Value: Word);
@@ -118,6 +119,13 @@ begin
   seg := (Addr shr 17) and $7F;
   if (Addr and 8) <> 0 then Regs[Context and 3, seg].Sorg := Value
   else Regs[Context and 3, seg].Slim := Value and $0FFF;
+end;
+
+procedure TLisaMMU.SyncState(S: TStateIO);
+begin
+  S.Section('mmu');
+  S.Block(Regs, SizeOf(Regs));
+  S.Bool(Setup); S.I(Context); S.Bool(Bringup);
 end;
 
 end.

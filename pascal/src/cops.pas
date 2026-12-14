@@ -26,6 +26,8 @@ unit cops;
 
 interface
 
+uses savestate;
+
 const
   CRDY_PERIOD = 40;          { [TBD] E clocks between CRDY low windows }
   CRDY_LOW = 6;              { [TBD] E clocks CRDY stays low }
@@ -68,6 +70,7 @@ type
       and the new id, as when a keyboard is attached, and LibHW switches
       its legends [C, LIBHW LEGENDS: "The keyboards self identify when the
       machine is turned on and when a new keyboard is attached"]. }
+    procedure SyncState(S: TStateIO);
     procedure ChangeKeyboard(Id: Byte);
     { Power-on: keyboard id reset code and the mouse plug. }
     procedure PowerOn;
@@ -341,6 +344,20 @@ end;
 procedure TCops.SoftPower;
 begin
   Send($80); Send($FB);
+end;
+
+procedure TCops.SyncState(S: TStateIO);
+var n: Integer;
+begin
+  S.Section('cops');
+  n := S.Len(Length(Fifo));
+  if not S.Saving then SetLength(Fifo, n);
+  if n > 0 then S.Block(Fifo[0], n);
+  S.I(Gap); S.I(CrdyCount); S.Bool(MouseEnabled); S.I(MouseInterval);
+  S.Bool(PortOn); S.L(Commands); S.B(LastCommand); S.Bool(PoweredOff);
+  S.B(KeyboardId);
+  S.I(ClkY); S.I(ClkDay); S.I(ClkH); S.I(ClkM); S.I(ClkS); S.I(ClkT); S.I(ClkTicks);
+  S.Bool(SetMode); S.Block(SetNibbles, SizeOf(SetNibbles)); S.I(SetCount);
 end;
 
 end.

@@ -193,7 +193,7 @@ uses SysUtils, Classes, DateUtils, Math, ArgParse, imagewriter, debugcon, m68k, 
 var
   M: TLisaMachine;
   steps, done: QWord;
-  ioRomFile, ioRomMsg, disk, disk2, romDir, screenFile, inputFile, hdFile, clockArg, bootRom, romLo, romHi, soundFile, speed: string;
+  ioRomFile, ioRomMsg, disk, disk2, romDir, screenFile, saveStateFile, loadStateFile, inputFile, hdFile, clockArg, bootRom, romLo, romHi, soundFile, speed: string;
   lisa1, diskGiven, doubleSided, widget: Boolean;
   model: string;
   hdLog, fixedClock, debugMode: Boolean;
@@ -299,6 +299,28 @@ begin
     Inc(i);
   end;
   StartWith(args);
+end;
+
+function SaveStateTo(M: TLisaMachine; const FileName: string; out Error: string): Boolean;
+begin
+  Error := '';
+  try
+    M.SaveStateFile(FileName);
+    Result := True;
+  except
+    on E: Exception do begin Error := E.Message; Result := False; end;
+  end;
+end;
+
+function LoadStateFrom(M: TLisaMachine; const FileName: string; out Error: string): Boolean;
+begin
+  Error := '';
+  try
+    M.LoadStateFile(FileName);
+    Result := True;
+  except
+    on E: Exception do begin Error := E.Message; Result := False; end;
+  end;
 end;
 
 procedure DumpMemory(const Spec: string);
@@ -482,6 +504,8 @@ begin
     Opt('--serial', 'N', 'the machine''s serial number, 0-99999999 (default 1234567)', atInteger);
     Opt('--input', 'FILE', 'run a script of keyboard and mouse events (see inputscript.pas)');
     Opt('--screen', 'FILE.pbm', 'save the screen as a PBM image after the run');
+    Opt('--save-state', 'FILE', 'save the whole machine (RAM, devices, disks) to FILE after the run');
+    Opt('--load-state', 'FILE', 'start from a state saved by --save-state instead of powering on (give the same model and disks)');
     Opt('--sound', 'FILE.wav', 'record the speaker to a WAV file');
     Opt('--printer', 'FILE', 'attach a printer to serial port A: FILE gets its codes, FILE.png or FILE.pdf the printed pages');
     Opt('--port-a', 'SPEC', 'plug modem, tcp:HOST:PORT, exec:COMMAND, pty[:LINK], file:PATH or loop into serial port A');
@@ -652,6 +676,8 @@ begin
       M.Bus.IO.Cops.KeyboardId := KeyboardIdFor(Cfg['keyboard']);
       inputFile := Args.GetString('input');
       screenFile := Args.GetString('screen');
+      saveStateFile := Args.GetString('save_state');
+      loadStateFile := Args.GetString('load_state');
       soundFile := Args.GetString('sound');
       printerFile := Cfg['printer'];
       if LowerCase(printerFile) = 'off' then printerFile := '';
@@ -916,6 +942,17 @@ begin
     else if bootRom = '3A' then M.Bus.IO.Fdc.RunDownParamMem;
   end;
   M.PowerOn;
+  if loadStateFile <> '' then
+  try
+    M.LoadStateFile(loadStateFile);
+    WriteLn(StdErr, Format('state loaded from %s: step %d, PC=%.6x', [loadStateFile, M.Cpu.Steps, M.Cpu.PC and $FFFFFF]));
+  except
+    on E: Exception do
+    begin
+      WriteLn(StdErr, 'lisarun: --load-state: ', E.Message);
+      Halt(2);
+    end;
+  end;
 
   t0 := Now;
   if installLines <> nil then
@@ -935,6 +972,8 @@ begin
   else if debugMode then
   begin
     DebugSaveScreen := @SaveScreen;
+    DebugSaveState := @SaveStateTo;
+    DebugLoadState := @LoadStateFrom;
     c0 := M.Cpu.Cycles;
     DebugConsole(M);
     done := 0;
@@ -990,6 +1029,11 @@ begin
   end;
   if pramFile <> '' then M.Bus.IO.Fdc.SaveParamMem(pramFile);
   if screenFile <> '' then SaveScreen(M, screenFile);
+  if saveStateFile <> '' then
+  begin
+    M.SaveStateFile(saveStateFile);
+    WriteLn(StdErr, Format('state saved to %s at step %d', [saveStateFile, M.Cpu.Steps]));
+  end;
   if M.Profile then DumpProfile;
   for i := 0 to High(dumps) do DumpMemory(dumps[i]);
   if showMmu then DumpMmu;

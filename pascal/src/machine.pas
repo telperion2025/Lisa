@@ -12,7 +12,7 @@ unit machine;
 
 interface
 
-uses SysUtils, Classes, Math, m68k, lisammu, lisaio, lisabus, sonydisk, speaker;
+uses savestate, SysUtils, Classes, Math, zstream, m68k, lisammu, lisaio, lisabus, sonydisk, speaker;
 
 const
   DEFAULT_RAM = 1024 * 1024;     { Lisa 2 default [C] }
@@ -102,6 +102,14 @@ type
     { Starts holding the run to the wall clock afresh (after RealTime is
       turned on, or a pause). }
     procedure ResetPace;
+    procedure SyncState(S: TStateIO);
+    { The whole machine to a file (--save-state, the debugger's save), and
+      back: a run continued from a loaded state goes exactly as the run
+      that saved it would have gone. The ROMs, RAM, MMU, CPU, every device,
+      the floppies inserted and the hard disks, blocks and all, are in it;
+      what is plugged into the serial ports and the window are not. }
+    procedure SaveStateFile(const Path: string);
+    procedure LoadStateFile(const Path: string);
   end;
 
 function ReadFileBytes(const Path: string): TBytes;
@@ -421,6 +429,97 @@ begin
     Inc(Result, done);
     if done = 0 then Break;
     if RealTime then Pace;
+  end;
+end;
+
+procedure TLisaMachine.SyncState(S: TStateIO);
+var n, k, d: Integer;
+begin
+  S.Section('machine');
+  S.I(FCycleAcc);
+  Cpu.SyncState(S);
+  Bus.SyncState(S);
+  { the floppies: every image inserted so far, then which is in each drive }
+  n := S.Len(Length(Disks));
+  if not S.Saving then
+  begin
+    Bus.IO.Fdc.Drives[0] := nil; Bus.IO.Fdc.Drives[1] := nil;
+    for k := 0 to High(Disks) do Disks[k].Free;
+    SetLength(Disks, n);
+    SetLength(DiskPaths, n);
+    for k := 0 to n - 1 do Disks[k] := TSonyImage.CreateTwiggy;
+  end;
+  for k := 0 to n - 1 do
+  begin
+    S.Str(DiskPaths[k]);
+    Disks[k].SyncState(S);
+  end;
+  for k := 0 to 1 do
+  begin
+    d := -1;
+    if S.Saving then
+      for n := 0 to High(Disks) do
+        if Bus.IO.Fdc.Drives[k] = Disks[n] then d := n;
+    S.I(d);
+    if not S.Saving then
+      if (d >= 0) and (d <= High(Disks)) then Bus.IO.Fdc.Drives[k] := Disks[d]
+      else Bus.IO.Fdc.Drives[k] := nil;
+  end;
+  if not S.Saving then
+  begin
+    Disk := Bus.IO.Fdc.Disk;
+    ResetPace;
+  end;
+  S.Section('end');
+end;
+
+procedure TLisaMachine.SaveStateFile(const Path: string);
+var f: TFileStream; z: TCompressionStream; s: TStateIO; magic: string; v: Integer;
+begin
+  f := TFileStream.Create(Path + '.tmp', fmCreate);
+  try
+    magic := STATE_MAGIC;
+    f.WriteBuffer(magic[1], Length(magic));
+    v := STATE_VERSION;
+    f.WriteBuffer(v, SizeOf(v));
+    z := TCompressionStream.Create(clDefault, f);
+    s := TStateIO.Create(z, True);
+    try
+      SyncState(s);
+    finally
+      s.Free;
+      z.Free;
+    end;
+  finally
+    f.Free;
+  end;
+  if FileExists(Path) then DeleteFile(Path);
+  if not RenameFile(Path + '.tmp', Path) then
+    raise EStateError.Create('cannot write ' + Path);
+end;
+
+procedure TLisaMachine.LoadStateFile(const Path: string);
+var f: TFileStream; z: TDecompressionStream; s: TStateIO; magic: string; v: Integer;
+begin
+  f := TFileStream.Create(Path, fmOpenRead or fmShareDenyNone);
+  try
+    magic := '';
+    SetLength(magic, Length(STATE_MAGIC));
+    f.ReadBuffer(magic[1], Length(magic));
+    if magic <> STATE_MAGIC then raise EStateError.Create(Path + ' is not a lisarun state file');
+    f.ReadBuffer(v, SizeOf(v));
+    if v <> STATE_VERSION then
+      raise EStateError.CreateFmt('%s is a version %d state; this lisarun reads version %d', [Path, v, STATE_VERSION]);
+    z := TDecompressionStream.Create(f);
+    s := TStateIO.Create(z, False);
+    try
+      SyncState(s);
+    finally
+      s.Free;
+      z.Free;
+    end;
+  finally
+    f.Free;
   end;
 end;
 
