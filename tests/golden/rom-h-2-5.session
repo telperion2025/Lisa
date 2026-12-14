@@ -1,0 +1,30 @@
+# ROM H on a Lisa 2/5 with no disks: the self-tests, then the start-up
+# menu, the pointer moved to its top left corner and then onto the hard
+# disk, which is clicked: with no ProFile attached the ROM says so.
+# ROMs only (images/roms).
+title   ROM H self-test and start-up menu, Lisa 2/5
+args    --model 2/5 --disk '' --no-forcing
+steps   30000000
+input
+1500000 screen selftest
+12000000 screen startup-menu
+12500000 move -40 -40
++300000 move -40 -40
++300000 move -40 -40
++300000 move -40 -40
++300000 move -40 -40
++300000 move -40 -40
++300000 move -40 -40
++300000 move -40 -40
++2000000 screen pointer-moved
++100 move 30 44
++1000000 screen on-hard-disk
++100 click
++5000000 screen hard-disk-chosen
+end
+
+expect selftest 8507448c0e1dc1c0b7eeb9d2c0cdcf2fafa5fccecfd15c0cc2fcef3930db2500
+expect startup-menu 1d6bf8551c6134c7eb027f2bc59e41afcc129bdd5032635ee91f6ba2b99c80cc
+expect pointer-moved d0fef62996275a69a04969fe47a669987f72149f6572890d4d0ac718dbfc142a
+expect on-hard-disk 5cb15fde27a851dd683ae4fa07ecb47f5f0c36bc2fca4e3218118102614ca1a9
+expect hard-disk-chosen 6538fdcb12b263b6afcccd9722c3ebe8d746b25ab6b59739fdbe6cd395daf1a3

@@ -1,0 +1,11 @@
+# MacWorks XL 3.0 from its floppy on a Macintosh XL: its welcome screen,
+# loaded from the boot disk (the disk is the one scripts/macworks.sh uses).
+title   MacWorks XL 3.0 boot disk, Macintosh XL
+args    --model macxl --no-forcing
+disk    $HOME/mirrors/bitsavers-lisa/bits/macworks_xl/MacWorksXL_3.0_May1985.dc42
+steps   60000000
+input
+40000000 screen welcome
+end
+
+expect welcome 6e7a93189b78f46d29297be3ca43af74deaf3ca87fa24f9d5edaebd03f1958ec

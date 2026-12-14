@@ -1,0 +1,9 @@
+# A Lisa 1 (boot ROM H, Twiggy I/O ROM) with no disks.
+title   Lisa 1 start-up with no disks
+args    --model lisa1 --no-forcing
+steps   20000000
+input
+10000000 screen startup
+end
+
+expect startup c2d8b188ed80af682b2a0dc7d50c41cc395833e0965653a7cc3a73224143edbe
