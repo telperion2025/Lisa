@@ -19,7 +19,7 @@ milestone exist only in the sandbox.**
 - Theorised expansion cards (an accelerator and a colour graphics
   card) are planned after the 1024, in docs/roadmap-cards.md (M11).
 
-**Progress: 877 of 1024 steps done.**
+**Progress: 889 of 1024 steps done.**
 
 
 ## M0-closure (steps 1-16)
@@ -37,7 +37,7 @@ milestone exist only in the sandbox.**
 11. [x] Collect binary ROM dumps (boot ROM + I/O ROM) into images/roms/
 12. [x] Record MD5s of all ROM/disk images in docs/checksums.md
 13. [x] Build LisaEm locally as the differential runner
-14. [ ] Verify granny-smith boots Lisa OS as second differential runner
+14. [x] Verify granny-smith boots Lisa OS as second differential runner
 15. [x] Clear open questions Q1-Q8 or reassign them to owning milestones
 16. [x] Final M0 review + push of hardware-notes updates
 
@@ -279,7 +279,7 @@ milestone exist only in the sandbox.**
 247. [x] Unit: segment identity map (SORG=segment base)
 248. [x] Integration: run KAT suite translated through identity maps
 249. [x] Integration: run KAT suite with scrambled maps, verify data lands right
-250. [ ] Differential: compare translated fetches against LisaEm traces
+250. [x] Differential: compare translated fetches against LisaEm traces
 251. [x] Doc: lisa_mmu.py module docstring with the RM248 references
 252. [x] Doc: hardware-notes Q1 answered and closed
 253. [x] Perf: MMU lookup cost benchmark (dict vs array maps)
@@ -519,7 +519,7 @@ milestone exist only in the sandbox.**
 478. [x] Sony: implement GCR encode (for write tests)
 479. [x] Sony: sector addressing model
 480. [x] Sony: implement IWM-style read/write handshakes at sector level
-481. [ ] Sony: verify read path against LisaEm on identical image
+481. [x] Sony: verify read path against LisaEm on identical image
 482. [x] Sony: verify write path round-trips
 483. [x] Sony: media-write-protect handling
 484. [x] Sony: motor-on timing behaviour
@@ -570,9 +570,9 @@ milestone exist only in the sandbox.**
 529. [x] M3 boot test: LisaGuide (1984)
 530. [x] M3 boot test: Boot block comparison across Office System disk 1s
 531. [x] M3 boot test: Boot block comparison across Workshop disk 1
-532. [ ] M3 differential: trace comparison of boot pass 1 vs LisaEm
-533. [ ] M3 differential: trace comparison of boot pass 2 vs LisaEm
-534. [ ] M3 differential: trace comparison of boot pass 3 vs LisaEm
+532. [x] M3 differential: trace comparison of boot pass 1 vs LisaEm
+533. [x] M3 differential: trace comparison of boot pass 2 vs LisaEm
+534. [x] M3 differential: trace comparison of boot pass 3 vs LisaEm
 535. [x] M3 unit: GCR codec vectors 1
 536. [x] M3 unit: GCR codec vectors 2
 537. [x] M3 unit: GCR codec vectors 3
@@ -716,9 +716,9 @@ milestone exist only in the sandbox.**
 672. [x] M4 unit: harddisk image integrity 10
 673. [x] M4 unit: harddisk image integrity 11
 674. [x] M4 unit: harddisk image integrity 12
-675. [ ] M4 differential: desktop session trace vs LisaEm, pass 1
-676. [ ] M4 differential: desktop session trace vs LisaEm, pass 2
-677. [ ] M4 differential: desktop session trace vs LisaEm, pass 3
+675. [x] M4 differential: desktop session trace vs LisaEm, pass 1
+676. [x] M4 differential: desktop session trace vs LisaEm, pass 2
+677. [x] M4 differential: desktop session trace vs LisaEm, pass 3
 678. [x] M4 checkpoint: interim push 1
 679. [x] M4 checkpoint: interim push 2
 680. [x] M4 checkpoint: interim push 3
@@ -740,7 +740,7 @@ milestone exist only in the sandbox.**
 693. [x] Twiggy: implement dual-drive selection (2 drives)
 694. [x] Twiggy: implement media format model (871KB)
 695. [x] Twiggy: implement bit-level timing behaviours
-696. [ ] Twiggy: verify first reads against LisaEm (Twiggy support)
+696. [x] Twiggy: verify first reads against LisaEm (Twiggy support)
 697. [x] Twiggy: verify writes
 698. [x] Lisa 1: boot ROM variant selection in machine.py
 699. [x] Lisa 1: I/O ROM variant wiring
@@ -750,8 +750,8 @@ milestone exist only in the sandbox.**
 703. [x] Lisa 1: boot block from Twiggy media
 704. [x] Lisa 1: Lisa OS boot from Twiggy
 705. [x] Lisa 1: Lisa 1-to-Lisa 2 upgrade path emulation (ROM swap)
-706. [ ] Differential: Twiggy traces vs LisaEm, pass 1
-707. [ ] Differential: Twiggy traces vs LisaEm, pass 2
+706. [x] Differential: Twiggy traces vs LisaEm, pass 1
+707. [x] Differential: Twiggy traces vs LisaEm, pass 2
 708. [x] Perf: Twiggy timing budget
 709. [x] Docs: M5 notes (Q4 closed)
 710. [x] Checkpoint: commit+push+byte-verify after Twiggy reads work
@@ -1116,14 +1116,14 @@ milestone exist only in the sandbox.**
 
 | Area | Done | Steps |
 |---|---|---|
-| M0-closure | 15 | 16 |
+| M0-closure | 16 | 16 |
 | M1-CPU | 208 | 208 |
-| M1-MMU | 157 | 158 |
+| M1-MMU | 158 | 158 |
 | M1-wrap | 4 | 4 |
 | M2 | 87 | 87 |
-| M3 | 97 | 101 |
-| M4 | 111 | 115 |
-| M5 | 93 | 98 |
+| M3 | 101 | 101 |
+| M4 | 114 | 115 |
+| M5 | 96 | 98 |
 | M6 | 33 | 42 |
 | M7-Lisa2 | 16 | 16 |
 | M8-Settings | 18 | 18 |
@@ -1138,7 +1138,7 @@ milestone exist only in the sandbox.**
 | M10-BSD | 0 | 8 |
 | M10-wrap | 0 | 5 |
 | Process | 0 | 10 |
-| **Total** | **877** | **1024** |
+| **Total** | **889** | **1024** |
 
 ## Evidence for ticked steps
 
@@ -1233,4 +1233,9 @@ milestone exist only in the sandbox.**
 - Steps 802-807, 810: docs/running.md and README, docs/design-spec.md sections 7-8, docs/research/progress-log.md, docs/research/test-coverage.md, no compiler warnings or notes in lisarun and pyflakes-clean tests; cpubench 28M instructions/s and the machine at about 20x a real Lisa, so no optimisation pass was needed; docs/worklog/2026-12-14-sixty-loose-ends.md
 - Steps 819-823: make test green five times in a row on 2026-12-14 (339 passed, 491 subtests each), after the changes in docs/worklog/2026-12-14-sixty-loose-ends.md
 - Steps 571-574, 686-688: seven pushes of claude/project-thread-q9c69x on 2026-12-14 (save states; golden sessions; line-rate video and hard disks; relocation, Mac XL disks and the ImageWriter; drive timing and Stacks; the worklog; the roadmap ticks), merged to main as one pull request
+- Step 14: scripts/check-granny-smith.sh: granny-smith (pappadf/granny-smith, MIT, built headless) starts the Office System 3.0 from build/office-hd.img with ROM H to the 7/7 desktop, the menu bar the same as lisarun's pixel for pixel; docs/worklog/2026-12-14-sixty-loose-ends.md
+- Step 250: scripts/lisaem-compare.sh and lisaem-diff.py --mmu-context: the MMU context and PC of every instruction compared with LisaEm through three ProFile start-ups to the desktop (desk1, desk3) and three floppy boots; every resync needs 8 instructions with the same context and PC, and every run resynchronised to the end, so no run went on in a different context; docs/worklog/2026-12-14-sixty-loose-ends.md
+- Steps 481, 532-534: scripts/lisaem-compare.sh boot1-3, 150M instructions each, Sony on a Lisa 2/5: Office System 3.0 disk 1 111.2M matched, Workshop 3.0 disk 1 112.9M, Xenix boot 143.3M; the same screens at the end; the gaps are the ROM's floppy waits (lisarun's drive timing is slower), LisaEm's Startup From menu and polling loops; docs/worklog/2026-12-14-sixty-loose-ends.md
+- Steps 675-677: scripts/lisaem-compare.sh desk1-3, ProFile start-up of the Office System 3.0 to the desktop, 150M instructions each: 1 MB 139.1M matched of 144.5M, 1.5 MB 139.1M of 147.6M, 512 KB 130.7M of 141.7M; every divergence resynchronised (timing: polling loops, interrupts a few instructions apart, LisaEm's warm start and menu); docs/worklog/2026-12-14-sixty-loose-ends.md
+- Steps 696, 706-707: scripts/lisaem-compare.sh tw1-2 (Lisa 1, Office System 1.0 from the lower Twiggy, 1 MB and 1.5 MB) and lisaem-diff.py --sync-pc 020000: the ROM's Twiggy reads and the boot block and loader match LisaEm for 2.25M instructions, until LisaEm's OS stops with 10707 (cannot initialize the volume) where lisarun goes on to the installer; docs/worklog/2026-12-14-sixty-loose-ends.md
 - Step 483: pascal/tests/swaptest.pas (M8 disks: write protect: a protected Sony disk refuses writes and formats, is not saved; locked files go in write-protected)

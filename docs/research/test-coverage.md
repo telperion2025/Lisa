@@ -41,6 +41,10 @@ tests below and 340 Python tests (61 files).
 
 - The speaker had no test: `tests/test_m2_speaker_sound.py`.
 - `--reloc-check`, `--floppy-timing`: new tests with the features.
+- The differential runs against LisaEm and granny-smith
+  (`scripts/lisaem-compare.sh`, `scripts/check-granny-smith.sh`) need
+  those emulators built, so they are not in `make test`;
+  `tests/test_lisaem_diff.py` checks the trace comparison itself.
 
 ## Gaps left [TBD]
 

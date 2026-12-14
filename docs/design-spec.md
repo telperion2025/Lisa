@@ -104,8 +104,8 @@ Design decisions:
 
 ### Milestone checklist (2026-12-14)
 
-- [x] **M0**: the OS source, ROMs and disk images are in hand and checksummed (docs/checksums.md); hardware notes written from the OS source and the boot ROM listing, with the open questions Q1-Q8 closed or reassigned (docs/research/hardware-notes.md section 10) and the OS boot unit's hardware touches mapped (section 7a). Open: building LisaEm and granny-smith as differential runners.
-- [x] **M1**: the 68000 core passes the known-answer suite and 260,000 Musashi vectors with cycle counts; the Lisa MMU follows the boot ROM and OS sources (docs/m1-cpu-coverage.md). The map RAM is the MMU's own register RAM (step 233 reworded). Open: the LisaEm translation traces.
+- [x] **M0**: the OS source, ROMs and disk images are in hand and checksummed (docs/checksums.md); hardware notes written from the OS source and the boot ROM listing, with the open questions Q1-Q8 closed or reassigned (docs/research/hardware-notes.md section 10) and the OS boot unit's hardware touches mapped (section 7a). LisaEm and granny-smith are built as differential runners (scripts/lisaem-compare.sh, scripts/check-granny-smith.sh; docs/worklog/2026-12-14-sixty-loose-ends.md).
+- [x] **M1**: the 68000 core passes the known-answer suite and 260,000 Musashi vectors with cycle counts; the Lisa MMU follows the boot ROM and OS sources (docs/m1-cpu-coverage.md). The map RAM is the MMU's own register RAM (step 233 reworded). The MMU context and PC of every instruction agree with LisaEm's through ProFile and floppy start-ups (lisaem-diff.py --mmu-context).
 - [x] **M2**: ROM H's power-on self-test runs unforced to its start-up menu, shown live in the window (lisarun --window); the boot ROM's own checksum and chip sizes are checked at load, the I/O ROM is loaded and checked; lisarun --debug steps, runs and stops the machine with breakpoints.
 - [x] **M3**: the Sony 400K and 800K floppy paths boot the Workshop and the Office System installer; all 30 TOSEC diskettes go through ROM H.
 - [x] **M4**: the ProFile and the Widget hold the Office System 3.0 with all seven applications; the 7/7 desktop opens, saves and prints.

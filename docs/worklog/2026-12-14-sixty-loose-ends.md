@@ -231,12 +231,119 @@ copy list, because Stacks' units need larger placeholder files.
 - Coverage: docs/research/test-coverage.md maps every unit to its tests.
   The speaker had none and now has one.
 
+## Differential runs against LisaEm and granny-smith (14, 250, 481, 532-534, 675-677)
+
+Andrew allowed building both emulators in the container (decision card,
+2026-12-14).
+
+granny-smith (pappadf/granny-smith, MIT) builds headless with `make -f
+Makefile.headless` once the m68k binutils are installed. It identifies
+our ROM H (id 3F7B), and `scripts/check-granny-smith.sh` starts the
+Office System from build/office-hd.img, the same raw ProFile image
+lisarun uses, to the 7/7 desktop in 120M cycles (about 6 s). Its menu bar
+is the same as lisarun's pixel for pixel
+(`2026-12-14-granny-smith-desktop.png`): step 14.
+
+LisaEm (arcanebyte's fork, GPL v3: run, never copied) was rebuilt with
+three local changes, kept in /tmp/ext/lisaem and not in this repository:
+a PC-only trace (`LISAEM_CPU_TRACE_MODE=pc`, one `C/PPPPPPPP (` line per
+instruction, the form `scripts/lisaem-diff.py` reads), `LISAEM_THROTTLE`
+(the throttle setting did not take, so it ran at a real Lisa's speed),
+and no wx assert dialog under `LISAEM_NO_DIALOGS`. It then traces about
+9M instructions a second under Xvfb. Two things had to be found first:
+`LISAEM_CLOSE_STDIN` makes LisaEm's DC42 code take fd 0 for a failed
+open, and a Lisa 2/5 is I/O ROM $A8 there ($88 is a 2/10).
+
+`scripts/lisaem-compare.sh NAME STEPS` runs one start-up in both, from
+power-on with the same ROM H, I/O ROM and disk images, and compares the
+traces. lisarun runs with `--no-forcing --floppy-timing drive`. The
+comparison is of the MMU context (0 setup, 1 supervisor, 2-4 user
+contexts 1-3) and the PC of every instruction (`lisaem-diff.py
+--mmu-context`). lisaem-diff now widens its resync window up to 8M
+instructions, and can step over a long detour on one side
+(`--anchor-skip`).
+
+LisaEm always puts up the ROM's Startup From menu: its COPS sends the
+keyboard reset bytes ($80, then the keyboard ID) after the ROM has begun
+listening for keys at FE11EA, so the ROM takes $80 for a key held at
+power-on (D7 bit 29, FE1232). The script presses Apple-3 (ProFile) or
+Apple-2 (Sony) there through `LISAEM_KEYBOARD_FILE`. lisarun goes
+straight to the ProFile; with only a diskette it shows the same menu (no
+start-up device in parameter memory), and its input script presses the
+same keys.
+
+150M instructions each:
+
+| Run | Disks | Matched | Read (LisaEm / lisarun) | Divergences | Took > 64 instructions |
+|---|---|---|---|---|---|
+| desk1 | ProFile, Office System 3.0, 1 MB | 139,145,865 | 150.0M / 144.5M | 82,198 | 1,915 |
+| desk2 | the same, 1.5 MB (PC only) | 139,122,519 | 150.0M / 147.6M | 81,327 | 3,226 |
+| desk3 | the same, 512 KB | 130,656,653 | 150.0M / 141.7M | 127,353 | 10,315 |
+| boot1 | Office System 3.0 disk 1 (Sony) | 111,168,676 | 125.8M / 131.6M | 106,475 | 24,178 |
+| boot2 | Workshop 3.0 disk 1 (Sony) | 112,899,274 | 129.4M / 133.3M | 80,342 | 13,793 |
+| boot3 | Xenix 3.0 boot diskette (Sony) | 143,282,531 | 150.0M / 149.3M | 236 | 65 |
+
+(lisarun's trace has fewer lines than steps when the CPU waits in STOP.)
+Every run resynchronised to the end of the shorter trace. All of them end
+on the same screen in both: the desktop for desk1-3
+(`2026-12-14-lisaem-vs-lisarun-desktop.png`), the Office System and
+Workshop installers' first dialog and Xenix's `boot` prompt
+(`2026-12-14-lisaem-vs-lisarun-floppy-boots.png`). Every resync needs 8
+instructions in a row with the same context and PC on both sides, so no
+run went on in a different context. What the divergences are:
+
+- FE0E3E (4.3M lisarun steps, once a run): LisaEm powers on with MMU
+  segment 127 set and takes the ROM's warm-start path, which skips a
+  pass of the memory test; lisarun starts cold (as found on 2026-12-13).
+- FE2CBE / FE2DD0 and the one jump (LisaEm 8-11M instructions): LisaEm's
+  Startup From menu, waiting for the key.
+- FE1E4C and FE1F7C (65K-517K lisarun steps, many times in boot1 and
+  boot2): the ROM waiting for the floppy controller. lisarun's drive
+  timing is slower than LisaEm's (lisarun: 57.9-59.7 s of drive time per
+  boot). The Xenix boot reads 46 sectors, so boot3 has almost none.
+- FE3154 (31K): the ROM waiting for the COPS.
+- The rest, about 99% of them: a polling loop or a delay going round a
+  different number of times, an interrupt taken a few instructions
+  apart, in the OS (52xxxx, 2Exxxx, F8xxxx) as in the ROM; the largest
+  is 21.8K instructions (desk3).
+
+So the instruction stream through the boot ROM, the Sony read path (481),
+the loader, the OS's start-up and the desktop agrees with LisaEm's,
+context by context (250); the differences are timing.
+
+## Twiggy against LisaEm (696, 706, 707)
+
+LisaEm's Lisa 1 (I/O ROM $40) has its diskette in the lower drive, so
+lisarun gets Office System 1.0 (t001) in drive 2 as well. With no
+start-up device in parameter memory lisarun asks for a diskette in drive
+1, and `scripts/lisaem-lisa1-drive2.input` presses Apple-3 (Startup
+From) and then Apple-2 there; LisaEm goes through its own menu. The two
+take different paths through the menus, so `lisaem-diff.py --sync-pc
+020000` starts the comparison where each first runs the boot block the
+ROM loaded from the Twiggy, at $20000.
+
+- tw1, 1 MB: the power-on test and menus match 24.7M instructions (529
+  divergences, all timing) before the two leave their menus at different
+  times. From the boot block on, 2,246,033 of LisaEm's first 2,311,016
+  instructions match lisarun's (1,145 divergences, 760 within 64
+  instructions; 340 of them the ROM's Twiggy wait loop at FE1E4C, where
+  lisarun's drive timing waits up to 164K steps longer).
+- tw2, 1.5 MB: the menus match 22.6M instructions (524 divergences);
+  from the boot block on, 2,250,769 of LisaEm's first 2,311,014 match
+  (1,147 divergences, 762 within 64 instructions), and they part at the
+  same place.
+- In both, LisaEm's OS then goes to $2614A8 and stops with error 10707, "Cannot
+  initialize the File System volume" (Lisa Pascal 3.0 System Software,
+  error list), while lisarun's goes on to the Office System 1.0
+  installer, which asks for a ProFile
+  (`2026-12-14-lisaem-vs-lisarun-twiggy.png`). The diskette is the
+  bitsavers dump that lisarun has installed from before (2026-12-10). Its
+  DC42 tag checksum does not match (scripts/hd-image.py info), which
+  LisaEm's mount may trip on; why LisaEm fails was not looked into
+  further. It is LisaEm's Twiggy support that stops, not lisarun.
+
 ## Still open
 
-- 14, 250, 481, 532-534, 675-677, 696, 706-707: the LisaEm trace
-  comparisons and granny-smith (pappadf/granny-smith, MIT, now runs Lisa
-  OS) as a second runner. Building them in the container needs
-  permission.
 - 799 Raspberry Pi: there is no Pi here.
 - 808, 809: full code read-throughs. Only the code changed in this
   campaign was read through.

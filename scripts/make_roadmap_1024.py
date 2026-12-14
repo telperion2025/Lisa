@@ -758,6 +758,11 @@ EVIDENCE = {
     "m6passes": "docs/running.md and README, docs/design-spec.md sections 7-8, docs/research/progress-log.md, docs/research/test-coverage.md, no compiler warnings or notes in lisarun and pyflakes-clean tests; cpubench 28M instructions/s and the machine at about 20x a real Lisa, so no optimisation pass was needed; docs/worklog/2026-12-14-sixty-loose-ends.md",
     "greens": "make test green five times in a row on 2026-12-14 (339 passed, 491 subtests each), after the changes in docs/worklog/2026-12-14-sixty-loose-ends.md",
     "pushes2": "seven pushes of claude/project-thread-q9c69x on 2026-12-14 (save states; golden sessions; line-rate video and hard disks; relocation, Mac XL disks and the ImageWriter; drive timing and Stacks; the worklog; the roadmap ticks), merged to main as one pull request",
+    "granny": "scripts/check-granny-smith.sh: granny-smith (pappadf/granny-smith, MIT, built headless) starts the Office System 3.0 from build/office-hd.img with ROM H to the 7/7 desktop, the menu bar the same as lisarun's pixel for pixel; docs/worklog/2026-12-14-sixty-loose-ends.md",
+    "lisaemctx": "scripts/lisaem-compare.sh and lisaem-diff.py --mmu-context: the MMU context and PC of every instruction compared with LisaEm through three ProFile start-ups to the desktop (desk1, desk3) and three floppy boots; every resync needs 8 instructions with the same context and PC, and every run resynchronised to the end, so no run went on in a different context; docs/worklog/2026-12-14-sixty-loose-ends.md",
+    "lisaemboot": "scripts/lisaem-compare.sh boot1-3, 150M instructions each, Sony on a Lisa 2/5: Office System 3.0 disk 1 111.2M matched, Workshop 3.0 disk 1 112.9M, Xenix boot 143.3M; the same screens at the end; the gaps are the ROM's floppy waits (lisarun's drive timing is slower), LisaEm's Startup From menu and polling loops; docs/worklog/2026-12-14-sixty-loose-ends.md",
+    "lisaemdesk": "scripts/lisaem-compare.sh desk1-3, ProFile start-up of the Office System 3.0 to the desktop, 150M instructions each: 1 MB 139.1M matched of 144.5M, 1.5 MB 139.1M of 147.6M, 512 KB 130.7M of 141.7M; every divergence resynchronised (timing: polling loops, interrupts a few instructions apart, LisaEm's warm start and menu); docs/worklog/2026-12-14-sixty-loose-ends.md",
+    "lisaemtwiggy": "scripts/lisaem-compare.sh tw1-2 (Lisa 1, Office System 1.0 from the lower Twiggy, 1 MB and 1.5 MB) and lisaem-diff.py --sync-pc 020000: the ROM's Twiggy reads and the boot block and loader match LisaEm for 2.25M instructions, until LisaEm's OS stops with 10707 (cannot initialize the volume) where lisarun goes on to the installer; docs/worklog/2026-12-14-sixty-loose-ends.md",
     "sonywp": "pascal/tests/swaptest.pas (M8 disks: write protect: a protected Sony disk refuses writes and formats, is not saved; locked files go in write-protected)",
 }
 DONE = {
@@ -1190,6 +1195,14 @@ DONE = {
     "pushes2": ["M3 checkpoint: interim push %d" % i for i in (5, 6, 7, 8)]
              + ["M4 checkpoint: interim push %d" % i for i in (9, 10, 11)],
     "sonywp": ["Sony: media-write-protect handling"],
+    "granny": ["Verify granny-smith boots Lisa OS as second differential runner"],
+    "lisaemctx": ["Differential: compare translated fetches against LisaEm traces"],
+    "lisaemboot": ["Sony: verify read path against LisaEm on identical image"]
+                + ["M3 differential: trace comparison of boot pass %d vs LisaEm" % i for i in (1, 2, 3)],
+    "lisaemdesk": ["M4 differential: desktop session trace vs LisaEm, pass %d" % i for i in (1, 2, 3)],
+    "lisaemtwiggy": ["Twiggy: verify first reads against LisaEm (Twiggy support)",
+                     "Differential: Twiggy traces vs LisaEm, pass 1",
+                     "Differential: Twiggy traces vs LisaEm, pass 2"],
     "xenixserial": ["Xenix: second login on serial port B through a host pty",
                     "Xenix: printing to the ImageWriter"],
 }

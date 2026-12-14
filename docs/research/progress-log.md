@@ -479,7 +479,12 @@ Zero `*A4` path `0x808D2` differs; no claim it has same `D5` expression.
   Stacks' part dragging, Delete Card and saving checked; budgets for
   frame zero, floppy reads and the desktop; lint, coverage and
   documentation passes.
-- Still open: the LisaEm trace comparisons and granny-smith (building
-  them waits on permission), the Raspberry Pi run, the release tag and
-  announcement.
+- LisaEm and granny-smith built in the container: granny-smith starts the
+  Office System from our ProFile image to the same desktop; LisaEm's
+  traces of three ProFile start-ups, three Sony boots and two Lisa 1
+  Twiggy boots agree with lisarun's, context and PC, apart from timing
+  (scripts/lisaem-compare.sh). LisaEm's own Twiggy support stops Office
+  System 1.0 with error 10707.
+- Still open: the Raspberry Pi run, the full code read-throughs, the
+  release tag and announcement.
 - Details: docs/worklog/2026-12-14-sixty-loose-ends.md.

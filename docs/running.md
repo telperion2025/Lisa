@@ -78,3 +78,11 @@ build/lisarun --window --hd build/office-hd.img           # start it up
   the Office System's desktop answers the mouse.
 - `scripts/hd-image.py` converts a hard disk image between lisarun's raw
   form and LisaEm's DC42 form; lisarun opens either.
+- `scripts/lisaem-compare.sh NAME STEPS --hd FILE | --floppy FILE` runs
+  one start-up in lisarun and in a local LisaEm build and compares the
+  MMU context and PC of every instruction (`scripts/lisaem-diff.py`).
+  It needs LisaEm built with the PC-only trace described in
+  docs/worklog/2026-12-14-sixty-loose-ends.md, and Xvfb.
+- `scripts/check-granny-smith.sh` starts the Office System in
+  granny-smith from the same ROM and ProFile image and compares its
+  desktop with lisarun's.
