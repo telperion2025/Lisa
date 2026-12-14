@@ -1,0 +1,28 @@
+# Roadmap step 890, a 400K Mac disk: a Macintosh XL starts MacWorks XL 3.0
+# from its boot disk, the MacWorks System Disk (400K, MFS) goes in at the
+# Startup From menu, and Font/DA Mover, an application on that disk, is
+# opened from the Finder and shows the System file's fonts.
+title   Font/DA Mover from the 400K MacWorks System Disk, Macintosh XL
+args    --model macxl --no-forcing
+disk    $HOME/mirrors/bitsavers-lisa/bits/macworks_xl/MacWorksXL_3.0_May1985.dc42
+insert  $HOME/mirrors/bitsavers-lisa/bits/macworks_xl/MacWorksXL_Sys_Disk.dc42
+steps   480000000
+input
+18000000 key 7F down
++30000 key 71 down
++30000 key 71 up
++30000 key 7F up
++1 insert $INSERT0
++380000000 screen finder
++5000000 mouseto 393 100
++200000 click
++2000000 mouseto 0 0
++1 mouseto 52 9
++200000 button down
++3000000 mouseto 69 43
++500000 button up
++60000000 screen font-da-mover
+end
+
+expect finder 6fe7772c95ceb022e01b605e718f8686b14f3cd00691aff6615b48f0f9d973e2
+expect font-da-mover 952975ca57cfde464f701d29372849355935abd20e55e9360db77bf91f212639

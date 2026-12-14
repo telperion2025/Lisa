@@ -27,6 +27,9 @@
 # nothing was printed. The screens are for a person to look at: the
 # script does not read them.
 #
+# DAILY_ARGS adds lisarun options to every start-up (check-relocation.sh
+# uses it for --reloc-check).
+#
 # Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -60,7 +63,7 @@ run() {                     # run NAME [lisarun options]: script on stdin
   local name=$1; shift
   cat > "build/daily-$name.input"
   build/lisarun --disk '' --hd "$HD" --no-forcing --input "build/daily-$name.input" \
-    --steps 1500000000 "$@" 2>&1 | grep -v '^input:' | tee "build/daily-$name.log"
+    --steps 1500000000 ${DAILY_ARGS:-} "$@" 2>&1 | grep -v '^input:' | tee "build/daily-$name.log"
   if ! grep -q '^powered off by the OS' "build/daily-$name.log"; then
     echo "check-office-daily: start-up $name did not end with the power off" >&2
     exit 1

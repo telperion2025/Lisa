@@ -11,6 +11,9 @@ at named checkpoints. It is one text file (tests/golden/*.session):
     hd      build/apps-hd.img                         copied, then --hd COPY
                                                       (hd blank: a new, empty drive)
     disk    $TOSEC_OFFICE1                            a floppy, copied, --disk COPY
+    insert  $MACWORKS/install.dc42                    a disk for the input to put
+                                                      in later, copied: the input
+                                                      names it $INSERT0, $INSERT1...
     needs   build/apps-hd.img                         skip the session without it
     steps   60000000                                  --steps
     input                                             the input script follows,
@@ -57,6 +60,7 @@ class Session:
         self.args = []
         self.hd = None
         self.disks = []
+        self.inserts = []
         self.needs = []
         self.steps = None
         self.input = []
@@ -89,6 +93,8 @@ class Session:
                 self.hd = expand(rest)
             elif key == 'disk':
                 self.disks.append(expand(rest))
+            elif key == 'insert':
+                self.inserts.append(expand(rest))
             elif key == 'needs':
                 self.needs.append(expand(rest))
             elif key == 'steps':
@@ -105,7 +111,7 @@ class Session:
 
     def missing(self):
         hd = [self.hd] if self.hd and self.hd != 'blank' else []
-        return [p for p in self.needs + hd + self.disks
+        return [p for p in self.needs + hd + self.disks + self.inserts
                 if not os.path.exists(os.path.join(ROOT, p))]
 
     def command(self, work):
@@ -124,9 +130,15 @@ class Session:
             shutil.copyfile(os.path.join(ROOT, self.hd), os.path.join(work, 'hd.img'))
         for i, d in enumerate(self.disks):
             shutil.copyfile(os.path.join(ROOT, d), os.path.join(work, 'disk%d%s' % (i, os.path.splitext(d)[1])))
+        names = {}
+        for i, d in enumerate(self.inserts):
+            names['$INSERT%d' % i] = os.path.join(work, 'insert%d%s' % (i, os.path.splitext(d)[1]))
+            shutil.copyfile(os.path.join(ROOT, d), names['$INSERT%d' % i])
         shots = {}
         lines = []
         for line in self.input:
+            for k in sorted(names, reverse=True):
+                line = line.replace(k, names[k])
             m = re.match(r'(\s*\+?\d+\s+screen\s+)(\S+)(.*)', line)
             if m:
                 shots[m.group(2)] = os.path.join(work, m.group(2) + '.pbm')

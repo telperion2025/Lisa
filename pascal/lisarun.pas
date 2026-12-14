@@ -524,6 +524,7 @@ begin
     end;
     Opt('--watch', 'ADDR:LEN', 'report each write to a logical range (hex)');
     Flag('--mmu', 'print every segment that is not invalid');
+    Flag('--reloc-check', 'check each segment the OS moves in RAM: the same bytes at the old and new origin');
     Flag('--exceptions', 'print each bus error and exception other than interrupts and TRAPs');
     Flag('--fdc-log', 'print each floppy controller command');
     Flag('--cops-log', 'print each COPS command');
@@ -684,6 +685,7 @@ begin
       scale := StrToInt(Cfg['scale']);
       noAudio := Cfg['sound'] = 'off';
       if Args.GetBoolean('trace') then M.Trace := True;
+      if Args.GetBoolean('reloc_check') then M.Bus.RelocCheck := True;
       if Args.IsSet('trace_from') then
       begin
         if Args.GetInteger('trace_from') < 0 then Fail('argument --trace-from: must not be negative');
@@ -1045,6 +1047,14 @@ begin
   if M.Profile then DumpProfile;
   for i := 0 to High(dumps) do DumpMemory(dumps[i]);
   if showMmu then DumpMmu;
+  if M.Bus.RelocCheck then
+  begin
+    WriteLn(StdErr, Format('relocation check: %d segments mapped to a new place (%d KB), %d of them not byte for byte the old place (new processes, or bytes the OS changed while unmapped); %d remaps to a place already used',
+      [M.Bus.Relocations, M.Bus.RelocBytes div 1024, M.Bus.RelocMismatches, M.Bus.RelocSwaps]));
+    WriteLn(StdErr, Format('map check: %d process maps checked as the OS left setup mode; %d segments past the end of RAM, %d pairs of overlapping writable segments, %d writes to empty RAM sockets',
+      [M.Bus.RelocMapChecks, M.Bus.RelocBeyond, M.Bus.RelocOverlaps, M.Bus.RelocEmpty]));
+    for i := 0 to High(M.Bus.RelocLog) do WriteLn(StdErr, '  ', M.Bus.RelocLog[i]);
+  end;
   Flush(Output);
   if M.Bus.IO.HardDisk <> nil then
   begin
