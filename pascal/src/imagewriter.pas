@@ -18,7 +18,7 @@
   inch (12 characters an inch) before any pitch code [TBD: the factory
   setting]. ESC D n1 n2 and ESC Z n1 n2 set and clear the bits of the
   option switches; switch 1 bits 0-2 choose the national character set,
-  in which some of # @ [ \ ] ` { | } ~ print European letters (the Office
+  in which some of # @ [ \ ] ` and $7B-$7E print European letters (the Office
   System's driver prints its European letters that way: iwfont.inc,
   scripts/make-iwfont.py). A page is 8 x 11 inches at 160 x 144 dots an inch.
 
@@ -145,7 +145,7 @@ begin
   Result := nil;
   len := Length(Data);
   x := 0; margin := 0; lf := 24; dpi := 160;
-  forward := True; inked := False; pitchSet := False; sw1 := 0;
+  forward := True; inked := False; pitchSet := False; sw1 := 0; y := 0;
   page := nil;
   NewPage;
   i := 0;

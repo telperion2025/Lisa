@@ -119,6 +119,26 @@ const
     short so boots stay fast; the OS waits on FDIR, not on time. }
   FDC_ACCEPT_TICKS = 16;
   FDC_DISK_TICKS = 2000;
+  { The drive's own timing (Timing = True, lisarun --floppy-timing drive),
+    in E clocks of 2 us. The delays come from the shared parameters the
+    ROM copies to $10-$1C, so a program that changes them gets what it
+    asked for [C, ROM 88 VAR SCDLY/HEADELAY/MAXDDLY/StpDly/MONDLY, SEEK
+    SeekAlt, LOOP motor-off counter]: motor on MONDLY x 5 ms (79: 395 ms),
+    StpDly x 100 us a step (130: 13 ms), then head settling HEADELAY x
+    5 ms (4: 20 ms), or the speed change delay SCDLY x 5 ms (30: 150 ms)
+    when the track's speed class changes; the motor goes off after
+    MAXDDLY x 2/3 s (9: 6 s) with no command. A sector passes the head
+    every 12.7 ms on a Sony (12 sectors at 394 rpm on the outer tracks, 8
+    at 590 on the inner ones [C, Sony speed classes]), 12.5 ms on a
+    Twiggy (22 sectors at 218 rpm out to 15 at 320 [S, MAME floppy_twiggy
+    218-320 rpm]); the sectors lie 2:1 interleaved (ROM 88 FORMAT
+    WriTrk), and where the disk is under the head follows from the time
+    since power-on, so reading sectors in order costs what it would.
+    The Twiggy ROM's table has the same layout as far as these go [TBD]. }
+  E_PER_MS = 500;
+  SONY_SECTOR_E = 6345;          { 60 s / 394 rpm / 12, in E clocks }
+  TWIGGY_SECTOR_E = 6255;        { 60 s / 218 rpm / 22 }
+  SH_SCDLY = 5; SH_HEADELAY = 6; SH_MAXDDLY = 7; SH_STPDLY = 11; SH_MONDLY = 12;
 
 type
   TFdcState = (fsIdle, fsAccepting, fsBusy, fsWaitRom, fsWaitRom69, fsDead);
@@ -157,6 +177,11 @@ type
     OnEject: TEjectEvent;
     State: TFdcState;
     Countdown: Integer;
+    { lisarun --floppy-timing drive: commands take as long as on the
+      drive (see E_PER_MS); off, a fixed short time. }
+    Timing: Boolean;
+    IdleTicks: QWord;
+    TimedMs: QWord;                 { drive time spent, ms (Timing) }
     { Statistics for the runner. }
     Commands, DiskReads, DiskWrites: LongWord;
     Ticks: QWord;                   { E clocks since power-on }
@@ -220,6 +245,8 @@ type
     procedure FinishDiskCommand;
     function Validate(Tests: Byte): Integer;
     function CurrentBlock: Integer;
+    function DriveTicks: Integer;
+    function SectorsOn(Track: Integer): Integer;
     function CmdDrive: Integer;      { index of the IIOB's drive }
     function DoneBit: Byte;          { its command-done IST bit }
   end;
@@ -467,8 +494,22 @@ begin
       begin
         State := fsAccepting;
         Countdown := FDC_ACCEPT_TICKS;
+        IdleTicks := 0;
       end
-      else Inc(Ram[ST_ALIVE]);
+      else
+      begin
+        Inc(Ram[ST_ALIVE]);
+        { the ROM's loop turns the motor off after MAXDDLY x 2/3 s }
+        if Timing and (Ram[ST_MOTORON] <> 0) then
+        begin
+          Inc(IdleTicks);
+          if IdleTicks >= QWord(Ram[SHARE_RAM + SH_MAXDDLY]) * 667 * E_PER_MS then
+          begin
+            Ram[ST_MOTORON] := 0;
+            IdleTicks := 0;
+          end;
+        end;
+      end;
     fsAccepting:
       begin
         Dec(Countdown);
@@ -632,7 +673,8 @@ begin
         else
         begin
           State := fsBusy;
-          Countdown := FDC_DISK_TICKS;
+          if Timing then Countdown := DriveTicks
+          else Countdown := FDC_DISK_TICKS;
         end;
         Exit;
       end;
@@ -667,6 +709,58 @@ begin
   end;
   Ram[IOB_ERRSTAT] := err;
   Ram[IOB_GOBYTE] := 0;
+end;
+
+function TFloppyController.SectorsOn(Track: Integer): Integer;
+begin
+  if FTwiggy then Result := TwiggySectorsPerTrack(Track)
+  else Result := 12 - TrackClass(Track);
+end;
+
+{ How long the disk command in Iiob takes on the drive, in E clocks:
+  motor, seek and settling, then the wait for the sector to come round
+  and its passing under the head (see E_PER_MS). Turns the motor on. }
+function TFloppyController.DriveTicks: Integer;
+var t, cur, steps, spt, slot, half, sec, s: Integer; e, rev, at: QWord;
+begin
+  e := 0;
+  t := Iiob[IOB_TRACK];
+  cur := Ram[ST_CURTRACK];
+  if Ram[ST_MOTORON] = 0 then
+  begin
+    Inc(e, QWord(Ram[SHARE_RAM + SH_MONDLY]) * 5 * E_PER_MS);
+    Ram[ST_MOTORON] := $FF;
+  end;
+  if t <> cur then
+  begin
+    steps := Abs(t - cur);
+    Inc(e, QWord(steps) * Ram[SHARE_RAM + SH_STPDLY] * E_PER_MS div 10);
+    if SectorsOn(t) <> SectorsOn(cur) then
+      Inc(e, QWord(Ram[SHARE_RAM + SH_SCDLY]) * 5 * E_PER_MS)
+    else
+      Inc(e, QWord(Ram[SHARE_RAM + SH_HEADELAY]) * 5 * E_PER_MS);
+  end;
+  if FTwiggy then sec := TWIGGY_SECTOR_E else sec := SONY_SECTOR_E;
+  case Iiob[IOB_COMMAND] of
+    0, 1, 7, 8:                     { a sector: wait for it, then read it }
+      begin
+        spt := SectorsOn(t);
+        rev := QWord(spt) * sec;
+        s := Iiob[IOB_SECTOR];
+        half := (spt + 1) div 2;
+        if s < half then slot := 2 * s else slot := 2 * (s - half) + 1;
+        at := (Ticks + e) mod rev;
+        Inc(e, (QWord(slot) * sec + rev - at) mod rev + QWord(sec));
+      end;
+    3, 4:                           { a whole disk: a turn a track a side }
+      for s := 0 to 79 do
+        if (not FTwiggy and (s <= MAX_TRACK)) or (FTwiggy and (s <= TW_MAX_TRACK)) then
+          Inc(e, QWord(SectorsOn(s)) * sec * 2 + 13 * E_PER_MS);
+    5, 6: Inc(e, QWord(SectorsOn(t)) * sec * 2);
+    2: Inc(e, 750 * E_PER_MS);      { eject: 3/4 s (ROM 88 UnClamp) }
+  end;
+  Inc(TimedMs, e div E_PER_MS);
+  if e > High(Integer) then Result := High(Integer) else Result := e;
 end;
 
 function TFloppyController.CurrentBlock: Integer;
@@ -824,6 +918,8 @@ begin
   S.B(TwiggyRomId); S.B(SonyRomId); S.Bool(DoubleSided);
   st := Ord(State); S.I(st); State := TFdcState(st);
   S.I(Countdown);
+  S.Q(IdleTicks);
+  S.Q(TimedMs);
   S.L(Commands); S.L(DiskReads); S.L(DiskWrites); S.Q(Ticks);
   S.Bytes(IoRom);
   S.Block(Iiob, SizeOf(Iiob));

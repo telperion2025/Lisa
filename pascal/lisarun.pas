@@ -197,7 +197,6 @@ var
   lisa1, diskGiven, doubleSided, widget: Boolean;
   model: string;
   hdLog, fixedClock, debugMode: Boolean;
-  c0: QWord;
   useWindow, noAudio, stepsGiven: Boolean;
   scale: Integer;
   win: TLisaWindow;
@@ -218,7 +217,6 @@ var
   Cfg: TLisaSettings;
   settingsFile: string;
   startupErrors: string = '';
-  settingsLoaded: Boolean = False;
   bigScale: Integer;
   restart: Boolean;
   installSys, installRest, installDir: string;
@@ -477,6 +475,11 @@ begin
     Opt('--disk', 'PATH', 'floppy image (the upper drive on a Lisa 1)');
     Flag('--double-sided', 'fit a double-sided 800K Sony drive (Sun''s 800K upgrade)');
     Opt('--disk2', 'PATH', 'floppy image for a Lisa 1''s lower drive');
+    with P.AddArgument('--floppy-timing') do
+    begin
+      Choices := Strings(['fast', 'drive']);
+      HelpText := 'floppy commands take a fixed short time (fast, default) or as long as on the drive: motor, seek, settling and rotation';
+    end;
     Opt('--hd', 'FILE', 'attach a 5 MB ProFile (with --model 2/10 or macxl a 10 MB Widget), its image in FILE');
     Flag('--hd-log', 'print each ProFile handshake and block');
     Opt('--card-hd', 'FILE', 'put a Dual Parallel Port card in a slot with a 5 MB ProFile, its image in FILE');
@@ -551,7 +554,6 @@ begin
           WriteLn(StdErr, 'lisarun: ', settingsFile, ': ', s);
           startupErrors := startupErrors + settingsFile + ': ' + s + LineEnding;
         end;
-        settingsLoaded := True;
       end
       else if Args.IsSet('settings') then
         WriteLn(StdErr, 'lisarun: ', settingsFile, ': no such file yet (the window saves it)');
@@ -686,6 +688,7 @@ begin
       noAudio := Cfg['sound'] = 'off';
       if Args.GetBoolean('trace') then M.Trace := True;
       if Args.GetBoolean('reloc_check') then M.Bus.RelocCheck := True;
+      if Args.GetString('floppy_timing') = 'drive' then M.Bus.IO.Fdc.Timing := True;
       if Args.IsSet('trace_from') then
       begin
         if Args.GetInteger('trace_from') < 0 then Fail('argument --trace-from: must not be negative');
@@ -984,7 +987,6 @@ begin
     DebugSaveScreen := @SaveScreen;
     DebugSaveState := @SaveStateTo;
     DebugLoadState := @LoadStateFrom;
-    c0 := M.Cpu.Cycles;
     DebugConsole(M);
     done := 0;
   end
@@ -1023,6 +1025,8 @@ begin
   with M.Bus.IO.Fdc do
     WriteLn(StdErr, Format('floppy controller: %d commands, %d sectors read, %d written; IST %.2x IMSK %.2x',
       [Commands, DiskReads, DiskWrites, Ram[ST_IST], Ram[ST_IMSK]]));
+  if M.Bus.IO.Fdc.Timing then
+    WriteLn(StdErr, Format('floppy drive time: %d ms', [M.Bus.IO.Fdc.TimedMs]));
   if printer <> nil then
   begin
     if printer is TMemoryStream then

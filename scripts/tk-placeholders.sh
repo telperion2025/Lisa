@@ -10,17 +10,27 @@
 #
 #   scripts/tk-placeholders.sh SWBD build/toolkit-dev.img build/switchboard-base.img
 #
+# Further arguments SRC:DST replace that list, for an application whose
+# files need other sizes, e.g. Stacks (USTACKS is over 12K and needs
+# UBOXER2; USTACKS3 and 4 need the 72K URECIPES2):
+#
+#   scripts/tk-placeholders.sh STACKS build/toolkit-dev.img build/stacks-base.img \
+#       UBOXER2:USTACKS2 UBOXER2:USTACKS URECIPES2:USTACKS3 URECIPES2:USTACKS4 \
+#       PBOXER:PSTACKS MBOXER:MSTACKS XBOXER:XSTACKS
+#
 # Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-NAME=$1; BASE=$2; OUT=$3
+NAME=$1; BASE=$2; OUT=$3; shift 3
+if [ $# -gt 0 ]; then PAIRS=("$@"); else
+  PAIRS=("UBOXER2:U${NAME}2" "UBOXER:U$NAME" "PBOXER:P$NAME" "MBOXER:M$NAME" "XBOXER:X$NAME"); fi
 cp "$BASE" "$OUT"; cp "${BASE%.img}.pram" "${OUT%.img}.pram"; chmod u+w "$OUT" "${OUT%.img}.pram"
 SPEC=$(mktemp); INPUT=$(mktemp)
 {
   echo ws
   echo "type F"; echo "wait 10000000"
-  for p in "UBOXER2 U${NAME}2" "UBOXER U$NAME" "PBOXER P$NAME" "MBOXER M$NAME" "XBOXER X$NAME"; do
-    set -- $p
+  for p in "${PAIRS[@]}"; do
+    set -- ${p/:/ }
     echo "type C"; echo "wait 5000000"
     echo "type $1.TEXT\\n"; echo "wait 5000000"
     echo "type $2.TEXT\\n"; echo "wait 40000000"
@@ -36,7 +46,8 @@ build/lisarun --disk '' --hd "$OUT" --pram "${OUT%.img}.pram" --no-forcing \
 python3 -I scripts/pbm-to-png.py "${OUT%.img}-filemgr.pbm" || true
 rm -f "$SPEC" "$INPUT"
 grep -q "powered off" "${OUT%.img}.log" || { echo "$OUT: no clean power-off (${OUT%.img}.log)"; exit 1; }
-for f in U${NAME}2 U$NAME P$NAME M$NAME X$NAME; do
+for p in "${PAIRS[@]}"; do
+  f=${p#*:}
   python3 -I scripts/lisafs.py ls "$OUT" | grep -qi "^$f[.]TEXT " || { echo "missing on $OUT: $f.TEXT"; exit 1; }
 done
 echo "$OUT: placeholders for $NAME"

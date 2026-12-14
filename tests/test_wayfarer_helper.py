@@ -2,7 +2,6 @@
 picture encoding, offline.  Run: python3 tests/test_wayfarer_helper.py"""
 import importlib.util
 import os
-import sys
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))

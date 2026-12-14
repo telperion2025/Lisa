@@ -233,8 +233,9 @@ const
     ($00, $00, $00, $00, $00, $00, $00, $00, $00, $00)  { - }
   );
 
-  { The codes # @ [ \ ] ` { | } ~ in each national set (switch 1 bits
-    0-2): the Latin-1 letter printed, or the code itself. }
+  { The codes # @ [ \ ] ` and the braces, bar and tilde ($7B-$7E) in
+    each national set (switch 1 bits 0-2): the Latin-1 letter printed,
+    or the code itself. }
   IwNationalCodes: array[0..9] of Byte = ($23, $40, $5B, $5C, $5D, $60, $7B, $7C, $7D, $7E);
   IwNational: array[0..7, 0..9] of Byte = (
     ($23, $40, $5B, $5C, $5D, $60, $7B, $7C, $7D, $7E),

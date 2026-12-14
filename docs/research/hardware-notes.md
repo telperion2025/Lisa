@@ -301,6 +301,37 @@ DC42 image format is what LisaEm uses and has tooling we can reuse as a
 reference for image conversion (its README documents dc42 sector-copy
 tools) [S].
 
+## 6a. Floppy drive timing [C unless noted]
+
+`lisarun --floppy-timing drive` (pascal/src/floppyctl.pas, DriveTicks)
+times each disk command as the drive would, from the shared parameters
+the 6504 copies from its ROM to $10-$1C at reset [C, ROM 88 VAR, SEEK
+SeekAlt, LOOP, FORMAT WriTrk, Interface UnClamp], so a program that
+changes them gets what it asked for. Sony defaults:
+
+| What | Parameter | Default |
+|---|---|---|
+| Motor on | MONDLY ($1C) x 5 ms | 79: 395 ms |
+| A step | StpDly ($1B) x 100 us | 130: 13 ms |
+| Head settling | HEADELAY ($16) x 5 ms | 4: 20 ms |
+| Speed change (track class changes) | SCDLY ($15) x 5 ms | 30: 150 ms |
+| Motor off after no command | MAXDDLY ($17) x 2/3 s | 9: 6 s |
+| Eject | fixed | 750 ms |
+
+A sector passes the head every 12.7 ms on a Sony (12 sectors at 394
+rpm out to 8 at 590) and 12.5 ms on a Twiggy (22 at 218 rpm out to 15
+at 320) [S, MAME]; the sectors lie 2:1 interleaved, and the disk's
+position follows from the time since power-on, so reading a track in
+order takes about two turns. The status byte MtrOn ($21) follows the
+motor. The Twiggy ROM's shared table is taken to have the same layout
+for these [TBD]. The default, `fast`, keeps the earlier fixed 4 ms a
+command, so boots stay quick.
+
+Measured (docs/worklog/2026-12-14-sixty-loose-ends.md): the Workshop
+3.0 disk 1 on a Lisa 2/5 finishes its start-up disk work at 35 s of Lisa
+time with fast timing and 91 s with drive timing; the Office System 1.0
+disk t001 on a Lisa 1's Twiggy at 40 s and 99 s.
+
 ## 7. Boot ROM and boot process [C on existence, S on flow]
 
 - The Lisa boots from a small **boot ROM** (the RM248 listing) plus the
@@ -383,7 +414,7 @@ abandonware, development use, removed on rights-holder request.
 | Q1 | SORG/SLIM encoding, fault vector, status register | **Closed (2026-12-12).** SORG/SLIM 16-bit, low 12 bits significant; SORG=base page (<<9), SLIM=len[7:0]+access[11:8]; reg addrs $00008000/$00008008+seg<<17; SETUP $00FCE010/$00FCE012; SEG1/2 $00FCE008/0A/0C/0E. Access codes [C, manual table + OS MMPRIM/LOADER constants]: $4 RO stack, $5 RO, $6 RW stack, $7 RW, $8/$9 I/O (OS mmuio=8, ROM4K IOLMT $0800, ROM IOLMT $0900), $F special, anything else ($C INVPAG) page invalid. Limit and invalid-page faults are bus errors ($0008) [C, manual]; a write to a read-only segment is taken as a bus error too [S: the manual lists read-only access; the OS's VALID_ADDR in EXCEPASM refuses writes to mmureadonly segments]. NMI on hard/soft mem err ($007C); MEALTCH $00FCF000 holds A20-A5 (RM248.S shifts it left 5 to get the physical address); STATREG $00FCF801 active low. Bits 6/7: the Jul81 manual's serial-number data/sync is the older design; ROM H tests bit 6 as INVIDBIT (RM248.K INVTST) and both ROM (RM248.S RDSERN) and OS (SERNUM) read the serial number as data words at $FE8000. Evidence: docs/worklog/2026-12-12-m1-mmu-verification.md. |
 | Q2 | Video stride, video latch + page register addresses | **Closed for the emulator (2026-12-13).** 720x364 frame, 90 bytes a row, no padding, most significant bit leftmost, 1 = black (pascal/src/videoframe.pas, make videotest, 32 checks; the OS screen matches across the Office System, the Workshop and MacWorks); VIDLTCH $00FCE800 [C, RM248 + OS LDEQU `vidlatch`]. The latch's top bit, D7, is the front-panel LED [C, RM248.E DEFVID2 $AF "video latch setting and LED on", RM248.K sets and clears it around its tests]; D6 is not used by the ROM or the OS [S]. There is no inverse-video bit: white on black is drawn by software. |
 | Q3 | Sony 400 KB sector layout and GCR specifics | **Closed (2026-12-11).** 80 tracks in five speed classes of 12 to 8 sectors, 524-byte sectors (12 tag + 512), the address and data fields, the 6-and-2 nibble table [C, I/O ROM 88 source TABLES/NEWRWADDR/NREAD16]; pascal/src/gcr.pas and sonydisk.pas, make gcrtest (44 checks) and make disktest (48); docs/worklog/2026-12-11-m3-sony-tests.md. |
-| Q4 | Twiggy command set and bit timing | **Command set closed (2026-12-10):** the Sony interface with two drives, see section 6 (Twiggy interface); make twiggytest, 371 checks. **Bit timing reassigned to M5** (steps 695 and 708): lisarun copies sectors whole, as the 6504's command interface sees them, so the drive's bit-level timing is not observable to the Lisa's software. |
+| Q4 | Twiggy command set and bit timing | **Closed (2026-12-14).** Command set (2026-12-10): the Sony interface with two drives, see section 6 (Twiggy interface); make twiggytest, 371 checks. Timing (M5, steps 695 and 708): the drive's bits are read and written by the 6504, so what the Lisa's software can see of their timing is how long each command takes; `lisarun --floppy-timing drive` gives commands the drive's time: motor on, steps, settling and speed change from the shared parameters, rotation at 218-320 rpm with 22-15 sectors a track [S, MAME floppy_twiggy], 2:1 interleave (section 6a). make fdctest checks it. |
 | Q5 | ProFile/Widget command protocol | **Closed (2026-12-10).** The parallel-port handshake, the command bytes, the 532-byte blocks and the status block [C, RM248.B PROINIT..DOCRES, OS SOURCE-PROFILEASM/source-PROFILE]; pascal/src/profile.pas, make hdtest (87 checks), the Office System, the Workshop, MacWorks and Xenix on the ProFile and the Widget. |
 | Q6 | I/O board 6504 protocol and I/O ROM entry points | **Closed (2026-12-13).** The shared-RAM command interface (go byte, RWTS commands, IST/IMSK, the restart sequence) [C, I/O ROM 88 source VAR/CMD/LOOP]; pascal/src/floppyctl.pas, make fdctest; the ROM's shared-RAM defaults and id now come from the I/O ROM file itself (LoadIoRom, found through its reset copy loop); ROM entry points that 6504 code handed to the controller calls are modelled at their ROM 88 addresses (Rom6504). The Twiggy ROM's IMSK location stays [TBD], reassigned to M5. |
 | Q7 | Slot address windows | **Closed (2026-12-13).** $FC0000, $FC4000, $FC8000, 16 KB each, ID ROM on odd bytes [C, RM248.E SLOT1L-SLOT3L, RM248.S RDSLOTS]; section 8. |

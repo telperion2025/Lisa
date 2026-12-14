@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from lisa_emu import Asm68k, Emu68k, LisaMMU, LisaBusError, AsmError
+from lisa_emu import Asm68k, Emu68k, LisaMMU, LisaBusError
 
 
 def run_mapped(code, logical_start=0x1000, phys_base=0x4000, stack_logical=0xFF00):

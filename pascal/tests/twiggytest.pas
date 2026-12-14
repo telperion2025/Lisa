@@ -203,7 +203,7 @@ end;
 { ---------------------------------------------------------------- }
 
 procedure CommandTests;
-var err, i, t, b: Integer; ok: Boolean;
+var i, t, b: Integer; ok: Boolean;
 begin
   Restart;
 
@@ -247,7 +247,6 @@ begin
   Poke(IOB_COMMAND, $80);
   Go($87);
   Check(Peek(ST_IMSK) = $08, 'IMSK $08: the lower drive masked');
-  err := -1;
   Poke(IOB_COMMAND, 0); Poke(IOB_DRIVE, $80); Go($81);
   Check(Peek(IOB_ERRSTAT) = GERR_ENABLE, 'a masked drive refuses commands: error 8');
   Check(not F.Fdir, 'and does not interrupt');

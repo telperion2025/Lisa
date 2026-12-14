@@ -121,8 +121,9 @@ def main():
     out += body
     out.append('  );')
     out.append('')
-    out.append('  { The codes # @ [ \\ ] ` { | } ~ in each national set (switch 1 bits')
-    out.append('    0-2): the Latin-1 letter printed, or the code itself. }')
+    out.append('  { The codes # @ [ \\ ] ` and the braces, bar and tilde ($7B-$7E) in')
+    out.append('    each national set (switch 1 bits 0-2): the Latin-1 letter printed,')
+    out.append('    or the code itself. }')
     out.append('  IwNationalCodes: array[0..9] of Byte = (%s);'
                % ', '.join('$%02X' % ord(c) for c in CODES))
     out.append('  IwNational: array[0..7, 0..9] of Byte = (')

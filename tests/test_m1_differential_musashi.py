@@ -1,8 +1,7 @@
-import os, subprocess, unittest
+import subprocess, unittest
 from pathlib import Path
 
 import sys
-from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from lisa_emu import Asm68k, Emu68k
 
