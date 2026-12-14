@@ -63,6 +63,18 @@ begin
   Result := (curproc^.euid = 0) or (LongWord(curproc^.euid) = ip^.din.di_uid);
 end;
 
+{ may the caller take ip out of directory dp? It needs write permission
+  on dp and, when dp is sticky (/tmp), to own ip or dp or be root }
+function canremove(dp, ip: PInode): LongInt;
+var uid: LongWord;
+begin
+  Result := iaccess(dp, W_OK);
+  if Result <> 0 then Exit;
+  uid := LongWord(curproc^.euid);
+  if ((dp^.din.di_mode and S_ISVTX) <> 0) and (uid <> 0) and
+     (uid <> dp^.din.di_uid) and (uid <> ip^.din.di_uid) then Result := EPERM;
+end;
+
 function sc_read(var a: TSysArgs; var rv: LongInt): LongInt;
 var fp: PFile;
 begin
@@ -90,11 +102,13 @@ var
   fp: PFile;
   m: Word;
   err: LongInt;
+  created: Boolean;
 begin
   Result := getpath(a[0], path);
   if Result <> 0 then Exit;
   flags := a[1];
   mode := a[2];
+  created := False;
   if (flags and O_CREAT) <> 0 then
   begin
     Result := namei(path, NCREATE, (flags and O_EXCL) = 0, nd);
@@ -124,6 +138,7 @@ begin
         Exit;
       end;
       iput(nd.dp);
+      created := True;
       flags := flags and not O_TRUNC;
     end
     else
@@ -152,7 +167,9 @@ begin
     ip := nd.ip;
   end;
   m := ip^.din.di_mode and S_IFMT;
-  if (flags and O_CREAT) = 0 then
+  { a file that was there already (O_CREAT or not) needs the permission
+    the open asks for; only one just made is the caller's without asking }
+  if not created then
   begin
     Result := 0;
     if (flags and O_ACCMODE) <> O_WRONLY then Result := iaccess(ip, R_OK);
@@ -291,7 +308,9 @@ begin
     iput(ip);
     Exit(EEXIST);
   end;
-  Result := direnter(nd2.dp, nd2.name, ip^.ino, dtypeof(ip^.din.di_mode));
+  Result := iaccess(nd2.dp, W_OK);
+  if Result = 0 then
+    Result := direnter(nd2.dp, nd2.name, ip^.ino, dtypeof(ip^.din.di_mode));
   if Result = 0 then
   begin
     Inc(ip^.din.di_nlink);
@@ -313,7 +332,7 @@ begin
     ndrelease(nd);
     Exit(EPERM);
   end;
-  Result := iaccess(nd.dp, W_OK);
+  Result := canremove(nd.dp, nd.ip);
   if Result = 0 then Result := dirremove(nd.dp, nd.name);
   if Result = 0 then
   begin
@@ -376,7 +395,7 @@ begin
   if not isdir(nd.ip) then Result := ENOTDIR
   else if (nd.ip = rootip) or (nd.ip = curproc^.cdir) then Result := EBUSY
   else if not dirempty(nd.ip) then Result := ENOTEMPTY
-  else Result := iaccess(nd.dp, W_OK);
+  else Result := canremove(nd.dp, nd.ip);
   if Result = 0 then Result := dirremove(nd.dp, nd.name);
   if Result = 0 then
   begin
@@ -432,6 +451,12 @@ begin
     ndrelease(fnd);
     Exit;
   end;
+  { both directories change, and a directory that moves to another
+    parent has its '..' rewritten }
+  Result := canremove(fnd.dp, ip);
+  if (Result = 0) and (tnd.dp <> fnd.dp) then Result := iaccess(tnd.dp, W_OK);
+  if (Result = 0) and (tnd.ip <> nil) and (tnd.ip <> ip) then Result := canremove(tnd.dp, tnd.ip);
+  if (Result = 0) and dirmove and (tnd.dp <> fnd.dp) then Result := iaccess(ip, W_OK);
   if (Result = 0) and dirmove and (tnd.dp <> fnd.dp) and ancestor(ip^.ino, tnd.dp) then
     Result := EINVAL;
   if (Result = 0) and (tnd.ip <> nil) then
@@ -493,6 +518,12 @@ begin
   begin
     ndrelease(nd);
     Exit(EEXIST);
+  end;
+  Result := iaccess(nd.dp, W_OK);
+  if Result <> 0 then
+  begin
+    iput(nd.dp);
+    Exit;
   end;
   ip := ialloc(nd.dp, S_IFLNK or $1FF, err);
   if ip = nil then

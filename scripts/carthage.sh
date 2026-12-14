@@ -22,12 +22,16 @@
 #   Clear key is ESCAPE (for vi), Apple is CONTROL. poweroff shuts down
 #   and turns the Lisa off; reboot starts again.
 #
-# check: headless, about 2 minutes a model (all three by default), each
+# check: headless, about 3 minutes a model (all three by default), each
 #   on a fresh disk (build/carthage-check-MODEL.img). The first start-up
 #   logs in as root and runs uname, hello, a pipe, ls and df, writes a
 #   file, and powers off; the second starts up from the same disk, where
 #   /etc/rc's fsck -p must find it clean, and logs in again to read the
-#   file back. Reads the screens with scripts/screen-text.py --carthage
+#   file back. The third logs in as root to leave a file in /tmp, then as
+#   lisa, who must be refused writing /etc/motd, linking or symlinking
+#   into /etc, moving /etc/group and removing root's file from the
+#   sticky /tmp, while still able to make, move and remove her own
+#   file there. Reads the screens with scripts/screen-text.py --carthage
 #   (build/carthage-check-*.png) and fails unless each shows what it
 #   should.
 #
@@ -116,13 +120,32 @@ case "$MODE" in
         "/dev/rhd0" "Powering off."
       { type_script 40000000 'root
 '
-        type_script 3000000 'cat /root/check; fsck -n; echo fsck $?
+        type_script 3000000 'cat /root/check; fsck -n; echo fsck $?; sync; poweroff
 '; } > build/carthage-check-2.input
       build/lisarun --model "$MODEL" --hd "$HD" --disk '' --boot-hd --steps 80000000 \
         --input build/carthage-check-2.input --screen "build/carthage-check-$S-2.pbm" >"build/carthage-check-$S-2.log" 2>&1
       png "build/carthage-check-$S-2.pbm"
       expect "build/carthage-check-$S-2.pbm" "/dev/rhd0: clean" "login: root" \
         "carthage-check-file" "fsck 0"
+      # an ordinary user may not change what root owns ($D-N is printed
+      # only when the attempt N fails, as it should)
+      { type_script 40000000 'root
+'
+        type_script 3000000 'echo r > /tmp/rootf; sync; exit
+'
+        type_script 6000000 'lisa
+'
+        type_script 3000000 'D=refused; A=allowed; echo x > /etc/motd || echo $D-1; ln /etc/passwd /etc/l || echo $D-2
+'
+        type_script 3000000 'ln -s x /etc/s || echo $D-3; mv /etc/group /tmp/g || echo $D-4; rm /tmp/rootf || echo $D-5
+'
+        type_script 3000000 'echo ok > /tmp/mine && mv /tmp/mine /tmp/m2 && rm /tmp/m2 && echo $A-tmp
+'; } > build/carthage-check-3.input
+      build/lisarun --model "$MODEL" --hd "$HD" --disk '' --boot-hd --steps 90000000 \
+        --input build/carthage-check-3.input --screen "build/carthage-check-$S-3.pbm" >"build/carthage-check-$S-3.log" 2>&1
+      png "build/carthage-check-$S-3.pbm"
+      expect "build/carthage-check-$S-3.pbm" "login: lisa" "refused-1" "refused-2" \
+        "refused-3" "refused-4" "refused-5" "allowed-tmp"
     done
     if [ "$FAILS" -gt 0 ]; then echo "carthage.sh check: $FAILS missing"; exit 1; fi
     echo "carthage.sh check: all passed"

@@ -16,7 +16,7 @@ X=m68k-linux-gnu-
 [ -f $TOOLS/binutils-prefix ] && X=$(cat $TOOLS/binutils-prefix)
 [ -x $PC ] || { echo "carthage-build: run scripts/carthage-tools.sh first" >&2; exit 1; }
 B=build/carthage
-mkdir -p $B/boot $B/sys $B/rtl $B/cmd $B/tools
+mkdir -p $B/boot $B/sys $B/rtl $B/cmd $B/cmd/o $B/tools
 PCFLAGS="-Tembedded -Cp68000 -O2 -XP$X -Cn -vew"
 # the RTL's generic 32-bit multiply and divide give way to m68kmath.s
 WEAK=""
