@@ -81,6 +81,7 @@ Any model can also have a second ProFile on Apple's Dual Parallel Port card in a
 | [docs/settings.md](docs/settings.md) | the window's menu (disks, settings), the settings file and its keys |
 | [docs/roadmap-1024.md](docs/roadmap-1024.md) | the M0-M10 milestones divided into exactly 1024 checkable steps, with progress |
 | [docs/carthage.md](docs/carthage.md) | M9 draft design for Carthage, our own Unix for the Lisa written entirely in Pascal: swapping kernel for the 68000 and segment MMU, runtime library, shell and commands |
+| [docs/synthetic-roms.md](docs/synthetic-roms.md) | draft design for independently written boot and card ROMs that replace Apple's (which are then removed), with a check that they share no code with Apple's |
 | [docs/roadmap-cards.md](docs/roadmap-cards.md) | M11, after the 1024: theorised 68020/030/060 accelerator and Quadra-style colour graphics card, and what cpu_cabinet provides for them |
 | [docs/research/hardware-notes.md](docs/research/hardware-notes.md) | M0 hardware research: models, MMU (SORG/SLIM), video, I/O board, storage, boot ROM, open questions |
 | [docs/research/software-notes.md](docs/research/software-notes.md) | M0 software research: Lisa OS/Workshop/MacWorks, CHM source status, TOSEC image set |
