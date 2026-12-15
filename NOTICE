@@ -16,8 +16,6 @@ not covered by the MIT licence. It keeps its own terms:
                                  argparse, PSF-2.0) and PyTypes.pas (MIT)
   images/roms/                   Apple Lisa, Macintosh XL and peripheral
                                  ROM images
-  images/source/                 Apple Lisa OS 3.1 source (Computer History
-                                 Museum release, 2023)
   docs/manuals/, docs/research/external/
                                  captured text of Apple manuals, listings
                                  and other documents, with provenance
@@ -26,8 +24,8 @@ ABANDONWARE POLICY
 ------------------
 
 Apple Computer's Lisa (1983-1985) and its software have been out of
-production and unsupported for about forty years. The ROM images, Apple
-source and captured documents kept here are presumed abandonware, and are
+production and unsupported for about forty years. The ROM images and
+captured documents kept here are presumed abandonware, and are
 held for the development and regression testing of this emulator only:
 
   - They are not sold, and nothing here grants any right to them.
@@ -39,9 +37,11 @@ held for the development and regression testing of this emulator only:
     will be removed promptly.
 
 The Lisa OS 3.1 source was released by the Computer History Museum under
-the Apple Academic License Agreement (images/source/Lisa_Source/Apple
-Academic License Agreement.txt); it is kept here at the project owner's
-direction (README, "Software assets and licensing").
+the Apple Academic License Agreement, which does not allow it to be
+redistributed. It is not kept in this repository; code comments and
+research notes that cite it (paths such as LISA_OS/OS/source-LDEQU) refer
+to the CHM release, which each developer downloads from the museum
+(README, "Software assets and licensing").
 
 OTHER EMULATORS
 ---------------

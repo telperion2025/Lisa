@@ -79,10 +79,10 @@ spec/roadmap phase. Read this file, then `docs/design-spec.md`, then
   `scripts/fetch-resources.sh` where network access allows. **Never commit ROM or disk
   binaries as text, and never fabricate "expected" behavior you could not
   verify against a real image or a primary document.**
-- Lisa OS 3.1 source (CHM release, Jan 2023): project owner has directed that this
-  source is public domain and may be committed to the repo. Store under
-  `images/source/lisa-source/` and use it as implementation/reference documentation.
-  (Original CHM distribution noted Apple Academic License; follow owner direction.)
+- Lisa OS 3.1 source (CHM release, Jan 2023): distributed under the Apple Academic
+  License, which forbids redistribution, so it is **not** committed. Download it from
+  the Computer History Museum (https://info.computerhistory.org/apple-lisa-code), unpack it to `images/source/Lisa_Source/` (ignored by
+  git) and read it as reference documentation only; never copy it into the repo.
 
 ## Roadmap maintenance
 

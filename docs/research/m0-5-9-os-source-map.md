@@ -2,7 +2,7 @@
 
 Date: 2026-12-06
 Scope: roadmap steps 5-9 (map OS source to hardware/register/driver facts).
-Source inspected: `images/source/Lisa_Source/LISA_OS/` (CHM Lisa OS 3.1 source, stored in repo per owner direction). This is an implementation/reference map; do not copy Apple source into emulator code.
+Source inspected: `images/source/Lisa_Source/LISA_OS/` (CHM Lisa OS 3.1 source; not kept in the repo, download it from https://info.computerhistory.org/apple-lisa-code and unpack it there). This is an implementation/reference map; do not copy Apple source into emulator code.
 
 Method (minute detail):
 - Located candidate files with `rg` over `images/source/Lisa_Source/LISA_OS/`.

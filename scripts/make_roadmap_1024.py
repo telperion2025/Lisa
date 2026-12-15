@@ -668,7 +668,7 @@ assert len(STEPS) == TARGET, len(STEPS)
 # ---------------------------------------------------------------
 EVIDENCE = {
     "rm248": "docs/worklog/2026-12-06-m0-steps-1-3.md (RM248 listing + RM248.E.TEXT, hardware manual)",
-    "sources": "images/roms/ (boot, I/O, disk controller ROM dumps), images/source/Lisa_Source/ (CHM Lisa OS source), docs/checksums.md",
+    "sources": "images/roms/ (boot, I/O, disk controller ROM dumps), the CHM Lisa OS source (downloaded separately, not in the repo), docs/checksums.md",
     "sony": "lisa_emu/io/sony_disk.py, tests/test_m3_sony_dc42.py, docs/worklog/2026-12-06-m3-sony-dc42-start.md",
     "musashi": "make cputest: 260,000 random single-instruction vectors over every 68000 opcode line, Pascal core vs Musashi, 0 failures (pascal/tests/cpuvec.pas, musashi_vectors.c)",
     "pykat": "tests/test_m1_kat*.py, tests/test_m1_exceptions.py, tests/test_m2_rom_vectors.py",

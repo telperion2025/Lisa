@@ -1,6 +1,0 @@
-object/appasmem
-object/appastext
-object/appasio
-object/tfldercall
-
-ÿ
