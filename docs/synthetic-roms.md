@@ -359,7 +359,7 @@ That is what section 10 is for.
 
 | Stage | Delivers | Done when |
 |---|---|---|
-| 0 | S1 call census and S2 snapshots on ROM H and 3A; `docs/synthetic-roms-spec.md` written from them | every [TBD] in sections 3-5 answered. **Census done (2026-12-15):** [synthetic-roms-spec.md](synthetic-roms-spec.md); its section 9 lists the tests (T1-T9) still to run |
+| 0 | S1 call census and S2 snapshots on ROM H and 3A; `docs/synthetic-roms-spec.md` written from them | every [TBD] in sections 3-5 answered. **Census done (2026-12-15):** [synthetic-roms-spec.md](synthetic-roms-spec.md); its section 9 has the results of the follow-up tests T1-T9 (stage 0b, also 2026-12-15) |
 | 1 | the similarity script, tuned, in CI | it passes on Carthage's kernel and fails on a deliberately copied routine |
 | 2 | boot-only ROM for 2/5 and 2/10: vectors, MMU, memory sizing, video, parameter memory, ProFile/Widget/Sony boot, the full jump table, monitor entry with a plain text screen | `make carthage-check` passes on `--boot-rom S`, then the Office System, the Workshop and Xenix |
 | 3 | Startup From menu, start-up keys, error codes, mouse, self-test, beep, contrast | S4 passes; the scripts that press keys work unchanged |

@@ -45,6 +45,7 @@ type
     FRomSeen: TStringList;
     FSnapCount: Integer;
     FLowWritten, FLowLogged: array[0..$7FF] of Boolean;
+    FPokes: array of record Addr: LongWord; Value: Byte; end;
     procedure Pace;
     procedure RebuildFilter;
     function CpuHook(C: TM68000): Boolean;
@@ -54,6 +55,8 @@ type
     function RomRegs(C: TM68000): string;
     procedure RomSnapshot(C: TM68000);
     procedure RomTraceLow(Addr: LongWord; N: Integer; IsWrite: Boolean);
+    function RomTraceData(Addr: LongWord; N: Integer): string;
+    procedure RomHandoffTests(C: TM68000);
   public
     Bus: TLisaBus;
     Cpu: TM68000;
@@ -132,6 +135,14 @@ type
       and the floppy controller's shared RAM. Stage 0 of
       docs/synthetic-roms.md. }
     procedure StartRomTrace(const Path: string);
+    { Tests of the hand-off (stage 0b of docs/synthetic-roms.md), with
+      --rom-trace: at each hand-off to a boot block (D0 = $AAAA) write these
+      bytes into low memory, and with HandoffClearRegs set D2-D5 and A3-A6
+      to 0. AddHandoffPokes takes ADDR=VALUE[,ADDR=VALUE...] in hex, VALUE
+      one or more bytes (2, 4 or 8 hex digits for a word or long). }
+  public
+    HandoffClearRegs: Boolean;
+    function AddHandoffPokes(const Spec: string): Boolean;
   end;
 
 function ReadFileBytes(const Path: string): TBytes;
@@ -450,13 +461,21 @@ begin
     end;
     WriteLn(FRomLog, Format('ENTER %d %.6x %s from %.6x ret %.8x regs %s',
       [C.Steps, PC, kind, FPrevPC, ret, RomRegs(C)]));
+    { the message $FE0088 shows, and the words $FE00BC sums }
+    if PC = $FE0088 then WriteLn(FRomLog, 'DATA a3 ', RomTraceData(C.A[3], 48))
+    else if PC = $FE00BC then
+      WriteLn(FRomLog, 'DATA a0 ', RomTraceData(C.A[0], Min(2 * ((C.D[0] and $FFFF) + 1), 256)));
     Flush(FRomLog);
   end
   else if FPrevInRom and not inRom then
   begin
     WriteLn(FRomLog, Format('LEAVE %d %.6x from %.6x regs %s',
       [C.Steps, PC, FPrevPC, RomRegs(C)]));
-    if PC = $20000 then RomSnapshot(C);
+    if PC = $20000 then
+    begin
+      RomSnapshot(C);
+      if (C.D[0] and $FFFF) = $AAAA then RomHandoffTests(C);
+    end;
     Flush(FRomLog);
   end;
   FPrevInRom := inRom;
@@ -474,6 +493,61 @@ begin
   WriteLn(FRomLog, Format('READ %d %.6x %.6x %d %.*x', [Cpu.Steps, pc, Addr and $FFFFFF, N, 2 * N, Value]));
   Flush(FRomLog);
 end;
+
+function TLisaMachine.RomTraceData(Addr: LongWord; N: Integer): string;
+var i: Integer;
+begin
+  Result := '';
+  for i := 0 to N - 1 do
+    try
+      Result := Result + IntToHex(Bus.ReadN(Addr + LongWord(i), 1, True, False), 2);
+    except
+      on EM68kBusError do begin Result := Result + '--'; end;
+    end;
+end;
+
+function TLisaMachine.AddHandoffPokes(const Spec: string): Boolean;
+var parts: TStringList; i, j, k: Integer; a: LongWord; hex: string;
+begin
+  Result := True;
+  parts := TStringList.Create;
+  try
+    parts.Delimiter := ',';
+    parts.StrictDelimiter := True;
+    parts.DelimitedText := Spec;
+    for i := 0 to parts.Count - 1 do
+    begin
+      k := Pos('=', parts[i]);
+      if k = 0 then Exit(False);
+      a := StrToIntDef('$' + Copy(parts[i], 1, k - 1), -1);
+      hex := Copy(parts[i], k + 1, MaxInt);
+      if (LongInt(a) < 0) or (Length(hex) = 0) or Odd(Length(hex)) then Exit(False);
+      for j := 0 to Length(hex) div 2 - 1 do
+      begin
+        SetLength(FPokes, Length(FPokes) + 1);
+        FPokes[High(FPokes)].Addr := a + LongWord(j);
+        FPokes[High(FPokes)].Value := StrToIntDef('$' + Copy(hex, 2 * j + 1, 2), 0);
+      end;
+    end;
+  finally
+    parts.Free;
+  end;
+end;
+
+procedure TLisaMachine.RomHandoffTests(C: TM68000);
+var i: Integer;
+begin
+  for i := 0 to High(FPokes) do
+    Bus.WriteN(FPokes[i].Addr, 1, FPokes[i].Value, True);
+  if Length(FPokes) > 0 then WriteLn(FRomLog, 'POKED ', Length(FPokes), ' bytes');
+  if HandoffClearRegs then
+  begin
+    for i := 2 to 5 do C.D[i] := 0;
+    for i := 3 to 6 do C.A[i] := 0;
+    WriteLn(FRomLog, 'CLEARED d2-d5 a3-a6');
+  end;
+end;
+
 
 { After the first hand-off, the first read by code outside the ROM of each
   low-memory byte that code outside the ROM has not written: a value the
