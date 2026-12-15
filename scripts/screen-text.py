@@ -71,7 +71,14 @@ def load_font(path=None):
     path = FONT if path is None else path
     font = {}
     if os.path.exists(path):
-        for row in open(path, encoding="utf-8"):
+        # the learned fonts are UTF-8; xenix-font.txt is Latin-1, as
+        # make-iwfont.py writes it for imagewriter-to-png.py
+        raw = open(path, "rb").read()
+        try:
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            text = raw.decode("latin-1")
+        for row in text.split("\n"):
             row = row.rstrip("\n")
             if row:
                 font[row[:20]] = row[21:]

@@ -37,10 +37,23 @@ type
     FCycleAcc: Integer;                { CPU cycles not yet an E clock }
     FPaceStartMs: QWord;               { wall clock when pacing started }
     FPaceStartTicks: QWord;            { E clocks run by then }
+    { --rom-trace }
+    FRomLog: TextFile;
+    FRomLogOpen: Boolean;
+    FPrevPC: LongWord;
+    FPrevInRom: Boolean;
+    FRomSeen: TStringList;
+    FSnapCount: Integer;
+    FLowWritten, FLowLogged: array[0..$7FF] of Boolean;
     procedure Pace;
     procedure RebuildFilter;
     function CpuHook(C: TM68000): Boolean;
     procedure WriteTrace;
+    procedure RomTraceStep(C: TM68000; PC: LongWord);
+    procedure RomTraceRead(Addr: LongWord; N: Integer; Value: LongWord);
+    function RomRegs(C: TM68000): string;
+    procedure RomSnapshot(C: TM68000);
+    procedure RomTraceLow(Addr: LongWord; N: Integer; IsWrite: Boolean);
   public
     Bus: TLisaBus;
     Cpu: TM68000;
@@ -110,6 +123,15 @@ type
       what is plugged into the serial ports and the window are not. }
     procedure SaveStateFile(const Path: string);
     procedure LoadStateFile(const Path: string);
+    { --rom-trace FILE: writes each call into the boot ROM from outside it
+      (the jump table at $FE0080 or anywhere else), each return out of it,
+      and the first read of each ROM or serial-number address by each
+      instruction outside the ROM, to FILE. Each return to $20000 (the boot
+      ROM's hand-off to a boot block) also writes FILE.snapN: low memory
+      $000-$7FF, the MMU registers of all four contexts, the video latch
+      and the floppy controller's shared RAM. Stage 0 of
+      docs/synthetic-roms.md. }
+    procedure StartRomTrace(const Path: string);
   end;
 
 function ReadFileBytes(const Path: string): TBytes;
@@ -142,6 +164,8 @@ end;
 destructor TLisaMachine.Destroy;
 var i: Integer;
 begin
+  if FRomLogOpen then CloseFile(FRomLog);
+  FRomSeen.Free;
   Cpu.Free;
   Bus.Free;
   for i := 0 to High(Disks) do Disks[i].Free;
@@ -377,11 +401,148 @@ begin
     if C.LastException <> 0 then Inc(VecCount[C.LastException and $FF]);
   end;
   pc := C.PC and $FFFFFF;
+  if FRomLogOpen then RomTraceStep(C, pc);
   k := pc and $FFFF;
   if (FFilter[k shr 3] and (1 shl (k and 7))) = 0 then Exit(False);
   for i := 0 to High(FHooks) do
     if FHooks[i].Addr = pc then Exit(FHooks[i].Fn(Self));
   Result := False;
+end;
+
+{ --rom-trace (stage 0 of docs/synthetic-roms.md) }
+
+procedure TLisaMachine.StartRomTrace(const Path: string);
+begin
+  AssignFile(FRomLog, Path);
+  Rewrite(FRomLog);
+  FRomLogOpen := True;
+  FRomSeen := TStringList.Create;
+  FRomSeen.Sorted := True;
+  FPrevInRom := True;           { the ROM runs from reset }
+  Bus.RomRead := @RomTraceRead;
+  Bus.LowAccess := @RomTraceLow;
+  WriteLn(FRomLog, '# lisarun --rom-trace: ENTER/LEAVE step pc from/to d0-d7 a0-a7 sr; READ step pc addr size value');
+end;
+
+function TLisaMachine.RomRegs(C: TM68000): string;
+var i: Integer;
+begin
+  Result := '';
+  for i := 0 to 7 do Result := Result + IntToHex(C.D[i], 8) + ' ';
+  for i := 0 to 7 do Result := Result + IntToHex(C.A[i], 8) + ' ';
+  Result := Result + IntToHex(C.GetSR, 4);
+end;
+
+procedure TLisaMachine.RomTraceStep(C: TM68000; PC: LongWord);
+var inRom: Boolean; kind: string; ret: LongWord;
+begin
+  inRom := PC >= $FE0000;
+  if inRom and not FPrevInRom then
+  begin
+    if (PC >= $FE0080) and (PC < $FE00C8) then kind := 'table+' + IntToHex(PC - $FE0000, 2)
+    else kind := 'direct';
+    if C.LastException <> 0 then kind := kind + ' exception ' + IntToStr(C.LastException);
+    ret := 0;
+    try
+      ret := Bus.ReadN(C.A[7], 4, True, False);
+    except
+      on EM68kBusError do ret := $FFFFFFFF;
+    end;
+    WriteLn(FRomLog, Format('ENTER %d %.6x %s from %.6x ret %.8x regs %s',
+      [C.Steps, PC, kind, FPrevPC, ret, RomRegs(C)]));
+    Flush(FRomLog);
+  end
+  else if FPrevInRom and not inRom then
+  begin
+    WriteLn(FRomLog, Format('LEAVE %d %.6x from %.6x regs %s',
+      [C.Steps, PC, FPrevPC, RomRegs(C)]));
+    if PC = $20000 then RomSnapshot(C);
+    Flush(FRomLog);
+  end;
+  FPrevInRom := inRom;
+  FPrevPC := PC;
+end;
+
+procedure TLisaMachine.RomTraceRead(Addr: LongWord; N: Integer; Value: LongWord);
+var pc: LongWord; key: string;
+begin
+  pc := Cpu.OpPC and $FFFFFF;
+  if pc >= $FE0000 then Exit;            { the ROM reading itself }
+  key := IntToHex(pc, 6) + ' ' + IntToHex(Addr and $FFFFFF, 6);
+  if FRomSeen.IndexOf(key) >= 0 then Exit;
+  FRomSeen.Add(key);
+  WriteLn(FRomLog, Format('READ %d %.6x %.6x %d %.*x', [Cpu.Steps, pc, Addr and $FFFFFF, N, 2 * N, Value]));
+  Flush(FRomLog);
+end;
+
+{ After the first hand-off, the first read by code outside the ROM of each
+  low-memory byte that code outside the ROM has not written: a value the
+  boot ROM left that the software depends on. }
+procedure TLisaMachine.RomTraceLow(Addr: LongWord; N: Integer; IsWrite: Boolean);
+var pc: LongWord; i: Integer; a: LongWord; v: Byte;
+begin
+  if FSnapCount = 0 then Exit;
+  pc := Cpu.OpPC and $FFFFFF;
+  if pc >= $FE0000 then Exit;
+  for i := 0 to N - 1 do
+  begin
+    a := Addr + LongWord(i);
+    if a > $7FF then Break;
+    if IsWrite then FLowWritten[a] := True
+    else if not FLowWritten[a] and not FLowLogged[a] then
+    begin
+      FLowLogged[a] := True;
+      try
+        Bus.LowAccess := nil;
+        v := Bus.ReadN(a, 1, True, False);
+      finally
+        Bus.LowAccess := @RomTraceLow;
+      end;
+      WriteLn(FRomLog, Format('LOWREAD %d %.6x %.4x %.2x', [Cpu.Steps, pc, a, v]));
+      Flush(FRomLog);
+    end;
+  end;
+end;
+
+procedure TLisaMachine.RomSnapshot(C: TM68000);
+var f: TextFile; a: LongWord; ctx, seg, i: Integer; line: string; b: Byte;
+begin
+  Inc(FSnapCount);
+  AssignFile(f, TTextRec(FRomLog).Name + '.snap' + IntToStr(FSnapCount));
+  Rewrite(f);
+  WriteLn(f, 'step ', C.Steps);
+  WriteLn(f, 'regs ', RomRegs(C), ' usp ', IntToHex(C.GetUSP, 8), ' ssp ', IntToHex(C.GetSSP, 8));
+  WriteLn(f, 'mmu-context ', Bus.Mmu.Context, ' setup ', Ord(Bus.Mmu.Setup));
+  WriteLn(f, 'video-latch ', IntToHex(Bus.IO.VideoLatch, 2));
+  a := 0;
+  while a < $800 do
+  begin
+    line := 'mem ' + IntToHex(a, 6);
+    for i := 0 to 15 do
+    begin
+      try
+        b := Bus.ReadN(a + LongWord(i), 1, True, False);
+        line := line + ' ' + IntToHex(b, 2);
+      except
+        on EM68kBusError do line := line + ' --';
+      end;
+    end;
+    WriteLn(f, line);
+    Inc(a, 16);
+  end;
+  for ctx := 0 to 3 do
+    for seg := 0 to 127 do
+      with Bus.Mmu.Regs[ctx, seg] do
+        if (Sorg <> 0) or (Slim <> 0) then
+          WriteLn(f, Format('seg %d %3d sorg %.3x slim %.3x', [ctx, seg, Sorg and $FFF, Slim and $FFF]));
+  line := 'fdc-shared';
+  for i := 0 to 255 do
+  begin
+    if (i mod 32) = 0 then begin WriteLn(f, line); line := 'fdc ' + IntToHex(i, 2) + ':'; end;
+    line := line + ' ' + IntToHex(Bus.IO.Fdc.Ram[i], 2);
+  end;
+  WriteLn(f, line);
+  CloseFile(f);
 end;
 
 procedure TLisaMachine.PowerOn;
