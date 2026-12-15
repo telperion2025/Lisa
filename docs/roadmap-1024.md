@@ -1020,31 +1020,31 @@ milestone exist only in the sandbox.**
 946. [x] Mac app: bundle SDL2 inside the .app so nothing else needs installing (SDL2.framework in Contents/Frameworks, found first by sdl2lib.pas)
 947. [x] Mac app: Info.plist with bundle id and a version taken from the git tag (packaging/macos/Info.plist; make-mac-app.sh takes the v* tag)
 948. [x] Mac app: app icon (packaging/macos/Lisa.icns (scripts/make-mac-icon.py))
-949. [ ] Mac app: double-click opens the Lisa window with no Terminal
+949. [x] Mac app: double-click opens the Lisa window with no Terminal (tried on a Mac, docs/mac-app.md)
 950. [x] Mac app: ROMs found in Application Support, with a clear first-run message if missing (appdirs.pas; scripts/check-app.sh)
 951. [x] Mac app: a folder per machine in Application Support (hard disk image, PRAM, settings) (appdirs.pas Machines/<name>; scripts/check-app.sh)
 952. [ ] Mac app: File menu (New Machine, Open Machine, Close, Quit)
 953. [ ] Mac app: Disks menu (Insert Floppy, Eject Floppy, Attach Hard Disk, Detach)
 954. [ ] Mac app: Disks menu lists recently used disk images
-955. [ ] Mac app: Speed menu (Lisa speed, 2x, 4x, Unlimited)
+955. [x] Mac app: Speed menu (Lisa speed, 2x, 4x, Unlimited) (Speed menu, tried on a Mac)
 956. [ ] Mac app: Machine menu picks the machine type (Lisa 1, Lisa 2/5, Lisa 2/10, Macintosh XL)
 957. [ ] Mac app: Machine menu Power On, Power Off (soft power through COPS) and Reset
 958. [ ] Mac app: Machine menu sends the interrupt (NMI) key
-959. [ ] Mac app: View menu (1x/2x/3x scale, full screen, Lisa 4:3 or square pixels)
+959. [x] Mac app: View menu (1x/2x/3x scale, full screen, Lisa 4:3 or square pixels) (View menu, tried on a Mac)
 960. [ ] Mac app: Edit menu pastes host text into the Lisa as keystrokes
-961. [ ] Mac app: Edit menu copies the Lisa screen as an image
-962. [ ] Mac app: File menu saves a screenshot
+961. [x] Mac app: Edit menu copies the Lisa screen as an image (Edit, Copy Screen, tried on a Mac)
+962. [x] Mac app: File menu saves a screenshot (File, Save Screenshot, tried on a Mac)
 963. [ ] Mac app: keyboard mapping for the Apple key, Option, and the Lisa Clear and Enter keys
 964. [ ] Mac app: mouse capture and release; host pointer hidden over the Lisa screen
 965. [ ] Mac app: Lisa sound plays through the host audio device
-966. [ ] Mac app: Quit powers the Lisa off cleanly so the hard disk image is saved
+966. [x] Mac app: Quit powers the Lisa off cleanly so the hard disk image is saved (Quit powered off by the OS, tried on a Mac)
 967. [ ] Mac app: closing the window asks before cutting power
 968. [ ] Mac app: ImageWriter output saved as PDF or PNG in the machine folder
 969. [ ] Mac app: signed with a Developer ID
 970. [ ] Mac app: notarized and stapled
 971. [x] Mac app: DMG with drag-to-Applications (make-mac-app.sh: Lisa-VERSION.dmg with an Applications link)
 972. [ ] Mac app: runs on a clean Mac with no developer tools installed
-973. [ ] Mac app: Settings window edits the per-machine settings file
+973. [x] Mac app: Settings window edits the per-machine settings file (Machine, Settings opens the settings page, tried on a Mac)
 974. [ ] Mac app: the release tag builds the DMG along with the other platforms
 975. [ ] Mac app: an outside tester installs the DMG and reports back
 976. [x] Mac app: make app target builds the bundle and DMG (make app; CI macOS job)
@@ -1132,13 +1132,13 @@ milestone exist only in the sandbox.**
 | M9-Xenix | 21 | 21 |
 | M9-Carthage | 21 | 21 |
 | M9-wrap | 1 | 2 |
-| M10-MacApp | 9 | 35 |
+| M10-MacApp | 16 | 35 |
 | M10-Linux | 0 | 11 |
 | M10-Windows | 0 | 12 |
 | M10-BSD | 0 | 8 |
 | M10-wrap | 0 | 5 |
 | Process | 0 | 10 |
-| **Total** | **920** | **1024** |
+| **Total** | **927** | **1024** |
 
 ## Evidence for ticked steps
 

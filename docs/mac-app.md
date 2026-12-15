@@ -56,7 +56,7 @@ Each Lisa the app runs is a folder of its own:
 
     ~/Library/Application Support/Lisa/Machines/<name>/
         settings        the settings file (docs/settings.md)
-        hd.image        the hard disk
+        hd.image        the hard disk (made the first time the Lisa writes to it)
         pram.bin        the parameter memory the Lisa's battery keeps
         printout.pdf    what the ImageWriter printed, written at power-off
 
@@ -67,7 +67,8 @@ Machine opens another; File, Show Machine Folder shows it in the Finder.
 Floppy images are looked for first in `~/Library/Application
 Support/Lisa/Disks`.
 
-A new machine's hard disk is blank. To put the Office System or the
+A new machine's hard disk is blank, so its first start-up ends on the boot
+ROM's error 84 screen (no system on the disk). To put the Office System or the
 Workshop on it, copy their floppy images (the TOSEC or bitsavers names, as
 docs/settings.md lists) into the Disks folder, then Disks, Disks and
 Installers (F10), and one of the New hard disk items. The installers run by
@@ -153,6 +154,16 @@ CI builds the app and the DMG on each pull request (the macOS job), and a
 
 `scripts/check-app.sh` checks the app's start-up on any host: the ROM
 message, a machine folder made, the window running.
+
+## Tried on a Mac
+
+2026-12-15, an Intel Mac on macOS 15.8.1 with Free Pascal 3.2.2: `make app`
+built the universal app and the DMG; the first run without ROMs gave the
+message and opened the ROMs folder; with the ROMs the window showed the
+boot ROM's self-test and the menu bar above; View, Double Size; Speed,
+Four Times as Fast; File, Save Screenshot (720x546 PNG); Edit, Copy
+Screen; Machine, Settings; and Quit (the Lisa powered off, the PRAM saved)
+all did what they say. `scripts/check-app.sh` passed on the app's binary.
 
 ## Signing and notarizing (steps 969-970)
 
