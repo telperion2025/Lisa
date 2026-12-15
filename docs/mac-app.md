@@ -31,9 +31,13 @@ Cocoa's already, through Objective-Pascal, so that price buys little.
 Open `Lisa-VERSION.dmg` and drag Lisa to Applications.
 
 Until the app is signed with a Developer ID and notarized (steps 969-970),
-macOS stops it the first time: Control-click Lisa in Applications, choose
-Open, then Open again. A copy you built yourself with `make app` opens
-without that on the Mac that built it.
+macOS stops a downloaded copy the first time ("Apple could not verify
+Lisa"). On macOS 15 and later: click Done, then System Settings, Privacy &
+Security, scroll to Security and click Open Anyway beside Lisa, and confirm.
+(On macOS 14 and earlier, Control-click Lisa in Applications and choose
+Open.) Or, in Terminal, `xattr -dr com.apple.quarantine /Applications/Lisa.app`.
+A copy you built yourself with `make app` opens without any of that on the
+Mac that built it.
 
 ## The ROMs
 
