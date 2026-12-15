@@ -589,6 +589,7 @@ begin
     Flag('--trace', 'write one line per step (the lockstep format)');
     Opt('--trace-from', 'N', 'trace from step N on', atInteger);
     Flag('--profile', 'print the busiest PCs and the exceptions taken');
+    Opt('--rom-trace', 'FILE', 'write each call into the boot ROM, each return and each ROM read from outside it to FILE, and the state at each hand-off to $20000 to FILE.snapN');
     with P.AddArgument('--dump') do
     begin
       Action := aaAppend; Metavar := 'ADDR:LEN';
@@ -764,6 +765,7 @@ begin
         M.Trace := True; M.TraceFrom := QWord(Args.GetInteger('trace_from'));
       end;
       if Args.GetBoolean('profile') then begin M.Profile := True; SetLength(M.PCCount, $1000000); end;
+      if Args.IsSet('rom_trace') then M.StartRomTrace(Args.GetString('rom_trace'));
       dumps := Args.GetList('dump');
       for s in dumps do HexRange('--dump', s, lo, len);
       if Args.IsSet('watch') then

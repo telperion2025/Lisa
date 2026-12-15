@@ -152,9 +152,10 @@ MacWorks calls), not from the ROM listing.
 | $FE00C0 | rewrite parameter memory with its checksum | Preferences [S] | must |
 | $FE00C4 | read the serial number | Office System [S] | must |
 
-"[TBD] used by" is filled in by step S1 of the test plan (section 8.2): a
-lisarun trace of every call into $FE0080-$FE00C7 while each system boots
-and runs.
+The census (step S1, [synthetic-roms-spec.md](synthetic-roms-spec.md))
+found only $88, $90, $94 and $BC called in 136 runs of every system; the
+rest serve error paths and diagnostics. The spec supersedes the "used by"
+column above.
 
 ### 4.2 Data at fixed places
 
@@ -358,7 +359,7 @@ That is what section 10 is for.
 
 | Stage | Delivers | Done when |
 |---|---|---|
-| 0 | S1 call census and S2 snapshots on ROM H and 3A; `docs/synthetic-roms-spec.md` written from them | every [TBD] in sections 3-5 answered |
+| 0 | S1 call census and S2 snapshots on ROM H and 3A; `docs/synthetic-roms-spec.md` written from them | every [TBD] in sections 3-5 answered. **Census done (2026-12-15):** [synthetic-roms-spec.md](synthetic-roms-spec.md); its section 9 lists the tests (T1-T9) still to run |
 | 1 | the similarity script, tuned, in CI | it passes on Carthage's kernel and fails on a deliberately copied routine |
 | 2 | boot-only ROM for 2/5 and 2/10: vectors, MMU, memory sizing, video, parameter memory, ProFile/Widget/Sony boot, the full jump table, monitor entry with a plain text screen | `make carthage-check` passes on `--boot-rom S`, then the Office System, the Workshop and Xenix |
 | 3 | Startup From menu, start-up keys, error codes, mouse, self-test, beep, contrast | S4 passes; the scripts that press keys work unchanged |

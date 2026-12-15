@@ -1,0 +1,654 @@
+lisarun --input build/models-2_10.input --model 2/10 --disk  --hd build/models-2_10.img --no-forcing --fixed-clock --steps 300000000
+step 11044150
+regs 0000AAAA 00000000 01200000 0000000A 00000003 00000073 00000010 00000000 00000100 0001FFEC 00020000 00FE1F5E 00FE1F66 00007FF8 000FB3BE 00000480 2704 usp 00000000 ssp 00000000
+mmu-context 0 setup 0
+video-latch 1F
+mem 000000 00 FE 06 EC 00 FE 06 EC 00 FE 1F 5E 00 FE 1F 5E
+mem 000010 00 FE 1F 66 00 FE 1F 66 00 FE 1F 66 00 FE 1F 66
+mem 000020 00 FE 1F 66 00 FE 1F 66 00 FE 1F 66 00 FE 1F 66
+mem 000030 00 FE 1F 66 00 FE 1F 66 00 FE 1F 66 00 FE 1F 66
+mem 000040 00 FE 1F 66 00 FE 1F 66 00 FE 1F 66 00 FE 1F 66
+mem 000050 00 FE 1F 66 00 FE 1F 66 00 FE 1F 66 00 FE 1F 66
+mem 000060 00 FE 06 EC 00 FE 06 EC 00 FE 06 EC 00 FE 06 EC
+mem 000070 00 FE 06 EC 00 FE 06 EC 00 FE 06 EC 00 FE 07 04
+mem 000080 00 FE 1F 66 00 FE 1F 66 00 FE 1F 66 00 FE 1F 66
+mem 000090 00 FE 1F 66 00 FE 1F 66 00 FE 1F 66 00 FE 1F 66
+mem 0000A0 00 FE 1F 66 00 FE 1F 66 00 FE 1F 66 00 FE 1F 66
+mem 0000B0 00 FE 1F 66 00 FE 1F 66 00 FE 1F 66 00 FE 1F 66
+mem 0000C0 00 FE 1F 66 00 FE 1F 66 00 FE 1F 66 00 FE 1F 66
+mem 0000D0 00 FE 1F 66 00 FE 1F 66 00 FE 1F 66 00 FE 1F 66
+mem 0000E0 00 FE 1F 66 00 FE 1F 66 00 FE 1F 66 00 FE 1F 66
+mem 0000F0 00 FE 1F 66 00 FE 1F 66 00 FE 1F 66 00 FE 1F 66
+mem 000100 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 000110 00 0F 80 00 FF FF FF FF FF FF FF FF FF FF FF FF
+mem 000120 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 000130 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 000140 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 000150 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 000160 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 000170 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 000180 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+mem 000190 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+mem 0001A0 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+mem 0001B0 00 00 BF 00 00 00 00 00 00 80 E4 00 10 00 01 97
+mem 0001C0 00 00 00 97 00 00 00 00 00 00 01 F7 00 00 00 54
+mem 0001D0 00 00 00 01 00 00 00 03 FF FF 00 54 00 00 00 00
+mem 0001E0 00 FC DD 81 00 0F A9 60 00 FE 3C 88 00 FE 09 16
+mem 0001F0 00 FE 31 4E 00 0F 9E 20 00 0F A9 06 00 00 00 00
+mem 000200 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+mem 000210 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+mem 000220 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+mem 000230 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+mem 000240 0F 0F 00 00 00 00 00 00 00 00 00 00 00 00 0F 0F
+mem 000250 00 01 02 03 04 05 06 07 00 02 08 00 00 00 00 00
+mem 000260 00 00 02 B5 00 00 00 00 00 00 00 00 00 00 00 00
+mem 000270 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+mem 000280 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+mem 000290 00 00 04 7C 00 10 00 00 00 00 00 00 00 00 00 00
+mem 0002A0 00 88 00 00 00 00 00 00 00 10 00 00 00 00 00 03
+mem 0002B0 00 85 80 BF 85 00 00 00 00 00 00 00 00 00 00 00
+mem 0002C0 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+mem 0002D0 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+mem 0002E0 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+mem 0002F0 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+mem 000300 FF FF 00 00 00 00 00 00 0A 03 00 00 00 00 00 00
+mem 000310 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+mem 000320 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+mem 000330 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+mem 000340 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+mem 000350 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+mem 000360 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+mem 000370 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+mem 000380 FF FF 00 FE 0C B2 00 00 00 00 00 00 00 00 00 00
+mem 000390 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+mem 0003A0 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+mem 0003B0 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+mem 0003C0 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+mem 0003D0 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+mem 0003E0 00 00 00 00 00 00 80 00 80 00 80 00 80 00 80 00
+mem 0003F0 80 00 80 00 80 00 00 00 00 00 00 00 00 00 00 00
+mem 000400 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+mem 000410 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+mem 000420 00 FE 00 FE 20 E6 00 00 00 00 00 00 00 01 00 FE
+mem 000430 20 E6 00 00 00 00 00 00 00 02 00 00 00 0A 00 00
+mem 000440 00 03 00 FE 20 5E 00 FE 1F DC 27 10 01 20 00 00
+mem 000450 00 00 00 0A 00 00 00 03 00 00 00 73 00 00 00 10
+mem 000460 00 00 00 00 00 01 FF EC 00 02 00 00 00 FE 07 42
+mem 000470 00 FE 0A CA 00 FE 1C 8E 00 00 AA AA 00 00 01 00
+mem 000480 FF FF FF FF FF FF 01 68 00 B6 FF FF FF FF 00 08
+mem 000490 00 00 00 00 00 10 01 68 00 B6 FF FF FF FF FF FF
+mem 0004A0 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 0004B0 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 0004C0 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 0004D0 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 0004E0 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 0004F0 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 000500 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 000510 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 000520 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 000530 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 000540 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 000550 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 000560 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 000570 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 000580 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 000590 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 0005A0 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 0005B0 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 0005C0 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 0005D0 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 0005E0 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 0005F0 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 000600 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 000610 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 000620 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 000630 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 000640 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 000650 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 000660 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 000670 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 000680 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 000690 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 0006A0 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 0006B0 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 0006C0 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 0006D0 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 0006E0 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 0006F0 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 000700 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 000710 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 000720 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 000730 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 000740 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 000750 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 000760 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 000770 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 000780 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 000790 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 0007A0 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 0007B0 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 0007C0 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 0007D0 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 0007E0 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+mem 0007F0 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+seg 0   0 sorg 000 slim 700
+seg 0   1 sorg 100 slim 700
+seg 0   2 sorg 200 slim 700
+seg 0   3 sorg 300 slim 700
+seg 0   4 sorg 400 slim 700
+seg 0   5 sorg 500 slim 700
+seg 0   6 sorg 600 slim 700
+seg 0   7 sorg 700 slim 700
+seg 0   8 sorg 000 slim C00
+seg 0   9 sorg 000 slim C00
+seg 0  10 sorg 000 slim C00
+seg 0  11 sorg 000 slim C00
+seg 0  12 sorg 000 slim C00
+seg 0  13 sorg 000 slim C00
+seg 0  14 sorg 000 slim C00
+seg 0  15 sorg 000 slim C00
+seg 0  16 sorg 000 slim C00
+seg 0  17 sorg 000 slim C00
+seg 0  18 sorg 000 slim C00
+seg 0  19 sorg 000 slim C00
+seg 0  20 sorg 000 slim C00
+seg 0  21 sorg 000 slim C00
+seg 0  22 sorg 000 slim C00
+seg 0  23 sorg 000 slim C00
+seg 0  24 sorg 000 slim C00
+seg 0  25 sorg 000 slim C00
+seg 0  26 sorg 000 slim C00
+seg 0  27 sorg 000 slim C00
+seg 0  28 sorg 000 slim C00
+seg 0  29 sorg 000 slim C00
+seg 0  30 sorg 000 slim C00
+seg 0  31 sorg 000 slim C00
+seg 0  32 sorg 000 slim C00
+seg 0  33 sorg 000 slim C00
+seg 0  34 sorg 000 slim C00
+seg 0  35 sorg 000 slim C00
+seg 0  36 sorg 000 slim C00
+seg 0  37 sorg 000 slim C00
+seg 0  38 sorg 000 slim C00
+seg 0  39 sorg 000 slim C00
+seg 0  40 sorg 000 slim C00
+seg 0  41 sorg 000 slim C00
+seg 0  42 sorg 000 slim C00
+seg 0  43 sorg 000 slim C00
+seg 0  44 sorg 000 slim C00
+seg 0  45 sorg 000 slim C00
+seg 0  46 sorg 000 slim C00
+seg 0  47 sorg 000 slim C00
+seg 0  48 sorg 000 slim C00
+seg 0  49 sorg 000 slim C00
+seg 0  50 sorg 000 slim C00
+seg 0  51 sorg 000 slim C00
+seg 0  52 sorg 000 slim C00
+seg 0  53 sorg 000 slim C00
+seg 0  54 sorg 000 slim C00
+seg 0  55 sorg 000 slim C00
+seg 0  56 sorg 000 slim C00
+seg 0  57 sorg 000 slim C00
+seg 0  58 sorg 000 slim C00
+seg 0  59 sorg 000 slim C00
+seg 0  60 sorg 000 slim C00
+seg 0  61 sorg 000 slim C00
+seg 0  62 sorg 000 slim C00
+seg 0  63 sorg 000 slim C00
+seg 0  64 sorg 000 slim C00
+seg 0  65 sorg 000 slim C00
+seg 0  66 sorg 000 slim C00
+seg 0  67 sorg 000 slim C00
+seg 0  68 sorg 000 slim C00
+seg 0  69 sorg 000 slim C00
+seg 0  70 sorg 000 slim C00
+seg 0  71 sorg 000 slim C00
+seg 0  72 sorg 000 slim C00
+seg 0  73 sorg 000 slim C00
+seg 0  74 sorg 000 slim C00
+seg 0  75 sorg 000 slim C00
+seg 0  76 sorg 000 slim C00
+seg 0  77 sorg 000 slim C00
+seg 0  78 sorg 000 slim C00
+seg 0  79 sorg 000 slim C00
+seg 0  80 sorg 000 slim C00
+seg 0  81 sorg 000 slim C00
+seg 0  82 sorg 000 slim C00
+seg 0  83 sorg 000 slim C00
+seg 0  84 sorg 000 slim C00
+seg 0  85 sorg 000 slim C00
+seg 0  86 sorg 000 slim C00
+seg 0  87 sorg 000 slim C00
+seg 0  88 sorg 000 slim C00
+seg 0  89 sorg 000 slim C00
+seg 0  90 sorg 000 slim C00
+seg 0  91 sorg 000 slim C00
+seg 0  92 sorg 000 slim C00
+seg 0  93 sorg 000 slim C00
+seg 0  94 sorg 000 slim C00
+seg 0  95 sorg 000 slim C00
+seg 0  96 sorg 000 slim C00
+seg 0  97 sorg 000 slim C00
+seg 0  98 sorg 000 slim C00
+seg 0  99 sorg 000 slim C00
+seg 0 100 sorg 000 slim C00
+seg 0 101 sorg 000 slim C00
+seg 0 102 sorg 000 slim C00
+seg 0 103 sorg 000 slim C00
+seg 0 104 sorg 000 slim C00
+seg 0 105 sorg 000 slim C00
+seg 0 106 sorg 000 slim C00
+seg 0 107 sorg 000 slim C00
+seg 0 108 sorg 000 slim C00
+seg 0 109 sorg 000 slim C00
+seg 0 110 sorg 000 slim C00
+seg 0 111 sorg 000 slim C00
+seg 0 112 sorg 000 slim C00
+seg 0 113 sorg 000 slim C00
+seg 0 114 sorg 000 slim C00
+seg 0 115 sorg 000 slim C00
+seg 0 116 sorg 000 slim C00
+seg 0 117 sorg 000 slim C00
+seg 0 118 sorg 000 slim C00
+seg 0 119 sorg 000 slim C00
+seg 0 120 sorg 000 slim C00
+seg 0 121 sorg 000 slim C00
+seg 0 122 sorg 000 slim C00
+seg 0 123 sorg 000 slim C00
+seg 0 124 sorg 000 slim C00
+seg 0 125 sorg 000 slim C00
+seg 0 126 sorg 000 slim 900
+seg 0 127 sorg 000 slim F00
+seg 1   0 sorg 000 slim C00
+seg 1   1 sorg 000 slim C00
+seg 1   2 sorg 000 slim C00
+seg 1   3 sorg 000 slim C00
+seg 1   4 sorg 000 slim C00
+seg 1   5 sorg 000 slim C00
+seg 1   6 sorg 000 slim C00
+seg 1   7 sorg 000 slim C00
+seg 1   8 sorg 000 slim C00
+seg 1   9 sorg 000 slim C00
+seg 1  10 sorg 000 slim C00
+seg 1  11 sorg 000 slim C00
+seg 1  12 sorg 000 slim C00
+seg 1  13 sorg 000 slim C00
+seg 1  14 sorg 000 slim C00
+seg 1  15 sorg 000 slim C00
+seg 1  16 sorg 000 slim C00
+seg 1  17 sorg 000 slim C00
+seg 1  18 sorg 000 slim C00
+seg 1  19 sorg 000 slim C00
+seg 1  20 sorg 000 slim C00
+seg 1  21 sorg 000 slim C00
+seg 1  22 sorg 000 slim C00
+seg 1  23 sorg 000 slim C00
+seg 1  24 sorg 000 slim C00
+seg 1  25 sorg 000 slim C00
+seg 1  26 sorg 000 slim C00
+seg 1  27 sorg 000 slim C00
+seg 1  28 sorg 000 slim C00
+seg 1  29 sorg 000 slim C00
+seg 1  30 sorg 000 slim C00
+seg 1  31 sorg 000 slim C00
+seg 1  32 sorg 000 slim C00
+seg 1  33 sorg 000 slim C00
+seg 1  34 sorg 000 slim C00
+seg 1  35 sorg 000 slim C00
+seg 1  36 sorg 000 slim C00
+seg 1  37 sorg 000 slim C00
+seg 1  38 sorg 000 slim C00
+seg 1  39 sorg 000 slim C00
+seg 1  40 sorg 000 slim C00
+seg 1  41 sorg 000 slim C00
+seg 1  42 sorg 000 slim C00
+seg 1  43 sorg 000 slim C00
+seg 1  44 sorg 000 slim C00
+seg 1  45 sorg 000 slim C00
+seg 1  46 sorg 000 slim C00
+seg 1  47 sorg 000 slim C00
+seg 1  48 sorg 000 slim C00
+seg 1  49 sorg 000 slim C00
+seg 1  50 sorg 000 slim C00
+seg 1  51 sorg 000 slim C00
+seg 1  52 sorg 000 slim C00
+seg 1  53 sorg 000 slim C00
+seg 1  54 sorg 000 slim C00
+seg 1  55 sorg 000 slim C00
+seg 1  56 sorg 000 slim C00
+seg 1  57 sorg 000 slim C00
+seg 1  58 sorg 000 slim C00
+seg 1  59 sorg 000 slim C00
+seg 1  60 sorg 000 slim C00
+seg 1  61 sorg 000 slim C00
+seg 1  62 sorg 000 slim C00
+seg 1  63 sorg 000 slim C00
+seg 1  64 sorg 000 slim C00
+seg 1  65 sorg 000 slim C00
+seg 1  66 sorg 000 slim C00
+seg 1  67 sorg 000 slim C00
+seg 1  68 sorg 000 slim C00
+seg 1  69 sorg 000 slim C00
+seg 1  70 sorg 000 slim C00
+seg 1  71 sorg 000 slim C00
+seg 1  72 sorg 000 slim C00
+seg 1  73 sorg 000 slim C00
+seg 1  74 sorg 000 slim C00
+seg 1  75 sorg 000 slim C00
+seg 1  76 sorg 000 slim C00
+seg 1  77 sorg 000 slim C00
+seg 1  78 sorg 000 slim C00
+seg 1  79 sorg 000 slim C00
+seg 1  80 sorg 000 slim C00
+seg 1  81 sorg 000 slim C00
+seg 1  82 sorg 000 slim C00
+seg 1  83 sorg 000 slim C00
+seg 1  84 sorg 000 slim C00
+seg 1  85 sorg 000 slim C00
+seg 1  86 sorg 000 slim C00
+seg 1  87 sorg 000 slim C00
+seg 1  88 sorg 000 slim C00
+seg 1  89 sorg 000 slim C00
+seg 1  90 sorg 000 slim C00
+seg 1  91 sorg 000 slim C00
+seg 1  92 sorg 000 slim C00
+seg 1  93 sorg 000 slim C00
+seg 1  94 sorg 000 slim C00
+seg 1  95 sorg 000 slim C00
+seg 1  96 sorg 000 slim C00
+seg 1  97 sorg 000 slim C00
+seg 1  98 sorg 000 slim C00
+seg 1  99 sorg 000 slim C00
+seg 1 100 sorg 000 slim C00
+seg 1 101 sorg 000 slim C00
+seg 1 102 sorg 000 slim C00
+seg 1 103 sorg 000 slim C00
+seg 1 104 sorg 000 slim C00
+seg 1 105 sorg 000 slim C00
+seg 1 106 sorg 000 slim C00
+seg 1 107 sorg 000 slim C00
+seg 1 108 sorg 000 slim C00
+seg 1 109 sorg 000 slim C00
+seg 1 110 sorg 000 slim C00
+seg 1 111 sorg 000 slim C00
+seg 1 112 sorg 000 slim C00
+seg 1 113 sorg 000 slim C00
+seg 1 114 sorg 000 slim C00
+seg 1 115 sorg 000 slim C00
+seg 1 116 sorg 000 slim C00
+seg 1 117 sorg 000 slim C00
+seg 1 118 sorg 000 slim C00
+seg 1 119 sorg 000 slim C00
+seg 1 120 sorg 000 slim C00
+seg 1 121 sorg 000 slim C00
+seg 1 122 sorg 000 slim C00
+seg 1 123 sorg 000 slim C00
+seg 1 124 sorg 000 slim C00
+seg 1 125 sorg 000 slim C00
+seg 1 126 sorg 000 slim C00
+seg 1 127 sorg 000 slim C00
+seg 2   0 sorg 000 slim C00
+seg 2   1 sorg 000 slim C00
+seg 2   2 sorg 000 slim C00
+seg 2   3 sorg 000 slim C00
+seg 2   4 sorg 000 slim C00
+seg 2   5 sorg 000 slim C00
+seg 2   6 sorg 000 slim C00
+seg 2   7 sorg 000 slim C00
+seg 2   8 sorg 000 slim C00
+seg 2   9 sorg 000 slim C00
+seg 2  10 sorg 000 slim C00
+seg 2  11 sorg 000 slim C00
+seg 2  12 sorg 000 slim C00
+seg 2  13 sorg 000 slim C00
+seg 2  14 sorg 000 slim C00
+seg 2  15 sorg 000 slim C00
+seg 2  16 sorg 000 slim C00
+seg 2  17 sorg 000 slim C00
+seg 2  18 sorg 000 slim C00
+seg 2  19 sorg 000 slim C00
+seg 2  20 sorg 000 slim C00
+seg 2  21 sorg 000 slim C00
+seg 2  22 sorg 000 slim C00
+seg 2  23 sorg 000 slim C00
+seg 2  24 sorg 000 slim C00
+seg 2  25 sorg 000 slim C00
+seg 2  26 sorg 000 slim C00
+seg 2  27 sorg 000 slim C00
+seg 2  28 sorg 000 slim C00
+seg 2  29 sorg 000 slim C00
+seg 2  30 sorg 000 slim C00
+seg 2  31 sorg 000 slim C00
+seg 2  32 sorg 000 slim C00
+seg 2  33 sorg 000 slim C00
+seg 2  34 sorg 000 slim C00
+seg 2  35 sorg 000 slim C00
+seg 2  36 sorg 000 slim C00
+seg 2  37 sorg 000 slim C00
+seg 2  38 sorg 000 slim C00
+seg 2  39 sorg 000 slim C00
+seg 2  40 sorg 000 slim C00
+seg 2  41 sorg 000 slim C00
+seg 2  42 sorg 000 slim C00
+seg 2  43 sorg 000 slim C00
+seg 2  44 sorg 000 slim C00
+seg 2  45 sorg 000 slim C00
+seg 2  46 sorg 000 slim C00
+seg 2  47 sorg 000 slim C00
+seg 2  48 sorg 000 slim C00
+seg 2  49 sorg 000 slim C00
+seg 2  50 sorg 000 slim C00
+seg 2  51 sorg 000 slim C00
+seg 2  52 sorg 000 slim C00
+seg 2  53 sorg 000 slim C00
+seg 2  54 sorg 000 slim C00
+seg 2  55 sorg 000 slim C00
+seg 2  56 sorg 000 slim C00
+seg 2  57 sorg 000 slim C00
+seg 2  58 sorg 000 slim C00
+seg 2  59 sorg 000 slim C00
+seg 2  60 sorg 000 slim C00
+seg 2  61 sorg 000 slim C00
+seg 2  62 sorg 000 slim C00
+seg 2  63 sorg 000 slim C00
+seg 2  64 sorg 000 slim C00
+seg 2  65 sorg 000 slim C00
+seg 2  66 sorg 000 slim C00
+seg 2  67 sorg 000 slim C00
+seg 2  68 sorg 000 slim C00
+seg 2  69 sorg 000 slim C00
+seg 2  70 sorg 000 slim C00
+seg 2  71 sorg 000 slim C00
+seg 2  72 sorg 000 slim C00
+seg 2  73 sorg 000 slim C00
+seg 2  74 sorg 000 slim C00
+seg 2  75 sorg 000 slim C00
+seg 2  76 sorg 000 slim C00
+seg 2  77 sorg 000 slim C00
+seg 2  78 sorg 000 slim C00
+seg 2  79 sorg 000 slim C00
+seg 2  80 sorg 000 slim C00
+seg 2  81 sorg 000 slim C00
+seg 2  82 sorg 000 slim C00
+seg 2  83 sorg 000 slim C00
+seg 2  84 sorg 000 slim C00
+seg 2  85 sorg 000 slim C00
+seg 2  86 sorg 000 slim C00
+seg 2  87 sorg 000 slim C00
+seg 2  88 sorg 000 slim C00
+seg 2  89 sorg 000 slim C00
+seg 2  90 sorg 000 slim C00
+seg 2  91 sorg 000 slim C00
+seg 2  92 sorg 000 slim C00
+seg 2  93 sorg 000 slim C00
+seg 2  94 sorg 000 slim C00
+seg 2  95 sorg 000 slim C00
+seg 2  96 sorg 000 slim C00
+seg 2  97 sorg 000 slim C00
+seg 2  98 sorg 000 slim C00
+seg 2  99 sorg 000 slim C00
+seg 2 100 sorg 000 slim C00
+seg 2 101 sorg 000 slim C00
+seg 2 102 sorg 000 slim C00
+seg 2 103 sorg 000 slim C00
+seg 2 104 sorg 000 slim C00
+seg 2 105 sorg 000 slim C00
+seg 2 106 sorg 000 slim C00
+seg 2 107 sorg 000 slim C00
+seg 2 108 sorg 000 slim C00
+seg 2 109 sorg 000 slim C00
+seg 2 110 sorg 000 slim C00
+seg 2 111 sorg 000 slim C00
+seg 2 112 sorg 000 slim C00
+seg 2 113 sorg 000 slim C00
+seg 2 114 sorg 000 slim C00
+seg 2 115 sorg 000 slim C00
+seg 2 116 sorg 000 slim C00
+seg 2 117 sorg 000 slim C00
+seg 2 118 sorg 000 slim C00
+seg 2 119 sorg 000 slim C00
+seg 2 120 sorg 000 slim C00
+seg 2 121 sorg 000 slim C00
+seg 2 122 sorg 000 slim C00
+seg 2 123 sorg 000 slim C00
+seg 2 124 sorg 000 slim C00
+seg 2 125 sorg 000 slim C00
+seg 2 126 sorg 000 slim C00
+seg 2 127 sorg 000 slim C00
+seg 3   0 sorg 000 slim C00
+seg 3   1 sorg 000 slim C00
+seg 3   2 sorg 000 slim C00
+seg 3   3 sorg 000 slim C00
+seg 3   4 sorg 000 slim C00
+seg 3   5 sorg 000 slim C00
+seg 3   6 sorg 000 slim C00
+seg 3   7 sorg 000 slim C00
+seg 3   8 sorg 000 slim C00
+seg 3   9 sorg 000 slim C00
+seg 3  10 sorg 000 slim C00
+seg 3  11 sorg 000 slim C00
+seg 3  12 sorg 000 slim C00
+seg 3  13 sorg 000 slim C00
+seg 3  14 sorg 000 slim C00
+seg 3  15 sorg 000 slim C00
+seg 3  16 sorg 000 slim C00
+seg 3  17 sorg 000 slim C00
+seg 3  18 sorg 000 slim C00
+seg 3  19 sorg 000 slim C00
+seg 3  20 sorg 000 slim C00
+seg 3  21 sorg 000 slim C00
+seg 3  22 sorg 000 slim C00
+seg 3  23 sorg 000 slim C00
+seg 3  24 sorg 000 slim C00
+seg 3  25 sorg 000 slim C00
+seg 3  26 sorg 000 slim C00
+seg 3  27 sorg 000 slim C00
+seg 3  28 sorg 000 slim C00
+seg 3  29 sorg 000 slim C00
+seg 3  30 sorg 000 slim C00
+seg 3  31 sorg 000 slim C00
+seg 3  32 sorg 000 slim C00
+seg 3  33 sorg 000 slim C00
+seg 3  34 sorg 000 slim C00
+seg 3  35 sorg 000 slim C00
+seg 3  36 sorg 000 slim C00
+seg 3  37 sorg 000 slim C00
+seg 3  38 sorg 000 slim C00
+seg 3  39 sorg 000 slim C00
+seg 3  40 sorg 000 slim C00
+seg 3  41 sorg 000 slim C00
+seg 3  42 sorg 000 slim C00
+seg 3  43 sorg 000 slim C00
+seg 3  44 sorg 000 slim C00
+seg 3  45 sorg 000 slim C00
+seg 3  46 sorg 000 slim C00
+seg 3  47 sorg 000 slim C00
+seg 3  48 sorg 000 slim C00
+seg 3  49 sorg 000 slim C00
+seg 3  50 sorg 000 slim C00
+seg 3  51 sorg 000 slim C00
+seg 3  52 sorg 000 slim C00
+seg 3  53 sorg 000 slim C00
+seg 3  54 sorg 000 slim C00
+seg 3  55 sorg 000 slim C00
+seg 3  56 sorg 000 slim C00
+seg 3  57 sorg 000 slim C00
+seg 3  58 sorg 000 slim C00
+seg 3  59 sorg 000 slim C00
+seg 3  60 sorg 000 slim C00
+seg 3  61 sorg 000 slim C00
+seg 3  62 sorg 000 slim C00
+seg 3  63 sorg 000 slim C00
+seg 3  64 sorg 000 slim C00
+seg 3  65 sorg 000 slim C00
+seg 3  66 sorg 000 slim C00
+seg 3  67 sorg 000 slim C00
+seg 3  68 sorg 000 slim C00
+seg 3  69 sorg 000 slim C00
+seg 3  70 sorg 000 slim C00
+seg 3  71 sorg 000 slim C00
+seg 3  72 sorg 000 slim C00
+seg 3  73 sorg 000 slim C00
+seg 3  74 sorg 000 slim C00
+seg 3  75 sorg 000 slim C00
+seg 3  76 sorg 000 slim C00
+seg 3  77 sorg 000 slim C00
+seg 3  78 sorg 000 slim C00
+seg 3  79 sorg 000 slim C00
+seg 3  80 sorg 000 slim C00
+seg 3  81 sorg 000 slim C00
+seg 3  82 sorg 000 slim C00
+seg 3  83 sorg 000 slim C00
+seg 3  84 sorg 000 slim C00
+seg 3  85 sorg 000 slim C00
+seg 3  86 sorg 000 slim C00
+seg 3  87 sorg 000 slim C00
+seg 3  88 sorg 000 slim C00
+seg 3  89 sorg 000 slim C00
+seg 3  90 sorg 000 slim C00
+seg 3  91 sorg 000 slim C00
+seg 3  92 sorg 000 slim C00
+seg 3  93 sorg 000 slim C00
+seg 3  94 sorg 000 slim C00
+seg 3  95 sorg 000 slim C00
+seg 3  96 sorg 000 slim C00
+seg 3  97 sorg 000 slim C00
+seg 3  98 sorg 000 slim C00
+seg 3  99 sorg 000 slim C00
+seg 3 100 sorg 000 slim C00
+seg 3 101 sorg 000 slim C00
+seg 3 102 sorg 000 slim C00
+seg 3 103 sorg 000 slim C00
+seg 3 104 sorg 000 slim C00
+seg 3 105 sorg 000 slim C00
+seg 3 106 sorg 000 slim C00
+seg 3 107 sorg 000 slim C00
+seg 3 108 sorg 000 slim C00
+seg 3 109 sorg 000 slim C00
+seg 3 110 sorg 000 slim C00
+seg 3 111 sorg 000 slim C00
+seg 3 112 sorg 000 slim C00
+seg 3 113 sorg 000 slim C00
+seg 3 114 sorg 000 slim C00
+seg 3 115 sorg 000 slim C00
+seg 3 116 sorg 000 slim C00
+seg 3 117 sorg 000 slim C00
+seg 3 118 sorg 000 slim C00
+seg 3 119 sorg 000 slim C00
+seg 3 120 sorg 000 slim C00
+seg 3 121 sorg 000 slim C00
+seg 3 122 sorg 000 slim C00
+seg 3 123 sorg 000 slim C00
+seg 3 124 sorg 000 slim C00
+seg 3 125 sorg 000 slim C00
+seg 3 126 sorg 000 slim C00
+seg 3 127 sorg 000 slim C00
+fdc-shared
+fdc 00: 00 88 00 00 00 00 00 00 00 00 01 00 00 00 00 00 D5 C0 A7 89 64 1E 04 09 88 64 02 82 4F 00 00 00
+fdc 20: 00 00 00 00 FF 00 00 00 A6 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+fdc 40: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+fdc 60: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+fdc 80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+fdc A0: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+fdc C0: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+fdc E0: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
