@@ -38,7 +38,8 @@ goes on:
   ($000-$7FF, supervisor) that no code outside the ROM had written yet:
   a value the software took from the ROM.
 
-`python3 -I scripts/rom-census.py DIR` summarises a directory of traces.
+`python3 -I scripts/rom-census.py DIR` summarises a directory of traces, and
+`scripts/rom-census.sh` runs the whole census again.
 The runs were the repository's own regression scripts with a wrapper that
 gave every lisarun a trace (2026-12-15, ROM H on lisa1, 2/5 and 2/10, ROM 3A
 on macxl, plus ROMs B and F in check-lisa1-roms):
@@ -65,7 +66,7 @@ Only **four** jump-table entries were called in all 136 runs [O]:
 
 | Entry | Called by | Calls |
 |---|---|---|
-| $FE0088 display a message | MacWorks XL and MacWorks Plus boot code (start-up messages) | 51 |
+| $FE0088 display a message | MacWorks XL and MacWorks Plus boot code (start-up messages) | 60 |
 | $FE0090 read a ProFile/Widget block | every system that starts from a hard disk: the Lisa OS loader (Office 1.0 and 3.0, Workshop), Carthage's boot block, Xenix's | 18,039 |
 | $FE0094 read a floppy sector | the Lisa OS loader starting from a floppy, Sony or Twiggy | 5,353 |
 | $FE00BC verify a checksum | the Lisa OS (parameter memory and other blocks) | 126 |
@@ -89,7 +90,8 @@ Three more ways into the ROM were seen [O]:
    are ours to replace (section 8).
 3. **Interrupts while the ROM works.** MacWorks takes interrupts while it is
    inside $FE0088: the ROM's message routine runs with the caller's
-   interrupt mask, MacWorks' handlers run, and RTE goes back into the ROM.
+   interrupt mask, MacWorks' handlers run, and RTE goes back into the ROM
+   (9 of the 60 calls).
    So ROM routines must be re-entrant with respect to the caller's
    interrupt handlers and must not lower or raise the mask themselves [O].
 
@@ -201,7 +203,8 @@ wrote it [O]. Names from the OS equates where there is one [C].
 | $110-$113 | `prom_screen` | $000F8000 with 1 MB, $00078000 with 512K | Lisa OS, Carthage, Xenix | must: the screen's address |
 | $294-$297 | `prom_memsize` | $00100000 / $00080000 | Lisa OS, MacWorks, Carthage | must: last physical byte + 1 |
 | $2A4-$2A7 | `prom_byte0` | 0 | Lisa OS, MacWorks, Carthage | must |
-| $2A8-$2AB | `prom_realsize` | $00100000 / $00080000 | Lisa OS loaders | must |
+| $2A8-$2AB | `prom_realsize` | $00100000 / $00080000 | Lisa OS loaders, MacWorks XL and Plus | must |
+| $2AF | | $03 on the 2/10 and Mac XL, $01 on the 2/5 | MacWorks XL and MacWorks Plus boot code | must [TBD, T6]: check-models.sh reads it as the system type (0 Lisa 1, 1 Lisa 2/5, 3 Lisa 2/10 and Mac XL) |
 | $1B3 | `prom_bootdev` | 0, 1 or 2 | Lisa OS, MacWorks, Xenix | must [TBD: the rule, T6; the Xenix worklog says it follows parameter memory's start-up device, 2 for the ProFile] |
 | $1B2 | | $BF | Lisa OS | [TBD: meaning, T6] |
 | $1FC-$1FD | | 0 | Lisa OS | write 0 |
@@ -211,6 +214,7 @@ wrote it [O]. Names from the OS equates where there is one [C].
 | $100-$183 | `realscreenptr` $160, `altscreenptr` $170, `mainscreenptr` $174 inside | $FF from $100 to $17F, except $110-$113; 0 at $180-$183 | the Lisa OS copies the whole block | the OS reads the block to save it; fill as seen |
 | $180-$2FF | the ROM's own variables (the OS keeps out of $180-$200 and $240-$300 [C]) | | MacWorks copies it all | the replacement's variables live here; MacWorks keeps a copy and nothing seen depends on the contents beyond the named fields |
 | $480-$483 | | $FFFFFFFF | Lisa OS, Xenix | write $FFFFFFFF [TBD, T6] |
+| $4AE-$4AF | | $FFFF | MacWorks XL | [TBD, T6] |
 | $428-$42F | | $00FE221A, $00000001 | card code (its return address on the stack) | ours (section 8) |
 | $40E-$4DF, $542-$555 | | mostly $FF | the Office System's Environments window | [TBD, T6]: left-overs read as a block |
 | $006, $008-$00F, $06C, $074-$077, $07C-$07F, $098-$09B | exception vectors (section 7.3) | ROM addresses | MacWorks, Xenix, the Office System, the boot blocks | must point at working ROM handlers |
@@ -250,7 +254,10 @@ the video latch and the floppy controller's shared RAM.
 | `H-2_5-card-call.snap`, `H-2_5-card-then-profile.snap` | the card call, then the ProFile start-up |
 | `H-lisa1-profile.snap`, `H-lisa1-twiggy.snap` | Lisa 1, ProFile and Twiggy |
 
-Each starts with the lisarun command line that made it. The S2 test of the
+Each starts with the lisarun command line that made it. Byte $28 of the
+controller's shared RAM changes from run to run and the parameter memory
+($C0-$FF there) is whatever the run's `--pram` file held; neither is
+compared. The S2 test of the
 design compares the replacement's hand-off with these: the fields in
 section 6 and 7.1 exactly, the rest reported.
 

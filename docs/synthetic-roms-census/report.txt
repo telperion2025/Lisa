@@ -4,12 +4,6 @@
 direct $FE1F5E (exception 3) Office 1.0 on a Lisa 2 (upgrade check) 05FFFF:2
 direct $FE221A               Office System, Dual Parallel card  020074:4
 direct $FE221A               Xenix                              020074:5
-direct $FE3316               MacWorks XL                        0E4E56:2
-direct $FE3442               MacWorks XL                        0E4E56:2
-direct $FE3444               MacWorks XL                        0E4E56:1
-direct $FE3798               MacWorks XL                        0E4E56:2
-direct $FE37AC               MacWorks XL                        0E4E56:1
-direct $FE37B4               MacWorks XL                        0E4E56:1
 table+88                     MacWorks Plus                      020C4A:21 020A70:1
 table+88                     MacWorks XL                        021000:21 400532:8 400544:8 020C70:1
 table+90                     Carthage                           020034:1800
@@ -29,8 +23,11 @@ table+BC                     Office System                      2412DA:44 261914
 table+BC                     Office System, Dual Parallel card  2412DA:8
 table+BC                     Workshop                           2412DA:24 261910:2
 
+## Returns into a ROM call after an interrupt taken inside it (entry, system: count)
+table+88                     MacWorks XL: 9
+
 ## Jump-table calling conventions observed (returns matched to their call)
-table+88: 51 returns, carry {0: 51}; registers changed: D5(51) D6(51) A3(51)
+table+88: 60 returns, carry {0: 60}; registers changed: D5(60) D6(60) A3(60)
 table+90: 18039 returns, carry {0: 18039}; registers changed: D0(15454) A0(15484)
 table+94: 5353 returns, carry {0: 5353}; registers changed: none but A7
    always on entry: D0=00000000 D2=00300000 A0=00FCC001 A3=00FCDD81

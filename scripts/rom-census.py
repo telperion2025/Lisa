@@ -40,6 +40,7 @@ def main(d):
                                              'changed': collections.Counter(), 'in': collections.defaultdict(set)})
     romreads = collections.defaultdict(lambda: collections.defaultdict(set))
     low = collections.defaultdict(lambda: collections.defaultdict(set))
+    resumes = collections.defaultdict(collections.Counter)
     lowval = collections.defaultdict(collections.Counter)
     for f in logs:
         sysname = system(open(f + '.args').read())
@@ -49,6 +50,11 @@ def main(d):
             if not p or p[0].startswith('#'):
                 continue
             if p[0] == 'ENTER':
+                if pend and not p[3].startswith('table'):
+                    # back into the ROM while a call is still open: an RTE
+                    # from an interrupt the caller's handler took in it
+                    resumes[pend[0]][sysname] += 1
+                    continue
                 kind = p[3] if p[3].startswith('table') else 'direct $' + p[2]
                 if 'exception' in p:
                     kind += ' (exception %s)' % p[p.index('exception') + 1]
@@ -77,6 +83,10 @@ def main(d):
         for s in sorted(entries[k]):
             c = entries[k][s]
             print('%-28s %-34s %s' % (k, s, ' '.join('%s:%d' % x for x in c.most_common(8))))
+    if resumes:
+        print('\n## Returns into a ROM call after an interrupt taken inside it (entry, system: count)')
+        for k in sorted(resumes):
+            print('%-28s %s' % (k, ' '.join('%s: %d' % x for x in sorted(resumes[k].items()))))
     print('\n## Jump-table calling conventions observed (returns matched to their call)')
     for k in sorted(conv):
         c = conv[k]

@@ -1,6 +1,6 @@
-lisarun --input build/models-macxl.input --model macxl --pram build/models-macxl.pram --disk  --hd build/models-macxl.img --fixed-clock --steps 200000000
+lisarun --input build/models-macxl.input --model macxl --pram build/models-macxl.pram --disk '' --hd build/models-macxl.img --fixed-clock --steps 200000000
 step 19645374
-regs 0000AAAA 00000000 01200000 0000000A 00000003 00000073 00000010 00000000 00000100 0001FFEC 00020000 00FE1E0A 00FE1E12 00007FF4 000FABB4 00000480 2704 usp 00000000 ssp 00000000
+regs 0000AAAA 00000000 01200000 0000000A 00000003 00000073 00000010 00000000 00000100 0001FFEC 00020000 00FE1E0A 00FE1E12 00007FF4 000FABB4 00000480 2704 usp 00000000 ssp 00000480
 mmu-context 0 setup 0
 video-latch 1F
 mem 000000 00 FE 06 F4 00 FE 06 F4 00 FE 1E 0A 00 FE 1E 0A

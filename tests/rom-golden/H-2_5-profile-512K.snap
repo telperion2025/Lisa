@@ -1,6 +1,6 @@
-lisarun --input build/models-ram512K.input --model 2/5 --ram 512K --disk  --hd build/models-ram512K.img --no-forcing --fixed-clock --steps 300000000
+lisarun --input build/models-ram512K.input --model 2/5 --ram 512K --disk '' --hd build/models-ram512K.img --no-forcing --fixed-clock --steps 300000000
 step 6588382
-regs 0000AAAA 00000000 01200000 0000000A 00000003 00000073 00000010 00000000 00000100 0001FFEC 00020000 00FE1F5E 00FE1F66 00007FF8 0007B3BE 00000480 2704 usp 00000000 ssp 00000000
+regs 0000AAAA 00000000 01200000 0000000A 00000003 00000073 00000010 00000000 00000100 0001FFEC 00020000 00FE1F5E 00FE1F66 00007FF8 0007B3BE 00000480 2704 usp 00000000 ssp 00000480
 mmu-context 0 setup 0
 video-latch 0F
 mem 000000 00 FE 06 EC 00 FE 06 EC 00 FE 1F 5E 00 FE 1F 5E

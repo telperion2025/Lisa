@@ -511,7 +511,7 @@ begin
   AssignFile(f, TTextRec(FRomLog).Name + '.snap' + IntToStr(FSnapCount));
   Rewrite(f);
   WriteLn(f, 'step ', C.Steps);
-  WriteLn(f, 'regs ', RomRegs(C), ' usp ', IntToHex(C.USP, 8), ' ssp ', IntToHex(C.SSP, 8));
+  WriteLn(f, 'regs ', RomRegs(C), ' usp ', IntToHex(C.GetUSP, 8), ' ssp ', IntToHex(C.GetSSP, 8));
   WriteLn(f, 'mmu-context ', Bus.Mmu.Context, ' setup ', Ord(Bus.Mmu.Setup));
   WriteLn(f, 'video-latch ', IntToHex(Bus.IO.VideoLatch, 2));
   a := 0;
