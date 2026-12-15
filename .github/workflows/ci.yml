@@ -30,7 +30,7 @@ jobs:
         run: make appcheck
 
   macos:
-    runs-on: macos-14
+    runs-on: macos-latest
     permissions:
       contents: write         # a v* tag's run attaches the DMG to its release
     steps:
