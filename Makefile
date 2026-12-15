@@ -9,7 +9,7 @@ P2P      := third_party/python_to_pascal
 # build several at once without two compilers writing the same .ppu file.
 PASCAL    = mkdir -p build/units/$(notdir $@) && $(FPC) $(FPCFLAGS) -FUbuild/units/$(notdir $@) -FEbuild -Fu$(SRC) -Fu$(P2P)
 
-.PHONY: all check test mmutest swaptest swapcheck envcheck carthage-tools carthage carthage-check cputest fdctest profiletest serialtest scclinktest viatest schedtest videotest gcrtest disktest hdtest twiggytest cpuexc bench lockstep clean
+.PHONY: app dmg appcheck all check test mmutest swaptest swapcheck envcheck carthage-tools carthage carthage-check cputest fdctest profiletest serialtest scclinktest viatest schedtest videotest gcrtest disktest hdtest twiggytest cpuexc bench lockstep clean
 
 all: build/lisarun build/cpuvec build/cpubench build/fdctest build/profiletest build/serialtest build/scclinktest build/viatest build/mmutest build/schedtest build/videotest build/gcrtest build/disktest build/hdtest build/twiggytest build/swaptest build/iwtest build/cpuexc build/musashi_dasm build/musashi_vectors build/musashi_vectors_exc
 
@@ -197,6 +197,18 @@ lockstep: build/lisarun
 
 bench: build/cpubench
 	build/cpubench
+
+# The Mac app (docs/mac-app.md): build/Lisa.app and build/Lisa-VERSION.dmg,
+# on a Mac. make app WITH_ROMS=1 puts the ROMs in it (your own copy only).
+app:
+	scripts/make-mac-app.sh
+
+dmg: app
+
+# The app's start-up without a window: its folders, a new machine, the ROM
+# message (any host).
+appcheck: build/lisarun
+	scripts/check-app.sh
 
 clean:
 	rm -rf build

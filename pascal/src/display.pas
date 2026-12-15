@@ -48,6 +48,14 @@
   cleanly, and lets the shutdown run at full speed (a moment, not a real
   Lisa's 10-20 s); closing it again ends the run at once, leaving any hard
   disk marked as in use (the OS then asks to check it at the next start).
+  On a Mac that second close asks first.
+
+  Mac app (macmenus.pas, docs/mac-app.md). On macOS the window has a menu
+  bar too; its commands are carried out here (MenuCommand), between
+  frames. Paste Text types the clipboard's text on the Lisa's keyboard,
+  one key event a frame; Copy Screen and Save Screenshot write the screen
+  as a PNG (pngshot.pas). Escape is the Lisa's Clear key, for keyboards
+  with no Clear or Num Lock (a Mac laptop's).
 
   Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
 unit display;
@@ -56,7 +64,8 @@ unit display;
 
 interface
 
-uses SysUtils, Math, machine, inputscript, osmouse, sdl2lib, speaker, videoframe, settings,
+uses SysUtils, Classes, Math, machine, inputscript, osmouse, sdl2lib, speaker, videoframe, settings,
+  macmenus, appdirs, pngshot,
   winmenu, sonydisk, cops;
 
 const
@@ -87,6 +96,13 @@ type
     procedure QuitNow;
     procedure DropFile(M: TLisaMachine; const Path: string);
     procedure MakeMenuTexture;
+    procedure MenuCommand(M: TLisaMachine; Cmd, Arg: Integer);
+    procedure AfterPowerOff(M: TLisaMachine; const Action: string);
+    procedure UpdateMenuState(M: TLisaMachine);
+    procedure TypePasted(M: TLisaMachine);
+    procedure QueuePaste(const S: string);
+    function SavePng(const Path: string): Boolean;
+    procedure EjectFloppy(M: TLisaMachine);
   private
     FWin: PSDL_Window;
     FRen: PSDL_Renderer;
@@ -105,6 +121,9 @@ type
     FHeld: array[0..511] of Boolean; { host scancodes down, sent as keys }
     FTitle: string;
     FAudio: TSDL_AudioDeviceID;
+    FPaste: array of Word;          { keys to type: Lisa code, $100 = with Shift }
+    FPastePos, FPastePhase: Integer;
+    FAfterOff: string;              { what to do once the Lisa is off (Mac menus) }
     procedure PlaySound(M: TLisaMachine);
     procedure Dest(out R: TSDL_Rect; W, H: Integer);
     procedure KeyEvent(M: TLisaMachine; Scancode: Integer; Down: Boolean);
@@ -143,6 +162,11 @@ type
     ModelName: string;
     { Errors to show in the menu as it opens (bad settings lines). }
     StartupErrors: string;
+    { Opened as the app (appdirs.pas): machines can be made and opened. }
+    AppMode: Boolean;
+    { The machine to open next (File, Open or New Machine): lisarun starts
+      again with it. }
+    SwitchMachine: string;
     constructor Create;
     destructor Destroy; override;
     { The screen's shape (TLisaIO ScreenW/H), set before Open: the Lisa's
@@ -203,6 +227,7 @@ begin
     80: Result := $22;          { Left }
     81: Result := $2B;          { Down }
     82: Result := $27;          { Up }
+    41: Result := $20;          { Escape: Clear, for keyboards without one }
     83: Result := $20;          { Num Lock / Clear: pad Clear }
     84: Result := $27;          { pad / }
     85: Result := $23;          { pad * }
@@ -316,6 +341,7 @@ begin
     Exit;
   end;
   SDL_ShowCursor(SDL_DISABLE);
+  InstallMenus;
   Menu := TWinMenu.Create(FScrW, FAspH);
   Menu.M := Machine;
   if Cfg = nil then Cfg := TLisaSettings.Create;
@@ -455,8 +481,24 @@ end;
 procedure TLisaWindow.Close(M: TLisaMachine);
 begin
   Inc(FCloseCount);
-  if (FCloseCount > 1) or M.Bus.IO.Cops.PoweredOff then
+  if M.Bus.IO.Cops.PoweredOff then
   begin
+    FQuit := True;
+    Exit;
+  end;
+  if FCloseCount > 1 then
+  begin
+    {$ifdef darwin}
+    ReleaseKeys(M);
+    if not Ask('The Lisa is still shutting down. Cut the power now?',
+      'The Lisa has not finished putting its files away. If the power is cut now, ' +
+      'the hard disk is left marked as in use, and the Lisa checks it when it next starts.',
+      'Cut the Power', 'Wait') then
+    begin
+      FCloseCount := 1;
+      Exit;
+    end;
+    {$endif}
     FQuit := True;
     Exit;
   end;
@@ -474,7 +516,7 @@ var
   w, h, ow, oh: LongWord;
   r: TSDL_Rect;
   ww, wh: LongInt;
-  dx, dy, mx, my: Integer;
+  dx, dy, mx, my, cmd, arg: Integer;
 begin
   if not Force and (GetTickCount64 - FLastFrame < FRAME_MS) then Exit;
   FLastFrame := GetTickCount64;
@@ -551,6 +593,9 @@ begin
           SDL_free(ev.drop.filename);
         end;
     end;
+  while NextCommand(cmd, arg) do MenuCommand(M, cmd, arg);
+  UpdateMenuState(M);
+  if Length(FPaste) > 0 then TypePasted(M);
   if not Menu.IsOpen then SDL_ShowCursor(SDL_DISABLE);
   if not Menu.IsOpen then TrackMouse(M);
   PlaySound(M);
@@ -580,12 +625,19 @@ function TLisaWindow.RunSteps(M: TLisaMachine; N: QWord): QWord;
 var done: QWord;
 begin
   Result := 0;
-  while (Result < N) and not FQuit do
+  while (Result < N) and not FQuit and not RestartRequested do
   begin
     done := M.Run(Min(N - Result, QWord(SLICE_STEPS)));
     Inc(Result, done);
     Update(M);
     if (done = 0) or M.Cpu.Halted or M.Bus.IO.Cops.PoweredOff then Break;
+  end;
+  { a Mac menu command that waited for the Lisa to shut down }
+  if (FAfterOff <> '') and not FQuit and M.Bus.IO.Cops.PoweredOff then
+  begin
+    AfterPowerOff(M, FAfterOff);
+    FAfterOff := '';
+    Exit;
   end;
   { The Lisa is off: keep the window, with the menu, until Start up again
     or Quit. The floppies are saved now, as they would be left. }
@@ -675,6 +727,317 @@ begin
   FNoteUntil := 0;
 end;
 
+function IsWidgetModel(const Model: string): Boolean;
+begin
+  Result := (Model = '2/10') or (Model = 'macxl');
+end;
+
+procedure TLisaWindow.UpdateMenuState(M: TLisaMachine);
+var fl: LongWord;
+begin
+  with MenuState do
+  begin
+    AppMode := Self.AppMode;
+    PoweredOff := M.Bus.IO.Cops.PoweredOff;
+    Running := not PoweredOff;
+    Model := Cfg['model'];
+    Speed := Cfg['speed'];
+    Scale := StrToIntDef(Cfg['scale'], 1);
+    SquareOnly := FSquare;
+    Square := Cfg['pixels'] = 'square';
+    if M.Bus.IO.Fdc.Twiggy then
+      FloppyIn := (M.Bus.IO.Fdc.Drives[0] <> nil) and (M.Bus.IO.Fdc.Drives[1] <> nil)
+    else FloppyIn := M.Bus.IO.Fdc.Disk <> nil;
+    HardDisk := Cfg['hd'] <> '';
+    if Assigned(SDL_GetWindowFlags) then
+    begin
+      fl := SDL_GetWindowFlags(FWin);
+      FullScreen := (fl and SDL_WINDOW_FULLSCREEN_DESKTOP) <> 0;
+    end;
+  end;
+end;
+
+procedure TLisaWindow.QueuePaste(const S: string);
+{ The text as Lisa key presses on the US layout, by the position of each
+  character on the keyboard; characters it has no key for are left out. }
+const
+  SHIFTED_DIGITS = ')!@#$%^&*(';
+  PLAIN = '-=[]\;''`,./';
+  SHIFTED = '_+{}|:"~<>?';
+  PUNCT_SC: array[1..11] of Integer = (45, 46, 47, 48, 49, 51, 52, 53, 54, 55, 56);
+var i, n, sc, k: Integer; shift: Boolean; c: Char;
+begin
+  n := Length(FPaste);
+  for i := 1 to Length(S) do
+  begin
+    c := S[i];
+    sc := -1; shift := False;
+    case c of
+      'a'..'z': sc := 4 + Ord(c) - Ord('a');
+      'A'..'Z': begin sc := 4 + Ord(c) - Ord('A'); shift := True; end;
+      '1'..'9': sc := 30 + Ord(c) - Ord('1');
+      '0': sc := 39;
+      ' ': sc := 44;
+      #13: sc := 40;
+      #10: if (i = 1) or (S[i - 1] <> #13) then sc := 40;
+      #9: sc := 43;
+    else
+      k := Pos(c, SHIFTED_DIGITS);
+      if k > 0 then
+      begin
+        if k = 1 then sc := 39 else sc := 30 + k - 2;
+        shift := True;
+      end
+      else
+      begin
+        k := Pos(c, PLAIN);
+        if k > 0 then sc := PUNCT_SC[k]
+        else
+        begin
+          k := Pos(c, SHIFTED);
+          if k > 0 then begin sc := PUNCT_SC[k]; shift := True; end;
+        end;
+      end;
+    end;
+    if sc < 0 then Continue;
+    k := LisaKeyCode(sc);
+    if k < 0 then Continue;
+    SetLength(FPaste, n + 1);
+    FPaste[n] := Word(k) or (Ord(shift) shl 8);
+    Inc(n);
+  end;
+end;
+
+procedure TLisaWindow.TypePasted(M: TLisaMachine);
+{ One key event a frame: Shift down, the key down, up, Shift up. }
+const SHIFT_CODE = $7E;
+var k: Word; shift: Boolean;
+begin
+  if ScriptActive or M.Bus.IO.Cops.PoweredOff then Exit;
+  if Length(M.Bus.IO.Cops.Fifo) > 2 then Exit;
+  if FPastePos >= Length(FPaste) then
+  begin
+    FPaste := nil;
+    FPastePos := 0;
+    FPastePhase := 0;
+    Exit;
+  end;
+  k := FPaste[FPastePos];
+  shift := (k and $100) <> 0;
+  case FPastePhase of
+    0: if shift then M.Bus.IO.Cops.Key(SHIFT_CODE, True);
+    1: M.Bus.IO.Cops.Key(k and $FF, True);
+    2: M.Bus.IO.Cops.Key(k and $FF, False);
+    3: if shift then M.Bus.IO.Cops.Key(SHIFT_CODE, False);
+  end;
+  Inc(FPastePhase);
+  if FPastePhase > 3 then
+  begin
+    FPastePhase := 0;
+    Inc(FPastePos);
+  end;
+end;
+
+function TLisaWindow.SavePng(const Path: string): Boolean;
+begin
+  Result := True;
+  try
+    SaveScreenPng(FPixels, FScrW, FScrH, FAspH, Path);
+  except
+    on E: Exception do
+    begin
+      Menu.Note('could not save ' + Path + ': ' + E.Message, True);
+      Result := False;
+    end;
+  end;
+end;
+
+procedure TLisaWindow.EjectFloppy(M: TLisaMachine);
+var d: Integer;
+begin
+  if M.Bus.IO.Fdc.Twiggy then
+  begin
+    { the drive with a disk: the upper first }
+    if M.Bus.IO.Fdc.Drives[0] <> nil then d := 0 else d := 1;
+    Menu.Eject(d, False);
+  end
+  else if M.Bus.IO.Fdc.Disk <> nil then
+  begin
+    if Ask('Pull the disk out?', 'The Lisa 2''s drive has no eject button. Put the disk ' +
+      'away on the Lisa first (Eject in the Office System, Unmount in the Workshop): a disk ' +
+      'pulled out while the Lisa is using it can be damaged.', 'Pull It Out', 'Cancel') then
+      Menu.Eject(-1, True);
+  end;
+  FNoteUntil := 0;
+end;
+
+procedure TLisaWindow.AfterPowerOff(M: TLisaMachine; const Action: string);
+{ 'model:KEY' changes the model, 'switch:NAME' opens another machine;
+  either way lisarun starts again. }
+begin
+  if Copy(Action, 1, 6) = 'model:' then
+    Menu.ChangeSetting('model', Copy(Action, 7, MaxInt))
+  else if Copy(Action, 1, 7) = 'switch:' then
+    SwitchMachine := Copy(Action, 8, MaxInt);
+  RestartRequested := True;
+end;
+
+procedure TLisaWindow.MenuCommand(M: TLisaMachine; Cmd, Arg: Integer);
+var
+  path, name, dir, action: string;
+  model: Integer;
+  off: Boolean;
+  p: PChar;
+begin
+  ReleaseKeys(M);
+  off := M.Bus.IO.Cops.PoweredOff;
+  action := '';
+  case Cmd of
+    MC_NEW_MACHINE:
+      begin
+        model := 1;
+        name := FreeMachineName(MODEL_KEYS[model]);
+        if not AskNewMachine(name, model) then Exit;
+        if (model < 0) or (model > High(MODEL_KEYS)) then model := 1;
+        if DirectoryExists(MachineDir(name)) then
+        begin
+          Tell('There is a machine called ' + name + ' already.', 'Choose another name, or open it with Open Machine.');
+          Exit;
+        end;
+        if not MakeMachine(name, MODEL_KEYS[model], path) then
+        begin
+          Tell('The machine could not be made.', path);
+          Exit;
+        end;
+        action := 'switch:' + name;
+      end;
+    MC_OPEN_MACHINE:
+      begin
+        if not ChooseFile('Choose a machine''s folder', MachinesDir, True, path) then Exit;
+        path := ExcludeTrailingPathDelimiter(path);
+        name := ExtractFileName(path);
+        if (IncludeTrailingPathDelimiter(ExtractFileDir(path)) <> MachinesDir) or
+           not FileExists(IncludeTrailingPathDelimiter(path) + 'settings') then
+        begin
+          Tell('That is not one of the Lisa''s machines.', 'A machine is a folder in ' + MachinesDir +
+            ' with a settings file in it.');
+          Exit;
+        end;
+        if name = ExtractFileName(ExcludeTrailingPathDelimiter(GetCurrentDir)) then Exit;
+        action := 'switch:' + name;
+      end;
+    MC_SCREENSHOT:
+      begin
+        if AppMode then dir := GetCurrentDir else dir := GetUserDir + 'Desktop';
+        if ChooseSaveFile('Save the Lisa''s screen as a PNG picture', dir,
+             'Lisa screen ' + FormatDateTime('yyyy-mm-dd hh.nn.ss', Now) + '.png', path) then
+          if SavePng(path) then Menu.Note('saved ' + ExtractFileName(path));
+      end;
+    MC_SHOW_FOLDER: ExecuteProcess('/usr/bin/open', [GetCurrentDir]);
+    MC_SHOW_ROMS: ExecuteProcess('/usr/bin/open', [ExcludeTrailingPathDelimiter(RomDir)]);
+    MC_CLOSE: Close(M);
+    MC_COPY_SCREEN:
+      begin
+        path := GetTempDir + 'lisa-screen.png';
+        if SavePng(path) then
+          if CopyImageFile(path) then Menu.Note('copied the screen')
+          else Menu.Note('could not copy the screen', True);
+      end;
+    MC_PASTE:
+      if Assigned(SDL_GetClipboardText) then
+      begin
+        p := SDL_GetClipboardText();
+        if p <> nil then
+        begin
+          QueuePaste(StrPas(p));
+          SDL_free(p);
+        end;
+      end;
+    MC_INSERT:
+      begin
+        if not ChooseFile('Choose a floppy disk image', Menu.DiskFolder, False, path) then Exit;
+        DropFile(M, path);
+        if (M.Bus.IO.Fdc.Disk <> nil) and (M.Bus.IO.Fdc.Disk.Path = path) then AddRecentDisk(path);
+      end;
+    MC_RECENT:
+      begin
+        path := RecentDisk(Arg);
+        if path <> '' then
+        begin
+          DropFile(M, path);
+          AddRecentDisk(path);
+        end;
+      end;
+    MC_EJECT: EjectFloppy(M);
+    MC_BLANK: Menu.NewBlank(Arg);
+    MC_ATTACH_HD:
+      if ChooseFile('Choose a hard disk image', GetCurrentDir, False, path) then
+      begin
+        Menu.ChangeSetting('hd', path);
+        Menu.Note('the Lisa starts up from ' + ExtractFileName(path) + ' next time');
+      end;
+    MC_DETACH_HD:
+      begin
+        Menu.ChangeSetting('hd', '');
+        Menu.Note('no hard disk from the next start-up');
+      end;
+    MC_DISKS_PAGE:
+      if not Menu.IsOpen then
+      begin
+        Menu.Show(mpDisks);
+        SDL_ShowCursor(SDL_ENABLE);
+      end;
+    MC_SETTINGS:
+      begin
+        Menu.Show(mpSettings);
+        SDL_ShowCursor(SDL_ENABLE);
+      end;
+    MC_MODEL:
+      begin
+        if (Arg < 0) or (Arg > High(MODEL_KEYS)) or (Cfg['model'] = MODEL_KEYS[Arg]) then Exit;
+        if (Cfg['hd'] <> '') and FileExists(Cfg['hd']) and
+           (IsWidgetModel(Cfg['model']) <> IsWidgetModel(MODEL_KEYS[Arg])) then
+        begin
+          Tell('This machine''s hard disk does not fit a ' + ModelTitle(MODEL_KEYS[Arg]) + '.',
+            'The Lisa 1 and the Lisa 2/5 have a 5 MB ProFile, the Lisa 2/10 and the Macintosh XL ' +
+            'a 10 MB Widget. Make a new machine for it with File, New Machine.');
+          Exit;
+        end;
+        action := 'model:' + MODEL_KEYS[Arg];
+      end;
+    MC_POWER:
+      if off then StartUpAgain else M.Bus.IO.Cops.SoftPower;
+    MC_RESET:
+      if off or Ask('Reset the Lisa?', 'Reset starts the Lisa again at once, without shutting ' +
+        'down. Anything not saved is lost, and the Lisa checks its hard disk as it starts.',
+        'Reset', 'Cancel') then
+        RestartRequested := True;
+    MC_SPEED:
+      if (Arg >= 0) and (Arg <= High(SPEED_KEYS)) then Menu.ChangeSetting('speed', SPEED_KEYS[Arg]);
+    MC_SCALE: Menu.ChangeSetting('scale', IntToStr(Arg));
+    MC_DOTS:
+      if Arg = 1 then Menu.ChangeSetting('pixels', 'square')
+      else Menu.ChangeSetting('pixels', 'lisa');
+    MC_FULLSCREEN:
+      if Assigned(SDL_SetWindowFullscreen) then
+        if MenuState.FullScreen then SDL_SetWindowFullscreen(FWin, 0)
+        else SDL_SetWindowFullscreen(FWin, SDL_WINDOW_FULLSCREEN_DESKTOP);
+  end;
+  { switching machine or model waits for the Lisa to shut down }
+  if action <> '' then
+  begin
+    if off then AfterPowerOff(M, action)
+    else if Ask('Shut down this Lisa first?', 'The Lisa shuts down, putting its files away, ' +
+      'and then starts again as you chose.', 'Shut Down', 'Cancel') then
+    begin
+      FAfterOff := action;
+      M.Bus.IO.Cops.SoftPower;
+      M.RealTime := False;
+    end;
+  end;
+  FNoteUntil := 0;
+end;
+
 procedure TLisaWindow.LiveSetting(const Key: string);
 var all: Boolean;
 begin
@@ -682,7 +1045,8 @@ begin
   if all or (Key = 'speed') then
   begin
     Machine.CycleTiming := Cfg['speed'] <> 'turbo';
-    Machine.RealTime := Cfg['speed'] = 'lisa';
+    Machine.RealTime := (Cfg['speed'] = 'lisa') or (Cfg['speed'] = '2x') or (Cfg['speed'] = '4x');
+    Machine.PaceFactor := SpeedFactor(Cfg['speed']);
     Machine.ResetPace;
   end;
   if all or (Key = 'pixels') then
