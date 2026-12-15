@@ -194,16 +194,15 @@ program lisarun;
 {$mode objfpc}{$H+}{$R-}{$Q-}
 
 uses SysUtils, Classes, DateUtils, Math, ArgParse, imagewriter, debugcon, m68k, lisammu, machine, bringup, floppyctl, inputscript, speaker,
-  cops, settings, display, seriallink, hdinstall, Process{$ifdef unix}, BaseUnix, Unix{$endif};
+  cops, settings, display, seriallink, hdinstall, profile, Process{$ifdef unix}, BaseUnix, Unix{$endif};
 
 var
   M: TLisaMachine;
   steps, done: QWord;
-  ioRomFile, ioRomMsg, disk, disk2, romDir, screenFile, inputFile, hdFile, clockArg, bootRom, romLo, romHi, soundFile, speed: string;
+  ioRomFile, ioRomMsg, disk, disk2, romDir, screenFile, saveStateFile, loadStateFile, inputFile, hdFile, clockArg, bootRom, romLo, romHi, soundFile, speed: string;
   lisa1, diskGiven, doubleSided, widget: Boolean;
   model: string;
   hdLog, fixedClock, debugMode: Boolean;
-  c0: QWord;
   useWindow, noAudio, stepsGiven: Boolean;
   scale: Integer;
   win: TLisaWindow;
@@ -224,7 +223,6 @@ var
   Cfg: TLisaSettings;
   settingsFile: string;
   startupErrors: string = '';
-  settingsLoaded: Boolean = False;
   bigScale: Integer;
   restart: Boolean;
   installSys, installRest, installDir: string;
@@ -368,6 +366,28 @@ begin
     Inc(i);
   end;
   StartWith(args);
+end;
+
+function SaveStateTo(M: TLisaMachine; const FileName: string; out Error: string): Boolean;
+begin
+  Error := '';
+  try
+    M.SaveStateFile(FileName);
+    Result := True;
+  except
+    on E: Exception do begin Error := E.Message; Result := False; end;
+  end;
+end;
+
+function LoadStateFrom(M: TLisaMachine; const FileName: string; out Error: string): Boolean;
+begin
+  Error := '';
+  try
+    M.LoadStateFile(FileName);
+    Result := True;
+  except
+    on E: Exception do begin Error := E.Message; Result := False; end;
+  end;
 end;
 
 procedure DumpMemory(const Spec: string);
@@ -524,6 +544,11 @@ begin
     Opt('--disk', 'PATH', 'floppy image (the upper drive on a Lisa 1)');
     Flag('--double-sided', 'fit a double-sided 800K Sony drive (Sun''s 800K upgrade)');
     Opt('--disk2', 'PATH', 'floppy image for a Lisa 1''s lower drive');
+    with P.AddArgument('--floppy-timing') do
+    begin
+      Choices := Strings(['fast', 'drive']);
+      HelpText := 'floppy commands take a fixed short time (fast, default) or as long as on the drive: motor, seek, settling and rotation';
+    end;
     Opt('--hd', 'FILE', 'attach a 5 MB ProFile (with --model 2/10 or macxl a 10 MB Widget), its image in FILE');
     Flag('--hd-log', 'print each ProFile handshake and block');
     Opt('--card-hd', 'FILE', 'put a Dual Parallel Port card in a slot with a 5 MB ProFile, its image in FILE');
@@ -551,6 +576,8 @@ begin
     Opt('--serial', 'N', 'the machine''s serial number, 0-99999999 (default 1234567)', atInteger);
     Opt('--input', 'FILE', 'run a script of keyboard and mouse events (see inputscript.pas)');
     Opt('--screen', 'FILE.pbm', 'save the screen as a PBM image after the run');
+    Opt('--save-state', 'FILE', 'save the whole machine (RAM, devices, disks) to FILE after the run');
+    Opt('--load-state', 'FILE', 'start from a state saved by --save-state instead of powering on (give the same model and disks)');
     Opt('--sound', 'FILE.wav', 'record the speaker to a WAV file');
     Opt('--printer', 'FILE', 'attach a printer to serial port A: FILE gets its codes, FILE.png or FILE.pdf the printed pages');
     Opt('--port-a', 'SPEC', 'plug modem, tcp:HOST:PORT, exec:COMMAND, pty[:LINK], file:PATH or loop into serial port A');
@@ -569,6 +596,7 @@ begin
     end;
     Opt('--watch', 'ADDR:LEN', 'report each write to a logical range (hex)');
     Flag('--mmu', 'print every segment that is not invalid');
+    Flag('--reloc-check', 'check each segment the OS moves in RAM: the same bytes at the old and new origin');
     Flag('--exceptions', 'print each bus error and exception other than interrupts and TRAPs');
     Flag('--fdc-log', 'print each floppy controller command');
     Flag('--cops-log', 'print each COPS command');
@@ -595,7 +623,6 @@ begin
           WriteLn(StdErr, 'lisarun: ', settingsFile, ': ', s);
           startupErrors := startupErrors + settingsFile + ': ' + s + LineEnding;
         end;
-        settingsLoaded := True;
       end
       else if Args.IsSet('settings') then
         WriteLn(StdErr, 'lisarun: ', settingsFile, ': no such file yet (the window saves it)');
@@ -721,12 +748,16 @@ begin
       M.Bus.IO.Cops.KeyboardId := KeyboardIdFor(Cfg['keyboard']);
       inputFile := Args.GetString('input');
       screenFile := Args.GetString('screen');
+      saveStateFile := Args.GetString('save_state');
+      loadStateFile := Args.GetString('load_state');
       soundFile := Args.GetString('sound');
       printerFile := Cfg['printer'];
       if LowerCase(printerFile) = 'off' then printerFile := '';
       scale := StrToInt(Cfg['scale']);
       noAudio := Cfg['sound'] = 'off';
       if Args.GetBoolean('trace') then M.Trace := True;
+      if Args.GetBoolean('reloc_check') then M.Bus.RelocCheck := True;
+      if Args.GetString('floppy_timing') = 'drive' then M.Bus.IO.Fdc.Timing := True;
       if Args.IsSet('trace_from') then
       begin
         if Args.GetInteger('trace_from') < 0 then Fail('argument --trace-from: must not be negative');
@@ -988,7 +1019,15 @@ begin
     end;
     if hdFile <> '' then
     begin
-      M.Bus.IO.AttachHardDisk(hdFile, widget);
+      try
+        M.Bus.IO.AttachHardDisk(hdFile, widget);
+      except
+        on E: EProFileImage do
+        begin
+          WriteLn(StdErr, 'lisarun: --hd: ', E.Message);
+          Halt(2);
+        end;
+      end;
       M.Bus.IO.HardDisk.Log := hdLog;
     end;
     if cardHd <> '' then
@@ -1011,6 +1050,17 @@ begin
     else if bootRom = '3A' then M.Bus.IO.Fdc.RunDownParamMem;
   end;
   M.PowerOn;
+  if loadStateFile <> '' then
+  try
+    M.LoadStateFile(loadStateFile);
+    WriteLn(StdErr, Format('state loaded from %s: step %d, PC=%.6x', [loadStateFile, M.Cpu.Steps, M.Cpu.PC and $FFFFFF]));
+  except
+    on E: Exception do
+    begin
+      WriteLn(StdErr, 'lisarun: --load-state: ', E.Message);
+      Halt(2);
+    end;
+  end;
 
   t0 := Now;
   if installLines <> nil then
@@ -1030,7 +1080,8 @@ begin
   else if debugMode then
   begin
     DebugSaveScreen := @SaveScreen;
-    c0 := M.Cpu.Cycles;
+    DebugSaveState := @SaveStateTo;
+    DebugLoadState := @LoadStateFrom;
     DebugConsole(M);
     done := 0;
   end
@@ -1069,6 +1120,8 @@ begin
   with M.Bus.IO.Fdc do
     WriteLn(StdErr, Format('floppy controller: %d commands, %d sectors read, %d written; IST %.2x IMSK %.2x',
       [Commands, DiskReads, DiskWrites, Ram[ST_IST], Ram[ST_IMSK]]));
+  if M.Bus.IO.Fdc.Timing then
+    WriteLn(StdErr, Format('floppy drive time: %d ms', [M.Bus.IO.Fdc.TimedMs]));
   if printer <> nil then
   begin
     if printer is TMemoryStream then
@@ -1085,9 +1138,22 @@ begin
   end;
   if pramFile <> '' then M.Bus.IO.Fdc.SaveParamMem(pramFile);
   if screenFile <> '' then SaveScreen(M, screenFile);
+  if saveStateFile <> '' then
+  begin
+    M.SaveStateFile(saveStateFile);
+    WriteLn(StdErr, Format('state saved to %s at step %d', [saveStateFile, M.Cpu.Steps]));
+  end;
   if M.Profile then DumpProfile;
   for i := 0 to High(dumps) do DumpMemory(dumps[i]);
   if showMmu then DumpMmu;
+  if M.Bus.RelocCheck then
+  begin
+    WriteLn(StdErr, Format('relocation check: %d segments mapped to a new place (%d KB), %d of them not byte for byte the old place (new processes, or bytes the OS changed while unmapped); %d remaps to a place already used',
+      [M.Bus.Relocations, M.Bus.RelocBytes div 1024, M.Bus.RelocMismatches, M.Bus.RelocSwaps]));
+    WriteLn(StdErr, Format('map check: %d process maps checked as the OS left setup mode; %d segments past the end of RAM, %d pairs of overlapping writable segments, %d writes to empty RAM sockets',
+      [M.Bus.RelocMapChecks, M.Bus.RelocBeyond, M.Bus.RelocOverlaps, M.Bus.RelocEmpty]));
+    for i := 0 to High(M.Bus.RelocLog) do WriteLn(StdErr, '  ', M.Bus.RelocLog[i]);
+  end;
   Flush(Output);
   if M.Bus.IO.HardDisk <> nil then
   begin

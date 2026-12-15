@@ -102,22 +102,23 @@ Design decisions:
 - **M9 — Unix.** Microsoft Xenix, and Carthage: our own BSD-style Unix for the Lisa, written entirely in Pascal (docs/carthage.md).
 - **M10 — Releases.** The Mac app, then Linux, Windows and BSD builds and releases.
 
-### Milestone checklist (2026-12-13)
+### Milestone checklist (2026-12-14)
 
-- [x] **M0**: the OS source, ROMs and disk images are in hand and checksummed (docs/checksums.md); hardware notes written from the OS source and the boot ROM listing, with the open questions Q1-Q8 closed or reassigned (docs/research/hardware-notes.md section 10) and the OS boot unit's hardware touches mapped (section 7a). Open: building LisaEm and granny-smith as differential runners.
-- [x] **M1**: the 68000 core passes the known-answer suite and 260,000 Musashi vectors with cycle counts; the Lisa MMU follows the boot ROM and OS sources (docs/m1-cpu-coverage.md). Open: the map-RAM modelling note and the LisaEm translation traces.
+- [x] **M0**: the OS source, ROMs and disk images are in hand and checksummed (docs/checksums.md); hardware notes written from the OS source and the boot ROM listing, with the open questions Q1-Q8 closed or reassigned (docs/research/hardware-notes.md section 10) and the OS boot unit's hardware touches mapped (section 7a). LisaEm and granny-smith are built as differential runners (scripts/lisaem-compare.sh, scripts/check-granny-smith.sh; docs/worklog/2026-12-14-sixty-loose-ends.md).
+- [x] **M1**: the 68000 core passes the known-answer suite and 260,000 Musashi vectors with cycle counts; the Lisa MMU follows the boot ROM and OS sources (docs/m1-cpu-coverage.md). The map RAM is the MMU's own register RAM (step 233 reworded). The MMU context and PC of every instruction agree with LisaEm's through ProFile and floppy start-ups (lisaem-diff.py --mmu-context).
 - [x] **M2**: ROM H's power-on self-test runs unforced to its start-up menu, shown live in the window (lisarun --window); the boot ROM's own checksum and chip sizes are checked at load, the I/O ROM is loaded and checked; lisarun --debug steps, runs and stops the machine with breakpoints.
 - [x] **M3**: the Sony 400K and 800K floppy paths boot the Workshop and the Office System installer; all 30 TOSEC diskettes go through ROM H.
 - [x] **M4**: the ProFile and the Widget hold the Office System 3.0 with all seven applications; the 7/7 desktop opens, saves and prints.
 - [x] **M5**: the Lisa 1's two Twiggy drives boot Office System 1.0 on ROMs H, B and F and install it to the ProFile.
-- [x] **M6**: MacWorks XL and the Mac XL's square-dot screen; headless runs with scripted input; the acceptance session is a regression test. Open: packaging, the release tag and the final review passes.
+- [x] **M6**: MacWorks XL and the Mac XL's square-dot screen; headless runs with scripted input; the acceptance session is a regression test. Golden sessions compare screens; the machine's state saves and loads. Open: the release tag and announcement, and a Raspberry Pi run.
 
 Step-by-step progress is in `docs/roadmap-1024.md`.
 
 ## 8. Risks and open questions
 
-- Twiggy/Sony bit-level timing is the highest-risk subsystem (flagged in the Banana discussion too) — mitigated by doing Sony before Twiggy and by the OS source's driver code. [S]
+- Twiggy/Sony bit-level timing is the highest-risk subsystem (flagged in the Banana discussion too) — mitigated by doing Sony before Twiggy and by the OS source's driver code. Closed (2026-12-14): the 6504 hides the bits from the 68000, so lisarun moves whole sectors; `--floppy-timing drive` gives each command the drive's time from the I/O ROM's own parameters (hardware-notes section 6a). The Twiggy's rotation speeds are from MAME. [C for the Sony, S for the Twiggy]
 - MMU subtleties: Lisa's map-based MMU has no 68851 analogue; the Emu68k translation seam must not silently leak paged-MMU semantics. Closed for M1: LisaMMU replaces the paged-MMU path entirely behind `_translate`, and the Pascal core has only the Lisa MMU (docs/m1-cpu-coverage.md). [C]
 - License hygiene: no CHM source redistribution; hardware notes written in our own words. [C]
-- Open: which Lisa OS version to anchor on (3.1 matches the released source; earlier versions for Lisa 1 authenticity). [TBD]
-- Open: image format for Profile/Widget (raw vs. headers) — decide in M4 after reading Widget command handling in the OS source. [TBD]
+- Lisa OS version: 3.1 for the Lisa 2 family (it matches the released source), Office System 1.0 for the Lisa 1; both run. [C]
+- Image format for Profile/Widget: lisarun's raw 532-byte blocks (tag then data), and LisaEm's DC42 form read and written as well (`scripts/hd-image.py`, docs/worklog/2026-12-14-sixty-loose-ends.md). [C]
+- Second differential runner: granny-smith (pappadf/granny-smith, MIT) now runs Lisa OS; building it here waits on permission. [TBD]

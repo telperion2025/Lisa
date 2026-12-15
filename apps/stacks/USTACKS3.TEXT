@@ -809,6 +809,10 @@ BEGIN
         ELSE IF SEqLit(p, 'top') THEN SAddInt(v, core.part[i].r.top)
         ELSE IF SEqLit(p, 'right') THEN SAddInt(v, core.part[i].r.right)
         ELSE IF SEqLit(p, 'bottom') THEN SAddInt(v, core.part[i].r.bottom)
+        ELSE IF SEqLit(p, 'width') THEN
+            SAddInt(v, core.part[i].r.right - core.part[i].r.left)
+        ELSE IF SEqLit(p, 'height') THEN
+            SAddInt(v, core.part[i].r.bottom - core.part[i].r.top)
         ELSE IF SEqLit(p, 'textSize') THEN SAddInt(v, core.part[i].font MOD 8 + 1)
         ELSE
             FailS('Unknown property: ', p);

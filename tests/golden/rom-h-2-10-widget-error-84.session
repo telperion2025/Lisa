@@ -1,0 +1,15 @@
+# Step 585, the Widget's error 84: a Lisa 2/10 whose internal Widget has
+# no boot block (a new, blank drive here; a Widget whose heads no longer
+# read its first block gives the same). ROM H reads block 0, finds the
+# header's file id is not the boot block's ($AAAA) and stops with error 84,
+# INCORRECT HEADER (RM248.B PROBOOT, BADHDR in RM248.E), offering Continue
+# and Startup From. ROMs only.
+title   Widget error 84 on a Lisa 2/10
+args    --model 2/10 --disk ''
+hd      blank
+steps   30000000
+input
+25000000 screen error-84
+end
+
+expect error-84 fc46944acf2530ba86881ad49d7b5184470dec10c79badd052880d854f81c766

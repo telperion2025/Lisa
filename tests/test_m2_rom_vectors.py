@@ -2,7 +2,7 @@ import sys, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from lisa_emu.machine import Machine, interleave_rom_pairs
+from lisa_emu.machine import interleave_rom_pairs
 from lisa_emu.tools.disasm import disassemble_68k
 
 class TestLisa2BootROM(unittest.TestCase):

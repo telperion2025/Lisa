@@ -57,7 +57,7 @@ end;
 function WaitFdir: Boolean;
 var i: Integer;
 begin
-  for i := 1 to 100000 do
+  for i := 1 to 2000000 do
   begin
     if F.Fdir then Exit(True);
     F.Tick;
@@ -206,6 +206,57 @@ end;
 { Go byte $84 (Call) with code in the controller's RAM: the routine
   MacWorks XL 3.0 puts at $0200 to ask whether the disk is locked (JSR to
   ROM 88's ReadWp at $1302), then a few instructions of the 6504 core. }
+{ --floppy-timing drive (Timing): a command takes the drive's time. }
+procedure DriveTimingTests;
+var path: string; im: TSonyImage; t0, first, inOrder, again: QWord; s: Integer;
+
+  function TimedRead(Sector, Track: Byte): QWord;
+  var start: QWord;
+  begin
+    start := F.Ticks;
+    Rwts(0, 0, Sector, Track);
+    Check(WaitFdir, Format('timed read of track %d sector %d', [Track, Sector]));
+    Result := F.Ticks - start;
+    ClearIst;
+  end;
+
+begin
+  path := MakeImage;
+  im := TSonyImage.LoadFromFile(path);
+  F := TFloppyController.Create;
+  try
+    F.Timing := True;
+    F.InsertDisk(im);
+    Poke(IOB_COMMAND, $80);
+    Go($86);
+    Check(Peek(ST_MOTORON) = 0, 'timing: motor off at power-on');
+    { the first read waits for the motor: MONDLY 79 x 5 ms = 395 ms }
+    first := TimedRead(0, 0);
+    Check(Peek(ST_MOTORON) = $FF, 'timing: motor on after a read');
+    Check((first >= 395 * 500) and (first < 395 * 500 + 2 * 12 * 6345 + 1000),
+      Format('timing: first read %d E clocks, motor on 395 ms + at most a turn', [first]));
+    { the twelve sectors of track 0 in order: the 2:1 interleave lets the
+      next sector come round after about one sector's gap: two turns }
+    t0 := F.Ticks;
+    for s := 1 to 11 do TimedRead(s, 0);
+    inOrder := F.Ticks - t0;
+    Check((inOrder > 12 * 6345) and (inOrder < 3 * 12 * 6345),
+      Format('timing: sectors 1-11 in %d E clocks, about two turns', [inOrder]));
+    { a seek to track 79: 79 steps x 13 ms, speed change 150 ms }
+    again := TimedRead(0, 79);
+    Check((again >= 79 * 13 * 500 + 150 * 500) and (again < 79 * 13 * 500 + 150 * 500 + 9 * 6345 + 1000),
+      Format('timing: track 0 to 79 in %d E clocks', [again]));
+    Check(F.TimedMs > 1000, 'timing: drive time counted');
+    { idle for MAXDDLY 9 x 2/3 s: the motor goes off }
+    for s := 1 to 9 * 667 * 500 + 10 do F.Tick;
+    Check(Peek(ST_MOTORON) = 0, 'timing: motor off after 6 s idle');
+  finally
+    F.Free;
+    im.Free;
+    DeleteFile(path);
+  end;
+end;
+
 procedure CallTests;
 const
   MW_WP: array[0..13] of Byte = ($20, $02, $13, $A9, $00, $AA, $B0, $01, $CA,
@@ -538,6 +589,7 @@ begin
   end;
   TwiggyTests;
   DoubleSidedTests;
+  DriveTimingTests;
   CallTests;
   IoRomTests;
   if Failures = 0 then WriteLn('fdctest: all checks passed')

@@ -16,7 +16,11 @@
   (32-126, as Xenix's lpr sends) is drawn from iwfont.inc, ten rows 1/72
   inch apart in a cell eight dots wide at the pitch set, or 96 dots an
   inch (12 characters an inch) before any pitch code [TBD: the factory
-  setting]. A page is 8 x 11 inches at 160 x 144 dots an inch.
+  setting]. ESC D n1 n2 and ESC Z n1 n2 set and clear the bits of the
+  option switches; switch 1 bits 0-2 choose the national character set,
+  in which some of # @ [ \ ] ` and $7B-$7E print European letters (the Office
+  System's driver prints its European letters that way: iwfont.inc,
+  scripts/make-iwfont.py). A page is 8 x 11 inches at 160 x 144 dots an inch.
 
   lisarun --printer FILE.png saves page N as FILE-N.png; --printer
   FILE.pdf saves every page in one PDF, each page 8 x 11 inches.
@@ -58,7 +62,7 @@ function RenderImageWriter(const Data: TBytes): TIwPages;
 var
   page: TIwPage;
   x, margin: Double;
-  y, lf, dpi, i, n, k, b, len: Integer;
+  y, lf, dpi, i, n, k, b, len, sw1: Integer;
   forward, inked, pitchSet: Boolean;
 
   procedure NewPage;
@@ -104,8 +108,14 @@ var
   end;
 
   procedure Character(c: Byte);
-  var row, col, fill, wide, px, cdpi: Integer;
+  var row, col, fill, wide, px, cdpi, j: Integer;
   begin
+    for j := 0 to 9 do
+      if c = IwNationalCodes[j] then
+      begin
+        c := IwNational[sw1 and 7, j];
+        Break;
+      end;
     if pitchSet then cdpi := dpi else cdpi := 96;
     wide := Trunc(160 / cdpi + 0.999);
     for row := 0 to 9 do
@@ -135,7 +145,7 @@ begin
   Result := nil;
   len := Length(Data);
   x := 0; margin := 0; lf := 24; dpi := 160;
-  forward := True; inked := False; pitchSet := False;
+  forward := True; inked := False; pitchSet := False; sw1 := 0; y := 0;
   page := nil;
   NewPage;
   i := 0;
@@ -178,10 +188,19 @@ begin
           end;
         'c':                          { reset: the power-on settings }
           begin
-            dpi := 160; pitchSet := False; lf := 24;
+            dpi := 160; pitchSet := False; lf := 24; sw1 := 0;
             margin := 0; x := 0; forward := True;
           end;
-        'Z', 'D': Inc(i, 2);          { option switches }
+        'D':                          { option switches on: n1 switch 1, n2 switch 2 }
+          begin
+            if i < len then sw1 := sw1 or Data[i];
+            Inc(i, 2);
+          end;
+        'Z':                          { option switches off }
+          begin
+            if i < len then sw1 := sw1 and not Data[i];
+            Inc(i, 2);
+          end;
         'f': forward := True;
         'r': forward := False;
         'n': begin dpi := 72; pitchSet := True; end;

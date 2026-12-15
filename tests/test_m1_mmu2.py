@@ -2,7 +2,7 @@
 import sys, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from lisa_emu import Asm68k, Emu68k, LisaMMU, LisaBusError
+from lisa_emu import Asm68k, Emu68k, LisaMMU
 
 class TestMMUSupervisorContext(unittest.TestCase):
     def test_user_uses_selected_context_supervisor_uses_context_0(self):

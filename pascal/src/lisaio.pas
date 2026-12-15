@@ -14,7 +14,7 @@ unit lisaio;
 
 interface
 
-uses floppyctl, cops, profile, scc, speaker;
+uses savestate, floppyctl, cops, profile, scc, speaker, videotiming;
 
 type
   TVIA6522 = class
@@ -66,6 +66,7 @@ type
     { CA2 output (handshake, pulse or manual); high when idle. }
     Ca2: Boolean;
     Ca2Pulse, Cb2Pulse: Boolean;
+    procedure SyncState(S: TStateIO);
     function ShiftingOut: Boolean; inline;
     { Control line inputs from outside: a change in the PCR's active
       direction sets the line's IFR flag. }
@@ -122,6 +123,7 @@ type
     constructor Create(ASlot: Integer; const RomPath: string);
     destructor Destroy; override;
     procedure Attach(Port: Integer; const Path: string; AWidget: Boolean = False);
+    procedure SyncState(S: TStateIO);
     function Contains(Phys: LongWord): Boolean; inline;
     function Read(Phys: LongWord): Byte;
     procedure Write(Phys: LongWord; Value: Byte);
@@ -171,7 +173,18 @@ type
       UseMacXLScreen. }
     ScreenW, ScreenH, ScreenStride: Integer;
     SquarePixels: Boolean;
+    { Where the beam is: half states of the video timing (2.5 states, 5
+      half states, an E clock) since the frame began, and whether this
+      frame's retrace interrupt has been asked for. }
     FrameTicks: Integer;
+    FrameIrqDone: Boolean;
+    { The frame's timing: the Lisa's video state PROM, or the plain 60 Hz
+      frame for the Mac XL Screen Kit. }
+    Video: TVideoTiming;
+    { The line the beam is on (0 at the top; lines from ShownLines on are
+      the vertical blanking). }
+    function VideoLine: Integer;
+  public
     { COPS reset line, keyboard VIA PB0 (low = reset), as last seen. }
     CopsResetHigh: Boolean;
     { E clocks run since power on: the emulated time. }
@@ -211,6 +224,7 @@ type
     SerialBits: array[0..111] of Byte;
     { The 8-digit serial number in the PROM (see InitSerial). }
     SerialNumber: LongWord;
+    procedure SyncState(S: TStateIO);
     procedure SetSerialNumber(Number: LongWord);
     { System status register $FCF801, active low [C, manual]: bit 0 soft
       error, 1 hard error, 2 vertical retrace, 3 bus timeout. Bits 4-7
@@ -245,6 +259,7 @@ type
     { The card answering at Phys, or nil. }
     function CardAt(Phys: LongWord): TParallelCard;
   private
+    FXLVideo: TVideoTiming;
     procedure TickHardDisk;
     procedure HardDiskLines;
     function DecodeVia(Phys: LongWord; out Via: TVIA6522): Integer;
@@ -682,12 +697,25 @@ procedure TLisaIO.UseMacXLScreen;
 begin
   ScreenW := 608; ScreenH := 431; ScreenStride := 76;
   SquarePixels := True;
+  { the Screen Kit's own video PROM is not modelled: the old fixed frame }
+  FXLVideo.Free;
+  FXLVideo := TVideoTiming.Create;
+  FXLVideo.BuildPlain(VR_PERIOD * 5 div 2, 431 + 31);
+  Video := FXLVideo;
+  FrameTicks := 0;
+  FrameIrqDone := False;
+end;
+
+function TLisaIO.VideoLine: Integer;
+begin
+  Result := Video.States[FrameTicks shr 1].Line;
 end;
 
 constructor TLisaIO.Create;
 begin
   inherited Create;
   ScreenW := 720; ScreenH := 364; ScreenStride := 90;
+  Video := LisaVideoTiming;
   SetSerialNumber(DEFAULT_SERIAL);
   Via1 := TVIA6522.Create('VIA1');
   Via2 := TVIA6522.Create('VIA2');
@@ -888,6 +916,7 @@ destructor TLisaIO.Destroy;
 var i: Integer;
 begin
   for i := 0 to 2 do Cards[i].Free;
+  FXLVideo.Free;
   HardDisk.Free;
   Scc.Free;
   Via1.Free;
@@ -947,11 +976,18 @@ begin
   if HardDisk <> nil then TickHardDisk
   { No drive on the parallel port: OCD (PB0) reads 1, cable open. }
   else if FdcEnabled then Via1.IrbIn := Via1.IrbIn or $01;
-  Inc(FrameTicks);
-  if FrameTicks >= VR_PERIOD then
+  { The beam: the retrace interrupt is asked for when it reaches the
+    blanking lines (the PROM's interrupt output goes low), once a frame. }
+  Inc(FrameTicks, 5);
+  if not FrameIrqDone and (FrameTicks >= 2 * Video.IrqStart) then
   begin
-    FrameTicks := 0;
+    FrameIrqDone := True;
     if VrEnabled then VrPending := True;
+  end;
+  if FrameTicks >= 2 * Video.Count then
+  begin
+    Dec(FrameTicks, 2 * Video.Count);
+    FrameIrqDone := False;
   end;
 end;
 
@@ -971,6 +1007,9 @@ function TLisaIO.StatusReg: Byte;
 begin
   Result := $0B;
   if not VrPending then Result := Result or $04;
+  { bit 5: composite sync from the video PROM [C: MAME lisavideo.cpp]; bit 4,
+    the dot being shown, reads 0 [TBD] }
+  if Video.States[FrameTicks shr 1].CSync then Result := Result or $20;
   if ParityError then Result := Result and not $02;
 end;
 
@@ -1119,6 +1158,81 @@ begin
     Scc.Write((Phys shr 1) and 3, Byte(Value));
   if FdcEnabled and (Phys >= FDC_BASE) and (Phys <= FDC_LAST) then Fdc.Write(Phys - FDC_BASE, Byte(Value));
   Result := (Phys >= $FC0000) and (Phys <= $FDFFFF);
+end;
+
+procedure TVIA6522.SyncState(S: TStateIO);
+var n: Integer;
+begin
+  S.Section('via ' + Name);
+  S.Block(Regs, SizeOf(Regs));
+  S.B(DdrA); S.B(DdrB); S.B(Orb); S.B(Ora); S.B(IrbIn); S.B(IraIn); S.B(Ifr); S.B(Ier);
+  n := S.Len(Length(InputQueue));
+  if not S.Saving then SetLength(InputQueue, n);
+  if n > 0 then S.Block(InputQueue[0], n);
+  S.Bool(DirectInput); S.Bool(CopsReadyStub); S.I(CopsPolls);
+  S.W(T1Counter); S.W(T1Latch); S.W(T2Counter); S.B(T2LatchLo); S.B(Acr);
+  S.Bool(T1Armed); S.Bool(T2Armed);
+  S.B(Sr); S.I(SrCount); S.Bool(SrPhase); S.I(SrBits); S.Bool(SrRunning);
+  S.Bool(Cb2); S.B(Pcr);
+  S.Bool(Ca1Line); S.Bool(Ca2Line); S.Bool(Cb1Line); S.Bool(Cb2In);
+  S.Bool(Ca2); S.Bool(Ca2Pulse); S.Bool(Cb2Pulse);
+end;
+
+procedure TParallelCard.SyncState(S: TStateIO);
+var k: Integer; present: Boolean;
+begin
+  S.Section('card');
+  S.I(Slot); S.L(Base);
+  for k := 0 to 1 do
+  begin
+    Via[k].SyncState(S);
+    S.Bool(BusyLine[k]);
+    present := Drive[k] <> nil;
+    S.Bool(present);
+    if present <> (Drive[k] <> nil) then
+      raise EStateError.CreateFmt('the state has %s hard disk on slot %d port %d: give the same --card-hd',
+        [BoolToStr(present, 'a', 'no'), Slot + 1, k]);
+    if present then Drive[k].SyncState(S);
+  end;
+end;
+
+procedure TLisaIO.SyncState(S: TStateIO);
+var k, n: Integer; present: Boolean;
+begin
+  S.Section('io');
+  Via1.SyncState(S); Via2.SyncState(S);
+  Fdc.SyncState(S);
+  Cops.SyncState(S);
+  Scc.SyncState(S);
+  present := HardDisk <> nil;
+  S.Bool(present);
+  if present <> (HardDisk <> nil) then
+    raise EStateError.CreateFmt('the state was saved %s a hard disk: give the same --hd (or none)',
+      [BoolToStr(present, 'with', 'without')]);
+  if present then HardDisk.SyncState(S);
+  S.Bool(HdBusyLine); S.Bool(FdcEnabled); S.I(Cdd81Polls);
+  S.Bool(VrEnabled); S.Bool(VrPending); S.B(VideoLatch);
+  S.I(ScreenW); S.I(ScreenH); S.I(ScreenStride); S.Bool(SquarePixels);
+  S.I(FrameTicks); S.Bool(FrameIrqDone);
+  if (FrameTicks < 0) or (FrameTicks >= 2 * Video.Count) then
+    raise EStateError.Create('the state''s video frame does not fit this model''s'); S.Bool(CopsResetHigh); S.Q(Ticks);
+  S.Bool(FastVias); S.Bool(FViaPhase); S.I(PendingTicks); S.I(SerialPos);
+  S.Bool(ParityOn); S.Bool(WwpOn); S.Bool(ParityError); S.Bool(NmiPending);
+  S.L(ErrAddr);
+  n := S.Len(Length(BadParity));
+  if not S.Saving then SetLength(BadParity, n);
+  if n > 0 then S.Block(BadParity[0], n * SizeOf(LongWord));
+  S.Block(SerialBits, SizeOf(SerialBits));
+  S.L(SerialNumber);
+  for k := 0 to 2 do
+  begin
+    present := Cards[k] <> nil;
+    S.Bool(present);
+    if present <> (Cards[k] <> nil) then
+      raise EStateError.CreateFmt('the state has %s card in slot %d: give the same --card-hd and --card-slot',
+        [BoolToStr(present, 'a', 'no'), k + 1]);
+    if present then Cards[k].SyncState(S);
+  end;
 end;
 
 end.

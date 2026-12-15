@@ -4,8 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from lisa_emu.lisa_mmu import LisaMMU, LisaBusError, SETUP_SET, SETUP_RESET
-from lisa_emu import AsmError
+from lisa_emu.lisa_mmu import LisaMMU, LisaBusError
 
 
 class TestLisaMMU(unittest.TestCase):

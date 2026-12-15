@@ -56,3 +56,33 @@ build/lisarun --window --hd build/office-hd.img           # start it up
 ```
 
 `make test` runs the test suite (it needs `python3 -m pip install pytest`, and the TOSEC zip in `images/disks` for the disk tests); `make check` runs the tests that need no disk images.
+
+## Saving the machine, checks and timing
+
+- `--save-state FILE` saves the whole machine (CPU, memory, MMU, I/O
+  board, disk controller, ProFile, serial ports, the disks' contents) at
+  the end of the run; `--load-state FILE` starts from one instead of
+  power-on. Give the same disks and `--hd` as when it was saved. The
+  debugger's `save` and `load` commands do the same at any point.
+- `--floppy-timing drive` makes floppy commands take as long as on the
+  real drive (motor, steps, settling, rotation); the default, `fast`,
+  keeps boots quick. See docs/research/hardware-notes.md, section 6a.
+- `--reloc-check` watches the MMU registers and reports whether every
+  process's memory map stays inside the RAM fitted
+  (`scripts/check-relocation.sh`).
+- Golden sessions (`tests/golden/*.session`, `scripts/check-golden.sh`)
+  replay a run with its input and compare the screens at named points
+  with recorded ones; `scripts/golden-session.py record` makes new ones.
+- `scripts/frame-zero-profile.py` and `scripts/desktop-latency.py`
+  measure the start-up to the boot ROM's first screen and how quickly
+  the Office System's desktop answers the mouse.
+- `scripts/hd-image.py` converts a hard disk image between lisarun's raw
+  form and LisaEm's DC42 form; lisarun opens either.
+- `scripts/lisaem-compare.sh NAME STEPS --hd FILE | --floppy FILE` runs
+  one start-up in lisarun and in a local LisaEm build and compares the
+  MMU context and PC of every instruction (`scripts/lisaem-diff.py`).
+  It needs LisaEm built with the PC-only trace described in
+  docs/worklog/2026-12-14-sixty-loose-ends.md, and Xvfb.
+- `scripts/check-granny-smith.sh` starts the Office System in
+  granny-smith from the same ROM and ProFile image and compares its
+  desktop with lisarun's.

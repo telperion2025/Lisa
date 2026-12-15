@@ -7,7 +7,6 @@ B, F and H pass. The C and D dumps in images/roms/lisa do not, so they
 are bad dumps (MAME lists Lisa boot ROMs C and D as NO_DUMP). The roadmap
 dropped its fourth Lisa 1 ROM variant step for want of a good dump.
 """
-import sys
 import unittest
 from pathlib import Path
 

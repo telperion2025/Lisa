@@ -468,3 +468,23 @@ Zero `*A4` path `0x808D2` differs; no claim it has same `D5` expression.
 - Open in M1: steps 216-217 (line-by-line reviews of the assembler and
   disassembler tables), 233 (map RAM; see the worklog) and 250 (LisaEm).
 - Details: docs/worklog/2026-12-12-m1-mmu-verification.md.
+
+## 2026-12-14 - the sixty loose ends
+
+- Save and load the whole machine; golden sessions with screen
+  comparison; video timing at line rate from the video state PROM;
+  ProFile images in LisaEm's DC42 form; memory-relocation checks under
+  the MMU; floppy and Twiggy drive timing; European letters on the
+  ImageWriter; the Mac XL running software from 400K and 800K Mac disks;
+  Stacks' part dragging, Delete Card and saving checked; budgets for
+  frame zero, floppy reads and the desktop; lint, coverage and
+  documentation passes.
+- LisaEm and granny-smith built in the container: granny-smith starts the
+  Office System from our ProFile image to the same desktop; LisaEm's
+  traces of three ProFile start-ups, three Sony boots and two Lisa 1
+  Twiggy boots agree with lisarun's, context and PC, apart from timing
+  (scripts/lisaem-compare.sh). LisaEm's own Twiggy support stops Office
+  System 1.0 with error 10707.
+- Still open: the Raspberry Pi run, the full code read-throughs, the
+  release tag and announcement.
+- Details: docs/worklog/2026-12-14-sixty-loose-ends.md.

@@ -62,8 +62,26 @@ def load_font():
     return font
 
 
+CODES = b'#@[\\]`{|}~'
+
+
+def load_national():
+    """The national character sets, from pascal/src/iwfont.inc (made by
+    scripts/make-iwfont.py): {country: {code: Latin-1 letter}}."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    inc = open(os.path.join(here, '..', 'pascal', 'src', 'iwfont.inc'), encoding='latin-1').read()
+    body = inc.split('IwNational: array[0..7, 0..9] of Byte = (', 1)[1].split(');', 1)[0]
+    sets = {}
+    for country, line in enumerate(l for l in body.splitlines() if '$' in l):
+        vals = [int(v.strip().lstrip('($').rstrip(')'), 16) for v in line.strip().rstrip(',').split(',')]
+        sets[country] = dict(zip(CODES, vals))
+    return sets
+
+
 def render(data):
     font = load_font()
+    national = load_national()
+    sw1 = 0          # option switch 1: bits 0-2 the national character set
     pitch_set = False
     pages, page = [], [bytearray(W) for _ in range(H)]
     x = 0.0          # head position, 1/160 inch
@@ -97,6 +115,7 @@ def render(data):
 
     def character(c):
         nonlocal x, inked
+        c = national[sw1 & 7].get(c, c)
         cdpi = dpi if pitch_set else 96
         wide = int(160 / cdpi + 0.999)
         rows = font.get(c, bytes(10))
@@ -158,10 +177,16 @@ def render(data):
                     for _ in range(n):
                         character(b)
             elif k == b'c':                             # reset: the power-on settings
-                dpi, pitch_set, lf = 160, False, 24
+                dpi, pitch_set, lf, sw1 = 160, False, 24, 0
                 margin, x, forward = 0.0, 0.0, True
-            elif k in (b'Z', b'D'):
-                i += 2                                  # option switches
+            elif k == b'D':                             # option switches on
+                if i < len(data):
+                    sw1 |= data[i]
+                i += 2
+            elif k == b'Z':                             # option switches off
+                if i < len(data):
+                    sw1 &= ~data[i]
+                i += 2
             elif k == b'f':
                 forward = True
             elif k == b'r':

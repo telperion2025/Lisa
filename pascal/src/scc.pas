@@ -73,7 +73,7 @@ unit scc;
 
 interface
 
-uses Classes, seriallink;
+uses savestate, Classes, seriallink;
 
 type
   TSccChannel = record
@@ -103,6 +103,7 @@ type
     destructor Destroy; override;
     constructor Create;
     procedure Tick;
+    procedure SyncState(S: TStateIO);
     function Looped(c: Integer): Boolean;
     function Irq: Boolean;
     procedure Reset;
@@ -406,6 +407,26 @@ begin
     WriteReg(c, Ch[c].Pointer, Value);
     Ch[c].Pointer := 0;
   end;
+end;
+
+{ The chip's registers and the bytes in flight; what is plugged into the
+  ports on the host comes from lisarun's flags, not the state. }
+procedure TScc.SyncState(S: TStateIO);
+var c, n: Integer;
+begin
+  S.Section('scc');
+  for c := 0 to 1 do
+    with Ch[c] do
+    begin
+      S.Block(WR, SizeOf(WR)); S.I(Pointer);
+      n := S.Len(Length(Rx));
+      if not S.Saving then SetLength(Rx, n);
+      if n > 0 then S.Block(Rx[0], n);
+      S.I(TxCount); S.B(TxByte); S.Bool(TxIP); S.Bool(ExtIP);
+      S.I(ZcCount); S.I(RxGap); S.Bool(LastDcd);
+      S.Q(BytesSent[c]); S.Q(BytesReceived[c]);
+    end;
+  S.B(Vector);
 end;
 
 end.

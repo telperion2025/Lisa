@@ -14,7 +14,7 @@
     m ADDR [LEN]   show logical memory (hex, supervisor, the current MMU
                    map; reading an I/O address can have side effects)
     screen FILE    save the screen as a PBM image
-    save FILE      save the whole machine state (statefile.pas)
+    save FILE      save the whole machine state (savestate.pas)
     load FILE      put the machine back in a saved state
     q              quit (lisarun then ends as after a normal run)
 

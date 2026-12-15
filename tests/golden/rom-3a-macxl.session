@@ -1,0 +1,11 @@
+# The Macintosh XL's ROM 3A with no disks: the Screen Kit's 608x431 screen.
+title   ROM 3A start-up, Macintosh XL
+args    --model macxl --disk '' --no-forcing
+steps   25000000
+input
+3000000 screen selftest
+18000000 screen startup
+end
+
+expect selftest 095510353f6fedaa39e1dae145df281c151d78c3be099b5fda6e1186f6d2a98e
+expect startup 2994d54576d118c91d354b45fc7d0d34c2423a4f7224d79af4b4b50cfcec51b0

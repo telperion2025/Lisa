@@ -12,7 +12,7 @@ unit m68k;
 
 interface
 
-uses SysUtils;
+uses savestate, SysUtils;
 
 type
   { Raised by a bus implementation for a failed access (Lisa MMU limit or
@@ -109,6 +109,7 @@ type
     procedure Interrupt(Level: Integer);
     property Bus: TM68kBus read FBus;
     property OpPC: LongWord read FOpPC;
+    procedure SyncState(S: TStateIO);
   end;
 
 const
@@ -1699,6 +1700,18 @@ begin
     $F: LineF;
   end;
   if tracing and (LastException = 0) then Exception_(VEC_TRACE, PC);
+end;
+
+procedure TM68000.SyncState(S: TStateIO);
+var k: Integer;
+begin
+  S.Section('cpu68000');
+  for k := 0 to 7 do begin S.L(D[k]); S.L(A[k]); end;
+  S.L(USP); S.L(SSP); S.L(PC); S.W(SRHigh);
+  S.Bool(FX); S.Bool(FN); S.Bool(FZ); S.Bool(FV); S.Bool(FC);
+  S.Bool(Stopped); S.Bool(Halted);
+  S.Q(Steps); S.Q(Cycles); S.I(LastCycles); S.I(LastException);
+  S.L(FOpPC); S.W(FOp); S.L(FPrevOpPC); S.Bool(FOpFetch); S.I(FCyc);
 end;
 
 end.

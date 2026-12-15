@@ -1,0 +1,18 @@
+# The Office System 3.0 with its seven applications (scripts/install-office
+# and install-office-apps.sh build the hard disk), started up from the
+# ProFile on a Lisa 2/5: the desktop, then the hard disk opened by a double
+# click on its icon.
+title   Office System desktop and the Profile window, Lisa 2/5
+args    --model 2/5 --disk '' --no-forcing
+hd      build/apps-hd.img
+steps   90000000
+input
+45000000 screen desktop
++100 mouseto 668 42
++200000 click
++200000 click
++20000000 screen profile-open
+end
+
+expect desktop 88e8ec75088bc3d928b8c19c12b7fb114dc8f5b48f0361a835aa922a64f3140a
+expect profile-open 6f9e68157fdcf86272d2ded63a6eabb2126aa5c8ec47bea329e39d4ed5863a3b

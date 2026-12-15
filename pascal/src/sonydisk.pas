@@ -37,7 +37,7 @@ unit sonydisk;
 
 interface
 
-uses SysUtils, Classes;
+uses savestate, SysUtils, Classes;
 
 const
   BYTES_PER_SECTOR = 512;
@@ -79,6 +79,7 @@ type
     { A blank (all zero) DC42 Sony disk: one side (400K) or two (800K). }
     constructor CreateBlank(ASides: Integer; const AName: string);
     { The header's checksums match the data and tags. }
+    procedure SyncState(S: TStateIO);
     function ChecksumsOk: Boolean;
     { Writes the image back: a DC42 file (header rebuilt, checksums
       recomputed) when it was read from one, else raw data then tags.
@@ -369,6 +370,26 @@ begin
   Move(Buf[0], Data[Block * BYTES_PER_SECTOR], BYTES_PER_SECTOR);
   if Length(Tags) > 0 then Move(Tag[0], Tags[Block * TAG_BYTES], TAG_BYTES);
   Dirty := True;
+end;
+
+procedure TSonyImage.SyncState(S: TStateIO);
+var n: Integer;
+begin
+  S.Section('floppy');
+  S.Str(Name); S.Str(Path);
+  n := S.Len(Length(Data));
+  if not S.Saving then SetLength(Data, n);
+  if n > 0 then S.Block(Data[0], n);
+  n := S.Len(Length(Tags));
+  if not S.Saving then SetLength(Tags, n);
+  if n > 0 then S.Block(Tags[0], n);
+  S.Bool(Twiggy); S.Bool(IsDC42); S.L(DataChecksum); S.L(TagChecksum);
+  S.B(Encoding); S.B(Format);
+  S.Block(RawHeader, SizeOf(RawHeader)); S.Bool(HaveRawHeader);
+  n := S.Len(Length(Trailer));
+  if not S.Saving then SetLength(Trailer, n);
+  if n > 0 then S.Block(Trailer[0], n);
+  S.Bool(Dirty); S.Bool(WriteProtected);
 end;
 
 end.

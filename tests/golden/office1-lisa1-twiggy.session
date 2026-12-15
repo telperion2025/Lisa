@@ -1,0 +1,10 @@
+# The Office System 1.0 installer from its first Twiggy disk on a Lisa 1.
+title   Office System 1.0 installer from Twiggy, Lisa 1
+args    --model lisa1 --no-forcing
+disk    $HOME/mirrors/bitsavers-lisa/bits/twiggy/t001_Office_System_I.dc42
+steps   60000000
+input
+55000000 screen installer
+end
+
+expect installer f05d2ddf1251a65be7c3e212430f121ad04ded6cd64dfa8c034a2f3af29c78ce

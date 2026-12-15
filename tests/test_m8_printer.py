@@ -166,6 +166,49 @@ class TestImageWriterPages(unittest.TestCase):
         got = self.assert_pascal_matches(ref, data)
         self.assertEqual(got, ref.render(b'CD\r\nEF\r\n'))
 
+    def test_european_letters_by_country_switch(self):
+        # The Office System's driver prints a European letter by setting
+        # the country in switch 1 (ESC Z 7 0 clears bits 0-2, ESC D n 0
+        # sets country n), sending one of # @ [ \ ] ` { | } ~ and going
+        # back to the US (LibPr-cidev, CiEuropeanOut and CiSetCntry).
+        ref = load_reference()
+        # Lisa character: (country, code) as CiEuropeanOut sends it
+        driver = {
+            'Ä': (4, 0x5B), 'Å': (5, 0x5D), 'Ñ': (7, 0x5C), 'Ö': (4, 0x5C),
+            'Ü': (4, 0x5D), 'à': (1, 0x7B), 'ä': (4, 0x7B), 'å': (5, 0x7D),
+            'ç': (1, 0x5C), 'é': (1, 0x5D), 'è': (1, 0x7D), 'ì': (1, 0x7E),
+            'ñ': (7, 0x7C), 'ò': (1, 0x7C), 'ö': (4, 0x7C), 'ù': (1, 0x60),
+            'ü': (4, 0x7D), '°': (1, 0x5B), '£': (1, 0x23), '§': (1, 0x40),
+            'ß': (4, 0x7E), '¨': (6, 0x7E), '¿': (7, 0x5D), '¡': (7, 0x5B),
+        }
+        font = ref.load_font()
+
+        def send(country, code):
+            return (b'\x1bZ\x07\x00' + (b'\x1bD%c\x00' % country if country else b'')
+                    + bytes([code]) + b'\x1bZ\x07\x00')
+
+        data = b''.join(send(c, k) for c, k in driver.values()) + b'\r\n'
+        self.assert_pascal_matches(ref, data)
+        for letter, (country, code) in driver.items():
+            self.assertIn(ord(letter), font, letter)
+            self.assertNotEqual(font[ord(letter)], font.get(code), letter)
+            # the letter prints the same as its own glyph would
+            self.assertEqual(ref.render(send(country, code) + b'\r\n'),
+                             render_glyph(ref, ord(letter)), letter)
+        # back in the US set the codes print as themselves
+        self.assertEqual(ref.render(send(0, 0x5B) + b'\r\n'), ref.render(b'[\r\n'))
+
+
+def render_glyph(ref, code):
+    """Renders one glyph from the font, as an ASCII character would be."""
+    saved = ref.load_font
+    font = saved()
+    try:
+        ref.load_font = lambda: {**font, 0x41: font[code]}
+        return ref.render(b'A\r\n')
+    finally:
+        ref.load_font = saved
+
 
 if __name__ == '__main__':
     unittest.main()

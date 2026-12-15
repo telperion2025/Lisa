@@ -1,0 +1,30 @@
+# Roadmap step 890, an 800K Mac disk: a Macintosh XL with a double-sided
+# drive (Sun Remarketing's 800K upgrade) starts MacWorks Plus from its 1988
+# boot disk, which ejects itself; the 800K installer disk (HFS, "MW+
+# INSTALLER", 749K in disk: both sides) goes in, its window is opened and
+# MW+Install, an application on it, runs.
+title   MW+Install from the 800K MacWorks Plus installer disk, Macintosh XL
+args    --model macxl --double-sided --no-forcing
+disk    $HOME/mirrors/bitsavers-lisa/bits/macworksPlus/macworksplus_boot_1988_400k.dc42
+insert  $HOME/mirrors/bitsavers-lisa/bits/macworksPlus/macworksplus_install.dc42
+steps   420000000
+input
+60000000 insert $INSERT0
++150000000 mouseto 568 45
++3000000 click
++1 mouseto 52 9
++200000 button down
++3000000 mouseto 69 43
++500000 button up
++40000000 screen installer-window
++1 mouseto 45 105
++3000000 click
++1 mouseto 52 9
++200000 button down
++3000000 mouseto 69 43
++500000 button up
++90000000 screen mw-install
+end
+
+expect installer-window 7e6a85c21a8f85bb0b78dc6ce041aea8acb5ce0ac6845e013ea73461c9680cb1
+expect mw-install 8572798c3024d7e7cd81d2425197ff33f66aa458284d9a473c7135a5a55b5c48

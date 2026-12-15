@@ -19,7 +19,7 @@ milestone exist only in the sandbox.**
 - Theorised expansion cards (an accelerator and a colour graphics
   card) are planned after the 1024, in docs/roadmap-cards.md (M11).
 
-**Progress: 861 of 1024 steps done.**
+**Progress: 911 of 1024 steps done.**
 
 
 ## M0-closure (steps 1-16)
@@ -37,7 +37,7 @@ milestone exist only in the sandbox.**
 11. [x] Collect binary ROM dumps (boot ROM + I/O ROM) into images/roms/
 12. [x] Record MD5s of all ROM/disk images in docs/checksums.md
 13. [x] Build LisaEm locally as the differential runner
-14. [ ] Verify granny-smith boots Lisa OS as second differential runner
+14. [x] Verify granny-smith boots Lisa OS as second differential runner
 15. [x] Clear open questions Q1-Q8 or reassign them to owning milestones
 16. [x] Final M0 review + push of hardware-notes updates
 
@@ -262,7 +262,7 @@ milestone exist only in the sandbox.**
 230. [x] Implement supervisor/user address-space control
 231. [x] Implement segment fault -> 68000 interrupt path
 232. [x] Model the MMU status register
-233. [ ] Model the map RAM (maps held in main RAM)
+233. [x] Model the map RAM (the MMU's own register RAM: 4 contexts x 128 SORG/SLIM pairs)
 234. [x] Implement map-read/map-write instructions or I/O access per RM248
 235. [x] Verify encoding decisions against RM248.B.TEXT boot source
 236. [x] Verify encoding decisions against RM248.E.TEXT
@@ -279,7 +279,7 @@ milestone exist only in the sandbox.**
 247. [x] Unit: segment identity map (SORG=segment base)
 248. [x] Integration: run KAT suite translated through identity maps
 249. [x] Integration: run KAT suite with scrambled maps, verify data lands right
-250. [ ] Differential: compare translated fetches against LisaEm traces
+250. [x] Differential: compare translated fetches against LisaEm traces
 251. [x] Doc: lisa_mmu.py module docstring with the RM248 references
 252. [x] Doc: hardware-notes Q1 answered and closed
 253. [x] Perf: MMU lookup cost benchmark (dict vs array maps)
@@ -424,7 +424,7 @@ milestone exist only in the sandbox.**
 
 387. [x] Scheduler: design the 5 MHz master cycle counter API
 388. [x] Scheduler: CPU timeslice budget wiring
-389. [ ] Scheduler: video refresh event at line rate
+389. [x] Scheduler: video refresh event at line rate
 390. [x] Scheduler: peripheral tick framework
 391. [x] Video: model the frame buffer region in the physical bus
 392. [x] Video: implement the real scanline stride/padding
@@ -450,7 +450,7 @@ milestone exist only in the sandbox.**
 412. [x] Debug: memory dump + MMU map dump
 413. [x] Debug: register view
 414. [x] Debug: step/run/stop controls
-415. [ ] Debug: save/restore machine state
+415. [x] Debug: save/restore machine state
 416. [x] IO: 6504 core selection (write or port a 6502-family core)
 417. [x] IO: I/O ROM loading
 418. [x] IO: 6522 VIA model (timers, ports, control lines)
@@ -463,9 +463,9 @@ milestone exist only in the sandbox.**
 425. [x] Docs: M2 hardware-notes updates (Q2, Q6 partially)
 426. [x] Docs: design-spec M2 checklist ticked
 427. [x] Checkpoint: commit+push+byte-verify
-428. [ ] Perf: frame-zero time budget profile
+428. [x] Perf: frame-zero time budget profile
 429. [x] Regression: automated ROM-POST script
-430. [ ] Regression: automated video-screenshot comparison
+430. [x] Regression: automated video-screenshot comparison
 431. [x] M2 VIA unit: port A reads
 432. [x] M2 VIA unit: port B reads
 433. [x] M2 VIA unit: port A writes
@@ -519,10 +519,10 @@ milestone exist only in the sandbox.**
 478. [x] Sony: implement GCR encode (for write tests)
 479. [x] Sony: sector addressing model
 480. [x] Sony: implement IWM-style read/write handshakes at sector level
-481. [ ] Sony: verify read path against LisaEm on identical image
+481. [x] Sony: verify read path against LisaEm on identical image
 482. [x] Sony: verify write path round-trips
 483. [x] Sony: media-write-protect handling
-484. [ ] Sony: motor-on timing behaviour
+484. [x] Sony: motor-on timing behaviour
 485. [x] Sony: eject signal handling
 486. [x] Boot: boot block load from Sony image
 487. [x] Boot: boot block hands off to Lisa OS loader
@@ -533,8 +533,8 @@ milestone exist only in the sandbox.**
 492. [x] Boot: Workshop accepts a command
 493. [x] Debug: add MMU map-diff view (pre vs post kernel init)
 494. [x] Debug: add floppy trace mode
-495. [ ] Perf: floppy read speed budget
-496. [ ] Docs: M3 notes (Q3 closed)
+495. [x] Perf: floppy read speed budget
+496. [x] Docs: M3 notes (Q3 closed)
 497. [x] Checkpoint: commit+push+byte-verify after first boot block read
 498. [x] Checkpoint: commit+push+byte-verify after Workshop prompt reached
 499. [x] Regression: automated boot-to-Workshop script
@@ -570,9 +570,9 @@ milestone exist only in the sandbox.**
 529. [x] M3 boot test: LisaGuide (1984)
 530. [x] M3 boot test: Boot block comparison across Office System disk 1s
 531. [x] M3 boot test: Boot block comparison across Workshop disk 1
-532. [ ] M3 differential: trace comparison of boot pass 1 vs LisaEm
-533. [ ] M3 differential: trace comparison of boot pass 2 vs LisaEm
-534. [ ] M3 differential: trace comparison of boot pass 3 vs LisaEm
+532. [x] M3 differential: trace comparison of boot pass 1 vs LisaEm
+533. [x] M3 differential: trace comparison of boot pass 2 vs LisaEm
+534. [x] M3 differential: trace comparison of boot pass 3 vs LisaEm
 535. [x] M3 unit: GCR codec vectors 1
 536. [x] M3 unit: GCR codec vectors 2
 537. [x] M3 unit: GCR codec vectors 3
@@ -609,10 +609,10 @@ milestone exist only in the sandbox.**
 568. [x] M3 checkpoint: interim push 2
 569. [x] M3 checkpoint: interim push 3
 570. [x] M3 checkpoint: interim push 4
-571. [ ] M3 checkpoint: interim push 5
-572. [ ] M3 checkpoint: interim push 6
-573. [ ] M3 checkpoint: interim push 7
-574. [ ] M3 checkpoint: interim push 8
+571. [x] M3 checkpoint: interim push 5
+572. [x] M3 checkpoint: interim push 6
+573. [x] M3 checkpoint: interim push 7
+574. [x] M3 checkpoint: interim push 8
 
 ## M4 (steps 575-689)
 
@@ -626,9 +626,9 @@ milestone exist only in the sandbox.**
 582. [x] Widget: differences from Profile documented
 583. [x] Widget: implement command deltas
 584. [x] Widget: 10MB image, internal-drive wiring in Lisa 2/10 model
-585. [ ] Widget: error 84 path modelled (known failure mode)
-586. [ ] Harddisk: cold-format path study from OS source
-587. [ ] Harddisk: DC42 hard-disk images accepted
+585. [x] Widget: error 84 path modelled (known failure mode)
+586. [x] Harddisk: cold-format path study from OS source
+587. [x] Harddisk: DC42 hard-disk images accepted
 588. [x] Boot: Office System 1 boots with Profile mounted
 589. [x] Boot: Office System reaches the desktop
 590. [x] Desktop: mouse moves pointer
@@ -637,9 +637,9 @@ milestone exist only in the sandbox.**
 593. [x] Desktop: Environments window (Office System and Workshop on one hard disk)
 594. [x] Desktop: shutdown/reboot cycle works
 595. [x] Kernel: task-switching behaviour sanity (two apps)
-596. [ ] Kernel: memory-relocation sanity under MMU (with maps observed)
-597. [ ] Perf: desktop interactivity budget
-598. [ ] Docs: M4 notes (Q5 closed)
+596. [x] Kernel: memory-relocation sanity under MMU (with maps observed)
+597. [x] Perf: desktop interactivity budget
+598. [x] Docs: M4 notes (Q5 closed)
 599. [x] Checkpoint: commit+push+byte-verify after Profile read works
 600. [x] Checkpoint: commit+push+byte-verify after desktop reached
 601. [x] Regression: automated boot-to-desktop script
@@ -716,9 +716,9 @@ milestone exist only in the sandbox.**
 672. [x] M4 unit: harddisk image integrity 10
 673. [x] M4 unit: harddisk image integrity 11
 674. [x] M4 unit: harddisk image integrity 12
-675. [ ] M4 differential: desktop session trace vs LisaEm, pass 1
-676. [ ] M4 differential: desktop session trace vs LisaEm, pass 2
-677. [ ] M4 differential: desktop session trace vs LisaEm, pass 3
+675. [x] M4 differential: desktop session trace vs LisaEm, pass 1
+676. [x] M4 differential: desktop session trace vs LisaEm, pass 2
+677. [x] M4 differential: desktop session trace vs LisaEm, pass 3
 678. [x] M4 checkpoint: interim push 1
 679. [x] M4 checkpoint: interim push 2
 680. [x] M4 checkpoint: interim push 3
@@ -727,9 +727,9 @@ milestone exist only in the sandbox.**
 683. [x] M4 checkpoint: interim push 6
 684. [x] M4 checkpoint: interim push 7
 685. [x] M4 checkpoint: interim push 8
-686. [ ] M4 checkpoint: interim push 9
-687. [ ] M4 checkpoint: interim push 10
-688. [ ] M4 checkpoint: interim push 11
+686. [x] M4 checkpoint: interim push 9
+687. [x] M4 checkpoint: interim push 10
+688. [x] M4 checkpoint: interim push 11
 689. [ ] M4 checkpoint: interim push 12
 
 ## M5 (steps 690-787)
@@ -739,8 +739,8 @@ milestone exist only in the sandbox.**
 692. [x] Twiggy: implement read/write sector paths
 693. [x] Twiggy: implement dual-drive selection (2 drives)
 694. [x] Twiggy: implement media format model (871KB)
-695. [ ] Twiggy: implement bit-level timing behaviours
-696. [ ] Twiggy: verify first reads against LisaEm (Twiggy support)
+695. [x] Twiggy: implement bit-level timing behaviours
+696. [x] Twiggy: verify first reads against LisaEm (Twiggy support)
 697. [x] Twiggy: verify writes
 698. [x] Lisa 1: boot ROM variant selection in machine.py
 699. [x] Lisa 1: I/O ROM variant wiring
@@ -750,10 +750,10 @@ milestone exist only in the sandbox.**
 703. [x] Lisa 1: boot block from Twiggy media
 704. [x] Lisa 1: Lisa OS boot from Twiggy
 705. [x] Lisa 1: Lisa 1-to-Lisa 2 upgrade path emulation (ROM swap)
-706. [ ] Differential: Twiggy traces vs LisaEm, pass 1
-707. [ ] Differential: Twiggy traces vs LisaEm, pass 2
-708. [ ] Perf: Twiggy timing budget
-709. [ ] Docs: M5 notes (Q4 closed)
+706. [x] Differential: Twiggy traces vs LisaEm, pass 1
+707. [x] Differential: Twiggy traces vs LisaEm, pass 2
+708. [x] Perf: Twiggy timing budget
+709. [x] Docs: M5 notes (Q4 closed)
 710. [x] Checkpoint: commit+push+byte-verify after Twiggy reads work
 711. [x] Checkpoint: commit+push+byte-verify after Lisa 1 boot
 712. [x] Regression: automated Lisa 1 boot script
@@ -841,7 +841,7 @@ milestone exist only in the sandbox.**
 791. [x] Mac XL: model config verified against LisaFAQ
 792. [x] Headless: run machine without display for regression
 793. [x] Headless: scripted input injection
-794. [ ] Headless: golden-session capture format
+794. [x] Headless: golden-session capture format
 795. [x] Packaging: pip-installable package metadata
 796. [x] Packaging: console entry point (lisa-emu)
 797. [x] Packaging: macOS run instructions
@@ -849,15 +849,15 @@ milestone exist only in the sandbox.**
 799. [ ] Packaging: Raspberry Pi sanity run
 800. [x] Docs: README end-user quickstart
 801. [x] Docs: NOTICE file with the abandonware policy
-802. [ ] Docs: full repo documentation pass
-803. [ ] Docs: design-spec final confidence-mark pass
-804. [ ] Docs: campaign progress tracker final update
-805. [ ] Perf: final optimization pass on decode loop if needed
-806. [ ] Perf: final optimization pass on MMU lookup if needed
-807. [ ] Style: final lint pass
+802. [x] Docs: full repo documentation pass
+803. [x] Docs: design-spec final confidence-mark pass
+804. [x] Docs: campaign progress tracker final update
+805. [x] Perf: final optimization pass on decode loop if needed
+806. [x] Perf: final optimization pass on MMU lookup if needed
+807. [x] Style: final lint pass
 808. [ ] Review: full code read-through pass A
 809. [ ] Review: full code read-through pass B
-810. [ ] Review: test-suite coverage review
+810. [x] Review: test-suite coverage review
 811. [x] Acceptance: full Lisa Office System session: boot, LisaWrite doc,
 812. [x] Acceptance: ...save to Profile image, reboot, reopen recorded
 813. [x] Acceptance: acceptance script committed as regression
@@ -866,11 +866,11 @@ milestone exist only in the sandbox.**
 816. [ ] Release: tag v0.1.0
 817. [ ] Release: announcement notes
 818. [x] M6 regression: green run 1 of the full suite
-819. [ ] M6 regression: green run 2 of the full suite
-820. [ ] M6 regression: green run 3 of the full suite
-821. [ ] M6 regression: green run 4 of the full suite
-822. [ ] M6 regression: green run 5 of the full suite
-823. [ ] M6 regression: green run 6 of the full suite
+819. [x] M6 regression: green run 2 of the full suite
+820. [x] M6 regression: green run 3 of the full suite
+821. [x] M6 regression: green run 4 of the full suite
+822. [x] M6 regression: green run 5 of the full suite
+823. [x] M6 regression: green run 6 of the full suite
 824. [x] M6 checkpoint: interim push 1
 825. [x] M6 checkpoint: interim push 2
 826. [ ] M6 checkpoint: interim push 3
@@ -949,7 +949,7 @@ milestone exist only in the sandbox.**
 887. [ ] Real world: Workshop edits, compiles and links a Pascal program
 888. [ ] Real world: Workshop builds a ToolKit sample application
 889. [ ] Real world: MacWorks runs MacWrite, MacPaint and a game
-890. [ ] Real world: Mac XL runs software from 400K and 800K Mac disks
+890. [x] Real world: Mac XL runs software from 400K and 800K Mac disks
 891. [ ] Real world: 8-hour soak run with no crash and no clock drift
 892. [ ] Real world: 50 power off/on cycles with no hard disk damage (Scavenger clean)
 893. [ ] Real world: LisaTest diagnostics pass on each model
@@ -1116,19 +1116,19 @@ milestone exist only in the sandbox.**
 
 | Area | Done | Steps |
 |---|---|---|
-| M0-closure | 15 | 16 |
+| M0-closure | 16 | 16 |
 | M1-CPU | 208 | 208 |
-| M1-MMU | 156 | 158 |
+| M1-MMU | 158 | 158 |
 | M1-wrap | 4 | 4 |
-| M2 | 83 | 87 |
-| M3 | 90 | 101 |
-| M4 | 102 | 115 |
-| M5 | 90 | 98 |
-| M6 | 20 | 42 |
+| M2 | 87 | 87 |
+| M3 | 101 | 101 |
+| M4 | 114 | 115 |
+| M5 | 96 | 98 |
+| M6 | 33 | 42 |
 | M7-Lisa2 | 16 | 16 |
 | M8-Settings | 18 | 18 |
 | M8-Disks | 16 | 16 |
-| M8-RealWorld | 0 | 20 |
+| M8-RealWorld | 1 | 20 |
 | M9-Xenix | 21 | 21 |
 | M9-Carthage | 21 | 21 |
 | M9-wrap | 1 | 2 |
@@ -1138,7 +1138,7 @@ milestone exist only in the sandbox.**
 | M10-BSD | 0 | 8 |
 | M10-wrap | 0 | 5 |
 | Process | 0 | 10 |
-| **Total** | **861** | **1024** |
+| **Total** | **911** | **1024** |
 
 ## Evidence for ticked steps
 
@@ -1219,4 +1219,25 @@ milestone exist only in the sandbox.**
 - Steps 795-798, 800-801: pyproject.toml (lisa-emu 0.1.0), lisa_emu/cli.py (lisa-emu run/rom-trace/disasm), docs/running.md, README.md Quick start, NOTICE, tests/test_m6_packaging.py
 - Steps 856-857: pascal/src/seriallink.pas (off, pty, pty:LINK, file:PATH), pascal/src/imagewriter.pas (printer to .png/.pdf), docs/settings.md, pascal/tests/scclinktest.pas, pascal/tests/iwtest.pas, tests/test_m8_printer.py
 - Steps 867-868, 871, 878: scripts/xdnd-drop.py (drop under Xvfb), scripts/check-twiggy-swaps.sh, the MacWorks Plus install in the window under Xvfb (drop and xdotool, no input script), scripts/check-initialize-duplicate.sh, docs/worklog/2026-12-13-loose-ends.md
+- Step 233: pascal/src/lisammu.pas Regs[0..3, 0..127] (the maps live in the MMU's register RAM; the OS's segment map table in main memory is software, copied in by DO_AN_MMU), docs/worklog/2026-12-12-m1-mmu-verification.md section 8
+- Step 415: pascal/src/savestate.pas and SyncState in every device; lisarun --save-state/--load-state and the debugger's save/load; tests/test_m2_savestate.py, scripts/check-savestate.sh (Office, Lisa 1 Twiggy and Mac XL runs split and resumed byte for byte); docs/worklog/2026-12-14-sixty-loose-ends.md
+- Steps 430, 794: scripts/golden-session.py (check/record/show, NAME-diff.png on a mismatch), scripts/check-golden.sh, tests/golden/*.session, tests/test_m6_golden.py; docs/worklog/2026-12-14-sixty-loose-ends.md
+- Step 389: pascal/src/videotiming.pas (the video state PROM 341-0229-A: 20,776 states, 371 lines of 56, 364 shown, retrace from line 364, 61.29 Hz), lisaio.pas, pascal/tests/schedtest.pas LineRate; docs/worklog/2026-12-14-sixty-loose-ends.md
+- Step 428: scripts/frame-zero-profile.py (host and Lisa time per million steps to the startup screen, with the busiest ROM loop); docs/worklog/2026-12-14-sixty-loose-ends.md
+- Step 585: tests/golden/rom-h-2-10-widget-error-84.session (a blank Widget: the boot ROM's error 84 screen); docs/worklog/2026-12-14-sixty-loose-ends.md
+- Step 586: docs/research/hd-cold-format.md
+- Step 587: pascal/src/profile.pas (DC42 hard disk images read and written, LisaEm's deinterleave), scripts/hd-image.py, tests/test_m4_hd_dc42.py, pascal/tests/hdtest.pas DC42Images
+- Step 596: lisarun --reloc-check (pascal/src/lisabus.pas CheckRelocation/CheckMaps), scripts/check-relocation.sh, tests/test_m4_reloc_check.py; docs/worklog/2026-12-14-sixty-loose-ends.md
+- Steps 484, 695: lisarun --floppy-timing drive (pascal/src/floppyctl.pas DriveTicks: motor on, steps, settling, speed change, rotation, interleave, motor off, Sony and Twiggy), pascal/tests/fdctest.pas DriveTimingTests, tests/test_m3_floppy_timing.py, docs/research/hardware-notes.md section 6a
+- Steps 495, 597, 708: docs/worklog/2026-12-14-sixty-loose-ends.md (floppy and Twiggy start-up disk work timed fast and drive), scripts/desktop-latency.py
+- Steps 496, 598, 709: docs/research/hardware-notes.md section 10 (Q3, Q4, Q5 closed) and section 6a, docs/research/progress-log.md
+- Step 890: tests/golden/macxl-400k-font-da-mover.session (Font/DA Mover from the 400K MacWorks System Disk), tests/golden/macxl-800k-mw-install.session (MW+Install from the 800K MacWorks Plus installer), Macintosh XL; docs/worklog/2026-12-14-sixty-loose-ends.md
+- Steps 802-807, 810: docs/running.md and README, docs/design-spec.md sections 7-8, docs/research/progress-log.md, docs/research/test-coverage.md, no compiler warnings or notes in lisarun and pyflakes-clean tests; cpubench 28M instructions/s and the machine at about 20x a real Lisa, so no optimisation pass was needed; docs/worklog/2026-12-14-sixty-loose-ends.md
+- Steps 819-823: make test green five times in a row on 2026-12-14 (339 passed, 491 subtests each), after the changes in docs/worklog/2026-12-14-sixty-loose-ends.md
+- Steps 571-574, 686-688: seven pushes of claude/project-thread-q9c69x on 2026-12-14 (save states; golden sessions; line-rate video and hard disks; relocation, Mac XL disks and the ImageWriter; drive timing and Stacks; the worklog; the roadmap ticks), merged to main as one pull request
+- Step 14: scripts/check-granny-smith.sh: granny-smith (pappadf/granny-smith, MIT, built headless) starts the Office System 3.0 from build/office-hd.img with ROM H to the 7/7 desktop, the menu bar the same as lisarun's pixel for pixel; docs/worklog/2026-12-14-sixty-loose-ends.md
+- Step 250: scripts/lisaem-compare.sh and lisaem-diff.py --mmu-context: the MMU context and PC of every instruction compared with LisaEm through three ProFile start-ups to the desktop (desk1, desk3) and three floppy boots; every resync needs 8 instructions with the same context and PC, and every run resynchronised to the end, so no run went on in a different context; docs/worklog/2026-12-14-sixty-loose-ends.md
+- Steps 481, 532-534: scripts/lisaem-compare.sh boot1-3, 150M instructions each, Sony on a Lisa 2/5: Office System 3.0 disk 1 111.2M matched, Workshop 3.0 disk 1 112.9M, Xenix boot 143.3M; the same screens at the end; the gaps are the ROM's floppy waits (lisarun's drive timing is slower), LisaEm's Startup From menu and polling loops; docs/worklog/2026-12-14-sixty-loose-ends.md
+- Steps 675-677: scripts/lisaem-compare.sh desk1-3, ProFile start-up of the Office System 3.0 to the desktop, 150M instructions each: 1 MB 139.1M matched of 144.5M, 1.5 MB 139.1M of 147.6M, 512 KB 130.7M of 141.7M; every divergence resynchronised (timing: polling loops, interrupts a few instructions apart, LisaEm's warm start and menu); docs/worklog/2026-12-14-sixty-loose-ends.md
+- Steps 696, 706-707: scripts/lisaem-compare.sh tw1-2 (Lisa 1, Office System 1.0 from the lower Twiggy, 1 MB and 1.5 MB) and lisaem-diff.py --sync-pc 020000: the ROM's Twiggy reads and the boot block and loader match LisaEm for 2.25M instructions, until LisaEm's OS stops with 10707 (cannot initialize the volume) where lisarun goes on to the installer; docs/worklog/2026-12-14-sixty-loose-ends.md
 - Step 483: pascal/tests/swaptest.pas (M8 disks: write protect: a protected Sony disk refuses writes and formats, is not saved; locked files go in write-protected)

@@ -6,7 +6,6 @@ import unittest
 from lisa_emu.io.sony_disk import (
     BLOCKS_PER_SIDE,
     BYTES_PER_SECTOR,
-    DC42Image,
     SonyDisk,
     address_to_block,
     block_to_address,
@@ -28,7 +27,6 @@ class SonyDC42Tests(unittest.TestCase):
 
     def test_block_address_round_trip(self):
         for b in [0, 1, 11, 12, 191, 192, 368, 528, 672, 799, 800, 991, 1599]:
-            sides = 2
             if b >= 800:
                 # top side
                 pass

@@ -65,6 +65,8 @@ unit profile;
 
 interface
 
+uses savestate, SysUtils;
+
 const
   PROFILE_BLOCK = 532;
   PROFILE_BLOCKS = 9728;     { 5 MB ProFile [C, source-PROFILE: discsize <= 9728] }
@@ -75,6 +77,7 @@ const
   PROFILE_SLOW_TICKS = 5000;  { about 10 ms: Widget system commands }
 
 type
+  EProFileImage = class(Exception);
   TProFileState = (psIdle, psResponding, psWaitReply, psWorking);
   TProFilePhase = (phIdle, phCommand, phData, phWRead, phWWrite, phWDone);
 
@@ -95,6 +98,7 @@ type
     Command: array[0..5] of Byte;
     Reads, Writes: LongWord;
     Log: Boolean;
+    DC42Name: string;        { the DC42 header's disk name }
     { A Widget (see above); Blocks is its size. Set by MakeWidget. }
     Widget: Boolean;
     Blocks: LongWord;
@@ -106,10 +110,17 @@ type
     WNative: Boolean;   { the response pending is to a native command }
     constructor Create;
     { Makes the drive a 10 MB Widget. Call before Open. }
+    procedure SyncState(S: TStateIO);
     procedure MakeWidget;
-    { Loads Path if it exists, else a blank (zeroed) drive. }
+    { Loads Path if it exists, else a blank (zeroed) drive. A raw image is
+      the blocks as the drive sends them, 532 bytes each (20 header bytes
+      then 512 data); a DC42 image (as LisaEm keeps its hard disks) is
+      read and written back as DC42; a new file named .dc42 is made one.
+      Raises EProFileImage for a DC42 image of another size. }
     procedure Open(const APath: string);
     procedure Save;
+    { The image is DC42 (Open found one, or the name ends .dc42). }
+    function IsDC42: Boolean;
     procedure Reset;
     procedure Tick;
     { Port B output changed: CMD is bit 4 (0 = asserted). Reply is what the
@@ -133,7 +144,7 @@ type
 
 implementation
 
-uses SysUtils, Classes;
+uses Classes;
 
 constructor TProFile.Create;
 begin
@@ -150,18 +161,107 @@ begin
   SetLength(Data, PROFILE_BLOCK * Blocks);
 end;
 
+{ DC42 hard disk images, as LisaEm's (src/storage/profile.c, libdc42)
+  [C]: the 84-byte DC42 header, then 512 data bytes for each block, then
+  20 tag (header) bytes for each block. LisaEm files block B (as the
+  68000 asks for it) at DC42 sector Deinterleave5(B), so the image is in
+  the order the OS's file system sees; lisarun does the same, so the
+  two share images. }
+const
+  DC42_HEADER = 84;
+  HD_TAG = 20;
+  HD_DATA = 512;
+
+function Deinterleave5(Block: LongWord): LongWord;
+const Offset: array[0..31] of Byte = (0, 13, 10, 7, 4, 1, 14, 11, 8, 5, 2, 15, 12, 9, 6, 3,
+  16, 29, 26, 23, 20, 17, 30, 27, 24, 21, 18, 31, 28, 25, 22, 19);
+begin
+  Result := Offset[Block and 31] + (Block and not LongWord(31));
+end;
+
+function GetBE32(const B: array of Byte; Off: Integer): LongWord;
+begin
+  Result := (LongWord(B[Off]) shl 24) or (LongWord(B[Off + 1]) shl 16) or
+            (LongWord(B[Off + 2]) shl 8) or B[Off + 3];
+end;
+
+procedure PutBE32(var B: array of Byte; Off: Integer; V: LongWord);
+begin
+  B[Off] := V shr 24; B[Off + 1] := (V shr 16) and $FF;
+  B[Off + 2] := (V shr 8) and $FF; B[Off + 3] := V and $FF;
+end;
+
+function Checksum42(const B: array of Byte; Start, Len: Integer): LongWord;
+var i: Integer;
+begin
+  Result := 0;
+  i := Start;
+  while i + 1 < Start + Len do
+  begin
+    Result := Result + ((LongWord(B[i]) shl 8) or B[i + 1]);
+    Result := (Result shr 1) or (Result shl 31);
+    Inc(i, 2);
+  end;
+end;
+
+function LooksLikeDC42(const H: array of Byte; FileSize: Int64): Boolean;
+var ds, ts: LongWord;
+begin
+  Result := False;
+  if FileSize < DC42_HEADER then Exit;
+  if (H[0] > 63) or (H[82] <> 1) or (H[83] <> 0) then Exit;
+  ds := GetBE32(H, 64); ts := GetBE32(H, 68);
+  Result := (ds > 0) and (ds mod HD_DATA = 0) and
+            (DC42_HEADER + Int64(ds) + ts <= FileSize);
+end;
+
+function TProFile.IsDC42: Boolean;
+begin
+  Result := (DC42Name <> '') or SameText(ExtractFileExt(Path), '.dc42');
+end;
+
 procedure TProFile.Open(const APath: string);
-var f: TFileStream; n: Int64;
+var f: TFileStream; n: Int64; h, img: TBytes; ds, ts, nb, b, sct: LongWord;
 begin
   Path := APath;
+  DC42Name := '';
   FillChar(Data[0], Length(Data), 0);
   if FileExists(Path) then
   begin
     f := TFileStream.Create(Path, fmOpenRead);
     try
       n := f.Size;
-      if n > Length(Data) then n := Length(Data);
-      if n > 0 then f.ReadBuffer(Data[0], n);
+      h := nil;
+      SetLength(h, DC42_HEADER);
+      if n >= DC42_HEADER then f.ReadBuffer(h[0], DC42_HEADER);
+      if LooksLikeDC42(h, n) then
+      begin
+        ds := GetBE32(h, 64); ts := GetBE32(h, 68);
+        nb := ds div HD_DATA;
+        if nb <> Blocks then
+          raise EProFileImage.CreateFmt('%s is a DC42 image of %d blocks; this drive has %d',
+            [Path, nb, Blocks]);
+        if (ts <> 0) and (ts <> nb * HD_TAG) then
+          raise EProFileImage.CreateFmt('%s: %d tag bytes for %d blocks (a hard disk has 20 a block)',
+            [Path, ts, nb]);
+        SetString(DC42Name, PChar(@h[1]), h[0]);
+        if DC42Name = '' then DC42Name := ' ';
+        img := nil;
+        SetLength(img, ds + ts);
+        f.ReadBuffer(img[0], ds + ts);
+        for b := 0 to nb - 1 do
+        begin
+          sct := Deinterleave5(b);
+          if ts <> 0 then Move(img[ds + sct * HD_TAG], Data[b * PROFILE_BLOCK], HD_TAG);
+          Move(img[sct * HD_DATA], Data[b * PROFILE_BLOCK + HD_TAG], HD_DATA);
+        end;
+      end
+      else
+      begin
+        f.Position := 0;
+        if n > Length(Data) then n := Length(Data);
+        if n > 0 then f.ReadBuffer(Data[0], n);
+      end;
     finally
       f.Free;
     end;
@@ -170,12 +270,40 @@ begin
 end;
 
 procedure TProFile.Save;
-var f: TFileStream;
+var f: TFileStream; img: TBytes; ds, ts, b, sct: LongWord; name: string; i: Integer;
 begin
   if (Path = '') or not Dirty then Exit;
   f := TFileStream.Create(Path, fmCreate);
   try
-    f.WriteBuffer(Data[0], Length(Data));
+    if IsDC42 then
+    begin
+      ds := Blocks * HD_DATA; ts := Blocks * HD_TAG;
+      img := nil;
+      SetLength(img, DC42_HEADER + ds + ts);
+      name := DC42Name;
+      if (name = '') or (name = ' ') then name := '-lisarun hd-';
+      if Length(name) > 63 then SetLength(name, 63);
+      img[0] := Length(name);
+      for i := 1 to Length(name) do img[i] := Ord(name[i]);
+      for b := 0 to Blocks - 1 do
+      begin
+        sct := Deinterleave5(b);
+        Move(Data[b * PROFILE_BLOCK], img[DC42_HEADER + ds + sct * HD_TAG], HD_TAG);
+        Move(Data[b * PROFILE_BLOCK + HD_TAG], img[DC42_HEADER + sct * HD_DATA], HD_DATA);
+      end;
+      PutBE32(img, 64, ds); PutBE32(img, 68, ts);
+      PutBE32(img, 72, Checksum42(img, DC42_HEADER, ds));
+      { the tag checksum leaves out the first block's tags, as for floppies
+        (libdc42 dc42_calc_tag_checksum starts at block 1) }
+      PutBE32(img, 76, Checksum42(img, DC42_HEADER + ds + HD_TAG, ts - HD_TAG));
+      { libdc42 dc42_create for a size that is not a floppy's: disk format
+        93, format byte $93 (non-standard) }
+      img[80] := 93; img[81] := $93;
+      img[82] := 1; img[83] := 0;
+      f.WriteBuffer(img[0], Length(img));
+    end
+    else
+      f.WriteBuffer(Data[0], Length(Data));
   finally
     f.Free;
   end;
@@ -482,6 +610,33 @@ begin
   if State = psWaitReply then Exit(Response);
   if OutPos < Length(OutBuf) then Exit(OutBuf[OutPos]);
   Result := 0;
+end;
+
+{ The whole drive, its blocks with it: a state loaded later carries the
+  disk as it was when the state was saved. Path stays as lisarun opened
+  it, so the drive is saved there at the end of the run. }
+procedure TProFile.SyncState(S: TStateIO);
+var n, k: Integer;
+begin
+  S.Section('profile');
+  S.Bool(Widget); S.L(Blocks);
+  n := S.Len(Length(Data));
+  if not S.Saving then SetLength(Data, n);
+  if n > 0 then S.Block(Data[0], n);
+  S.Bool(Dirty);
+  k := Ord(State); S.I(k); State := TProFileState(k);
+  k := Ord(Phase); S.I(k); Phase := TProFilePhase(k);
+  S.Bool(Busy); S.B(Response); S.I(Countdown); S.Bool(CmdAsserted);
+  n := S.Len(Length(InBuf));
+  if not S.Saving then SetLength(InBuf, n);
+  if n > 0 then S.Block(InBuf[0], n);
+  n := S.Len(Length(OutBuf));
+  if not S.Saving then SetLength(OutBuf, n);
+  if n > 0 then S.Block(OutBuf[0], n);
+  S.I(OutPos); S.Block(Command, SizeOf(Command));
+  S.L(Reads); S.L(Writes);
+  S.I(WCount); S.L(WBlock); S.Bool(WWrite); S.Bool(WNative);
+  if not S.Saving then Dirty := True;
 end;
 
 end.
