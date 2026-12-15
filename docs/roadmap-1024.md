@@ -1015,14 +1015,14 @@ milestone exist only in the sandbox.**
 
 ## M10-MacApp (steps 944-978)
 
-944. [ ] Mac app: choose the wrapper (lisarun's SDL2 window in an .app bundle) and record why
-945. [ ] Mac app: build lisarun as a universal binary (arm64 + x86_64)
-946. [ ] Mac app: bundle SDL2 inside the .app so nothing else needs installing
-947. [ ] Mac app: Info.plist with bundle id and a version taken from the git tag
-948. [ ] Mac app: app icon
+944. [x] Mac app: choose the wrapper (lisarun's SDL2 window in an .app bundle) and record why (docs/mac-app.md, Why this wrapper)
+945. [x] Mac app: build lisarun as a universal binary (arm64 + x86_64) (CI macOS job: lipo -info shows x86_64 arm64)
+946. [x] Mac app: bundle SDL2 inside the .app so nothing else needs installing (SDL2.framework in Contents/Frameworks, found first by sdl2lib.pas)
+947. [x] Mac app: Info.plist with bundle id and a version taken from the git tag (packaging/macos/Info.plist; make-mac-app.sh takes the v* tag)
+948. [x] Mac app: app icon (packaging/macos/Lisa.icns (scripts/make-mac-icon.py))
 949. [ ] Mac app: double-click opens the Lisa window with no Terminal
-950. [ ] Mac app: ROMs found in Application Support, with a clear first-run message if missing
-951. [ ] Mac app: a folder per machine in Application Support (hard disk image, PRAM, settings)
+950. [x] Mac app: ROMs found in Application Support, with a clear first-run message if missing (appdirs.pas; scripts/check-app.sh)
+951. [x] Mac app: a folder per machine in Application Support (hard disk image, PRAM, settings) (appdirs.pas Machines/<name>; scripts/check-app.sh)
 952. [ ] Mac app: File menu (New Machine, Open Machine, Close, Quit)
 953. [ ] Mac app: Disks menu (Insert Floppy, Eject Floppy, Attach Hard Disk, Detach)
 954. [ ] Mac app: Disks menu lists recently used disk images
@@ -1042,12 +1042,12 @@ milestone exist only in the sandbox.**
 968. [ ] Mac app: ImageWriter output saved as PDF or PNG in the machine folder
 969. [ ] Mac app: signed with a Developer ID
 970. [ ] Mac app: notarized and stapled
-971. [ ] Mac app: DMG with drag-to-Applications
+971. [x] Mac app: DMG with drag-to-Applications (make-mac-app.sh: Lisa-VERSION.dmg with an Applications link)
 972. [ ] Mac app: runs on a clean Mac with no developer tools installed
 973. [ ] Mac app: Settings window edits the per-machine settings file
 974. [ ] Mac app: the release tag builds the DMG along with the other platforms
 975. [ ] Mac app: an outside tester installs the DMG and reports back
-976. [ ] Mac app: make app target builds the bundle and DMG
+976. [x] Mac app: make app target builds the bundle and DMG (make app; CI macOS job)
 977. [ ] Docs: Mac app user guide with screenshots
 978. [ ] Checkpoint: commit+push+byte-verify after the app bundle launches
 
@@ -1132,13 +1132,13 @@ milestone exist only in the sandbox.**
 | M9-Xenix | 21 | 21 |
 | M9-Carthage | 21 | 21 |
 | M9-wrap | 1 | 2 |
-| M10-MacApp | 0 | 35 |
+| M10-MacApp | 9 | 35 |
 | M10-Linux | 0 | 11 |
 | M10-Windows | 0 | 12 |
 | M10-BSD | 0 | 8 |
 | M10-wrap | 0 | 5 |
 | Process | 0 | 10 |
-| **Total** | **911** | **1024** |
+| **Total** | **920** | **1024** |
 
 ## Evidence for ticked steps
 
