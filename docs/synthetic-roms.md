@@ -1,9 +1,12 @@
 # Independently written replacement ROMs (design sketch)
 
-Status: **draft design, nothing implemented.** Apple's ROMs stay in
-`images/roms/` and stay the default. This is an alternative that would let
-lisarun start the Lisa OS, the Workshop, MacWorks, Xenix and Carthage with
-no Apple ROM at all.
+Status: **draft design, nothing implemented yet.** The plan is that these
+ROMs replace Apple's. Apple's ROMs stay in `images/roms/` only while the
+replacements are built and tested against them; once every check in
+section 8 passes on the replacements, they become lisarun's default and
+Apple's ROMs are removed from the repository (section 12). After that,
+lisarun starts the Lisa OS, the Workshop, MacWorks, Xenix and Carthage
+with no Apple ROM at all.
 
 Conventions as in `docs/research/hardware-notes.md`: [C] confirmed from a
 primary source, [S] supported by observation or a secondary source, [TBD]
@@ -362,7 +365,55 @@ That is what section 10 is for.
 | 4 | Mac XL build | MacWorks XL and Plus reach the Finder; Carthage on `--model macxl` |
 | 5 | Lisa 1 build: two Twiggies | Office 1.0 and the upgrade path in `check-models.sh` |
 | 6 | the card ROM; boot forcing through parameter memory; `--rom-set synthetic` | lisarun runs every script with no file from `images/roms/` |
+| 7 | the switch-over and removal (section 12) | the replacements are the default and no Apple ROM is in the tree |
 
 Stage 2 is the main risk: if the Lisa OS loader depends on something
 undocumented in ROM H's hand-off state, S2 shows it, and it goes in the spec
 as interface.
+
+## 12. End state: Apple's ROMs removed
+
+Apple's ROMs are test references only, and leave the repository once the
+replacements pass. Two things in this design need them, so both are made
+to work without them first:
+
+- **The similarity check (section 9)** compares against Apple's bytes.
+  Before removal, the script writes **fingerprints** instead: a hashed set
+  of every 12-byte run and every normalised 8-instruction sequence of each
+  Apple ROM, plus a hash per font glyph and string
+  (`roms/synth/apple-fingerprints.json`). From then on CI checks new ROM
+  builds against the fingerprints. Hashes of short windows cannot be
+  turned back into the ROM, so this keeps none of Apple's code.
+- **The differential tests (section 8.2)** run both ROMs. Before removal,
+  the S2 hand-off snapshots and S3 entry-point results from ROM H and 3A
+  are saved as golden files (`tests/rom-golden/`), and the tests compare
+  the replacement against those. The function tests (8.1) never needed
+  Apple's ROMs.
+
+The switch-over, as one PR once stage 6 is done:
+
+1. `--boot-rom` defaults to the replacement on every model; the
+   `--model` table in the README and `docs/settings.md` say so.
+   `--boot-rom H|3A|...` keep working for anyone who supplies their own
+   dumps with `--rom-dir`, with a plain message when the file is not
+   there.
+2. The fingerprints and golden files are generated and committed.
+3. Removed from the tree: the boot ROM dumps and the I/O, card, Widget,
+   ProFile, video and Sun ROMs under `images/roms/lisa/` and
+   `images/roms/lisa_rom_collection/`. Recommended in the same PR, since
+   they are Apple's ROM code too: the RM248 source files, the boot ROM
+   listing and info PDFs and their text, the I/O ROM 88 source zip, and
+   `docs/research/rom-disasm/`. The docs keep citing them by name as
+   published references (bitsavers and CHM), as they cite the manuals.
+4. `scripts/fetch-resources.sh` stops fetching ROMs by default; a
+   `--apple-roms` option fetches them for anyone who wants to compare.
+5. The bring-up hooks at ROM H addresses (`bringup.pas`) go, since boot
+   forcing works through parameter memory (section 7).
+6. Every regression script runs once more with `images/roms/` gone, to
+   prove nothing still reads it.
+
+Removing files from the tree does not remove them from git history: every
+earlier commit still holds them. Rewriting the history to drop them is a
+separate decision (it breaks every clone and fork, and every open
+branch), and is left to the repository owner.
+
