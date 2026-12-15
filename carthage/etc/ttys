@@ -1,0 +1,4 @@
+# /etc/ttys - the terminals init runs a getty on.
+# name     program       on|off
+console    /sbin/getty   on
+ttyb       /sbin/getty   on

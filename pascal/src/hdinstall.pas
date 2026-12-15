@@ -100,7 +100,7 @@ begin
       p := Trim(parts[i]);
       if (p <> 'office') and (p <> 'workshop') then
       begin
-        Err := 'expected office, workshop or office+workshop, got ''' + S + '''';
+        Err := 'expected office, workshop or office+workshop (or carthage alone), got ''' + S + '''';
         Exit;
       end;
       if parts.IndexOf(p) <> i then
