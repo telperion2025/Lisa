@@ -136,7 +136,7 @@ Lisa's screen: there is nothing to capture or release.
 
 On a Mac with Xcode's command line tools (`xcode-select --install`):
 
-1. Free Pascal 3.2.2: the installer `fpc-3.2.2.intelarm64-macosx.dmg` from
+1. Free Pascal 3.2.4 (or 3.2.2): the installer `fpc-3.2.4.intelarm64-macosx.dmg` from
    freepascal.org has the Apple silicon and Intel compilers, for a
    universal app. Homebrew's `brew install fpc` builds for this Mac only.
 2. `make app`. It fetches SDL2's universal framework (2.32.10) from

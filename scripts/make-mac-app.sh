@@ -4,8 +4,8 @@
 #
 #   make app                       # or: scripts/make-mac-app.sh
 #
-# Needs Free Pascal 3.2.2 and Xcode's command line tools. With the FPC
-# installer from freepascal.org (fpc-3.2.2.intelarm64-macosx.dmg), which has
+# Needs Free Pascal (3.2.4, or 3.2.2) and Xcode's command line tools. With the FPC
+# installer from freepascal.org (fpc-3.2.4.intelarm64-macosx.dmg), which has
 # both compilers, lisarun is built for Apple silicon and Intel and joined
 # into one universal binary; with only one compiler (Homebrew's fpc) it is
 # built for this Mac alone. SDL2 comes inside the app: the universal

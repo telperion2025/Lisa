@@ -37,15 +37,25 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0          # the version comes from the latest v* tag
-      - name: Install Free Pascal 3.2.2 (Intel and Apple silicon compilers)
+      - name: Install Free Pascal 3.2.4 (Intel and Apple silicon compilers)
         run: |
-          curl -fsSL -o fpc.dmg "https://downloads.sourceforge.net/project/freepascal/Mac%20OS%20X/3.2.2/fpc-3.2.2.intelarm64-macosx.dmg"
+          curl -fsSL -o fpc.dmg "https://downloads.sourceforge.net/project/freepascal/Mac%20OS%20X/3.2.4/fpc-3.2.4.intelarm64-macosx.dmg"
           hdiutil attach -nobrowse -readonly -mountpoint /tmp/fpc fpc.dmg
-          pkg=$(find /tmp/fpc -maxdepth 1 -name '*.pkg' -o -maxdepth 1 -name '*.mpkg' | head -1)
-          sudo installer -pkg "$pkg" -target /
+          ls -la /tmp/fpc
+          pkg=$(find /tmp/fpc -maxdepth 1 \( -name '*.pkg' -o -name '*.mpkg' \) | head -1)
+          if ! sudo installer -pkg "$pkg" -target /; then
+            # the installer may refuse a newer macOS than it knows: lay out
+            # its payloads by hand, then write fpc.cfg as its script does
+            pkgutil --expand-full "$pkg" /tmp/fpcx
+            for p in $(find /tmp/fpcx -type d -name Payload); do sudo ditto "$p" /; done
+            v=$(ls /usr/local/lib/fpc | grep '^3' | tail -1)
+            sudo ln -sf /usr/local/lib/fpc/$v/ppca64 /usr/local/bin/ppca64
+            sudo ln -sf /usr/local/lib/fpc/$v/ppcx64 /usr/local/bin/ppcx64
+            sudo /usr/local/lib/fpc/$v/samplecfg /usr/local/lib/fpc/$v /etc
+          fi
           hdiutil detach /tmp/fpc
+          which fpc ppca64 ppcx64
           fpc -iV
-          ls /usr/local/lib/fpc/3.2.2/
       - name: Build Lisa.app and the DMG
         run: make app
       - name: App start-up
