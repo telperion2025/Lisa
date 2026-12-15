@@ -12,6 +12,8 @@ __MACOSX/
 /Lisa Pascal Workshop 3/
 /docs/research/external/lisa-pascal-workshop-cloader/incoming/
 /images/disks/
+# Lisa OS source from the Computer History Museum: Apple Academic License, not redistributable
+/images/source/
 
 
 # Free Pascal build output

@@ -1,5 +1,0 @@
-source/cdconfig
-object/hwintl
-object/pmm
-object/iospaslib
-ÿ

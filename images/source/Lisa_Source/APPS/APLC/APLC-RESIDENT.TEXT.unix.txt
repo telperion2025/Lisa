@@ -1,4 +1,0 @@
-LCspecific
-LCBG1resident
-matMgrSeg
-ÿ

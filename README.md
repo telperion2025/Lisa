@@ -110,7 +110,7 @@ apps/                     original Office System applications (Lisa Pascal sourc
                           Wayfarer
 scripts/                  install, boot and regression scripts (check-*.sh, xenix.sh),
                           disk tools (lisafs.py, unpack-tosec.py), host helpers
-images/roms/              boot, I/O and disk ROMs; images/source/ the Lisa OS source
+images/roms/              boot, I/O and disk ROMs
 third_party/              Musashi (the reference CPU for the vector tests) and two
                           python_to_pascal units (ArgParse, PyTypes)
 docs/                     design spec, roadmap, settings, running, worklogs, research
@@ -136,9 +136,9 @@ This project builds on the work of LisaEm, MAME, Musashi, Apple, the Computer Hi
 
 ## Licence
 
-The project's own code and documentation are under the [MIT licence](LICENSE). Third-party material kept in the repository (Musashi, Apple ROMs, Lisa OS source, disk images, captured manuals) is not covered and keeps its own terms; see `LICENSE` for the list and [NOTICE](NOTICE) for the abandonware policy.
+The project's own code and documentation are under the [MIT licence](LICENSE). Third-party material kept in the repository (Musashi, Apple ROMs, disk images, captured manuals) is not covered and keeps its own terms; see `LICENSE` for the list and [NOTICE](NOTICE) for the abandonware policy.
 
 ## Software assets and licensing
 
-- Lisa OS 3.1 source (CHM release, January 2023) is stored in this repo per project owner direction (`images/source/lisa-source/` when fetched). Original CHM distribution was under the Apple Academic License Agreement; project owner has directed that it be treated as public domain and committed.
+- The Lisa OS 3.1 source (Computer History Museum release, January 2023) is **not** kept in this repo: the museum distributes it under the Apple Academic License Agreement, which does not allow redistribution. Nothing in the build or the tests needs it. Code comments and research notes cite it by its paths in the CHM release (for example `LISA_OS/OS/source-LDEQU.TEXT`). To read those files, download the source from the museum ([info.computerhistory.org/apple-lisa-code](https://info.computerhistory.org/apple-lisa-code), after accepting the licence) and unpack it to `images/source/Lisa_Source/`, which git ignores.
 - ROM and disk images committed here are for development and regression testing only, and are presumed abandonware; rights-holders who object can open an issue and the image will be removed promptly.

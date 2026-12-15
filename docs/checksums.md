@@ -25,11 +25,6 @@ MD5 (docs/manuals/pdf/LisaHardwareInfoCS460.pdf) = 192a020d8b86fcbe95b9996a8877a
 MD5 (docs/manuals/pdf/Lisa_Hardware_Reference_Manual_Jul81.pdf) = f2cb68e13cac228429b7943e6513bbb6
 ```
 
-## images/source
-```
-MD5 (lisa-source.zip) = 8a21ac7d3ee5dd01c044f0c4f24b582a
-```
-
 ## images/roms/lisa_rom_collection (Lisa-related binary ROM dumps)
 ```
 MD5 (images/roms/lisa_rom_collection/341-0138-D.bin) = 7670c2c78004770e2192d4a6dd2daaea

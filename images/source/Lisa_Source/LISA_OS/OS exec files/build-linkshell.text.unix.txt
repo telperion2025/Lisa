@@ -1,4 +1,0 @@
-source/nwshell
-object/hwintl
-object/iospaslib
-ÿ
