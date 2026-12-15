@@ -97,7 +97,7 @@ implementation
 type
   TLisaMenuTarget = objcclass(NSObject, NSMenuDelegateProtocol)
     procedure doCommand(sender: id); message 'doCommand:';
-    function validateMenuItem(item: NSMenuItem): ObjCBOOL; message 'validateMenuItem:';
+    function validateMenuItem(item: NSMenuItem): ObjCBOOL; override;
     procedure menuNeedsUpdate(menu: NSMenu); message 'menuNeedsUpdate:';
   end;
 
