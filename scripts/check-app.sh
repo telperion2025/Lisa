@@ -27,14 +27,22 @@ echo "no ROMs: message and exit 1"
 # with ROMs: a Lisa 2/5 machine folder, and a window that keeps running
 cp images/roms/lisa/*.bin "$LISA_APP_DIR/ROMs/"
 set +e
-(cd "$tmp" && timeout -k 2 6 "$BIN" --app >"$tmp/run.log" 2>&1)
-rc=$?
+# (no timeout(1) on macOS: run it in the background and stop it after 6 s;
+# SDL turns the first TERM into a close, so KILL)
+(cd "$tmp" && exec "$BIN" --app >"$tmp/run.log" 2>&1) &
+pid=$!
+for _ in 1 2 3 4 5 6; do sleep 1; kill -0 $pid 2>/dev/null || break; done
+if kill -0 $pid 2>/dev/null; then
+  kill -KILL $pid; wait $pid 2>/dev/null; rc=124
+else
+  wait $pid; rc=$?
+fi
 set -e
 m="$LISA_APP_DIR/Machines/Lisa 2-5"
 [ -f "$m/settings" ] || fail "no machine settings"
 grep -q '^model = 2/5' "$m/settings" || fail "settings: $(cat "$m/settings")"
 [ "$(cat "$LISA_APP_DIR/current")" = "Lisa 2-5" ] || fail "current machine"
-if [ $rc != 124 ] && [ $rc != 137 ]; then
+if [ $rc != 124 ]; then
   if grep -q "SDL2 library not found" "$tmp/run.log"; then
     echo "with ROMs: machine folder made (no SDL2 here, so no window)"
     exit 0
