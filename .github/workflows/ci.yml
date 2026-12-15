@@ -1,0 +1,25 @@
+name: CI
+
+# Builds lisarun and the test programs, then runs the tests that need no
+# disk images (make check). The disk tests (gcrtest, disktest, swapcheck)
+# need the TOSEC zip from scripts/fetch-resources.sh and stay local.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Free Pascal and Python test tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fpc
+          python3 -m pip install pytest pillow
+      - name: Build
+        run: make -j"$(nproc)" all
+      - name: Test
+        run: make check

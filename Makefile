@@ -5,9 +5,11 @@ FPCFLAGS ?= -O3 -Mobjfpc
 MUSASHI  := third_party/musashi
 SRC      := pascal/src
 P2P      := third_party/python_to_pascal
-PASCAL   := $(FPC) $(FPCFLAGS) -FUbuild -FEbuild -Fu$(SRC) -Fu$(P2P)
+# Each program keeps its compiled units in its own folder, so make -j can
+# build several at once without two compilers writing the same .ppu file.
+PASCAL    = mkdir -p build/units/$(notdir $@) && $(FPC) $(FPCFLAGS) -FUbuild/units/$(notdir $@) -FEbuild -Fu$(SRC) -Fu$(P2P)
 
-.PHONY: all test mmutest swaptest swapcheck envcheck cputest fdctest profiletest serialtest scclinktest viatest schedtest videotest gcrtest disktest hdtest twiggytest cpuexc bench lockstep clean
+.PHONY: all check test mmutest swaptest swapcheck envcheck carthage-tools carthage carthage-check cputest fdctest profiletest serialtest scclinktest viatest schedtest videotest gcrtest disktest hdtest twiggytest cpuexc bench lockstep clean
 
 all: build/lisarun build/cpuvec build/cpubench build/fdctest build/profiletest build/serialtest build/scclinktest build/viatest build/mmutest build/schedtest build/videotest build/gcrtest build/disktest build/hdtest build/twiggytest build/swaptest build/iwtest build/cpuexc build/musashi_dasm build/musashi_vectors build/musashi_vectors_exc
 
@@ -163,6 +165,26 @@ swapcheck: build/lisarun build/disks/tosec/LisaOffice-Disk1of5.image
 # window choosing between them (about 3 minutes; not in make test).
 envcheck: build/lisarun
 	scripts/check-environments.sh
+
+# Carthage, the Pascal Unix (docs/carthage.md). carthage-tools builds the
+# Free Pascal cross compiler for the 68000 once (build/carthage-tools/);
+# carthage builds the boot block, kernel, runtime library, commands and
+# the root disk image (build/carthage/carthage.img); carthage-check boots
+# it on the Lisa 2/5, 2/10 and Macintosh XL and logs in (under a minute;
+# not in make test).
+carthage-tools:
+	scripts/carthage-tools.sh
+
+carthage:
+	scripts/carthage-build.sh
+
+carthage-check: build/lisarun
+	scripts/carthage.sh check
+
+# Everything in make test that needs no disk images (the TOSEC zip is not
+# kept in git): what CI runs on each push and pull request.
+check: cputest mmutest fdctest profiletest serialtest scclinktest viatest schedtest videotest hdtest twiggytest swaptest build/musashi_dasm build/iwtest
+	python3 -m pytest tests -q -p no:cacheprovider
 
 test: cputest mmutest fdctest profiletest serialtest scclinktest viatest schedtest videotest gcrtest disktest hdtest twiggytest swaptest swapcheck build/musashi_dasm build/iwtest
 	python3 -m pytest tests -q -p no:cacheprovider

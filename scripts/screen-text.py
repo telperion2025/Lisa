@@ -5,10 +5,17 @@
     scripts/screen-text.py --learn FONT SCREEN.pbm TEXT.txt ...
                                                  add glyphs to FONT
     scripts/screen-text.py --xenix SCREEN.pbm    read a Xenix console screen
+    scripts/screen-text.py --carthage SCREEN.pbm read a Carthage console screen
 
 --xenix (before the other arguments) reads Xenix 3.0's console: the
 same 8 x 10 pixel cells, but the first line's cells start at y = 18, and
 the glyphs are its own (scripts/xenix-font.txt).
+
+--carthage reads Carthage's console (carthage/sys/cons.pas): 8 x 9
+pixel cells from the top left corner, the glyphs those of
+pascal/src/font8x8.inc with a blank ninth row, in either video (the
+cursor and reverse video are inverted cells). It works on the Lisa's
+720 x 364 screen and the Macintosh XL's 608 x 431.
 
 The Workshop console draws a fixed 8 x 10 pixel cell grid: column c
 covers x = 8c .. 8c+7, text line k has its capitals' tops at y = 40 + 10k
@@ -104,8 +111,36 @@ def learn(font_path, pairs):
     return len(font)
 
 
+def carthage_font():
+    """The console's glyphs, keyed as cells() keys them."""
+    inc = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                       "..", "pascal", "src", "font8x8.inc")
+    font = {}
+    code = 32
+    for row in open(inc, encoding="utf-8"):
+        row = row.strip()
+        if not row.startswith("($"):
+            continue
+        vals = [int(v.strip(" $"), 16)
+                for v in row[1:row.index(")")].split(",")]
+        # bit 0 is the leftmost dot in the font, bit 7 in a PBM byte
+        rows = [int("{:08b}".format(v)[::-1], 2) for v in vals] + [0]
+        if code != 32:
+            font[bytes(rows).hex()] = chr(code)
+            font[bytes(r ^ 0xFF for r in rows).hex()] = chr(code)
+        code += 1
+    font["ff" * 9] = " "
+    return font
+
+
 if __name__ == "__main__":
     args = sys.argv[1:]
+    if args and args[0] == "--carthage":
+        args = args[1:]
+        TOP, CELL_H = 0, 9
+        for p in args:
+            print("\n".join(text(p, carthage_font())))
+        sys.exit(0)
     if args and args[0] == "--xenix":
         args = args[1:]
         TOP = 18

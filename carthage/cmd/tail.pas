@@ -1,0 +1,36 @@
+{ tail.pas - the last lines of a file: tail [-n count] [file]
+  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+program tail;
+{$mode objfpc}{$H-}
+uses cunix;
+const MAXL = 200;
+var n, first, fd, k, total: LongInt; a, line: ShortString;
+    ring: array[0..MAXL - 1] of ShortString;
+    r: TLineReader;
+begin
+  n := 10;
+  first := 1;
+  a := ParamStr(1);
+  if a = '-n' then begin atoi(ParamStr(2), n); first := 3; end
+  else if (a <> '') and (a[1] = '-') then begin atoi(Copy(a, 2, 255), n); first := 2; end;
+  if n > MAXL then n := MAXL;
+  if first <= ParamCount then
+  begin
+    fd := fdopen(ParamStr(first), O_RDONLY);
+    if fd < 0 then begin progerr(ParamStr(first) + ': ' + strerror(errno)); Halt(1); end;
+  end
+  else fd := 0;
+  lrinit(r, fd);
+  total := 0;
+  while lrread(r, line) do
+  begin
+    ring[total mod MAXL] := line;
+    Inc(total);
+  end;
+  if total < n then k := 0 else k := total - n;
+  while k < total do
+  begin
+    outln(ring[k mod MAXL]);
+    Inc(k);
+  end;
+end.

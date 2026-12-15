@@ -4,7 +4,7 @@ An emulator of the Apple Lisa line (Lisa 1, 1983, and Lisa 2 / Macintosh XL, 198
 
 ## Status
 
-839 of 1024 roadmap steps done ([`docs/roadmap-1024.md`](docs/roadmap-1024.md)). The Free Pascal `lisarun` runs the Lisa Office System 3.0 and its seven applications, the Workshop, MacWorks XL and MacWorks Plus, on the Lisa 1, Lisa 2/5, Lisa 2/10 and Macintosh XL. The Office System and the Workshop can share one hard disk, with the Lisa's Environments window to choose at start-up (`lisarun --install office+workshop`, or the window's Disks page). Xenix 3.0 installs from its floppies onto a ProFile or the Widget, and compiles and runs C programs. Workshop disks 2 to 9 mount and list inside the Workshop, and the CPU test suite passes through the MMU. M1, the 68000 core and the Lisa MMU, is done apart from three review and modelling steps and the LisaEm comparison; the MMU now enforces the Lisa's read-only and I/O access codes as checked against the boot ROM and Lisa OS sources ([docs/m1-cpu-coverage.md](docs/m1-cpu-coverage.md)). The window has its own menu for swapping floppies and changing settings, kept in a plain text settings file ([docs/settings.md](docs/settings.md)). Next come the rest of M8 (real-world use), the rest of Xenix and Carthage, our own Unix for the Lisa written entirely in Pascal (M9, [docs/carthage.md](docs/carthage.md)), and releases (M10): the Mac app, then Linux, Windows and BSD. Design spec: [`docs/design-spec.md`](docs/design-spec.md)
+861 of 1024 roadmap steps done ([`docs/roadmap-1024.md`](docs/roadmap-1024.md)). The Free Pascal `lisarun` runs the Lisa Office System 3.0 and its seven applications, the Workshop, MacWorks XL and MacWorks Plus, on the Lisa 1, Lisa 2/5, Lisa 2/10 and Macintosh XL. The Office System and the Workshop can share one hard disk, with the Lisa's Environments window to choose at start-up (`lisarun --install office+workshop`, or the window's Disks page). Xenix 3.0 installs from its floppies onto a ProFile or the Widget, and compiles and runs C programs. Workshop disks 2 to 9 mount and list inside the Workshop, and the CPU test suite passes through the MMU. M1, the 68000 core and the Lisa MMU, is done apart from three review and modelling steps and the LisaEm comparison; the MMU now enforces the Lisa's read-only and I/O access codes as checked against the boot ROM and Lisa OS sources ([docs/m1-cpu-coverage.md](docs/m1-cpu-coverage.md)). The window has its own menu for swapping floppies and changing settings, kept in a plain text settings file ([docs/settings.md](docs/settings.md)). Carthage, our own Unix for the Lisa written entirely in Pascal, boots multi-user on the Lisa 2/5, 2/10 and Macintosh XL ([docs/carthage.md](docs/carthage.md)). Next come the rest of M8 (real-world use), the rest of M9, and releases (M10): the Mac app, then Linux, Windows and BSD. Design spec: [`docs/design-spec.md`](docs/design-spec.md)
 
 ## Quick start
 
@@ -47,6 +47,19 @@ scripts/xenix.sh serial             # a login on serial port B and lpr printing
 
 Apple is CONTROL and Clear (Num Lock on a PC keyboard) is ESCAPE. Shut down with `/etc/haltsys` before closing the window. For a second login from the host, turn on `tty0b` in `/etc/ttys` and start lisarun with `--port-b pty:LINK`, then use a terminal program such as `screen LINK 9600`. To print, link `/dev/lp` and `/dev/slp` to `/dev/tty0a` and give lisarun `--printer FILE.pdf`; `lpr` then prints there. `scripts/xenix.sh serial` does both. Details: [docs/worklog/2026-12-11-xenix.md](docs/worklog/2026-12-11-xenix.md), [docs/worklog/2026-12-13-xenix-serial-printer.md](docs/worklog/2026-12-13-xenix-serial-printer.md)
 
+### Carthage
+
+Carthage is our own Unix for the Lisa, written entirely in Pascal: kernel, runtime library, shell and commands, cross-compiled by Free Pascal on the host ([docs/carthage.md](docs/carthage.md)). It runs on the Lisa 2/5, the Lisa 2/10 Widget and the Macintosh XL, with logins on the console and serial port B, ed and vi, job control, fsck and lpr. No floppies are needed:
+
+```
+make carthage-tools                 # once: the 68000 cross compiler (fetches Free Pascal 3.2.2)
+scripts/carthage.sh install         # build Carthage and a fresh ProFile (or: install 2/10, install macxl)
+scripts/carthage.sh start           # a window: log in as root or lisa
+make carthage-check                 # boot, log in, power off and fsck on all three models
+```
+
+`lisarun --install carthage --hd FILE` writes the disk and its machine preset (`FILE.settings`) by itself. Clear is ESCAPE (for vi) and Apple is CONTROL. `poweroff` shuts down. Serial port B has a login (`ttyb` in `/etc/ttys`): start lisarun with `--port-b pty:LINK` and use `screen LINK 9600` for a second login; `--printer FILE.pdf` catches what `lpr` prints. Details: [docs/worklog/2026-12-14-carthage.md](docs/worklog/2026-12-14-carthage.md)
+
 ## Models
 
 `lisarun --model` picks one of the Lisa family's models; `--ram` sets the memory (512K, 1M, 1.5M or 2M). The table is checked against the Lisa FAQ (sections 3.3.1, 3.3.2, 3.8.2, 3.14.5, 3.15.2); `scripts/check-models.sh` boots each one.
@@ -79,26 +92,39 @@ Any model can also have a second ProFile on Apple's Dual Parallel Port card in a
 ## Repository layout
 
 ```
-lisa_emu/                 Python package (reorganized from the SOPHIE BASIC 68k modules)
-  defs.py                 shared 68k ISA/memory layer (exceptions, memory primitives,
-                          MMU/FP constants, float conversions) used by core and tools
-  core/cpu.py             Emu68k: the MC68000-family interpreter core, with a pluggable
-                          MMU seam (_translate) where the Lisa MMU will slot in
-  tools/asm_common.py     two-pass assembler driver (Assembler)
-  tools/asm_m68k.py       Asm68k assembler backend (tables, encoders, model gating)
-  tools/disasm.py         68000-family disassembler (disassemble_68k)
-  machine.py              per-model configuration: Lisa 1, Lisa 2, Lisa 2/10,
-                          Macintosh XL (Machine, get_model, LISA_MODELS)
-tests/test_smoke.py       assemble -> execute -> disassemble round-trip tests
-tests/test_machine.py    per-model configuration tests (Lisa 1 vs Lisa 2)
-docs/design-spec.md       design spec (M0)
-docs/roadmap-1024.md      the 1024-step roadmap (generated by scripts/make_roadmap_1024.py)
+pascal/lisarun.pas        lisarun, the emulator (Free Pascal): command line, window, run loop
+pascal/src/               the machine: m68k.pas (68000 core), lisammu.pas (the Lisa MMU),
+                          lisabus.pas, lisaio.pas (VIAs), cops.pas, floppyctl.pas (6504
+                          floppy controller, Sony and Twiggy), profile.pas (ProFile and
+                          Widget), scc.pas and seriallink.pas (serial ports, modem),
+                          imagewriter.pas, display.pas and winmenu.pas (the SDL2 window
+                          and its menu), settings.pas, hdinstall.pas (--install)
+pascal/tests/             Free Pascal unit tests, and Musashi vector generators for the CPU
+lisa_emu/                 the Python reference: the first 68000 core, MMU, VIA, video,
+                          floppy and ProFile models, assembler and disassembler, that the
+                          Pascal port was checked against (pascal/tests/lockstep.py)
+tests/                    Python tests (pytest): CPU known-answer tests, MMU, ROM boot,
+                          debugger, packaging, printer, Wayfarer helper
+apps/                     original Office System applications (Lisa Pascal source):
+                          Darkroom, Folio, Inkwell, Ledger, Quill, Stacks, Switchboard,
+                          Wayfarer
+scripts/                  install, boot and regression scripts (check-*.sh, xenix.sh),
+                          disk tools (lisafs.py, unpack-tosec.py), host helpers
+images/roms/              boot, I/O and disk ROMs; images/source/ the Lisa OS source
+third_party/              Musashi (the reference CPU for the vector tests) and two
+                          python_to_pascal units (ArgParse, PyTypes)
+docs/                     design spec, roadmap, settings, running, worklogs, research
 ```
 
-Run the tests: `python3 tests/test_smoke.py`
+Build and test:
 
-The core depends only on `lisa_emu.defs`; the tools depend on the core's shared
-layer, never the reverse.  Layering: `defs` <- `core`, `tools`.
+```
+make -j all        # lisarun and the test programs, into build/
+make check         # the tests that need no disk images (what CI runs)
+make test          # everything, including the disk tests (needs the TOSEC zip)
+```
+
+`make check` and `make test` need `python3 -m pip install pytest`. The disk tests read `images/disks/Apple_Lisa_TOSEC_2012_04_23.zip`, which is not kept in git; `scripts/fetch-resources.sh` downloads it.
 
 ## House conventions
 

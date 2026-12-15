@@ -100,6 +100,12 @@
   --install-disks DIR (default the disk-folder setting, else build/disks).
   Each install runs at turbo speed and ends with the Lisa turned off; with
   --window the Lisa then starts up from the new hard disk.
+  --install carthage instead writes Carthage, the Pascal Unix
+  (docs/carthage.md), to the hard disk: the root image of its build
+  (make carthage), sized for a ProFile or, with --model 2/10 or macxl, a
+  Widget, and the machine preset HD.settings beside it. No floppies or
+  installer run, so it takes a second; with --window or --steps the Lisa
+  then starts up from it.
 
   --macxl makes the machine a Macintosh XL with the 1985 Screen Kit: boot
   ROM 3A (--boot-rom 3A says the same) and the kit's 608x431 screen with
@@ -188,7 +194,7 @@ program lisarun;
 {$mode objfpc}{$H+}{$R-}{$Q-}
 
 uses SysUtils, Classes, DateUtils, Math, ArgParse, imagewriter, debugcon, m68k, lisammu, machine, bringup, floppyctl, inputscript, speaker,
-  cops, settings, display, seriallink, hdinstall, profile{$ifdef unix}, BaseUnix, Unix{$endif};
+  cops, settings, display, seriallink, hdinstall, profile, Process{$ifdef unix}, BaseUnix, Unix{$endif};
 
 var
   M: TLisaMachine;
@@ -265,6 +271,69 @@ begin
     args[7] := '--install-disks'; args[8] := InstallDir;
   end;
   StartWith(args);
+end;
+
+function InstallCarthage(const HdPath, Model: string; Widget: Boolean; out Err: string): Boolean;
+{ --install carthage: the root disk image Carthage's build made
+  (scripts/carthage-build.sh, make carthage) written to HdPath by mkroot,
+  sized for the drive: 9728 blocks on a ProFile, 19456 on a Widget (an
+  earlier Carthage disk is made afresh; any other system is refused). Then
+  the machine preset beside it, HdPath.settings, which the window and
+  --hd read: the model, this disk, and the clock from the host. }
+const
+  B = 'build/carthage/';
+var
+  outp, m, size, lab: string;
+  L: TStringList;
+begin
+  Result := False;
+  if Widget then size := '19456' else size := '9728';
+  if not (FileExists(B + 'tools/mkroot') and FileExists(B + 'boot/boot.bin') and
+          FileExists(B + 'sys/kernel.bin') and FileExists(B + 'proto')) then
+  begin
+    Err := 'Carthage is not built: make carthage (needs make carthage-tools once)';
+    Exit;
+  end;
+  { a disk with another system on it is left alone }
+  if FileExists(HdPath) and not HardDiskBlank(HdPath) then
+  begin
+    lab := '';
+    with TFileStream.Create(HdPath, fmOpenRead) do
+    try
+      SetLength(lab, 4);
+      Position := 20 + $1E0;   { the block's tag, then the label (fs.inc) }
+      if Read(lab[1], 4) <> 4 then lab := '';
+    finally
+      Free;
+    end;
+    if lab <> 'CRTG' then
+    begin
+      Err := HdPath + ' holds another system: remove it first or name a new file';
+      Exit;
+    end;
+  end;
+  if not RunCommand(B + 'tools/mkroot', ['-s', size,
+       B + 'boot/boot.bin', B + 'sys/kernel.bin', B + 'proto', HdPath], outp,
+       [poStderrToOutPut]) then
+  begin
+    Err := 'mkroot failed: ' + Trim(outp);
+    Exit;
+  end;
+  Write(outp);
+  m := Model;
+  if m = '' then m := '2/5';
+  L := TStringList.Create;
+  try
+    if m = 'macxl' then L.Add('# Carthage on a Macintosh XL (lisarun --install carthage)')
+    else L.Add('# Carthage on a Lisa ' + m + ' (lisarun --install carthage)');
+    L.Add('model = ' + m);
+    L.Add('hd = ' + ExpandFileName(HdPath));
+    L.Add('speed = lisa');
+    L.SaveToFile(HdPath + '.settings');
+  finally
+    L.Free;
+  end;
+  Result := True;
 end;
 
 procedure InstallNext(const Rest: string);
@@ -500,7 +569,7 @@ begin
       Choices := Strings(['turbo', 'lisa', 'cycles']);
       HelpText := 'timing: turbo (default), lisa (a real Lisa''s speed; the default with --window) or cycles';
     end;
-    Opt('--install', 'SYSTEMS', 'build the hard disk (--hd) with Apple''s installers: office, workshop or office+workshop');
+    Opt('--install', 'SYSTEMS', 'build the hard disk (--hd) with Apple''s installers: office, workshop or office+workshop; or carthage');
     Opt('--install-disks', 'DIR', 'where --install finds the diskettes (default the disk-folder setting, else build/disks)');
     Flag('--fixed-clock', 'start the clock at 1984 day 1 00:00');
     Opt('--clock', 'YYYY-MM-DD[THH:MM]', 'set the clock (1980-1995)');
@@ -711,7 +780,17 @@ begin
 
       { --install: the first system's installer, from its disk 1, driven by
         a script made here (hdinstall.pas) }
-      if Args.IsSet('install') then
+      if Args.IsSet('install') and (LowerCase(Trim(Args.GetString('install'))) = 'carthage') then
+      begin
+        if hdFile = '' then Fail('--install carthage needs a hard disk: --hd FILE (or hd in the settings)');
+        if lisa1 then Fail('--install carthage: Carthage is for the Lisa 2 and the Macintosh XL (--model 2/5, 2/10 or macxl)');
+        if not InstallCarthage(hdFile, model, widget, s) then Fail('--install carthage: ' + s);
+        WriteLn('Carthage installed on ', hdFile, '; machine preset ', hdFile, '.settings');
+        if not (useWindow or stepsGiven) then Halt(0);
+        disk := ''; diskGiven := True;
+        BootFromHardDisk := True;
+      end
+      else if Args.IsSet('install') then
       begin
         if not SplitInstall(Args.GetString('install'), installSys, installRest, s) then
           Fail('argument --install: ' + s);
@@ -870,6 +949,22 @@ begin
     else WriteLn(StdErr, 'lisarun: I/O ROM ', ioRomFile, ': ', ioRomMsg, '; using the built-in tables');
   end;
   M.SaveFloppies := (useWindow or Cfg.Given('save-floppies')) and (Cfg['save-floppies'] = 'on');
+  { The built-in default floppy is the Workshop's disk 1 in a bitsavers
+    mirror under the home folder; where there is none, the drive is left
+    empty (the boot ROM shows its start-up screen). A disk that was asked
+    for and is missing is an error, not a crash. }
+  if (disk <> '') and not FileExists(disk) then
+    if diskGiven then
+    begin
+      WriteLn(StdErr, 'lisarun: no such floppy image: ', disk);
+      Halt(2);
+    end
+    else disk := '';
+  if (disk2 <> '') and not FileExists(disk2) then
+  begin
+    WriteLn(StdErr, 'lisarun: no such floppy image: ', disk2);
+    Halt(2);
+  end;
   if disk <> '' then M.InsertDisk(disk);
   if disk2 <> '' then M.InsertDisk(disk2, 1);
   { The floppy stubs stand in for the controller; with it they are not
