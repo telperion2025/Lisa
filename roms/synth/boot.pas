@@ -52,6 +52,8 @@ function PramSum: LongInt; external name 'pram_sum';
 procedure Handoff(Device, Floppy: LongInt); external name 'handoff';
 procedure HaltRom; external name 'halt';
 function CopsByte: LongInt; external name 'cops_byte';
+function SlotId(Slot: LongInt): LongInt; external name 'slot_id';
+procedure CardStart(Slot: LongInt); external name 'card_start';
 
 const
   PROM_REALSIZE = $2A8;
@@ -64,6 +66,7 @@ const
   HDR_FD = $1FFF4;
   BOOTBLOCK = $20000;
   BOOT_ID = $AAAA;
+  CARD_ID = $E002;     { the Dual Parallel Port card [spec section 8] }
   { text rows of the start-up screen }
   ROW_TITLE = 2;
   ROW_INFO = 4;
@@ -347,6 +350,9 @@ begin
   PByte(V_KEYS)^ := 0;
   PByte(V_PICK)^ := 0;
   Banner;
+  { the start-up code of each Dual Parallel Port card (id $E002) }
+  for i := 0 to 2 do
+    if SlotId(i) = CARD_ID then CardStart(i);
   { a moment for the keys held at power-on }
   for i := 1 to LISTEN do TakeKeys(sys, False);
   choice := PByte(V_PICK)^;

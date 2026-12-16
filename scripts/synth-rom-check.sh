@@ -22,14 +22,15 @@ P=${M68K_PREFIX:-m68k-linux-gnu-}
 L=${LISARUN:-build/lisarun}
 C=build/synth-check
 mkdir -p $C
-make -s build/lisarun || exit 1
+[ -n "$LISARUN" ] || make -s build/lisarun || exit 1
 [ -f build/synth/synth_boot_hi.bin ] || roms/synth/build.sh || exit 1
-for b in bootcheck trap; do
+for b in bootcheck trap cardprobe; do
   "${P}as" -m68000 -o $C/$b.o tests/synth-rom/$b.s || exit 1
   "${P}ld" -e 0x20000 -Ttext=0x20000 --oformat binary -o $C/$b.bin $C/$b.o || exit 1
 done
 python3 -I tests/synth-rom/mkdisks.py $C/bootcheck.bin $C || exit 1
 python3 -I tests/synth-rom/mkdisks.py $C/trap.bin $C/trap || exit 1
+python3 -I tests/synth-rom/mkdisks.py $C/cardprobe.bin $C/card || exit 1
 
 FAILS=0
 ok()   { echo "  ok: $1"; }
@@ -128,11 +129,36 @@ boot_trap() {
 }
 boot_trap
 
+echo "the Dual Parallel Port card"
+# the replacement card ROM's start-up code, called by the boot ROM, leaves
+# both VIAs quiet (as ROM H with Apple's card ROM leaves them): DDRB DDRA
+# ACR PCR IER ORA-no-handshake ORB of each, the second with a drive attached
+for slot in 1 2 3; do
+  rm -f $C/card/c2.img
+  $L --boot-rom S --model 2/5 --fixed-clock --steps 25000000 --disk '' --hd $C/card/profile.img \
+    --card-hd $C/card/c2.img --card-slot $slot --dump 1000:22 > $C/card$slot.out 2> $C/card$slot.err
+  got="$(dumpw $C/card$slot.out 001000:)"
+  if [ $slot = 1 ]; then
+    [ "$got" = "00 00 00 00 80 00 01 00 00 00 00 00 80 00 1E 00" ] && grep -q "^001020: 60 0D" $C/card$slot.out &&
+      ok "slot 1: the card's VIAs quiet at the hand-off, then the ProFile start-up" ||
+      bad "slot 1: card VIAs '$got' ($C/card$slot.out)"
+  else
+    # the probe looks at slot 1 only, so with the card elsewhere it stops
+    # at a bus error; the hand-off itself is what counts
+    grep -q "^profile: 1 blocks read" $C/card$slot.err &&
+      ok "slot $slot: the card's start-up code runs and the ProFile starts up" ||
+      bad "slot $slot: no start-up ($C/card$slot.err)"
+  fi
+done
+
 echo "similarity (docs/synthetic-roms.md section 9)"
 for p in synth_boot synth_xl_boot; do
   if python3 scripts/rom-similarity.py build/synth/$p.bin --map build/synth/$p.map.json \
        --report build/synth/$p.similarity.txt > /dev/null; then ok "$p passes"
   else bad "$p fails the similarity check (build/synth/$p.similarity.txt)"; fi
 done
+if python3 scripts/rom-similarity.py build/synth/synth_card.bin \
+     --report build/synth/synth_card.similarity.txt > /dev/null; then ok "synth_card passes"
+else bad "synth_card fails the similarity check (build/synth/synth_card.similarity.txt)"; fi
 
 if [ $FAILS = 0 ]; then echo "synth-rom-check: all passed"; else echo "synth-rom-check: $FAILS failed"; exit 1; fi

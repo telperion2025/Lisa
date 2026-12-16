@@ -367,3 +367,55 @@ cops_byte:
         moveq   #0,%d0
         move.b  VIA_ORA*2(%a0),%d0
 1:      rts
+
+| function slot_id(slot): LongInt - the id word of the card in expansion
+| slot 0-2 (its ID ROM's first two bytes, on the odd addresses from the
+| slot's base $FC0000 + $4000 * slot), or 0 when the slot is empty. An
+| empty slot answers with a bus error [hardware notes; lisarun lisabus
+| comment 3], so the bus error vector is ours while we look. The stack
+| pointer to go back to is kept in V_REGS, unused at that time.
+        .globl  slot_id
+slot_id:
+        move.l  8.w,-(%sp)
+        lea     slot_berr(%pc),%a0
+        move.l  %a0,8.w
+        move.l  %sp,V_REGS.w
+        movea.l #0xFC0001,%a0
+        mulu    #0x4000,%d0
+        adda.l  %d0,%a0
+        moveq   #0,%d0
+        move.b  (%a0),%d0
+        lsl.w   #8,%d0
+        move.b  2(%a0),%d0
+slot_out:
+        move.l  (%sp)+,8.w
+        rts
+slot_berr:
+        movea.l V_REGS.w,%sp
+        moveq   #0,%d0
+        bra.s   slot_out
+
+| procedure card_start(slot) - runs the start-up code of the card in a
+| slot (roms/synth/card.s has the layout): copies it to BOOTBLOCK and
+| calls it with D1 the id and A1 the slot base + 1.
+        .globl  card_start
+card_start:
+        movem.l %d2-%d7/%a2-%a6,-(%sp)
+        movea.l #0xFC0001,%a1
+        mulu    #0x4000,%d0
+        adda.l  %d0,%a1
+        move.b  4(%a1),%d2              | the code's length, ROM bytes 2-3
+        lsl.w   #8,%d2
+        move.b  6(%a1),%d2
+        lea     8(%a1),%a0              | the code, from ROM byte 4
+        movea.l #BOOTBLOCK,%a2
+        bra.s   2f
+1:      move.b  (%a0),(%a2)+
+        addq.l  #2,%a0
+2:      dbra    %d2,1b
+        move.b  (%a1),%d1
+        lsl.w   #8,%d1
+        move.b  2(%a1),%d1
+        jsr     BOOTBLOCK
+        movem.l (%sp)+,%d2-%d7/%a2-%a6
+        rts

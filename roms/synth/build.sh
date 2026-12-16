@@ -39,3 +39,9 @@ build() {   # build VARIANT XL VERSION PREFIX
 }
 build lisa 0 0x0280 synth_boot
 build xl 1 0x0380 synth_xl_boot
+# the Dual Parallel Port card's ID ROM: 2 KB, unused bytes $FF
+mkdir -p $B/card
+${X}as -m68000 -o $B/card/card.o $S/card.s
+${X}objcopy -O binary -j .text $B/card/card.o $B/card/card.bin
+python3 -I -c 'import sys; b=open(sys.argv[1],"rb").read(); open(sys.argv[2],"wb").write(b+b"\xff"*(2048-len(b)))' \
+  $B/card/card.bin $B/synth_card.bin

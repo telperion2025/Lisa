@@ -32,7 +32,8 @@
   Devices: "Expansion Slot 1, 2 Port Card", "Upper Connector, Profile",
   which it calls slot 1, connector 2); elsewhere, tell Preferences first
   [C: LisaFAQ 3.5.1.1]. lisa_parallel_interface_193A.bin (341-0193-A) in
-  the ROM directory is the card's ROM.
+  the ROM directory is the card's ROM (with --boot-rom S, the
+  replacement synth_card.bin in --synth-rom-dir, roms/synth/card.s).
   --hd attaches a 5 MB ProFile on the parallel port, its image in FILE
   (532-byte blocks; created blank if missing, saved after the run when
   written); --hd-log prints each ProFile handshake and block; --boot-hd
@@ -208,7 +209,7 @@ uses SysUtils, Classes, DateUtils, Math, ArgParse, imagewriter, debugcon, m68k, 
 var
   M: TLisaMachine;
   steps, done: QWord;
-  ioRomFile, ioRomMsg, disk, disk2, romDir, screenFile, saveStateFile, loadStateFile, inputFile, hdFile, clockArg, bootRom, romLo, romHi, soundFile, speed: string;
+  ioRomFile, ioRomMsg, cardRom, disk, disk2, romDir, screenFile, saveStateFile, loadStateFile, inputFile, hdFile, clockArg, bootRom, romLo, romHi, soundFile, speed: string;
   lisa1, diskGiven, doubleSided, widget: Boolean;
   model: string;
   hdLog, fixedClock, debugMode: Boolean;
@@ -1057,9 +1058,12 @@ begin
       end;
       M.Bus.IO.HardDisk.Log := hdLog;
     end;
+    if bootRom = 'S' then
+      cardRom := IncludeTrailingPathDelimiter(SynthRomDir) + 'synth_card.bin'
+    else
+      cardRom := IncludeTrailingPathDelimiter(romDir) + 'lisa_parallel_interface_193A.bin';
     if cardHd <> '' then
-      with M.Bus.IO.AddParallelCard(cardSlot,
-             IncludeTrailingPathDelimiter(romDir) + 'lisa_parallel_interface_193A.bin') do
+      with M.Bus.IO.AddParallelCard(cardSlot, cardRom) do
       begin
         { the upper port is connector 2, the card's second VIA [C: the
           Office System names a drive there "slot 1, connector 2"] }
@@ -1074,7 +1078,10 @@ begin
     begin
       if not M.Bus.IO.Fdc.LoadParamMem(pramFile) then M.Bus.IO.Fdc.RunDownParamMem;
     end
-    else if bootRom = '3A' then M.Bus.IO.Fdc.RunDownParamMem;
+    { a Mac XL's parameter memory, with no file, as its ROM 3A finds it:
+      run down (and so for the replacement ROM S on the Mac XL) }
+    else if (bootRom = '3A') or ((bootRom = 'S') and (model = 'macxl')) then
+      M.Bus.IO.Fdc.RunDownParamMem;
     { The forcing for ROM S: the hard disk when lisarun would start up
       from it (--boot-hd, or no floppy), else the floppy drive it would
       start up from (roms/synth/boot.pas). }

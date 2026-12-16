@@ -334,22 +334,30 @@ j_monitor:
         bra     halt
 
 | $FE00BC verify a checksum (spec section 3): A0 the first word, D0.W the
-| number of words minus one; the words follow one another. Each is added
+| number of words minus one. D1.W chooses the layout: 0, the words follow
+| one another (A0 steps 2, as the OS sums its RAM copy of parameter
+| memory); not 0, each word's bytes are on every other address (A0 steps
+| 4, as parameter memory itself on the odd addresses). Each word is added
 | (16 bits) and the sum rotated left one bit; good when it ends at 0.
 | Out: A0 past the block, D0.W $FFFF, D2 the last word, D3 the sum (both
-| zero-extended), carry clear when good. (The Lisa OS sums its RAM copy of
-| parameter memory this way: lisarun --rom-trace of the Office System.)
+| zero-extended), carry clear when good.
 cksum:
         moveq   #0,%d2
         moveq   #0,%d3
-1:      move.w  (%a0)+,%d2
-        add.w   %d2,%d3
+1:      tst.w   %d1
+        bne.s   3f
+        move.w  (%a0)+,%d2
+        bra.s   4f
+3:      movep.w 0(%a0),%d2
+        addq.l  #4,%a0
+4:      add.w   %d2,%d3
         rol.w   #1,%d3
         dbra    %d0,1b
         tst.w   %d3                     | clears the carry
-        beq.s   2f
-        ori     #1,%ccr
-2:      rts
+        bne.s   5f
+        rts
+5:      ori     #1,%ccr                 | a bad sum: carry set
+        rts
 
 | $FE00C0 rewrite parameter memory: the 64 bytes at $FCC181 (odd
 | addresses) get the last word that makes their sum come out at 0.
