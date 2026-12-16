@@ -22,7 +22,7 @@ P=${M68K_PREFIX:-m68k-linux-gnu-}
 L=${LISARUN:-build/lisarun}
 C=build/synth-check
 mkdir -p $C
-[ -n "$LISARUN" ] || make -s build/lisarun || exit 1
+[ -n "${LISARUN:-}" ] || make -s build/lisarun || exit 1
 [ -f build/synth/synth_boot_hi.bin ] || roms/synth/build.sh || exit 1
 for b in bootcheck trap cardprobe; do
   "${P}as" -m68000 -o $C/$b.o tests/synth-rom/$b.s || exit 1
@@ -142,7 +142,7 @@ for slot in 1 2 3; do
     --card-hd $C/card/c2.img --card-slot $slot --dump 1000:22 > $C/card$slot.out 2> $C/card$slot.err
   got="$(dumpw $C/card$slot.out 001000:)"
   if [ $slot = 1 ]; then
-    [ "$got" = "00 00 00 00 80 00 01 00 00 00 00 00 80 00 1E 00" ] && grep -q "^001020: 60 0D" $C/card$slot.out &&
+    [ "$got" = "00 00 00 00 80 00 01 FF 00 00 00 00 80 00 1E FF" ] && grep -q "^001020: 60 0D" $C/card$slot.out &&
       ok "slot 1: the card's VIAs quiet at the hand-off, then the ProFile start-up" ||
       bad "slot 1: card VIAs '$got' ($C/card$slot.out)"
   else

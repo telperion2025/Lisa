@@ -209,7 +209,7 @@ uses SysUtils, Classes, DateUtils, Math, ArgParse, imagewriter, debugcon, m68k, 
 var
   M: TLisaMachine;
   steps, done: QWord;
-  ioRomFile, ioRomMsg, cardRom, disk, disk2, romDir, screenFile, saveStateFile, loadStateFile, inputFile, hdFile, clockArg, bootRom, romLo, romHi, soundFile, speed: string;
+  ioRomFile, ioRomMsg, cardRom, romSet, disk, disk2, romDir, screenFile, saveStateFile, loadStateFile, inputFile, hdFile, clockArg, bootRom, romLo, romHi, soundFile, speed: string;
   lisa1, diskGiven, doubleSided, widget: Boolean;
   model: string;
   hdLog, fixedClock, debugMode: Boolean;
@@ -573,6 +573,11 @@ begin
     Flag('--debug', 'step, run and stop the Lisa from a command line on standard input (debugcon.pas)');
     Opt('--rom-dir', 'DIR', 'where the ROM images are (default images/roms/lisa)');
     Opt('--synth-rom-dir', 'DIR', 'where the replacement ROM S is (default build/synth)');
+    with P.AddArgument('--rom-set') do
+    begin
+      Metavar := 'SET'; Choices := Strings(['apple', 'synthetic']);
+      HelpText := 'apple (the default): Apple''s ROMs from --rom-dir; synthetic: no Apple ROM file at all, the replacement boot ROM S (unless --boot-rom), its card ROM and the built-in floppy controller tables';
+    end;
     Flag('--no-forcing', 'leave out the boot forcing');
     Flag('--no-fdc', 'leave out the floppy controller (as the Python reference does)');
     Opt('--steps', 'N', 'steps to run (default 8000000; no limit with --window)', atInteger);
@@ -747,6 +752,9 @@ begin
       if Args.GetBoolean('boot_hd') then BootFromHardDisk := True;
       if Args.IsSet('rom_dir') then romDir := Args.GetString('rom_dir');
       if Args.IsSet('synth_rom_dir') then SynthRomDir := Args.GetString('synth_rom_dir');
+      romSet := 'apple';
+      if Args.IsSet('rom_set') then romSet := Args.GetString('rom_set');
+      if (romSet = 'synthetic') and (Cfg['boot-rom'] = 'model') then bootRom := 'S';
       if Args.GetBoolean('no_forcing') then forcing := False;
       if Args.GetBoolean('no_fdc') then M.Bus.IO.FdcEnabled := False;
       if Args.IsSet('steps') then
@@ -971,7 +979,8 @@ begin
   else if model = '2/5' then ioRomFile := 'lisa2_5_disk_rom_290B.bin'
   else ioRomFile := 'lisa2_10_disk_rom_281D.bin';
   ioRomFile := IncludeTrailingPathDelimiter(romDir) + ioRomFile;
-  if FileExists(ioRomFile) then
+  { --rom-set synthetic: no I/O ROM file; the built-in tables stand in }
+  if (romSet <> 'synthetic') and FileExists(ioRomFile) then
   begin
     if M.Bus.IO.Fdc.LoadIoRom(ReadFileBytes(ioRomFile), ioRomMsg) then M.Bus.IO.Fdc.Reset
     else WriteLn(StdErr, 'lisarun: I/O ROM ', ioRomFile, ': ', ioRomMsg, '; using the built-in tables');

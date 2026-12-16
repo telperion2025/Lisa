@@ -1,6 +1,7 @@
 """lisarun --boot-rom S loads the replacement boot ROM (docs/synthetic-roms.md
 section 7) from build/synth, or --synth-rom-dir: synth_boot_hi/lo.bin, and
-synth_xl_boot_hi/lo.bin with the Mac XL's screen on --model macxl. The ROM
+synth_xl_boot_hi/lo.bin with the Mac XL's screen on --model macxl; and
+--rom-set synthetic, which needs no Apple ROM file. The ROM
 here is a stand-in made by the test: its reset vector points at a loop.
 
 Copyright (c) 2026 telperion2025. MIT licence (see LICENSE)."""
@@ -15,7 +16,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from lisa_emu import Asm68k  # noqa: E402
 
-LISARUN = os.path.join(ROOT, 'build', 'lisarun')
+LISARUN = os.environ.get('LISARUN', os.path.join(ROOT, 'build', 'lisarun'))
 
 
 def stand_in(entry: int = 0xFE0040) -> bytes:
@@ -83,6 +84,17 @@ class TestSynthRomOption(unittest.TestCase):
             write_pair(d, 'synth_boot', bytes(img))
             r = run('--boot-rom', 'S', '--synth-rom-dir', d)
             self.assertIn('boot ROM S fails its checksum', r.stderr)
+
+    def test_rom_set_synthetic_needs_no_rom_dir(self):
+        """--rom-set synthetic: boot ROM S with no file from --rom-dir."""
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as empty:
+            write_pair(d, 'synth_boot', stand_in(0xFE0040))
+            r = run('--model', '2/5', '--rom-set', 'synthetic', '--synth-rom-dir', d,
+                    '--rom-dir', empty)
+            self.assertEqual(r.returncode, 0, r.stderr[-1000:])
+            pc = int(re.search(r'PC=([0-9A-F]+)', r.stderr + r.stdout).group(1), 16)
+            self.assertIn(pc, range(0xFE0040, 0xFE0044))
+            self.assertNotIn('I/O ROM', r.stderr)
 
 
 if __name__ == '__main__':

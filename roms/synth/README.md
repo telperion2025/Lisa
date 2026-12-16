@@ -9,10 +9,13 @@ implements is [docs/synthetic-roms-spec.md](../../docs/synthetic-roms-spec.md).
     make carthage-tools      # once: the m68k cross assembler and Free Pascal
     make synth-rom           # build/synth/synth_boot_{hi,lo}.bin and the rest
     build/lisarun --boot-rom S ...
+    build/lisarun --rom-set synthetic ...   # S, its card ROM, no Apple ROM file at all
     make synth-rom-check     # its own checks (scripts/synth-rom-check.sh)
 
 `scripts/with-boot-rom.sh S CMD...` runs any other script (check-models,
-Carthage, Xenix, MacWorks) with `--boot-rom S` added to each lisarun run.
+Carthage, Xenix, MacWorks) with `--boot-rom S` added to each lisarun run
+(`--macxl` becomes `--model macxl`); `scripts/with-boot-rom.sh synthetic
+CMD...` adds `--rom-set synthetic` instead.
 
 ## What it is, honestly
 
@@ -88,9 +91,19 @@ All with `--boot-rom S` (2026-12-16):
 
 `python3 scripts/rom-similarity.py build/synth/synth_boot.bin --map
 build/synth/synth_boot.map.json` against every Apple ROM in
-`images/roms/lisa/`:
+`images/roms/lisa/` (B, C, D, F, H, 3A, the card ROM, the I/O, video and
+disk controller ROMs), on the build of 2026-12-16:
 
-SIMILARITY_NUMBERS
+| | `synth_boot` | `synth_xl_boot` | `synth_card` |
+|---|---|---|---|
+| longest shared byte run outside the exceptions (fails at 16) | 12 bytes, at $00D8: MMU set-up writes whose addresses and values the hardware fixes | 12 bytes, the same | 9 bytes |
+| shared 8-instruction sequences outside the exceptions (fails at 1) | none | none | none |
+| for scale: shared 4- and 6-instruction sequences | 40 and 18 | 40 and 18 | 0 and 0 |
+| shared strings, 12+ characters | none | none | none |
+| closest font glyph (fails at 2 pixels) | 4 pixels ('=') | 4 pixels | no font |
+| result | pass | pass | pass |
+
+`scripts/synth-rom-check.sh` runs the check on all three.
 
 The exceptions in the map are the 68000 vector table and jump table
 ($0-$C7, their layout is fixed by the interface) and the version and
