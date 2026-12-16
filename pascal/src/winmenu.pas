@@ -1003,15 +1003,8 @@ begin
     s := Cfg['boot-rom'];
     if s = 'model' then
       if Cfg['model'] = 'macxl' then s := '3A' else s := 'H';
-    if s = '3A' then
-      FRomCrc := FileCrc(IncludeTrailingPathDelimiter(RomDir) + 'macxl_boot_hi_A.bin') + ' ' +
-                 FileCrc(IncludeTrailingPathDelimiter(RomDir) + 'macxl_boot_lo_A.bin')
-    else if s[1] in ['B', 'C'] then
-      FRomCrc := FileCrc(IncludeTrailingPathDelimiter(RomDir) + 'lisa1_boot_hi_' + s + '.bin') + ' ' +
-                 FileCrc(IncludeTrailingPathDelimiter(RomDir) + 'lisa1_boot_lo_' + s + '.bin')
-    else
-      FRomCrc := FileCrc(IncludeTrailingPathDelimiter(RomDir) + 'lisa2_boot_hi_' + s + '.bin') + ' ' +
-                 FileCrc(IncludeTrailingPathDelimiter(RomDir) + 'lisa2_boot_lo_' + s + '.bin');
+    FRomCrc := FileCrc(BootRomFile(RomDir, s, Cfg['model'], True)) + ' ' +
+               FileCrc(BootRomFile(RomDir, s, Cfg['model'], False));
     FRomCrc := s + ' hi/lo ' + FRomCrc;
     { the I/O board's floppy controller ROM: lisarun models the controller
       in code, so this is the file's, for comparison with a real board }

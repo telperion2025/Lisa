@@ -242,7 +242,11 @@ Pascal where the logic is, and it fits.
 
 - **A ROM revision for it.** `--boot-rom S` (and `--rom-set synthetic`
   choosing S, no I/O ROM file and a synthetic card ROM). The settings
-  window's Boot ROM list gains it.
+  window's Boot ROM list gains it. **`--boot-rom S` done (2026-12-16):**
+  it loads `synth_boot_hi.bin`/`synth_boot_lo.bin` from `build/synth`
+  (`--synth-rom-dir`), or `synth_xl_boot_*` with the Mac XL screen on
+  `--model macxl`; `tests/test_synth_rom_option.py` checks it with a
+  stand-in image.
 - **Boot forcing without ROM H's addresses.** Today lisarun's default
   start-up uses PC hooks at ROM H addresses ($FE0AE2, $FE2DC6, $FE1754,
   `bringup.pas`) and turns forcing off for any other ROM. The replacement

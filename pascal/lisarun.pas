@@ -3,7 +3,7 @@
 
     lisarun [--model lisa1|2/5|2/10|macxl] [--ram SIZE] [--lisa1] [--macxl] [--double-sided] [--pram FILE] [--boot-rom REV] [--io-rom REV] [--disk PATH]
             [--disk2 PATH] [--steps N] [--trace] [--trace-from N] [--profile]
-            [--dump ADDR:LEN] [--watch ADDR:LEN] [--mmu] [--rom-dir DIR]
+            [--dump ADDR:LEN] [--watch ADDR:LEN] [--mmu] [--rom-dir DIR] [--synth-rom-dir DIR]
             [--no-forcing] [--no-fdc] [--fdc-log] [--cops-log] [--exceptions]
             [--screen FILE.pbm] [--input FILE] [--hd FILE] [--hd-log]
             [--boot-hd] [--fixed-clock] [--clock YYYY-MM-DD[THH:MM]] [--serial N]
@@ -158,6 +158,12 @@
   boot forcing starts up from drive 1 if it has a disk, else drive 2. The
   boot ROM stays H unless --boot-rom names another revision (B, C, D, F,
   H: the lisa1_boot_* or lisa2_boot_* pair in the ROM directory).
+
+  --boot-rom S is the replacement boot ROM (docs/synthetic-roms.md):
+  synth_boot_hi.bin and synth_boot_lo.bin from roms/synth's build in
+  build/synth (--synth-rom-dir), or synth_xl_boot_* with the Mac XL's screen
+  on --model macxl. lisarun's boot forcing hooks are ROM H's, so S starts up
+  from what its parameter memory and keys choose.
   --io-rom F gives the Lisa 1 controller 341-0138-F's id ($52) rather than
   D/E's ($40).
 
@@ -261,14 +267,15 @@ procedure StartAgain(const SettingsPath, RomDir: string; const Install: string =
 var args: array of AnsiString;
 begin
   args := nil;
-  SetLength(args, 5);
+  SetLength(args, 7);
   args[0] := '--window'; args[1] := '--settings'; args[2] := SettingsPath;
   args[3] := '--rom-dir'; args[4] := RomDir;
+  args[5] := '--synth-rom-dir'; args[6] := SynthRomDir;
   if Install <> '' then
   begin
-    SetLength(args, 9);
-    args[5] := '--install'; args[6] := Install;
-    args[7] := '--install-disks'; args[8] := InstallDir;
+    SetLength(args, 11);
+    args[7] := '--install'; args[8] := Install;
+    args[9] := '--install-disks'; args[10] := InstallDir;
   end;
   StartWith(args);
 end;
@@ -529,7 +536,7 @@ begin
     end;
     with roms.AddArgument('--boot-rom') do
     begin
-      Metavar := 'REV'; HelpText := 'boot ROM revision: B, C, D, F, H (default) or 3A';
+      Metavar := 'REV'; HelpText := 'boot ROM revision: B, C, D, F, H (default), 3A, or S (the replacement ROM built into build/synth)';
     end;
     Opt('--io-rom', 'REV', 'Lisa 1 I/O ROM: F gives 341-0138-F''s id, others D/E''s');
     Flag('--print-settings', 'print the settings the run would use (file and flags) and stop');
@@ -561,6 +568,7 @@ begin
     Flag('--boot-hd', 'start up from the hard disk, not the floppy');
     Flag('--debug', 'step, run and stop the Lisa from a command line on standard input (debugcon.pas)');
     Opt('--rom-dir', 'DIR', 'where the ROM images are (default images/roms/lisa)');
+    Opt('--synth-rom-dir', 'DIR', 'where the replacement ROM S is (default build/synth)');
     Flag('--no-forcing', 'leave out the boot forcing');
     Flag('--no-fdc', 'leave out the floppy controller (as the Python reference does)');
     Opt('--steps', 'N', 'steps to run (default 8000000; no limit with --window)', atInteger);
@@ -734,6 +742,7 @@ begin
       cardPort := Cfg['card-port'];
       if Args.GetBoolean('boot_hd') then BootFromHardDisk := True;
       if Args.IsSet('rom_dir') then romDir := Args.GetString('rom_dir');
+      if Args.IsSet('synth_rom_dir') then SynthRomDir := Args.GetString('synth_rom_dir');
       if Args.GetBoolean('no_forcing') then forcing := False;
       if Args.GetBoolean('no_fdc') then M.Bus.IO.FdcEnabled := False;
       if Args.IsSet('steps') then
@@ -864,7 +873,9 @@ begin
   begin
     bootRom := '3A';
     M.Bus.IO.UseMacXLScreen;
-  end;
+  end
+  else if (bootRom = 'S') and (model = 'macxl') then
+    M.Bus.IO.UseMacXLScreen;   { the replacement's Mac XL build }
   if useWindow then
   begin
     win := TLisaWindow.Create;
@@ -896,21 +907,10 @@ begin
     WriteLn(StdErr, 'boot ROM ', bootRom, ': no boot forcing (its hooks are for ROM H)');
     forcing := False;
   end;
-  if bootRom = '3A' then
-  begin
-    romLo := 'macxl_boot_lo_A.bin'; romHi := 'macxl_boot_hi_A.bin';
-  end
-  else if bootRom[1] in ['B', 'C'] then
-  begin
-    romLo := 'lisa1_boot_lo_' + bootRom + '.bin'; romHi := 'lisa1_boot_hi_' + bootRom + '.bin';
-  end
-  else
-  begin
-    romLo := 'lisa2_boot_lo_' + bootRom + '.bin'; romHi := 'lisa2_boot_hi_' + bootRom + '.bin';
-  end;
+  romLo := BootRomFile(romDir, bootRom, model, False);
+  romHi := BootRomFile(romDir, bootRom, model, True);
   try
-    M.LoadRomPair(IncludeTrailingPathDelimiter(romDir) + romLo,
-                  IncludeTrailingPathDelimiter(romDir) + romHi);
+    M.LoadRomPair(romLo, romHi);
   except
     on E: Exception do
     begin
@@ -921,8 +921,12 @@ begin
   { The ROM's own checksum (ROMTST): a bad dump stops in its self-test
     loop, as the real ROM would, so it is only reported. }
   if not M.RomChecksumOk then
-    WriteLn(StdErr, Format('lisarun: boot ROM %s fails its own checksum ($%.4x, not 0): the ROM will stop in its self-test',
-      [bootRom, M.RomChecksum]));
+    if bootRom = 'S' then
+      WriteLn(StdErr, Format('lisarun: boot ROM S fails its checksum ($%.4x, not 0): roms/synth''s build sets the word at $FE3FFE',
+        [M.RomChecksum]))
+    else
+      WriteLn(StdErr, Format('lisarun: boot ROM %s fails its own checksum ($%.4x, not 0): the ROM will stop in its self-test',
+        [bootRom, M.RomChecksum]));
   if lisa1 then
   begin
     { the default disk is a Lisa 2 (Sony) disk: a Lisa 1 has none }
