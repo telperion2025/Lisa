@@ -241,7 +241,7 @@ wrote it [O]. Names from the OS equates where there is one [C].
 | $2A4-$2A7 | `prom_byte0` | 0 | Lisa OS, MacWorks, Carthage | must |
 | $2A8-$2AB | `prom_realsize` | $00100000 / $00080000 | Lisa OS loaders, MacWorks XL and Plus | must |
 | $2AF | | $03 on the 2/10 and Mac XL, $01 on the 2/5 | MacWorks XL and MacWorks Plus boot code | must: check-models.sh reads it as the system type (0 Lisa 1, 1 Lisa 2/5, 3 Lisa 2/10 and Mac XL) |
-| $1B3 | `prom_bootdev` | 0, 1 or 2 | Lisa OS, MacWorks, Xenix | must [TBD: the exact rule; the Xenix worklog says it follows parameter memory's start-up device, 2 for the ProFile] |
+| $1B3 | `prom_bootdev` | 0, 1 or 2 | Lisa OS, MacWorks, Xenix | must: the start-up device code, below |
 | $1B2 | | $BF | Lisa OS | free (T6) |
 | $1FC-$1FD | | 0 | Lisa OS | free (T6) |
 | $200-$203 | | $00CCA403, $00CCA0C5 or 0 | Lisa OS (Office, Workshop) | free (T6) |
@@ -254,6 +254,31 @@ wrote it [O]. Names from the OS equates where there is one [C].
 | $428-$42F | | $00FE221A, $00000001 | card code (its return address on the stack) | ours (section 8) |
 | $40E-$4DF, $542-$555 | | mostly $FF | the Office System's Environments window | not changed in T6 (section 9) |
 | $006, $008-$00F, $06C, $074-$077, $07C-$07F, $098-$09B | exception vectors (section 7.3) | ROM addresses | MacWorks, Xenix, the Office System, the boot blocks | must point at working ROM handlers |
+
+**The start-up device and $1B3** [O, 2026-12-16]. On ROM H the start-up
+device comes from the high nibble of parameter memory's byte 4 (the
+floppy controller's RAM at $C4, address $FCC189), when parameter memory's
+checksum is good; with a bad checksum (run down, all $FF) the ROM uses 2.
+$1B3 gets the same code. Found by changing that byte alone in a valid
+parameter memory and starting a Lisa 2/5 with a ProFile and the Office
+floppy (`--no-forcing`):
+
+| High nibble | Started from | $1B3 | A1 at the hand-off |
+|---|---|---|---|
+| 0 | the hard disk (on the 2/5 the ProFile; on the 2/10 the Widget) | 0 | $1FFEC |
+| 1 | the floppy (Sony) | 1 | $1FFF4 |
+| 2 | the ProFile on the parallel port | 2 | $1FFEC |
+| 3, 4, 5, 6, A, E (slot devices; none attached) | no hand-off | | |
+
+The low nibble made no difference ($20-$2F all gave 2). With no hard
+disk, codes 0 and 2 do not fall back to the floppy: there is no hand-off.
+lisarun with no `--pram` starts with parameter memory all zero, a good
+checksum and code 0, which is why most golden files have $1B3 = 0; the
+Xenix and run-down files (`H-2_5-pram-xenix`, `H-2_5-pram-run-down`)
+have 2. The Xenix driver reads the hard disk through the ROM only when
+$1B3 is 2 (worklog 2026-12-11), so the replacement must set $1B3 to the
+code exactly. What the ROM shows when the device is missing is the start-up
+menu's business (stage 3).
 
 ## 7. The hand-off to $20000
 
@@ -292,6 +317,9 @@ the video latch and the floppy controller's shared RAM.
 | `3A-macxl-widget.snap` | Macintosh XL, ROM 3A, the Widget |
 | `H-2_5-card-call.snap`, `H-2_5-card-then-profile.snap` | the card call, then the ProFile start-up |
 | `H-lisa1-profile.snap`, `H-lisa1-twiggy.snap` | Lisa 1, ProFile and Twiggy |
+| `H-2_5-profile-1_5M.snap`, `H-2_5-profile-2M.snap` | Lisa 2/5, ProFile, 1.5 MB and 2 MB (added 2026-12-16) |
+| `H-2_10-widget-512K.snap` | Lisa 2/10, the Widget, 512K |
+| `H-2_5-pram-run-down.snap`, `H-2_5-pram-xenix.snap` | Lisa 2/5, ProFile, parameter memory run down (bad checksum) and as Xenix leaves it: $1B3 = 2 |
 
 Each starts with the lisarun command line that made it. Byte $28 of the
 controller's shared RAM changes from run to run and the parameter memory
