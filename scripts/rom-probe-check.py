@@ -54,16 +54,21 @@ def calls() -> list:
     for d1, name in ((0x80000000, "drive $80 sector 0 track 0"), (0x80001E00, "sector 30"),
                      (0x8000005A, "track 90"), (0, "drive 0")):
         out.append((f"$94 {name}", "fd", dict(fd, D1=d1, D7=d1), SP_CALL, None))
-    for p in PATS:
-        out.append(("$BC " + " ".join(f"{w:04X}" for w in p), "ck",
-                    {"D0": 0xD0D00003, "A0": 0x2000}, SP_LOOP, list(p)))
-    out.append(("$BC one word 1234", "ck", {"D0": 0xD0D00000, "A0": 0x2000}, SP_CALL, [0x1234]))
-    out.append(("$BC 1234 5678 from odd $2001", "ck", {"D0": 1, "A0": 0x2001}, SP_CALL,
-                [0x1234, 0x5678]))
+    for d1, how in ((0, "next to each other"), (1, "a byte apart")):
+        for p in PATS:
+            out.append(("$BC " + " ".join(f"{w:04X}" for w in p) + ", " + how, "ck",
+                        {"D0": 0xD0D00003, "D1": d1, "A0": 0x2000}, SP_LOOP, list(p)))
+    out.append(("$BC one word 1234, a byte apart", "ck",
+                {"D0": 0xD0D00000, "D1": 1, "A0": 0x2000}, SP_CALL, [0x1234]))
+    out.append(("$BC 1234 5678 a byte apart from odd $2001", "ck",
+                {"D0": 1, "D1": 1, "A0": 0x2001}, SP_CALL, [0x1234, 0x5678]))
     _, data = block10()
-    words = [data[i] << 8 | data[i + 2] for i in range(0, 512, 4)]
-    out.append(("$BC 128 words (block 10, every other byte)", "ck",
-                {"D0": 0xD0007F, "A0": BUF}, SP_CALL, words))
+    out.append(("$BC 256 words (block 10), D1 = $D1D10000", "ck",
+                {"D0": 0xD000FF, "D1": 0xD1D10000, "A0": BUF}, SP_CALL,
+                [int.from_bytes(data[i:i + 2], "big") for i in range(0, 512, 2)]))
+    out.append(("$BC 128 words (block 10, a byte apart)", "ck",
+                {"D0": 0xD0007F, "A0": BUF}, SP_CALL,
+                [data[i] << 8 | data[i + 2] for i in range(0, 512, 4)]))
     out.append(('$88 "PROBE 1" row $12 col $16', "msg", {"D5": 0x12, "D6": 0x16}, SP_CALL,
                 (b"PROBE 1", 0x12, 0x16)))
     out.append(('$88 "...." row $1A col $1D', "msg", {"D5": 0x1A, "D6": 0x1D}, SP_CALL,
@@ -133,11 +138,12 @@ def check(mem: bytes, out=sys.stdout) -> bool:
             must(carry == (s != 0), f"carry {carry} (sum ${s:04X}: {'bad' if s else 'good'})")
             must(set(changed) <= {"D0", "D2", "D3", "A0"},
                  "D1, D4-D7, A1-A6 unchanged" + (f" (changed: {', '.join(changed)})" if changed else ""))
-            if (v["D3"] & 0xFFFF) == s and (v["D2"] & 0xFFFF) == words[-1]:
-                lines.append(f"ok   D3.w = sum ${s:04X}, D2.w = last word ${words[-1]:04X}")
+            if v["D3"] == s and v["D2"] == words[-1]:
+                lines.append(f"ok   D3 = sum ${s:04X}, D2 = last word ${words[-1]:04X} (high words 0)")
             else:
-                note(f"D3 ${v['D3']:08X}, D2 ${v['D2']:08X} (H: D3.w the sum ${s:04X}, D2.w the last word)")
-            a0_end = inp["A0"] + 4 * len(words)
+                note(f"D3 ${v['D3']:08X}, D2 ${v['D2']:08X} (H: D3 the sum ${s:04X}, D2 the last word, high words 0)")
+            step = 4 if start["D1"] & 0xFFFF else 2
+            a0_end = inp["A0"] + step * len(words)
             if v["A0"] == a0_end and v["D0"] & 0xFFFF == 0xFFFF:
                 lines.append("ok   A0 past the block, D0.w = $FFFF")
             else:

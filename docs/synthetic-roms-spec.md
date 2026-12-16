@@ -149,29 +149,35 @@ was (SP + 4 after the return address) [O].
 **$FE00BC, verify a checksum** [O]
 
 - In: A0 the first byte; D0 low word the number of words minus one ($1F
-  for 32 words, as for parameter memory); D0's high word and D1's are the
-  caller's.
-- **The words are a byte apart** (S3 probe, 2026-12-16): each word's high
-  byte is at A0 and its low byte at A0+2, and the next word starts at A0+4,
-  the way parameter memory sits on the odd bytes of the floppy
-  controller's RAM ($FCC181, $FCC183, ...). The bytes in between are not
-  read. A0 may be odd (parameter memory) or even.
-- Out: A0 just past the last word (first byte + 4 x the number of words);
-  D0 low word $FFFF, its high word unchanged; D3's low word the sum, D2's
-  low word the last word read; carry **clear when the sum is good, set
-  when it is bad** (25 of 126 calls in the census were bad: blank
-  parameter memory and blocks the OS was testing). Every other register
-  unchanged.
+  for 32 words, as for parameter memory; its high word is the caller's);
+  **D1's low word chooses the layout** (S3 probe, 2026-12-16):
+  - **0: the words are next to each other**, as in any block in RAM. The
+    Office System calls it so (D0.w $1F, A0 in its own memory; seen by the
+    ROM implementation thread, whose first sum of the other layout made
+    the Office System stop with error 10738).
+  - **not 0: the words are a byte apart**: each word's high byte at A0,
+    its low byte at A0+2, the next word at A0+4, the way parameter memory
+    sits on the odd bytes of the floppy controller's RAM ($FCC181,
+    $FCC183, ...). The bytes in between are not read; A0 may be odd.
+
+  D1's high word does not matter.
+- Out: A0 just past the last word (first byte + 2 or 4 x the number of
+  words); D0 low word $FFFF, its high word unchanged; **D3 the sum and D2
+  the last word read, both with the high word 0**; carry **clear when the
+  sum is good, set when it is bad** (25 of 126 calls in the census were
+  bad: blank parameter memory and blocks the OS was testing). Every other
+  register unchanged.
 - The sum: start at 0; for each word, add it to the sum (16 bits, the
   carry dropped) and rotate the sum left one bit. The block is good when
   the sum ends at 0. For example $1234 $5678 $9ABC $DEF0 gives $FFD3 (bad),
   and four zero words give 0 (good). The OS writes parameter memory so
   that it sums to 0, so the replacement must use exactly this sum.
-- T4 (stage 0b) found the sum but wrote the four test words next to each
-  other, so the ROM read two of them and two bytes that happened to be
-  $FF; the eight results still fitted the sum, which hid the layout. The
-  S3 probe writes the words a byte apart (MOVEP), with $5A in the bytes
-  between, and from an odd address too.
+- History: T4 (stage 0b) found the sum with D1 = 0 and the words next to
+  each other. The first S3 probe set every unused register to a value of
+  its own, so D1 was not 0 and the ROM read the words a byte apart; that
+  was written here as the only layout for an hour, until the Office System
+  on the replacement showed otherwise. The probe now runs both layouts
+  (D1 = 0 and D1 = 1, and D1 = $D1D10000 to show the high word is ignored).
 
 **Register use, all entries** (S3 probe, 2026-12-16: every register set to
 a value of its own before each call). $90 changes only D0 and A0 on a good
@@ -371,7 +377,7 @@ card; `xenix.sh check`; `check-environments.sh`).
 | T1 $FE0090 errors | Not settled: lisarun's ProFile model answers blocks past the end, so the ROM returned no error (section 3). No software seen depends on the codes. |
 | T2 $FE0094 numbering and errors | D1 = drive, side, sector, track bytes; errors are carry set and D0 the code ($27 seen) (section 3) |
 | T3 $FE0088 format | a zero-terminated string; D5 row, D6 column (section 3) |
-| T4 $FE00BC sum | add each word, rotate left one bit; good at 0. The words are a byte apart: found by the S3 probe on 2026-12-16 (section 3) |
+| T4 $FE00BC sum | add each word, rotate left one bit; good at 0. D1's low word chooses words next to each other (0) or a byte apart: found by the S3 probe on 2026-12-16 (section 3) |
 | T5 version low byte | free: all checks passed with $0280 and $0380 |
 | T6 unexplained low memory | free: all checks passed with $1B2 = 0, $1FC = $FFFF, $200-$203 = 0, $2B0-$2B5 = 0, $480-$483 = 0 and $4AE-$4AF = 0 at the hand-off (section 6). The Environments window's block ($40E-$4DF, $542-$555) was not changed: it is only read when that window runs, and is left for the implementation to fill as the ROM's own variables need |
 | T7 hand-off registers | free: all checks passed with D2-D5 and A3-A6 cleared (section 7.1) |
