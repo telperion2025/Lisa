@@ -162,7 +162,8 @@
   --boot-rom S is the replacement boot ROM (docs/synthetic-roms.md):
   synth_boot_hi.bin and synth_boot_lo.bin from roms/synth's build in
   build/synth (--synth-rom-dir), or synth_xl_boot_* with the Mac XL's screen
-  on --model macxl. lisarun's boot forcing hooks are ROM H's, so S starts up
+  on --model macxl. --boot-rom SXL is that Mac XL build on any model, as
+  3A is (--macxl). lisarun's boot forcing hooks are ROM H's, so S starts up
   from what its parameter memory and keys choose.
   --io-rom F gives the Lisa 1 controller 341-0138-F's id ($52) rather than
   D/E's ($40).
@@ -536,7 +537,7 @@ begin
     end;
     with roms.AddArgument('--boot-rom') do
     begin
-      Metavar := 'REV'; HelpText := 'boot ROM revision: B, C, D, F, H (default), 3A, or S (the replacement ROM built into build/synth)';
+      Metavar := 'REV'; HelpText := 'boot ROM revision: B, C, D, F, H (default), 3A, S (the replacement ROM built into build/synth) or SXL (its Mac XL build, like 3A)';
     end;
     Opt('--io-rom', 'REV', 'Lisa 1 I/O ROM: F gives 341-0138-F''s id, others D/E''s');
     Flag('--print-settings', 'print the settings the run would use (file and flags) and stop');
@@ -874,7 +875,7 @@ begin
     bootRom := '3A';
     M.Bus.IO.UseMacXLScreen;
   end
-  else if (bootRom = 'S') and (model = 'macxl') then
+  else if (bootRom = 'SXL') or ((bootRom = 'S') and (model = 'macxl')) then
     M.Bus.IO.UseMacXLScreen;   { the replacement's Mac XL build }
   if useWindow then
   begin
@@ -921,9 +922,9 @@ begin
   { The ROM's own checksum (ROMTST): a bad dump stops in its self-test
     loop, as the real ROM would, so it is only reported. }
   if not M.RomChecksumOk then
-    if bootRom = 'S' then
-      WriteLn(StdErr, Format('lisarun: boot ROM S fails its checksum ($%.4x, not 0): roms/synth''s build sets the word at $FE3FFE',
-        [M.RomChecksum]))
+    if (bootRom = 'S') or (bootRom = 'SXL') then
+      WriteLn(StdErr, Format('lisarun: boot ROM %s fails its checksum ($%.4x, not 0): roms/synth''s build sets the word at $FE3FFE',
+        [bootRom, M.RomChecksum]))
     else
       WriteLn(StdErr, Format('lisarun: boot ROM %s fails its own checksum ($%.4x, not 0): the ROM will stop in its self-test',
         [bootRom, M.RomChecksum]));

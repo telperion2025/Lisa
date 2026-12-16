@@ -48,7 +48,7 @@ const
     (Key: 'ram'; Title: 'Memory'; Default: '1M';
      Choices: '512K|1M|1.5M|2M'; Kind: skChoice; Restart: True),
     (Key: 'boot-rom'; Title: 'Boot ROM'; Default: 'model';
-     Choices: 'model|B|C|D|F|H|3A|S'; Kind: skChoice; Restart: True),
+     Choices: 'model|B|C|D|F|H|3A|S|SXL'; Kind: skChoice; Restart: True),
     (Key: 'io-rom'; Title: 'I/O ROM'; Default: 'model';
      Choices: 'model|D|E|F'; Kind: skChoice; Restart: True),
     (Key: 'floppy'; Title: 'Floppy drive'; Default: '400K';
@@ -137,7 +137,8 @@ function KeyboardIdFor(const Value: string): Byte;
 { The file of a boot ROM chip (Hi: the even bytes, 341-0175; else the odd
   bytes, 341-0176) for revision Rev on Model. Apple's are in RomDir; the
   replacement ROM S (docs/synthetic-roms.md) is built into SynthRomDir,
-  with its own build for the Macintosh XL. }
+  with its own build for the Macintosh XL: S takes it on Model macxl,
+  SXL on any model (as 3A is the Screen Kit's ROM on any Lisa 2). }
 function BootRomFile(const RomDir, Rev, Model: string; Hi: Boolean): string;
 
 var
@@ -160,9 +161,9 @@ function BootRomFile(const RomDir, Rev, Model: string; Hi: Boolean): string;
 var half, name: string;
 begin
   if Hi then half := 'hi' else half := 'lo';
-  if Rev = 'S' then
+  if (Rev = 'S') or (Rev = 'SXL') then
   begin
-    if Model = 'macxl' then name := 'synth_xl_boot_' + half + '.bin'
+    if (Rev = 'SXL') or (Model = 'macxl') then name := 'synth_xl_boot_' + half + '.bin'
     else name := 'synth_boot_' + half + '.bin';
     Exit(IncludeTrailingPathDelimiter(SynthRomDir) + name);
   end;
