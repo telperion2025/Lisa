@@ -43,7 +43,7 @@ chmod +x build/lisarun
 touch build/lisarun        # newer than the sources: the scripts' make leaves it
 fail=0
 for s in "${SCRIPTS[@]}"; do
-  tag=$(echo "$s" | sed 's/^env WIDGET=1 /widget-/; s#scripts/##; s/\.sh//; s/make //; s/ /-/g')
+  tag=$(echo "$s" | sed 's/^env WIDGET=1 /widget-/; s#scripts/##; s/\.sh//; s/make //; s/[ /]/-/g')
   echo "== $s"
   if CENSUS_TAG=$tag bash -c "$s" > "build/romtrace-$tag.out" 2>&1; then echo "ok"; else echo "FAILED (build/romtrace-$tag.out)"; fail=1; fi
 done

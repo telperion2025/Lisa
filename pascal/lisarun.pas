@@ -589,6 +589,9 @@ begin
     Flag('--trace', 'write one line per step (the lockstep format)');
     Opt('--trace-from', 'N', 'trace from step N on', atInteger);
     Flag('--profile', 'print the busiest PCs and the exceptions taken');
+    Opt('--handoff-poke', 'ADDR=HEX,...', 'with --rom-trace: write these bytes into low memory at each hand-off to a boot block');
+    Flag('--handoff-clear-regs', 'with --rom-trace: set D2-D5 and A3-A6 to 0 at each hand-off to a boot block');
+    Opt('--version-read', 'HEX', 'code outside the boot ROM reads this word at $FE3FFC instead of the ROM''s');
     Opt('--rom-trace', 'FILE', 'write each call into the boot ROM, each return and each ROM read from outside it to FILE, and the state at each hand-off to $20000 to FILE.snapN');
     with P.AddArgument('--dump') do
     begin
@@ -766,6 +769,17 @@ begin
       end;
       if Args.GetBoolean('profile') then begin M.Profile := True; SetLength(M.PCCount, $1000000); end;
       if Args.IsSet('rom_trace') then M.StartRomTrace(Args.GetString('rom_trace'));
+      if Args.IsSet('handoff_poke') then
+        if not Args.IsSet('rom_trace') or not M.AddHandoffPokes(Args.GetString('handoff_poke')) then
+          Fail('--handoff-poke: want --rom-trace and ADDR=HEX[,ADDR=HEX...]');
+      if Args.GetBoolean('handoff_clear_regs') then
+        if Args.IsSet('rom_trace') then M.HandoffClearRegs := True
+        else Fail('--handoff-clear-regs: want --rom-trace');
+      if Args.IsSet('version_read') then
+      begin
+        M.Bus.VersionOverride := StrToIntDef('$' + Args.GetString('version_read'), -1) and $FFFF;
+        M.Bus.VersionCpu := M.Cpu;
+      end;
       dumps := Args.GetList('dump');
       for s in dumps do HexRange('--dump', s, lo, len);
       if Args.IsSet('watch') then
