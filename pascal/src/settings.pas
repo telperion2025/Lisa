@@ -68,7 +68,7 @@ const
     (Key: 'pram'; Title: 'Parameter memory'; Default: '';
      Choices: ''; Kind: skPath; Restart: True),
     (Key: 'speed'; Title: 'Speed'; Default: 'lisa';
-     Choices: 'lisa|turbo|cycles'; Kind: skChoice; Restart: False),
+     Choices: 'lisa|2x|4x|turbo|cycles'; Kind: skChoice; Restart: False),
     (Key: 'scale'; Title: 'Window scale'; Default: '1';
      Choices: '1|2|3|4'; Kind: skChoice; Restart: False),
     (Key: 'pixels'; Title: 'Dot shape'; Default: 'lisa';
@@ -133,6 +133,8 @@ function CheckSetting(Index: Integer; const Value: string): string;
 
 { The keyboard id (cops.pas) for a keyboard setting. }
 function KeyboardIdFor(const Value: string): Byte;
+{ The speed setting's multiple of a real Lisa: 2 for 2x, 4 for 4x, else 1. }
+function SpeedFactor(const Value: string): Integer;
 
 { The file of a boot ROM chip (Hi: the even bytes, 341-0175; else the odd
   bytes, 341-0176) for revision Rev on Model. Apple's are in RomDir; the
@@ -155,6 +157,13 @@ begin
   else if Value = 'de' then Result := KEYBOARD_GERMAN
   else if Value = 'fr' then Result := KEYBOARD_FRENCH
   else Result := KEYBOARD_US;
+end;
+
+function SpeedFactor(const Value: string): Integer;
+begin
+  if Value = '2x' then Result := 2
+  else if Value = '4x' then Result := 4
+  else Result := 1;
 end;
 
 function BootRomFile(const RomDir, Rev, Model: string; Hi: Boolean): string;

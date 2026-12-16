@@ -86,11 +86,9 @@ type
     procedure BuildSettings;
     procedure BuildBrowse;
     procedure Act(Index: Integer; Step: Integer = 1);
-    procedure ChangeSetting(const Key, Value: string);
     procedure SaveSettings;
     procedure StartBrowse(const ForWhat, Dir: string);
     procedure Picked(const Path: string);
-    procedure NewBlank(Sides: Integer);
     procedure Install(Which: Integer);
     function Rows: Integer;
     function ListTop: Integer;
@@ -147,6 +145,12 @@ type
     { Index (0/1) of drive -1. }
     function RealDrive(Drive: Integer): Integer;
     function DiskFolder: string;
+    { A new blank 400K (Sides 1) or 800K (2) disk in the disk folder,
+      inserted if the drive is empty. }
+    procedure NewBlank(Sides: Integer);
+    { Sets a setting, saves the settings file and applies it if it can be
+      (as choosing it on the Settings page does). }
+    procedure ChangeSetting(const SettingKey, Value: string);
   end;
 
 { The CRC-32 of a file, as 8 hex digits ('missing' if it cannot be read). }
@@ -655,12 +659,12 @@ begin
   end;
 end;
 
-procedure TWinMenu.ChangeSetting(const Key, Value: string);
+procedure TWinMenu.ChangeSetting(const SettingKey, Value: string);
 var i: Integer;
 begin
-  i := TLisaSettings.IndexOf(Key);
+  i := TLisaSettings.IndexOf(SettingKey);
   Cfg.Errors.Clear;
-  if not Cfg.Put(Key, Value) then
+  if not Cfg.Put(SettingKey, Value) then
   begin
     Note(Cfg.Errors.Text, True);
     Exit;
@@ -673,9 +677,9 @@ begin
   else
   begin
     Note(SETTING_DEFS[i].Title + ': ' + BoolToStr(Value = '', 'none', Value) + ' - saved');
-    if Assigned(OnLive) then OnLive(Key);
+    if Assigned(OnLive) then OnLive(SettingKey);
   end;
-  if (Key = 'boot-rom') or (Key = 'io-rom') or (Key = 'model') then FRomCrc := '';
+  if (SettingKey = 'boot-rom') or (SettingKey = 'io-rom') or (SettingKey = 'model') then FRomCrc := '';
 end;
 
 procedure TWinMenu.Picked(const Path: string);

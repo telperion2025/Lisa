@@ -19,6 +19,10 @@ build/lisarun --window --hd build/office-hd.img           # and start it up
 
 F10 opens lisarun's menu for disks and settings ([docs/settings.md](docs/settings.md)); dropping a disk image on the window inserts it. Full instructions, the disk images and headless use: [docs/running.md](docs/running.md).
 
+## The Mac app
+
+`make app` on a Mac builds `build/Lisa.app` and a DMG: lisarun's window as an ordinary Mac application (universal, SDL2 inside), with a menu bar (File, Edit, Disks, Machine, Speed, View), a folder per machine in `~/Library/Application Support/Lisa/Machines`, and the project's own boot ROM S built in, so it starts with no Apple ROM file (Apple's can be chosen in the Machine menu). CI builds the DMG on each pull request. Guide: [docs/mac-app.md](docs/mac-app.md)
+
 ## Serial ports and a modem
 
 `lisarun --port-b modem` puts a modem on the Lisa's serial port B that dials over the internet: `ATDT host[:port]` makes a TCP (telnet) call and `ATDS user@host` an ssh one, done by the host's ssh. `tcp:HOST:PORT`, `exec:COMMAND` (a command in a pseudo-terminal) and `loop` are the other things that can be plugged in, on either port. Switchboard (`apps/switchboard`), a VT100 terminal for the Office System that speaks telnet itself, is built for it and tested against a telnet test server (connect a Serial Cable to Serial B in Preferences first). Details: [docs/worklog/2026-12-12-switchboard.md](docs/worklog/2026-12-12-switchboard.md)

@@ -3,10 +3,16 @@ name: CI
 # Builds lisarun and the test programs, then runs the tests that need no
 # disk images (make check). The disk tests (gcrtest, disktest, swapcheck)
 # need the TOSEC zip from scripts/fetch-resources.sh and stay local.
+# The Linux job also builds ROM S, the project's own boot ROM (make
+# synth-rom, with the m68k tools of make carthage-tools, kept in a cache),
+# and hands it to the macOS job, which builds the Mac app (Lisa.app and its
+# DMG, make app) as a universal binary with ROM S inside and keeps the DMG
+# as the run's artifact.
 
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
 
 jobs:
@@ -17,9 +23,69 @@ jobs:
       - name: Install Free Pascal and Python test tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y fpc
+          sudo apt-get install -y fpc libsdl2-2.0-0 binutils-m68k-linux-gnu
           python3 -m pip install pytest pillow
       - name: Build
         run: make -j"$(nproc)" all
       - name: Test
         run: make check
+      - uses: actions/cache@v4
+        with:
+          path: build/carthage-tools
+          key: carthage-tools-${{ runner.os }}-${{ hashFiles('scripts/carthage-tools.sh') }}
+      - name: ROM S
+        run: make carthage-tools synth-rom
+      - name: App start-up
+        run: make appcheck
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synth-rom
+          path: build/synth/synth_*.bin
+
+  macos:
+    needs: linux
+    runs-on: macos-latest
+    permissions:
+      contents: write         # a v* tag's run attaches the DMG to its release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # the version comes from the latest v* tag
+      - name: Install Free Pascal 3.2.4 (Intel and Apple silicon compilers)
+        run: |
+          curl -fsSL -o fpc.dmg "https://downloads.sourceforge.net/project/freepascal/Mac%20OS%20X/3.2.4/fpc-3.2.4.intelarm64-macosx.dmg"
+          hdiutil attach -nobrowse -readonly -mountpoint /tmp/fpc fpc.dmg
+          ls -la /tmp/fpc
+          pkg=$(find /tmp/fpc -maxdepth 1 \( -name '*.pkg' -o -name '*.mpkg' \) | head -1)
+          if ! sudo installer -pkg "$pkg" -target /; then
+            # the installer may refuse a newer macOS than it knows: lay out
+            # its payloads by hand, then write fpc.cfg as its script does
+            pkgutil --expand-full "$pkg" /tmp/fpcx
+            for p in $(find /tmp/fpcx -type d -name Payload); do sudo ditto "$p" /; done
+            v=$(ls /usr/local/lib/fpc | grep '^3' | tail -1)
+            sudo ln -sf /usr/local/lib/fpc/$v/ppca64 /usr/local/bin/ppca64
+            sudo ln -sf /usr/local/lib/fpc/$v/ppcx64 /usr/local/bin/ppcx64
+            sudo /usr/local/lib/fpc/$v/samplecfg /usr/local/lib/fpc/$v /etc
+          fi
+          hdiutil detach /tmp/fpc
+          which fpc ppca64 ppcx64
+          fpc -iV
+      - uses: actions/download-artifact@v4
+        with:
+          name: synth-rom
+          path: build/synth
+      - name: Build Lisa.app and the DMG
+        run: make app
+      - name: App start-up
+        run: scripts/check-app.sh build/Lisa.app/Contents/MacOS/lisarun
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lisa-mac
+          path: build/Lisa-*.dmg
+      - name: Attach the DMG to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "Lisa $GITHUB_REF_NAME"
+          gh release upload "$GITHUB_REF_NAME" build/Lisa-*.dmg --clobber

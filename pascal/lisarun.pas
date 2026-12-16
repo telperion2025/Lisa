@@ -57,7 +57,8 @@
   clock per instruction and runs as fast as the host can, many times a
   real Lisa. lisa counts the 68000's clock cycles (5.09376 MHz) and gives
   the devices one E clock per 10 of them, and holds the run to the wall
-  clock: the speed of a real Lisa. cycles counts cycles the same way but
+  clock: the speed of a real Lisa (2x and 4x hold it to twice and four
+  times that). cycles counts cycles the same way but
   runs as fast as it can (emulated time is still the Lisa's). --sound
   records the speaker to a WAV file (22050 Hz, 16-bit mono, in emulated
   time).
@@ -205,7 +206,7 @@ program lisarun;
 {$mode objfpc}{$H+}{$R-}{$Q-}
 
 uses SysUtils, Classes, DateUtils, Math, ArgParse, imagewriter, debugcon, m68k, lisammu, machine, bringup, floppyctl, inputscript, speaker,
-  cops, settings, display, seriallink, hdinstall, profile, Process{$ifdef unix}, BaseUnix, Unix{$endif};
+  cops, settings, display, seriallink, hdinstall, profile, appdirs, sdl2lib, Process{$ifdef unix}, BaseUnix, Unix{$endif};
 
 var
   M: TLisaMachine;
@@ -242,6 +243,11 @@ var
   installLines: TStringList;
   installReq, installReqDir: string;
   winQuit: Boolean;
+  { Opened as the app (Lisa.app from the Finder, or --app): the arguments
+    appdirs.pas makes, and the machine's name. }
+  appMode: Boolean;
+  appArgs: TStringList;
+  appMachine, switchMachine: string;
 
 procedure StartWith(const args: array of AnsiString);
 { Replaces this process with a new lisarun with these arguments (on
@@ -266,6 +272,16 @@ begin
   {$endif}
 end;
 
+procedure AppFatal(const Msg: string);
+{ Stops lisarun with Msg; in the app, in a message box too. }
+begin
+  WriteLn(StdErr, 'lisarun: ', Msg);
+  Flush(StdErr);
+  if appMode then
+    if not ShowMessageBox('Lisa', Msg, True) then;
+  Halt(1);
+end;
+
 procedure StartAgain(const SettingsPath, RomDir: string; const Install: string = ''; const InstallDir: string = '');
 { A new lisarun in the window that reads the settings file; Install (as
   --install takes it) builds the hard disk first. }
@@ -287,6 +303,12 @@ begin
     SetLength(args, Length(args) + 4);
     args[High(args) - 3] := '--install'; args[High(args) - 2] := Install;
     args[High(args) - 1] := '--install-disks'; args[High(args)] := InstallDir;
+  end;
+  if appMode then
+  begin
+    SetLength(args, Length(args) + 2);
+    args[High(args) - 1] := '--app-machine';
+    args[High(args)] := appMachine;
   end;
   StartWith(args);
 end;
@@ -499,6 +521,7 @@ var
 
   procedure Fail(const Msg: string);
   begin
+    if appMode then AppFatal(Msg);
     Write(StdErr, P.FormatUsage);
     WriteLn(StdErr, P.Prog, ': error: ', Msg);
     Halt(2);
@@ -552,6 +575,7 @@ begin
     Opt('--io-rom', 'REV', 'Lisa 1 I/O ROM: F gives 341-0138-F''s id, others D/E''s');
     Flag('--print-settings', 'print the settings the run would use (file and flags) and stop');
     Flag('--save-floppies', 'save floppy images when the Lisa ejects them and at the end (the default with --window)');
+    Opt('--app-machine', 'NAME', 'the Mac app''s machine being run (the app gives it when it starts again)');
     Opt('--settings', 'FILE', 'read the machine''s settings from FILE (flags override them); the window saves them there');
     with P.AddArgument('--keyboard') do
     begin
@@ -590,8 +614,8 @@ begin
     Opt('--steps', 'N', 'steps to run (default 8000000; no limit with --window)', atInteger);
     with P.AddArgument('--speed') do
     begin
-      Choices := Strings(['turbo', 'lisa', 'cycles']);
-      HelpText := 'timing: turbo (default), lisa (a real Lisa''s speed; the default with --window) or cycles';
+      Choices := Strings(['turbo', 'lisa', '2x', '4x', 'cycles']);
+      HelpText := 'timing: turbo (default), lisa (a real Lisa''s speed; the default with --window), 2x or 4x (twice or four times that) or cycles';
     end;
     Opt('--install', 'SYSTEMS', 'build the hard disk (--hd) with Apple''s installers: office, workshop or office+workshop; or carthage');
     Opt('--install-disks', 'DIR', 'where --install finds the diskettes (default the disk-folder setting, else build/disks)');
@@ -630,13 +654,27 @@ begin
     Flag('--cops-log', 'print each COPS command');
 
     argv := nil;
-    SetLength(argv, ParamCount);
-    for k := 1 to ParamCount do argv[k - 1] := ParamStr(k);
+    if appArgs <> nil then
+    begin
+      SetLength(argv, appArgs.Count);
+      for k := 0 to appArgs.Count - 1 do argv[k] := appArgs[k];
+    end
+    else
+    begin
+      SetLength(argv, ParamCount);
+      for k := 1 to ParamCount do argv[k - 1] := ParamStr(k);
+    end;
     Args := P.ParseArgsOrExit(argv);
     try
       { The settings file first (--settings, or with --window the one
         beside the hard disk or lisa.settings, if there is one); then the
         flags, which override it. }
+      if Args.IsSet('app_machine') then
+      begin
+        appMode := True;
+        appMachine := Args.GetString('app_machine');
+        disk := '';
+      end;
       if Args.IsSet('settings') then settingsFile := Args.GetString('settings')
       else if Args.GetBoolean('window') then
       begin
@@ -870,9 +908,32 @@ begin
   end;
 end;
 
+procedure StartAsApp;
+{ Opened from the Finder (no arguments, inside Lisa.app; macOS may add a
+  -psn_ argument) or with --app alone: the window with the current
+  machine from the app's folder (appdirs.pas), on the built-in ROM S
+  unless Apple's ROMs were chosen and are there. Anything that stops it
+  is said in a message box, not only on stderr, which the Finder hides. }
+var err, note: string;
 begin
+  if not ((ParamCount = 0) and InAppBundle) and
+     not ((ParamCount = 1) and ((ParamStr(1) = '--app') or (Copy(ParamStr(1), 1, 5) = '-psn_'))) then Exit;
+  appMode := True;
+  if not AppArguments(appArgs, err, note) then AppFatal(err);
+  if note <> '' then
+  begin
+    WriteLn(StdErr, 'lisarun: ', note);
+    Flush(StdErr);
+    if not ShowMessageBox('Lisa', note, False) then;
+  end;
+  appMachine := CurrentMachine;
+end;
+
+begin
+  StartAsApp;
   steps := 8000000;
   disk := GetUserDir + 'mirrors/bitsavers-lisa/bits/workshop_3.0/688-0036_Pascal_Workshop_3.0_1.dc42';
+  if appMode then disk := '';     { the app starts with an empty drive }
   romDir := 'images/roms/lisa';
   forcing := True;
   M := TLisaMachine.Create;
@@ -884,7 +945,10 @@ begin
     if speed = '' then speed := 'lisa';
     if not stepsGiven then steps := High(QWord);
   end;
-  if speed = 'lisa' then begin M.CycleTiming := True; M.RealTime := True; end
+  if (speed = 'lisa') or (speed = '2x') or (speed = '4x') then
+  begin
+    M.CycleTiming := True; M.RealTime := True; M.PaceFactor := SpeedFactor(speed);
+  end
   else if speed = 'cycles' then M.CycleTiming := True;
   if installLines <> nil then noAudio := True;
   if (soundFile <> '') or (useWindow and not noAudio) then
@@ -914,12 +978,17 @@ begin
     if model = 'lisa1' then win.ModelName := 'Lisa 1'
     else if model = 'macxl' then win.ModelName := 'Macintosh XL'
     else if model <> '' then win.ModelName := 'Lisa ' + model;
+    win.AppMode := appMode;
+    win.RomSet := romSet;
+    if appMode and (appMachine <> win.ModelName) then
+      win.ModelName := appMachine + ' (' + win.ModelName + ')';
     with M.Bus.IO do win.SetScreen(ScreenW, ScreenH, SquarePixels);
     if bigScale > 0 then win.Scale := bigScale else win.Scale := scale;
     win.Sound := not noAudio;
     win.RomMouse := (bootRom = '') or (bootRom = 'H') or (bootRom = '3A') or (bootRom = 'A3');
     if not win.Open(winErr) then
     begin
+      if appMode then AppFatal(winErr);
       WriteLn(StdErr, 'lisarun: --window: ', winErr);
       Halt(1);
     end;
@@ -944,6 +1013,17 @@ begin
     on E: Exception do
     begin
       WriteLn(StdErr, 'lisarun: boot ROM ', bootRom, ': ', E.Message);
+      { the app: Apple's ROM for this model is missing; say so and start
+        again on the built-in ROM S }
+      if appMode and (romSet <> 'synthetic') and (FindSynthDir <> '') then
+      begin
+        if not ShowMessageBox('Lisa', 'Apple''s boot ROM ' + bootRom + ' for this Lisa is not in ' +
+          ExcludeTrailingPathDelimiter(romDir) + ' (' + E.Message + '). It starts on the built-in ROM S instead.', False) then;
+        SetAppRomSet('synthetic');
+        if win <> nil then win.Free;
+        StartWith(['--app']);
+      end;
+      if appMode then AppFatal('boot ROM ' + bootRom + ': ' + E.Message);
       Halt(2);
     end;
   end;
@@ -1169,6 +1249,7 @@ begin
   begin
     WriteLn(StdErr, Format('window: %d frames', [win.Frames]));
     restart := win.RestartRequested;
+    switchMachine := win.SwitchMachine;
     installReq := win.Menu.InstallRequest;
     installReqDir := win.Menu.InstallDir;
     winQuit := win.Quit;
@@ -1278,6 +1359,13 @@ begin
     else Cfg.Put('disk', '');
     M.Free;
     Cfg.SaveToFile(settingsFile);
+    if switchMachine <> '' then
+    begin
+      { File, New or Open Machine: the app starts again with that one }
+      SetCurrentMachine(switchMachine);
+      WriteLn(StdErr, 'opening the machine ', switchMachine);
+      StartWith(['--app']);
+    end;
     WriteLn(StdErr, 'starting up again with ', settingsFile);
     if installReq <> '' then StartAgain(settingsFile, romDir, installReq, installReqDir)
     else StartAgain(settingsFile, romDir);
