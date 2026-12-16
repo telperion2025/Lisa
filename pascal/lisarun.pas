@@ -276,11 +276,17 @@ begin
   args[0] := '--window'; args[1] := '--settings'; args[2] := SettingsPath;
   args[3] := '--rom-dir'; args[4] := RomDir;
   args[5] := '--synth-rom-dir'; args[6] := SynthRomDir;
+  { --rom-set is not a setting, so it goes again on the command line }
+  if romSet = 'synthetic' then
+  begin
+    SetLength(args, Length(args) + 2);
+    args[High(args) - 1] := '--rom-set'; args[High(args)] := romSet;
+  end;
   if Install <> '' then
   begin
-    SetLength(args, 11);
-    args[7] := '--install'; args[8] := Install;
-    args[9] := '--install-disks'; args[10] := InstallDir;
+    SetLength(args, Length(args) + 4);
+    args[High(args) - 3] := '--install'; args[High(args) - 2] := Install;
+    args[High(args) - 1] := '--install-disks'; args[High(args)] := InstallDir;
   end;
   StartWith(args);
 end;
@@ -755,7 +761,13 @@ begin
       if Args.IsSet('synth_rom_dir') then SynthRomDir := Args.GetString('synth_rom_dir');
       romSet := 'apple';
       if Args.IsSet('rom_set') then romSet := Args.GetString('rom_set');
-      if (romSet = 'synthetic') and (Cfg['boot-rom'] = 'model') then bootRom := 'S';
+      { the synthetic set: ROM S, unless --boot-rom on the command line
+        names another; --macxl, a Mac XL model or a saved boot-rom setting
+        of Apple's take the replacement's build for that machine }
+      if (romSet = 'synthetic') and not Args.IsSet('boot_rom') and
+        (bootRom <> 'S') and (bootRom <> 'SXL') then
+        if (bootRom = '3A') and (model <> 'macxl') then bootRom := 'SXL'
+        else bootRom := 'S';
       if Args.GetBoolean('no_forcing') then forcing := False;
       if Args.GetBoolean('no_fdc') then M.Bus.IO.FdcEnabled := False;
       if Args.IsSet('steps') then
@@ -1068,7 +1080,9 @@ begin
       end;
       M.Bus.IO.HardDisk.Log := hdLog;
     end;
-    if (bootRom = 'S') or (bootRom = 'SXL') or (romSet = 'synthetic') then
+    { the card ROM goes with the boot ROM: synth_card.bin's layout is
+      ROM S's own (roms/synth/card.s), Apple's boot ROMs need Apple's }
+    if (bootRom = 'S') or (bootRom = 'SXL') then
       cardRom := IncludeTrailingPathDelimiter(SynthRomDir) + 'synth_card.bin'
     else
       cardRom := IncludeTrailingPathDelimiter(romDir) + 'lisa_parallel_interface_193A.bin';
@@ -1096,9 +1110,14 @@ begin
       from it (--boot-hd, or no floppy), else the floppy drive it would
       start up from (roms/synth/boot.pas). }
     if synthForce then
+    begin
       if BootFromHardDisk then M.Bus.IO.Fdc.SetRomBootChoice(2)
       else if lisa1 and (ForcedFloppyId = 0) then M.Bus.IO.Fdc.SetRomBootChoice(3)
       else M.Bus.IO.Fdc.SetRomBootChoice(1);
+    end
+    { no forcing: no start-up choice from an earlier run's file either }
+    else if (bootRom = 'S') or (bootRom = 'SXL') then
+      M.Bus.IO.Fdc.SetRomBootChoice(0);
   end;
   M.PowerOn;
   if loadStateFile <> '' then
