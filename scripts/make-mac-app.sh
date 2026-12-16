@@ -10,13 +10,17 @@
 # into one universal binary; with only one compiler (Homebrew's fpc) it is
 # built for this Mac alone. SDL2 comes inside the app: the universal
 # SDL2.framework from libsdl.org's release is fetched once into build/mac.
+# So does ROM S, the project's own boot ROM (docs/synthetic-roms.md), which
+# the app runs on by default: from build/synth (make synth-rom, or
+# SYNTH_DIR, a folder holding its .bin files, such as CI's build on Linux).
 #
 # Environment:
 #   VERSION        the app's version (default: the latest v* tag, without
 #                  the v, else 0.0.0)
 #   ARCHS          "arm64 x86_64" (default: those this Free Pascal can build)
-#   WITH_ROMS=1    put images/roms/lisa's ROMs in the app (for your own
-#                  copy only: Apple's ROMs are not ours to hand out)
+#   SYNTH_DIR      where ROM S's synth_*.bin files are (default build/synth)
+#   WITH_ROMS=1    put images/roms/lisa's ROMs in the app too (for your
+#                  own copy only: Apple's ROMs are not ours to hand out)
 #   SIGN_ID        a "Developer ID Application: ..." identity to sign with
 #                  (default: ad-hoc signing, which runs on this Mac only
 #                  without a Gatekeeper warning)
@@ -39,6 +43,17 @@ APP=build/Lisa.app
 if [ "$(uname)" != Darwin ]; then
   echo "make-mac-app.sh: this builds the Mac app, on a Mac" >&2
   exit 2
+fi
+
+SYNTH_DIR=${SYNTH_DIR:-build/synth}
+if [ ! -f "$SYNTH_DIR/synth_boot_hi.bin" ]; then
+  if [ -x build/carthage-tools/fpc/lib/fpc/3.2.2/ppcross68k ]; then
+    make synth-rom
+  else
+    echo "make-mac-app.sh: no ROM S in $SYNTH_DIR: run make carthage-tools synth-rom first" >&2
+    echo "  (or set SYNTH_DIR to a folder with synth_boot_hi.bin and the rest)" >&2
+    exit 1
+  fi
 fi
 
 if [ -z "${VERSION:-}" ]; then
@@ -120,6 +135,11 @@ cp packaging/macos/Lisa.icns "$APP/Contents/Resources/Lisa.icns"
 cp LICENSE NOTICE ACKNOWLEDGEMENTS.md "$APP/Contents/Resources/"
 cp docs/mac-app.md "$APP/Contents/Resources/Lisa app guide.md"
 echo "$COMMIT" > "$APP/Contents/Resources/commit"
+mkdir -p "$APP/Contents/Resources/roms-synth"
+cp "$SYNTH_DIR"/synth_boot_hi.bin "$SYNTH_DIR"/synth_boot_lo.bin \
+   "$SYNTH_DIR"/synth_xl_boot_hi.bin "$SYNTH_DIR"/synth_xl_boot_lo.bin \
+   "$SYNTH_DIR"/synth_card.bin "$APP/Contents/Resources/roms-synth/"
+echo "ROM S: $(ls "$APP/Contents/Resources/roms-synth" | tr '\n' ' ')"
 if [ "${WITH_ROMS:-}" = 1 ]; then
   mkdir -p "$APP/Contents/Resources/roms"
   cp images/roms/lisa/*.bin "$APP/Contents/Resources/roms/"

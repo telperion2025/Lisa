@@ -1,7 +1,0 @@
-object/driverasm.obj
-object/drivermain.obj
-object/2portcard.obj
-object/osintpaslib.obj
-
-
-ÿ

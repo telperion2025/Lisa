@@ -167,6 +167,8 @@ type
     { The machine to open next (File, Open or New Machine): lisarun starts
       again with it. }
     SwitchMachine: string;
+    { The ROMs it runs on: 'synthetic' (ROM S) or 'apple'. }
+    RomSet: string;
     constructor Create;
     destructor Destroy; override;
     { The screen's shape (TLisaIO ScreenW/H), set before Open: the Lisa's
@@ -741,6 +743,7 @@ begin
     PoweredOff := M.Bus.IO.Cops.PoweredOff;
     Running := not PoweredOff;
     Model := Cfg['model'];
+    RomSet := Self.RomSet;
     Speed := Cfg['speed'];
     Scale := StrToIntDef(Cfg['scale'], 1);
     SquareOnly := FSquare;
@@ -934,7 +937,32 @@ begin
           if SavePng(path) then Menu.Note('saved ' + ExtractFileName(path));
       end;
     MC_SHOW_FOLDER: ExecuteProcess('/usr/bin/open', [GetCurrentDir]);
-    MC_SHOW_ROMS: ExecuteProcess('/usr/bin/open', [ExcludeTrailingPathDelimiter(RomDir)]);
+    MC_SHOW_ROMS: ExecuteProcess('/usr/bin/open', [ExcludeTrailingPathDelimiter(UserRomDir)]);
+    MC_ROMSET:
+      begin
+        if Arg = 1 then name := 'apple' else name := 'synthetic';
+        if name = RomSet then Exit;
+        if name = 'apple' then
+        begin
+          dir := FindRomDir;
+          if dir = '' then dir := UserRomDir;
+          path := MissingAppleRoms(dir, Cfg['model']);
+          if path <> '' then
+          begin
+            Tell('Apple''s ROMs are not in the ROM folder.', 'This Lisa needs ' + path +
+              '. Put Apple''s ROM files in ' + UserRomDir + ' (Machine, Show ROM Folder ' +
+              'opens it), then choose this again.');
+            Exit;
+          end;
+        end
+        else if FindSynthDir = '' then
+        begin
+          Tell('This copy of the app has no built-in ROM.', 'Build it with make synth-rom, then make app.');
+          Exit;
+        end;
+        SetAppRomSet(name);
+        action := 'switch:' + CurrentMachine;
+      end;
     MC_CLOSE: Close(M);
     MC_COPY_SCREEN:
       begin

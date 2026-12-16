@@ -3,8 +3,11 @@ name: CI
 # Builds lisarun and the test programs, then runs the tests that need no
 # disk images (make check). The disk tests (gcrtest, disktest, swapcheck)
 # need the TOSEC zip from scripts/fetch-resources.sh and stay local.
-# The macOS job builds the Mac app (Lisa.app and its DMG, make app) as a
-# universal binary and keeps the DMG as the run's artifact.
+# The Linux job also builds ROM S, the project's own boot ROM (make
+# synth-rom, with the m68k tools of make carthage-tools, kept in a cache),
+# and hands it to the macOS job, which builds the Mac app (Lisa.app and its
+# DMG, make app) as a universal binary with ROM S inside and keeps the DMG
+# as the run's artifact.
 
 on:
   push:
@@ -20,16 +23,27 @@ jobs:
       - name: Install Free Pascal and Python test tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y fpc libsdl2-2.0-0
+          sudo apt-get install -y fpc libsdl2-2.0-0 binutils-m68k-linux-gnu
           python3 -m pip install pytest pillow
       - name: Build
         run: make -j"$(nproc)" all
       - name: Test
         run: make check
+      - uses: actions/cache@v4
+        with:
+          path: build/carthage-tools
+          key: carthage-tools-${{ runner.os }}-${{ hashFiles('scripts/carthage-tools.sh') }}
+      - name: ROM S
+        run: make carthage-tools synth-rom
       - name: App start-up
         run: make appcheck
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synth-rom
+          path: build/synth/synth_*.bin
 
   macos:
+    needs: linux
     runs-on: macos-latest
     permissions:
       contents: write         # a v* tag's run attaches the DMG to its release
@@ -56,6 +70,10 @@ jobs:
           hdiutil detach /tmp/fpc
           which fpc ppca64 ppcx64
           fpc -iV
+      - uses: actions/download-artifact@v4
+        with:
+          name: synth-rom
+          path: build/synth
       - name: Build Lisa.app and the DMG
         run: make app
       - name: App start-up

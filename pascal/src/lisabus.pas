@@ -46,6 +46,15 @@ type
     { --watch: report writes to logical addresses WatchLo..WatchHi }
     WatchLo, WatchHi: LongWord;
     WatchCpu: TM68000;
+    { --rom-trace: called for each data read answered by the boot ROM or
+      the serial-number space, with the logical address (machine.pas). }
+    RomRead: procedure(Addr: LongWord; N: Integer; Value: LongWord) of object;
+    { --rom-trace: supervisor data accesses to logical $000-$7FF. }
+    LowAccess: procedure(Addr: LongWord; N: Integer; IsWrite: Boolean) of object;
+    { --version-read: what code outside the boot ROM reads at $FE3FFC
+      (-1: the ROM's own word); VersionCpu tells who is reading. }
+    VersionOverride: LongInt;
+    VersionCpu: TM68000;
     { --reloc-check (step 596): each time the OS moves a segment that was
       in use to another place in RAM (a new origin for a segment whose
       limit and type keep it valid), the pages it maps are compared at the
@@ -89,6 +98,7 @@ begin
   inherited Create;
   SetLength(Mem, PHYS_SIZE);
   RamBytes := ARamBytes;
+  VersionOverride := -1;
   Mmu := TLisaMMU.Create;
   IO := TLisaIO.Create;
 end;
@@ -186,6 +196,8 @@ end;
 function TLisaBus.ReadN(Addr: LongWord; N: Integer; Sup: Boolean; Fetch: Boolean): LongWord;
 var phys, mask, v: LongWord; i: Integer; iov: Integer; dirty: Boolean;
 begin
+  if Assigned(LowAccess) and Sup and not Fetch and ((Addr and $FFFFFF) < $800) then
+    LowAccess(Addr and $FFFFFF, N, False);
   phys := Mmu.Translate(Addr, False, Sup);
   if N = 4 then mask := $FFFFFFFF else mask := (LongWord(1) shl (8 * N)) - 1;
   if phys >= $FC0000 then
@@ -210,6 +222,9 @@ begin
         end;
       end;
       if N = 2 then iov := IoReadWord(IO, phys) else iov := IO.Read(phys);
+      { --rom-trace: reads of a slot card's window (its ID ROM, its VIAs) }
+      if Assigned(RomRead) and (iov >= 0) and (phys < $FCC000) then
+        RomRead(Addr, N, LongWord(iov) and mask);
       if iov >= 0 then Exit(LongWord(iov) and mask);
     end;
   end
@@ -224,6 +239,7 @@ begin
   begin
     v := IO.SerialWord;
     if N = 4 then v := (v shl 16) or IO.SerialWord;
+    if Assigned(RomRead) then RomRead(Addr, N, v and mask);
     Exit(v and mask);
   end;
   if (phys + LongWord(N) - 1 < LongWord(Length(Rom))) then
@@ -235,6 +251,7 @@ begin
     begin
       v := 0;
       for i := 0 to N - 1 do v := (v shl 8) or Rom[phys + LongWord(i)];
+      if Assigned(RomRead) and not Fetch then RomRead(Addr, N, v);
       Exit(v);
     end;
   end;
@@ -242,6 +259,18 @@ begin
     for i := 0 to (N - 1) div 2 do IO.RamRead(phys + LongWord(2 * i));
   v := 0;
   for i := 0 to N - 1 do v := (v shl 8) or Mem[(phys + LongWord(i)) and $FFFFFF];
+  if (VersionOverride >= 0) and (phys >= $FE0000) and ((phys and $3FFE) = $3FFC) and
+     (VersionCpu <> nil) and ((VersionCpu.OpPC and $FFFFFF) < $FE0000) then
+  begin
+    if N = 2 then v := LongWord(VersionOverride) and $FFFF
+    else if N = 1 then
+    begin
+      if (phys and 1) = 0 then v := (LongWord(VersionOverride) shr 8) and $FF
+      else v := LongWord(VersionOverride) and $FF;
+    end
+    else if N = 4 then v := ((LongWord(VersionOverride) and $FFFF) shl 16) or (v and $FFFF);
+  end;
+  if Assigned(RomRead) and not Fetch and (phys >= $FE0000) then RomRead(Addr, N, v);
   Result := v;
 end;
 
@@ -252,6 +281,8 @@ begin
      ((Addr and $FFFFFF) + LongWord(N) - 1 >= WatchLo) then
     WriteLn(StdErr, Format('watch: step %d pc %.6x write.%d %.6x := %x',
       [WatchCpu.Steps, WatchCpu.OpPC and $FFFFFF, N, Addr and $FFFFFF, Value]));
+  if Assigned(LowAccess) and Sup and ((Addr and $FFFFFF) < $800) then
+    LowAccess(Addr and $FFFFFF, N, True);
   phys := Mmu.Translate(Addr, True, Sup);
   if N < 4 then Value := Value and ((LongWord(1) shl (8 * N)) - 1);
   if Ctrl(phys, True, Value, v) then Exit;

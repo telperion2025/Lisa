@@ -44,6 +44,8 @@ const
   MC_RECENT = 25; MC_DISKS_PAGE = 26;
   { Machine }
   MC_MODEL = 30; MC_POWER = 31; MC_RESET = 32; MC_SETTINGS = 33; MC_SHOW_ROMS = 34;
+  { Arg 0 the built-in ROM S, 1 Apple's }
+  MC_ROMSET = 35;
   { Speed: Arg 0 lisa, 1 2x, 2 4x, 3 turbo }
   MC_SPEED = 40;
   { View }
@@ -59,6 +61,7 @@ type
     PoweredOff: Boolean;
     Running: Boolean;
     Model: string;              { a MODEL_KEYS entry, '' for lisarun's default machine }
+    RomSet: string;             { 'synthetic' or 'apple' }
     Speed: string;
     Scale: Integer;
     Square: Boolean;            { square dots shown }
@@ -144,6 +147,11 @@ begin
         begin
           ok := AppMode or PoweredOff;
           on_ := Model = MODEL_KEYS[arg];
+        end;
+      MC_ROMSET:
+        begin
+          ok := AppMode;
+          on_ := (arg = 1) = (RomSet = 'apple');
         end;
       MC_SPEED: on_ := Speed = SPEED_KEYS[arg];
       MC_SCALE: on_ := Scale = arg;
@@ -283,8 +291,11 @@ begin
     Item(m, 'Power Button (F12)', MC_POWER);
     Item(m, 'Reset', MC_RESET);
     Separator(m);
-    Item(m, 'Settings...', MC_SETTINGS);
+    Item(m, 'Built-in ROM (ROM S)', MC_ROMSET, 0);
+    Item(m, 'Apple''s ROMs (from the ROM Folder)', MC_ROMSET, 1);
     Item(m, 'Show ROM Folder', MC_SHOW_ROMS);
+    Separator(m);
+    Item(m, 'Settings...', MC_SETTINGS);
     AddToBar(bar, m, at); Inc(at);
 
     m := NewMenu('Speed');

@@ -10,10 +10,13 @@
 
   and in it
 
-    ROMs/                the boot, I/O and disk ROM images (not shipped
-                         with the app: Apple's ROMs are copyrighted); the
-                         app's own Resources/roms is looked in too, for a
-                         build made with them (make app WITH_ROMS=1)
+    ROMs/                Apple's ROM images, if you have them (not
+                         shipped with the app: they are Apple's). The app
+                         does not need them: it runs on its own ROM S
+                         (docs/synthetic-roms.md), built into it as
+                         Resources/roms-synth. Machine, ROMs chooses.
+                         The app's Resources/roms is looked in too, for a
+                         build made with Apple's (make app WITH_ROMS=1)
     Machines/<name>/     one folder per machine: settings (the plain text
                          settings file of docs/settings.md), hd.image, the
                          parameter memory (pram.bin) and the printer's
@@ -23,6 +26,7 @@
     Disks/               the floppy images: the file browser and the
                          Insert Floppy dialog start here
     current              the name of the machine to open
+    rom-set              synthetic (the default) or apple
 
   Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
 unit appdirs;
@@ -43,10 +47,20 @@ function SupportDir: string;
 function MachinesDir: string;
 function DisksDir: string;
 function UserRomDir: string;
-{ The folder the ROMs are in: UserRomDir, else the app bundle's own
+{ The folder Apple's ROMs are in: UserRomDir, else the app bundle's own
   Resources/roms, else images/roms/lisa (a source checkout); '' if none has
   KEY_ROM. }
 function FindRomDir: string;
+{ The folder the replacement ROM S is in: the bundle's Resources/roms-synth,
+  else build/synth beside a source checkout's build/lisarun; '' if neither
+  has it ($LISA_SYNTH_DIR overrides both). }
+function FindSynthDir: string;
+{ The ROMs the app runs on: 'synthetic' (ROM S, the default) or 'apple'. }
+function AppRomSet: string;
+procedure SetAppRomSet(const RomSet: string);
+{ Apple's boot ROM files Model needs that are not in Dir ('' if none is
+  missing). }
+function MissingAppleRoms(const Dir, Model: string): string;
 { The machine folder for Name. }
 function MachineDir(const Name: string): string;
 { The machine last opened (current), else DEFAULT_MACHINE. }
@@ -66,10 +80,13 @@ function InAppBundle: Boolean;
 { The bundle's Contents/Resources folder, or ''. }
 function BundleResources: string;
 { The arguments lisarun runs with when opened as an app with no others:
-  the window, the current machine's settings and the ROM folder. It changes
-  to the machine folder, so the settings' relative paths are found. False,
-  with Err, if there are no ROMs (or the folder cannot be made). }
-function AppArguments(out Args: TStringList; out Err: string): Boolean;
+  the window, the current machine's settings and the ROMs: the built-in
+  ROM S unless Apple's are chosen (AppRomSet) and there. It changes to the
+  machine folder, so the settings' relative paths are found. Note, if not
+  '', is to be shown (Apple's ROMs chosen but missing: ROM S instead).
+  False, with Err, if the machine folder cannot be made or there is no ROM
+  to run on. }
+function AppArguments(out Args: TStringList; out Err: string; out Note: string): Boolean;
 { The recently used disk images (most recent first), kept in SupportDir. }
 procedure RecentDisks(L: TStrings);
 procedure AddRecentDisk(const Path: string);
@@ -134,12 +151,87 @@ end;
 function FindRomDir: string;
 var dirs: array[0..2] of string; i: Integer;
 begin
+  { LISA_APPLE_ROMS=none: look only in UserRomDir (scripts/check-app.sh) }
+  if GetEnvironmentVariable('LISA_APPLE_ROMS') = 'none' then
+  begin
+    if FileExists(UserRomDir + KEY_ROM) then Exit(UserRomDir);
+    Exit('');
+  end;
   dirs[0] := UserRomDir;
   if BundleResources <> '' then dirs[1] := BundleResources + 'roms' + PathDelim else dirs[1] := '';
-  dirs[2] := ExpandFileName('images/roms/lisa') + PathDelim;
+  { beside a source checkout's build/lisarun }
+  dirs[2] := ExpandFileName(ExtractFileDir(ExpandFileName(ParamStr(0))) + '/../images/roms/lisa') + PathDelim;
   for i := 0 to High(dirs) do
     if (dirs[i] <> '') and FileExists(dirs[i] + KEY_ROM) then Exit(dirs[i]);
   Result := '';
+end;
+
+function FindSynthDir: string;
+var dirs: array[0..1] of string; i: Integer; env: string;
+begin
+  { LISA_SYNTH_DIR: another folder ('none': as if there were none) }
+  env := GetEnvironmentVariable('LISA_SYNTH_DIR');
+  if env = 'none' then Exit('');
+  if env <> '' then
+  begin
+    if FileExists(IncludeTrailingPathDelimiter(env) + 'synth_boot_hi.bin') then
+      Exit(IncludeTrailingPathDelimiter(ExpandFileName(env)));
+    Exit('');
+  end;
+  if BundleResources <> '' then dirs[0] := BundleResources + 'roms-synth' + PathDelim else dirs[0] := '';
+  { a source checkout: build/synth beside build/lisarun }
+  dirs[1] := ExtractFileDir(ExpandFileName(ParamStr(0))) + PathDelim + 'synth' + PathDelim;
+  for i := 0 to High(dirs) do
+    if (dirs[i] <> '') and FileExists(dirs[i] + 'synth_boot_hi.bin') then Exit(dirs[i]);
+  Result := '';
+end;
+
+function AppRomSet: string;
+var L: TStringList;
+begin
+  Result := 'synthetic';
+  if not FileExists(SupportDir + 'rom-set') then Exit;
+  L := TStringList.Create;
+  try
+    try
+      L.LoadFromFile(SupportDir + 'rom-set');
+      if (L.Count > 0) and (Trim(L[0]) = 'apple') then Result := 'apple';
+    except
+    end;
+  finally
+    L.Free;
+  end;
+end;
+
+procedure SetAppRomSet(const RomSet: string);
+var L: TStringList;
+begin
+  L := TStringList.Create;
+  try
+    L.Add(RomSet);
+    try
+      L.SaveToFile(SupportDir + 'rom-set');
+    except
+    end;
+  finally
+    L.Free;
+  end;
+end;
+
+function MissingAppleRoms(const Dir, Model: string): string;
+var need: array of string; f: string;
+begin
+  { the boot ROM is all lisarun must have: without the I/O ROM file the
+    floppy controller's built-in tables stand in }
+  if Model = 'macxl' then need := ['macxl_boot_hi_A.bin', 'macxl_boot_lo_A.bin']
+  else need := ['lisa2_boot_hi_H.bin', 'lisa2_boot_lo_H.bin'];
+  Result := '';
+  for f in need do
+    if (Dir = '') or not FileExists(IncludeTrailingPathDelimiter(Dir) + f) then
+    begin
+      if Result <> '' then Result := Result + ', ';
+      Result := Result + f;
+    end;
 end;
 
 function MachineDir(const Name: string): string;
@@ -262,20 +354,38 @@ begin
   end;
 end;
 
-function AppArguments(out Args: TStringList; out Err: string): Boolean;
-var name, rom, dir: string;
+function MachineModel(const Dir: string): string;
+{ the model line of a machine's settings }
+var L: TStringList; i: Integer; line: string;
+begin
+  Result := '2/5';
+  L := TStringList.Create;
+  try
+    try
+      L.LoadFromFile(Dir + 'settings');
+    except
+      Exit;
+    end;
+    for i := 0 to L.Count - 1 do
+    begin
+      line := Trim(L[i]);
+      if Copy(line, 1, 5) = 'model' then
+      begin
+        line := Trim(Copy(line, Pos('=', line) + 1, MaxInt));
+        if line <> '' then Result := line;
+      end;
+    end;
+  finally
+    L.Free;
+  end;
+end;
+
+function AppArguments(out Args: TStringList; out Err: string; out Note: string): Boolean;
+var name, rom, synth, dir, romSet, missing, model: string;
 begin
   Result := False;
   Args := nil;
-  rom := FindRomDir;
-  if rom = '' then
-  begin
-    Err := 'The Lisa''s ROM images are not installed.' + LineEnding + LineEnding +
-      'Put them in this folder, which opens now:' + LineEnding + UserRomDir + LineEnding + LineEnding +
-      'They are the files named in docs/mac-app.md, among them ' + KEY_ROM +
-      ' (images/roms/lisa in the source has them). Then open Lisa again.';
-    Exit;
-  end;
+  Note := '';
   name := CurrentMachine;
   if not MakeMachine(name, '2/5', Err) then Exit;
   dir := MachineDir(name);
@@ -285,10 +395,44 @@ begin
     Exit;
   end;
   SetCurrentMachine(name);
+  model := MachineModel(dir);
+  synth := FindSynthDir;
+  rom := FindRomDir;
+  if rom = '' then rom := UserRomDir;
+  romSet := AppRomSet;
+  if romSet = 'apple' then
+  begin
+    missing := MissingAppleRoms(rom, model);
+    if missing <> '' then
+    begin
+      if synth = '' then
+      begin
+        Err := 'Apple''s ROMs for the ' + ModelTitle(model) + ' are not in ' + UserRomDir +
+          ' (missing: ' + missing + '), and this copy of the app has no built-in ROM.';
+        Exit;
+      end;
+      Note := 'Apple''s ROMs for the ' + ModelTitle(model) + ' are not in the ROM folder (missing: ' +
+        missing + '), so this Lisa starts on the built-in ROM S. Put them in ' + UserRomDir +
+        ' and choose Machine, Apple''s ROMs again to use them.';
+      romSet := 'synthetic';
+      SetAppRomSet(romSet);
+    end;
+  end;
+  if (romSet = 'synthetic') and (synth = '') then
+  begin
+    Err := 'This copy of the app has no built-in ROM (Resources/roms-synth); ' +
+      'build it with make synth-rom, then make app.';
+    Exit;
+  end;
   Args := TStringList.Create;
   Args.Add('--window');
   Args.Add('--settings'); Args.Add(dir + 'settings');
   Args.Add('--rom-dir'); Args.Add(ExcludeTrailingPathDelimiter(rom));
+  if synth <> '' then
+  begin
+    Args.Add('--synth-rom-dir'); Args.Add(ExcludeTrailingPathDelimiter(synth));
+  end;
+  Args.Add('--rom-set'); Args.Add(romSet);
   Args.Add('--app-machine'); Args.Add(name);
   Result := True;
 end;

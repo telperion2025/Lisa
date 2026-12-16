@@ -41,18 +41,32 @@ Mac that built it.
 
 ## The ROMs
 
-The app does not come with the Lisa's ROMs: they are Apple's. The first
-time it opens without them it says where to put them, opens that folder and
-quits:
+The app runs on **ROM S**, the project's own boot ROM
+([docs/synthetic-roms.md](synthetic-roms.md)), which is built into it
+(`Contents/Resources/roms-synth`): it opens and starts a Lisa with nothing
+else to find. ROM S starts the Office System, the Workshop, Xenix, MacWorks
+and Carthage on every model; its start-up screen and Startup From menu are
+its own, not Apple's. The floppy controller runs on lisarun's built-in
+tables, so no I/O ROM file is needed either.
+
+Apple's ROMs are an option, for those who have them: put the `.bin` files
+in
 
     ~/Library/Application Support/Lisa/ROMs
 
-Copy the `.bin` files of `images/roms/lisa` there (at least
-`lisa2_boot_hi_H.bin` and `lisa2_boot_lo_H.bin`, the I/O ROMs
-`lisa2_5_disk_rom_290B.bin` and `lisa2_10_disk_rom_281D.bin`, and for the
-other models the `lisa1_*` and `macxl_*` files), then open Lisa again.
-Machine, Show ROM Folder opens the folder later. `make app WITH_ROMS=1`
-puts them inside the app instead, for a copy that is yours alone.
+(Machine, Show ROM Folder opens it) and choose Machine, Apple's ROMs (from
+the ROM Folder). The app needs the boot ROM for the model: `lisa2_boot_hi_H.bin`
+and `lisa2_boot_lo_H.bin` for the Lisa 1 and Lisa 2, `macxl_boot_hi_A.bin`
+and `macxl_boot_lo_A.bin` for the Macintosh XL; the I/O ROMs
+(`lisa2_5_disk_rom_290B.bin`, `lisa2_10_disk_rom_281D.bin`,
+`lisa1_io_rom_twiggy_0138*.bin`) are used if they are there. If they are
+not there it says which are missing and stays on ROM S; if a machine's
+model needs one that has gone, it says so and starts on ROM S, rather than
+quitting. Machine, Built-in ROM (ROM S) goes back. The choice is kept in
+`~/Library/Application Support/Lisa/rom-set` and holds for every machine.
+
+`make app WITH_ROMS=1` puts Apple's ROMs inside the app as well, for a
+copy that is yours alone: they are Apple's, not ours to hand out.
 
 ## Machines
 
@@ -90,7 +104,7 @@ lisarun: F8 insert, F9 eject, F10 lisarun's menu, F12 the power button.
 | File | New Machine..., Open Machine..., Save Screenshot..., Show Machine Folder, Close Window |
 | Edit | Copy Screen (a picture of the screen on the clipboard), Paste Text as Keystrokes |
 | Disks | Insert Floppy..., Insert Recent, Eject Floppy, New Blank 400K or 800K Floppy, Attach Hard Disk..., Detach Hard Disk, Disks and Installers (F10) |
-| Machine | Lisa 1, Lisa 2/5, Lisa 2/10, Macintosh XL; Power Button (F12), Reset; Settings..., Show ROM Folder |
+| Machine | Lisa 1, Lisa 2/5, Lisa 2/10, Macintosh XL; Power Button (F12), Reset; Built-in ROM (ROM S) or Apple's ROMs; Show ROM Folder; Settings... |
 | Speed | Lisa Speed, Twice as Fast, Four Times as Fast, As Fast as Possible |
 | View | Actual, Double and Triple Size; Lisa Dots (the 4:3 screen) or Square Dots; Full Screen |
 | Window | macOS's own: Minimize, Zoom |
@@ -144,10 +158,14 @@ On a Mac with Xcode's command line tools (`xcode-select --install`):
 1. Free Pascal 3.2.4 (or 3.2.2): the installer `fpc-3.2.4.intelarm64-macosx.dmg` from
    freepascal.org has the Apple silicon and Intel compilers, for a
    universal app. Homebrew's `brew install fpc` builds for this Mac only.
-2. `make app`. It fetches SDL2's universal framework (2.32.10) from
+2. ROM S: `make carthage-tools synth-rom` (the m68k cross tools, once;
+   they need GNU binutils for m68k, as `scripts/carthage-tools.sh` says), or copy the `synth_*.bin` files of a Linux build into
+   `build/synth` (CI's `synth-rom` artifact has them), or point `SYNTH_DIR`
+   at them.
+3. `make app`. It fetches SDL2's universal framework (2.32.10) from
    libsdl.org's GitHub release once, into `build/mac`.
 
-`scripts/make-mac-app.sh` takes, in the environment: `VERSION` (default:
+`scripts/make-mac-app.sh` takes, in the environment: `SYNTH_DIR`, `VERSION` (default:
 the latest `v*` tag), `ARCHS`, `WITH_ROMS=1`, `SIGN_ID` and
 `NOTARY_PROFILE` (below), `BUNDLE_ID` (default
 `io.github.telperion2025.lisa`) and `NO_DMG=1`. The version shown in
@@ -156,8 +174,10 @@ About is the tag's; the build number is the commit count.
 CI builds the app and the DMG on each pull request (the macOS job), and a
 `v*` tag attaches the DMG to that release.
 
-`scripts/check-app.sh` checks the app's start-up on any host: the ROM
-message, a machine folder made, the window running.
+`scripts/check-app.sh` (`make appcheck`) checks the app's start-up on any
+host: a first start on ROM S with no ROM message, Apple's ROMs chosen but
+missing (a note, ROM S), Apple's ROMs chosen and there, and no ROM at all
+(a message, exit 1).
 
 ## Tried on a Mac
 
@@ -168,6 +188,8 @@ boot ROM's self-test and the menu bar above; View, Double Size; Speed,
 Four Times as Fast; File, Save Screenshot (720x546 PNG); Edit, Copy
 Screen; Machine, Settings; and Quit (the Lisa powered off, the PRAM saved)
 all did what they say. `scripts/check-app.sh` passed on the app's binary.
+(That was before ROM S became the default; the first start then asked for
+Apple's ROMs.)
 
 ## Signing and notarizing (steps 969-970)
 

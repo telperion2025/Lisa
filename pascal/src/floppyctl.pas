@@ -159,6 +159,10 @@ type
     function Rom6504(C: TCpu6504; Addr: Word): Boolean;
   public
     Ram: array[0..FDC_RAM_SIZE - 1] of Byte;
+    { the bytes SetRomBootChoice wrote over, which SaveParamMem saves in
+      their place, so a parameter memory file never keeps the forcing }
+    FChoiceSet: Boolean;
+    FChoiceOld: array[0..2] of Byte;
     { The disks in the drives, not owned; nil = empty. Index 0 is the
       upper drive ($00), 1 the lower ($80); a Lisa 2 has only the lower. }
     Drives: array[0..1] of TSonyImage;
@@ -209,6 +213,14 @@ type
       if there is none. }
     function LoadParamMem(const Path: string): Boolean;
     procedure SaveParamMem(const Path: string);
+    { The replacement boot ROM S's start-up choice, in the boot ROM's own
+      bytes of parameter memory (6504 $B0-$B2: 'S', the device, its
+      complement; roms/synth/boot.pas): 1 a floppy, 2 the hard disk, 3
+      the Lisa 1's upper Twiggy; 0 clears it (the ROM's own order): it
+      puts back the bytes the forcing wrote over, or clears a forcing a
+      parameter memory file kept from before this was fixed. SaveParamMem
+      saves the bytes as they were before the forcing. }
+    procedure SetRomBootChoice(Device: Byte);
     { Cold start of the 6504 (LOOP.Text Restart), then a DIP check. }
     procedure Reset;
     { Drive -1 is the default drive: the Sony drive on a Lisa 2, the upper
@@ -298,6 +310,7 @@ end;
 procedure TFloppyController.RunDownParamMem;
 begin
   FillChar(Ram[PARAM_LO], PARAM_HI - PARAM_LO + 1, $FF);
+  FChoiceSet := False;
 end;
 
 function TFloppyController.LoadParamMem(const Path: string): Boolean;
@@ -310,18 +323,51 @@ begin
   try
     if FileSize(f) <> PARAM_HI - PARAM_LO + 1 then Exit;
     BlockRead(f, Ram[PARAM_LO], PARAM_HI - PARAM_LO + 1, n);
+    FChoiceSet := False;
     Result := n = PARAM_HI - PARAM_LO + 1;
   finally
     CloseFile(f);
   end;
 end;
 
-procedure TFloppyController.SaveParamMem(const Path: string);
-var f: File;
+procedure TFloppyController.SetRomBootChoice(Device: Byte);
+var i: Integer;
 begin
+  if Device = 0 then
+  begin
+    if FChoiceSet then
+    begin
+      for i := 0 to 2 do Ram[PARAM_LO + i] := FChoiceOld[i];
+      FChoiceSet := False;
+    end
+    else if (Ram[PARAM_LO] = Ord('S')) and (Ram[PARAM_LO + 1] in [1..3]) and
+      (Ram[PARAM_LO + 2] = Byte(not Ram[PARAM_LO + 1])) then
+    begin
+      Ram[PARAM_LO] := 0; Ram[PARAM_LO + 1] := 0; Ram[PARAM_LO + 2] := 0;
+    end;
+  end
+  else
+  begin
+    if not FChoiceSet then
+      for i := 0 to 2 do FChoiceOld[i] := Ram[PARAM_LO + i];
+    FChoiceSet := True;
+    Ram[PARAM_LO] := Ord('S');
+    Ram[PARAM_LO + 1] := Device;
+    Ram[PARAM_LO + 2] := not Device;
+  end;
+end;
+
+procedure TFloppyController.SaveParamMem(const Path: string);
+var f: File; b: array[PARAM_LO..PARAM_HI] of Byte; i: Integer;
+begin
+  Move(Ram[PARAM_LO], b[PARAM_LO], PARAM_HI - PARAM_LO + 1);
+  { the forcing's bytes, unless something has written there since }
+  if FChoiceSet and (b[PARAM_LO] = Ord('S')) and (b[PARAM_LO + 1] in [1..3]) and
+    (b[PARAM_LO + 2] = Byte(not b[PARAM_LO + 1])) then
+    for i := 0 to 2 do b[PARAM_LO + i] := FChoiceOld[i];
   AssignFile(f, Path);
   Rewrite(f, 1);
-  BlockWrite(f, Ram[PARAM_LO], PARAM_HI - PARAM_LO + 1);
+  BlockWrite(f, b, PARAM_HI - PARAM_LO + 1);
   CloseFile(f);
 end;
 

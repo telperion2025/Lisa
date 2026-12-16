@@ -48,7 +48,7 @@ const
     (Key: 'ram'; Title: 'Memory'; Default: '1M';
      Choices: '512K|1M|1.5M|2M'; Kind: skChoice; Restart: True),
     (Key: 'boot-rom'; Title: 'Boot ROM'; Default: 'model';
-     Choices: 'model|B|C|D|F|H|3A'; Kind: skChoice; Restart: True),
+     Choices: 'model|B|C|D|F|H|3A|S|SXL'; Kind: skChoice; Restart: True),
     (Key: 'io-rom'; Title: 'I/O ROM'; Default: 'model';
      Choices: 'model|D|E|F'; Kind: skChoice; Restart: True),
     (Key: 'floppy'; Title: 'Floppy drive'; Default: '400K';
@@ -136,6 +136,17 @@ function KeyboardIdFor(const Value: string): Byte;
 { The speed setting's multiple of a real Lisa: 2 for 2x, 4 for 4x, else 1. }
 function SpeedFactor(const Value: string): Integer;
 
+{ The file of a boot ROM chip (Hi: the even bytes, 341-0175; else the odd
+  bytes, 341-0176) for revision Rev on Model. Apple's are in RomDir; the
+  replacement ROM S (docs/synthetic-roms.md) is built into SynthRomDir,
+  with its own build for the Macintosh XL: S takes it on Model macxl,
+  SXL on any model (as 3A is the Screen Kit's ROM on any Lisa 2). }
+function BootRomFile(const RomDir, Rev, Model: string; Hi: Boolean): string;
+
+var
+  { where roms/synth's build leaves synth_boot_hi.bin and the others }
+  SynthRomDir: string = 'build/synth';
+
 implementation
 
 uses cops;
@@ -153,6 +164,22 @@ begin
   if Value = '2x' then Result := 2
   else if Value = '4x' then Result := 4
   else Result := 1;
+end;
+
+function BootRomFile(const RomDir, Rev, Model: string; Hi: Boolean): string;
+var half, name: string;
+begin
+  if Hi then half := 'hi' else half := 'lo';
+  if (Rev = 'S') or (Rev = 'SXL') then
+  begin
+    if (Rev = 'SXL') or (Model = 'macxl') then name := 'synth_xl_boot_' + half + '.bin'
+    else name := 'synth_boot_' + half + '.bin';
+    Exit(IncludeTrailingPathDelimiter(SynthRomDir) + name);
+  end;
+  if Rev = '3A' then name := 'macxl_boot_' + half + '_A.bin'
+  else if (Rev <> '') and (Rev[1] in ['B', 'C']) then name := 'lisa1_boot_' + half + '_' + Rev + '.bin'
+  else name := 'lisa2_boot_' + half + '_' + Rev + '.bin';
+  Result := IncludeTrailingPathDelimiter(RomDir) + name;
 end;
 
 function ClockOk(const S: string): Boolean;

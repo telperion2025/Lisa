@@ -1,0 +1,13 @@
+# rom-similarity-idioms.txt - instruction sequences the similarity check
+# (scripts/rom-similarity.py, docs/synthetic-roms.md section 9) allows even
+# though an Apple ROM has them too.
+#
+# Each idiom is 8 normalised instructions, one per line, exactly as the
+# check prints them (numbers become N), with a blank line between idioms.
+# Add one only after a review that writes down here why the sequence is
+# forced by the hardware or the 68000 rather than taken from Apple's code.
+# Lines starting with # are comments.
+#
+# (none yet)
+#
+# Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
