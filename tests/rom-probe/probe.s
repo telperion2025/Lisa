@@ -15,6 +15,7 @@
         .equ    HDR, 0x3F00             | header buffer for block reads
         .equ    BUF, 0x4000             | data buffer for block 10
         .equ    HDBUFV, 0x0EF0          | the data buffer hdread uses
+        .equ    CKD1, 0x0EEC            | D1 for cksum
         .text
         .globl _start
 _start:
@@ -59,14 +60,26 @@ stage1:
         bsr     fdread
         move.l  #0x00000000,%d1         | drive 0: none on a Lisa 2
         bsr     fdread
-| --- $BC, checksums. The ROM sums words kept a byte apart (high byte at A0,
-| low byte at A0+2, next word at A0+4), as parameter memory is on the odd
-| bytes of the floppy controller's RAM; MOVEP writes them that way. The
-| bytes in between are $5A, which must not count.
+| --- $BC, checksums. D1's low word chooses the layout: 0, words next to
+| each other (blocks in RAM, as the OS calls it); not 0, words a byte apart
+| (high byte at A0, low at A0+2, next word at A0+4), as parameter memory
+| sits on the odd bytes of the floppy controller's RAM. The probe writes
+| the byte-apart words with MOVEP, with $5A in the bytes between.
+        clr.l   CKD1                    | eight patterns, words next to each other
         lea     pats(%pc),%a5
         moveq   #7,%d7
 2:      bsr     fill5a
-        movea.l #0x2000,%a0
+        move.l  (%a5)+,(%a0)+
+        move.l  (%a5)+,(%a0)+
+        movem.l %d7/%a5,-(%sp)
+        moveq   #3,%d0
+        bsr     cksum
+        movem.l (%sp)+,%d7/%a5
+        dbra    %d7,2b
+        move.l  #1,CKD1                 | the same, a byte apart
+        lea     pats(%pc),%a5
+        moveq   #7,%d7
+6:      bsr     fill5a
         move.l  (%a5)+,%d0
         movep.l %d0,0(%a0)
         move.l  (%a5)+,%d0
@@ -75,8 +88,8 @@ stage1:
         moveq   #3,%d0
         bsr     cksum
         movem.l (%sp)+,%d7/%a5
-        dbra    %d7,2b
-        bsr     fill5a                  | one word
+        dbra    %d7,6b
+        bsr     fill5a                  | one word, a byte apart
         move.w  #0x1234,%d0
         movep.w %d0,0(%a0)
         moveq   #0,%d0
@@ -87,11 +100,18 @@ stage1:
         bsr     sentinels
         movea.l #0x2001,%a0
         moveq   #1,%d0
+        moveq   #1,%d1
         jsr     0xFE00BC
         bsr     store
-        bsr     sentinels               | 128 words from block 10's data
+        bsr     sentinels               | block 10: 256 words next to each other
         movea.l #BUF,%a0
-        move.l  #0xD0007F,%d0           | the high word is the caller's
+        move.l  #0xD000FF,%d0           | the high word is the caller's
+        move.l  #0xD1D10000,%d1
+        jsr     0xFE00BC
+        bsr     store
+        bsr     sentinels               | block 10: 128 words a byte apart
+        movea.l #BUF,%a0
+        move.l  #0xD0007F,%d0
         jsr     0xFE00BC
         bsr     store
 | --- $88, display a message
@@ -142,6 +162,7 @@ fdread: move.l  %d1,-(%sp)
 cksum:  move.w  %d0,-(%sp)
         bsr     sentinels
         move.w  (%sp)+,%d0
+        move.l  CKD1,%d1
         movea.l #0x2000,%a0
         jsr     0xFE00BC
 | store: every register and SR to the next result
