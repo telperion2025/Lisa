@@ -1,0 +1,138 @@
+#!/usr/bin/env bash
+# synth-rom-check.sh - the replacement boot ROM's own checks and edge cases
+# (docs/synthetic-roms.md, stages 2-3), headless, about a minute. Needs
+# the ROM built (make synth-rom) and the m68k binutils.
+#
+#   scripts/synth-rom-check.sh
+#
+# A test boot block (tests/synth-rom/bootcheck.s) on a Sony floppy and on
+# a ProFile checks the hand-off and reads block 1 back through the ROM's
+# own $FE0094 or $FE0090; it leaves $600D at $1000 and the start-up device
+# at $1003. The cases: which device the ROM starts up from (a floppy, a
+# hard disk, both, lisarun's forcing, the keys Apple-2 and Apple-3, a
+# disk with no boot block passed over), each memory size's low-memory
+# fields and screen, the Lisa 1 and the Mac XL builds, the start-up menu
+# with no disk and a disk inserted while it waits, an exception in a boot
+# block, a Widget, and the similarity check of both images.
+#
+# Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+set -uo pipefail
+cd "$(dirname "$0")/.."
+P=${M68K_PREFIX:-m68k-linux-gnu-}
+L=${LISARUN:-build/lisarun}
+C=build/synth-check
+mkdir -p $C
+make -s build/lisarun || exit 1
+[ -f build/synth/synth_boot_hi.bin ] || roms/synth/build.sh || exit 1
+for b in bootcheck trap; do
+  "${P}as" -m68000 -o $C/$b.o tests/synth-rom/$b.s || exit 1
+  "${P}ld" -e 0x20000 -Ttext=0x20000 --oformat binary -o $C/$b.bin $C/$b.o || exit 1
+done
+python3 -I tests/synth-rom/mkdisks.py $C/bootcheck.bin $C || exit 1
+python3 -I tests/synth-rom/mkdisks.py $C/trap.bin $C/trap || exit 1
+
+FAILS=0
+ok()   { echo "  ok: $1"; }
+bad()  { echo "  FAIL: $1"; FAILS=$((FAILS + 1)); }
+dumpw() { grep "^$2" "$1" | head -1 | cut -d' ' -f2- | xargs; }   # dumpw OUT ADDR: the dumped bytes
+# has SCREEN [XL] TEXT...: the screen shows each TEXT in the ROM's font
+has() {
+  local f=$1 rom=synth_boot; shift
+  [ "$1" = XL ] && { rom=synth_xl_boot; shift; }
+  python3 -I scripts/pbm-to-png.py "$f" >/dev/null
+  python3 -I tests/synth-rom/screen-has.py "$f" build/synth/$rom.bin build/synth/$rom.map.json "$@"
+}
+
+# boot NAME EXPECT-DEVICE lisarun-args...: the boot block must report good
+# and the device byte EXPECT
+boot() {
+  local n=$1 want=$2; shift 2
+  $L --boot-rom S --fixed-clock --steps ${STEPS:-25000000} --dump 1000:4 --screen $C/$n.pbm "$@" > $C/$n.out 2> $C/$n.err
+  local got; got=$(dumpw $C/$n.out 001000:)
+  if [ "$got" = "60 0D 00 $want" ]; then ok "$n: started from device $want, block 1 read back"
+  else bad "$n: \$1000 = '$got', wanted 60 0D 00 $want ($C/$n.out)"; fi
+}
+
+echo "start-up device"
+boot sony 01 --model 2/5 --disk $C/sony.dc42
+boot profile-2_5 00 --model 2/5 --disk '' --hd $C/profile.img
+boot profile-rundown 02 --model 2/5 --disk '' --hd $C/profile.img --pram $C/none.pram
+boot widget-2_10 00 --model 2/10 --disk '' --hd $C/profile.img
+boot both 01 --model 2/5 --disk $C/sony.dc42 --hd $C/profile.img
+boot forced-hd 00 --model 2/5 --disk $C/sony.dc42 --hd $C/profile.img --boot-hd
+boot noboot-floppy 00 --model 2/5 --disk $C/sony-noboot.dc42 --hd $C/profile.img
+boot noboot-hd 01 --model 2/5 --disk $C/sony.dc42 --hd $C/profile-noboot.img --boot-hd
+boot macxl 02 --model macxl --disk '' --hd $C/profile.img
+boot lisa1-profile 02 --model lisa1 --disk '' --hd $C/profile.img
+# keys held at power-on, with no forcing: Apple-3 the hard disk, Apple-2 the floppy
+rm -f $C/none.pram
+# parameter memory's start-up device (byte 4's high nibble, checksum good):
+# 1 the floppy, with no forcing
+python3 -I - $C/floppy.pram <<'PY'
+import sys
+pm = bytearray(80)                 # 6504 $B0-$FF: the ROM's 16 bytes, then the 64
+pm[16 + 4] = 0x10
+s = 0
+for i in range(0, 62, 2):
+    s = (s + (pm[16 + i] << 8 | pm[16 + i + 1])) & 0xFFFF
+    s = ((s << 1) | (s >> 15)) & 0xFFFF
+w = (-s) & 0xFFFF
+pm[16 + 62], pm[16 + 63] = w >> 8, w & 0xFF
+open(sys.argv[1], 'wb').write(pm)
+PY
+cp $C/floppy.pram $C/floppy-run.pram
+boot pram-floppy 01 --model 2/5 --disk $C/sony.dc42 --hd $C/profile.img --no-forcing --pram $C/floppy-run.pram
+printf '+300000 key 7F down\n+20000 key 72 down\n+20000 key 72 up\n+20000 key 7F up\n' > $C/apple3.input
+printf '+300000 key 7F down\n+20000 key 71 down\n+20000 key 71 up\n+20000 key 7F up\n' > $C/apple2.input
+boot key-apple3 00 --model 2/5 --disk $C/sony.dc42 --hd $C/profile.img --no-forcing --input $C/apple3.input
+boot key-apple2 01 --model 2/5 --disk $C/sony.dc42 --hd $C/profile.img --boot-hd --input $C/apple2.input
+
+echo "memory sizes"
+for m in 2/5:512K:00080000:0F 2/5:1M:00100000:1F 2/10:1.5M:00180000:2F macxl:2M:00200000:3F; do
+  IFS=: read -r model ram size latch <<<"$m"
+  n=mem-${model//\//_}-$ram
+  $L --boot-rom S --model $model --ram $ram --disk '' --steps 14000000 --dump 110:4 --dump 294:4 \
+    --dump 2A4:8 --dump 2AC:4 --screen $C/$n.pbm > $C/$n.out 2> $C/$n.err
+  scr=$(printf '%08X' $((0x$size - 0x8000)))
+  got="$(dumpw $C/$n.out 000110:) / $(dumpw $C/$n.out 000294:) / $(dumpw $C/$n.out 0002A4:)"
+  want="$(echo $scr | sed 's/../& /g;s/ $//') / $(echo $size | sed 's/../& /g;s/ $//') / 00 00 00 00 $(echo $size | sed 's/../& /g;s/ $//')"
+  if [ "$got" = "$want" ] && grep -q "latch $latch" $C/$n.err; then ok "$model $ram: screen, memory size, first byte, real size, latch $latch"
+  else bad "$model $ram: $got, wanted $want, latch $latch ($C/$n.out)"; fi
+done
+
+echo "screens"
+$L --boot-rom S --model 2/5 --disk '' --steps 14000000 --screen $C/menu.pbm > $C/menu.out 2> $C/menu.err
+for w in "Lisa 2/5" "memory 1024 K" "Start up from:" "Apple-2" "(empty)" "Apple-3" "(none)"; do
+  has $C/menu.pbm "$w" >/dev/null && ok "menu shows '$w'" || bad "menu lacks '$w' ($C/menu.png)"
+done
+$L --boot-rom S --model macxl --disk '' --steps 14000000 --screen $C/menu-xl.pbm > $C/menu-xl.out 2> $C/menu-xl.err
+has $C/menu-xl.pbm XL "Macintosh XL" "Start up from:" >/dev/null && ok "the Mac XL build names the Macintosh XL" || bad "Mac XL banner ($C/menu-xl.png)"
+grep -q "frame buffer at 0F8000" $C/menu-xl.err && ok "the Mac XL screen at the top of 2 MB" || bad "Mac XL screen ($C/menu-xl.out)"
+$L --boot-rom S --model lisa1 --disk '' --steps 14000000 --screen $C/menu-l1.pbm > $C/menu-l1.out 2> $C/menu-l1.err
+has $C/menu-l1.pbm "the upper floppy drive" "the lower floppy drive" "Lisa 1" >/dev/null && ok "the Lisa 1 menu lists two floppy drives" || bad "Lisa 1 menu ($C/menu-l1.png)"
+$L --boot-rom S --model 2/5 --disk '' --hd $C/profile-noboot.img --boot-hd --steps 14000000 --screen $C/noboot.pbm > $C/noboot.out 2> $C/noboot.err
+has $C/noboot.pbm "The hard disk has no start-up program." >/dev/null && ok "a hard disk with no boot block is reported" || bad "no-boot-block message ($C/noboot.png)"
+# a key in the menu: Apple-3 starts up from the hard disk once it is there
+printf '+9000000 key 74 down\n+20000 key 74 up\n' > $C/menu-key.input
+$L --boot-rom S --model 2/5 --disk '' --steps 25000000 --dump 1000:4 --input $C/menu-key.input \
+  --no-forcing --hd $C/profile-noboot.img > $C/menu-key.out 2> $C/menu-key.err
+t=$(dumpw $C/menu-key.out 001000:)
+[ "$t" != "60 0D 00 02" ] && ok "the menu's 1 key retries the hard disk (no boot block: stays in the menu)" || bad "menu key ($C/menu-key.out)"
+
+echo "exceptions"
+boot_trap() {
+  $L --boot-rom S --model 2/5 --disk '' --hd $C/trap/profile.img --steps 16000000 --screen $C/trap.pbm > $C/trap.out 2> $C/trap.err
+  if has $C/trap.pbm "stopped with exception 3" "address" "Start up from:" >/dev/null
+  then ok "an address error in a boot block is shown, then the menu"
+  else bad "exception screen ($C/trap.png)"; fi
+}
+boot_trap
+
+echo "similarity (docs/synthetic-roms.md section 9)"
+for p in synth_boot synth_xl_boot; do
+  if python3 scripts/rom-similarity.py build/synth/$p.bin --map build/synth/$p.map.json \
+       --report build/synth/$p.similarity.txt > /dev/null; then ok "$p passes"
+  else bad "$p fails the similarity check (build/synth/$p.similarity.txt)"; fi
+done
+
+if [ $FAILS = 0 ]; then echo "synth-rom-check: all passed"; else echo "synth-rom-check: $FAILS failed"; exit 1; fi

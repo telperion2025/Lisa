@@ -209,6 +209,11 @@ type
       if there is none. }
     function LoadParamMem(const Path: string): Boolean;
     procedure SaveParamMem(const Path: string);
+    { The replacement boot ROM S's start-up choice, in the boot ROM's own
+      bytes of parameter memory (6504 $B0-$B2: 'S', the device, its
+      complement; roms/synth/boot.pas): 1 a floppy, 2 the hard disk, 3
+      the Lisa 1's upper Twiggy; 0 clears it (the ROM's own order). }
+    procedure SetRomBootChoice(Device: Byte);
     { Cold start of the 6504 (LOOP.Text Restart), then a DIP check. }
     procedure Reset;
     { Drive -1 is the default drive: the Sony drive on a Lisa 2, the upper
@@ -313,6 +318,20 @@ begin
     Result := n = PARAM_HI - PARAM_LO + 1;
   finally
     CloseFile(f);
+  end;
+end;
+
+procedure TFloppyController.SetRomBootChoice(Device: Byte);
+begin
+  if Device = 0 then
+  begin
+    Ram[PARAM_LO] := 0; Ram[PARAM_LO + 1] := 0; Ram[PARAM_LO + 2] := 0;
+  end
+  else
+  begin
+    Ram[PARAM_LO] := Ord('S');
+    Ram[PARAM_LO + 1] := Device;
+    Ram[PARAM_LO + 2] := not Device;
   end;
 end;
 

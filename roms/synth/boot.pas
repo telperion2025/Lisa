@@ -9,15 +9,19 @@
   of its own outside its stack frames: the image has no data segment
   that can be written.
 
-  Device numbers ($1B3, prom_bootdev) [spec section 6, the census]: on a
-  Lisa 2, 1 is the Sony drive, 0 the built-in Widget (the 2/10 and the
-  Macintosh XL), 2 the ProFile on the parallel port (the 2/5); on a Lisa
-  1, 0 and 1 are the upper and lower Twiggy drives and 2 the ProFile.
+  Device numbers ($1B3, prom_bootdev) [spec section 6]: on a Lisa 2, 1
+  is the floppy and the hard disk on the parallel port (the 2/5's ProFile,
+  the 2/10's Widget) is 0 or 2, as parameter memory's start-up device
+  calls it, 2 when parameter memory is not valid; on a Lisa 1, 0 and 1
+  are the upper and lower Twiggy drives and 2 the ProFile.
 
-  Choice of device, stage 2 (no keys or menu yet): a floppy disk if one is
-  in a drive (the Lisa 1's upper drive first), else the hard disk. A
-  device whose block 0 does not carry the boot id $AAAA in its header is
-  passed over.
+  Choice of device: Apple-1, -2 or -3 held at power-on; else the device
+  lisarun forces through the boot ROM's own bytes of parameter memory
+  (BootChoice); else, on a Lisa 2, parameter memory's start-up device
+  (PramDevice); then a floppy
+  disk if one is in a drive (the Lisa 1's upper drive first), then the
+  hard disk. A device whose block 0 does not carry the boot id $AAAA in
+  its header or tag is passed over.
 
   Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
 unit boot;
@@ -47,11 +51,15 @@ function ReadFd(Code: LongInt; Tag, Data: Pointer): LongInt; external name 'read
 function PramSum: LongInt; external name 'pram_sum';
 procedure Handoff(Device, Floppy: LongInt); external name 'handoff';
 procedure HaltRom; external name 'halt';
+function CopsByte: LongInt; external name 'cops_byte';
 
 const
   PROM_REALSIZE = $2A8;
   PROM_SYSTYPE = $2AF;
+  PROM_IOROM = $2A1;    { the I/O ROM's id, as check-models.sh reads it }
   V_RAMERR = $240;
+  V_KEYS = $246;        { bit 0: Apple down; bit 1: the next byte is a keyboard id }
+  V_PICK = $247;        { a device kind picked with the keys, 0 none }
   HDR_HD = $1FFEC;
   HDR_FD = $1FFF4;
   BOOTBLOCK = $20000;
@@ -61,6 +69,8 @@ const
   ROW_INFO = 4;
   ROW_STATUS = 8;
   ROW_NOTE = 10;
+  ROW_MENU = 13;
+  LISTEN = 60000;       { polls of the keyboard before starting up }
   COL = 4;
 
 { Lisa 1 board: the controller ROM's id is positive. A Lisa 2/5 board has
@@ -137,12 +147,16 @@ begin
     0: TextAt(ROW_INFO, COL, 'Lisa 1');
     1: TextAt(ROW_INFO, COL, 'Lisa 2/5');
   else
+    {$ifdef XL}
+    TextAt(ROW_INFO, COL, 'Macintosh XL');
+    {$else}
     TextAt(ROW_INFO, COL, 'Lisa 2/10');
+    {$endif}
   end;
   kb := PLong(PROM_REALSIZE)^ shr 10;
-  TextAt(ROW_INFO, COL + 12, 'memory');
-  DecAt(ROW_INFO, COL + 19, kb);
-  TextAt(ROW_INFO, COL + 24, 'K');
+  TextAt(ROW_INFO, COL + 14, 'memory');
+  DecAt(ROW_INFO, COL + 21, kb);
+  TextAt(ROW_INFO, COL + 26, 'K');
   if PLong(V_RAMERR)^ <> 0 then
   begin
     TextAt(ROW_INFO + 1, COL, 'Memory error at');
@@ -196,57 +210,183 @@ begin
   end;
 end;
 
-procedure RomMain;
-var sys: Byte; seen0, seen1: LongInt;
+{ The keyboard. Key codes are drrr nnnn, d set when the key goes down
+  [hardware manual; cops.pas]; $80 starts a reset code whose next byte is
+  the keyboard's id. Apple is $7F; the keys 1, 2, 3 are $74, $71, $72
+  (the Final US layout, scripts/lisa-type.py). Apple-1 picks the Lisa 1's
+  upper drive or a Lisa 2's hard disk, Apple-2 the floppy (the Sony drive,
+  the Lisa 1's lower drive), Apple-3 the hard disk on the parallel port;
+  so do the keys 1, 2, 3 alone in the start-up menu. }
+procedure TakeKeys(Sys: Byte; Plain: Boolean);
+var b: LongInt; k, code, n: Byte;
 begin
-  sys := SystemType;
-  PByte(PROM_SYSTYPE)^ := sys;
-  Banner;
   repeat
-    if sys = 0 then
+    b := CopsByte;
+    if b < 0 then Exit;
+    k := PByte(V_KEYS)^;
+    if (k and 2) <> 0 then
+      PByte(V_KEYS)^ := k and not 2          { the keyboard id: passed over }
+    else if b = $80 then
+      PByte(V_KEYS)^ := k or 2
+    else
     begin
-      if FdInserted(0) <> 0 then TryFloppy(0, 0);
-      if FdInserted(1) <> 0 then TryFloppy(1, 1);
-      if HdAttached <> 0 then TryHardDisk(2);
+      code := b and $7F;
+      if code = $7F then
+      begin
+        if b >= $80 then PByte(V_KEYS)^ := k or 1 else PByte(V_KEYS)^ := k and not 1;
+      end
+      else if (b >= $80) and (((k and 1) <> 0) or Plain) then
+      begin
+        case code of
+          $74: n := 1; $71: n := 2; $72: n := 3;
+        else n := 0;
+        end;
+        case n of
+          1: if Sys = 0 then PByte(V_PICK)^ := 3 else PByte(V_PICK)^ := 2;
+          2: PByte(V_PICK)^ := 1;
+          3: PByte(V_PICK)^ := 2;
+        end;
+      end;
+    end;
+  until False;
+end;
+
+{ The start-up choice in the boot ROM's own bytes of parameter memory
+  (6504 $B0-$B2 at $FCC161, $FCC163, $FCC165): 'S', the choice, its
+  complement; 1 a floppy (the Sony drive, the Lisa 1's lower drive), 2
+  the hard disk, 3 the Lisa 1's upper drive. Anything else: no choice.
+  lisarun writes it to force a device; it lasts while the battery does. }
+function BootChoice: Byte;
+var c: Byte;
+begin
+  Result := 0;
+  if PByte($FCC161)^ <> Ord('S') then Exit;
+  c := PByte($FCC163)^;
+  if (PByte($FCC165)^ xor c) <> $FF then Exit;
+  if c in [1..3] then Result := c;
+end;
+
+{ Parameter memory's start-up device [spec section 6]: the high nibble of
+  its byte 4 ($FCC189) when its checksum is good: 0 the hard disk, 1 the
+  floppy, 2 the ProFile on the parallel port; the rest name slots. -1
+  when the checksum is bad. }
+function PramDevice: LongInt;
+begin
+  if PramSum <> 0 then Result := -1
+  else Result := PByte($FCC189)^ shr 4;
+end;
+
+{ The number $1B3 gets for the hard disk on the parallel port: what
+  parameter memory calls it (0 or 2), else 2 [spec section 6: Xenix needs
+  2, which a run-down parameter memory gives]. }
+function HdNumber: LongInt;
+var d: LongInt;
+begin
+  d := PramDevice;
+  if (d = 0) or (d = 2) then Result := d else Result := 2;
+end;
+
+{ Try one kind of device (as BootChoice numbers it) if it is there. }
+procedure TryDevice(Kind, Sys: Byte);
+begin
+  case Kind of
+    1: if FdInserted(1) <> 0 then TryFloppy(1, 1);
+    2: if HdAttached <> 0 then
+         if Sys = 0 then TryHardDisk(2) else TryHardDisk(HdNumber);
+    3: if (Sys = 0) and (FdInserted(0) <> 0) then TryFloppy(0, 0);
+  end;
+end;
+
+{ The start-up menu: the devices there are, and the keys that pick
+  them. Waits for a key or a disk, then tries what was picked. }
+procedure Menu(Sys: Byte);
+var row: LongInt; seen0, seen1: LongInt; pick: Byte;
+begin
+  repeat
+    ClearRow(ROW_STATUS);
+    TextAt(ROW_STATUS, COL, 'Start up from:');
+    for row := ROW_MENU to ROW_MENU + 3 do ClearRow(row);
+    row := ROW_MENU;
+    if Sys = 0 then
+    begin
+      TextAt(row, COL + 2, 'Apple-1   the upper floppy drive');
+      if FdInserted(0) = 0 then TextAt(row, COL + 36, '(empty)');
+      Inc(row);
+      TextAt(row, COL + 2, 'Apple-2   the lower floppy drive');
+      if FdInserted(1) = 0 then TextAt(row, COL + 36, '(empty)');
+      Inc(row);
     end
     else
     begin
-      if FdInserted(1) <> 0 then TryFloppy(1, 1);
-      if HdAttached <> 0 then
-        if sys = 1 then TryHardDisk(2) else TryHardDisk(0);
+      TextAt(row, COL + 2, 'Apple-2   the floppy drive');
+      if FdInserted(1) = 0 then TextAt(row, COL + 36, '(empty)');
+      Inc(row);
     end;
-    ClearRow(ROW_STATUS);
-    TextAt(ROW_STATUS, COL, 'Insert a start-up disk.');
-    { wait for a disk to go in }
+    TextAt(row, COL + 2, 'Apple-3   the hard disk');
+    if HdAttached = 0 then TextAt(row, COL + 36, '(none)');
     seen0 := FdInserted(0);
     seen1 := FdInserted(1);
-    while (FdInserted(0) = seen0) and (FdInserted(1) = seen1) do ;
+    PByte(V_PICK)^ := 0;
+    repeat
+      TakeKeys(Sys, True);
+      pick := PByte(V_PICK)^;
+    until (pick <> 0) or (FdInserted(0) <> seen0) or (FdInserted(1) <> seen1);
+    PByte(V_PICK)^ := 0;
+    if pick <> 0 then TryDevice(pick, Sys)
+    else if FdInserted(0) <> seen0 then TryDevice(3, Sys)
+    else TryDevice(1, Sys);
   until False;
+end;
+
+procedure RomMain;
+var sys, choice: Byte; i: LongInt;
+begin
+  sys := SystemType;
+  PByte(PROM_SYSTYPE)^ := sys;
+  PByte(PROM_IOROM)^ := IoRomId;
+  PByte(V_KEYS)^ := 0;
+  PByte(V_PICK)^ := 0;
+  Banner;
+  { a moment for the keys held at power-on }
+  for i := 1 to LISTEN do TakeKeys(sys, False);
+  choice := PByte(V_PICK)^;
+  if choice = 0 then choice := BootChoice;
+  if (choice = 0) and (sys <> 0) then
+    case PramDevice of
+      0, 2: choice := 2;
+      1: choice := 1;
+    end;
+  if choice <> 0 then TryDevice(choice, sys);
+  { then the floppies, the upper drive first, then the hard disk }
+  TryDevice(3, sys);
+  TryDevice(1, sys);
+  TryDevice(2, sys);
+  Menu(sys);
 end;
 
 procedure RomException(Vector, Address: LongInt; PC: Pointer);
 begin
-  ClearRow(ROW_STATUS);
   ClearRow(ROW_NOTE);
-  TextAt(ROW_STATUS, COL, 'The start-up program stopped with exception');
-  DecAt(ROW_STATUS, COL + 44, Vector);
-  TextAt(ROW_NOTE, COL, 'at');
-  HexAt(ROW_NOTE, COL + 3, LongWord(PC), 6);
+  ClearRow(ROW_NOTE + 1);
+  TextAt(ROW_NOTE, COL, 'The start-up program stopped with exception');
+  DecAt(ROW_NOTE, COL + 44, Vector);
+  TextAt(ROW_NOTE + 1, COL, 'at');
+  HexAt(ROW_NOTE + 1, COL + 3, LongWord(PC), 6);
   if (Vector = 2) or (Vector = 3) then
   begin
-    TextAt(ROW_NOTE, COL + 11, 'address');
-    HexAt(ROW_NOTE, COL + 19, Address, 6);
+    TextAt(ROW_NOTE + 1, COL + 11, 'address');
+    HexAt(ROW_NOTE + 1, COL + 19, Address, 6);
   end;
-  HaltRom;
+  Menu(PByte(PROM_SYSTYPE)^);
 end;
 
 procedure RomMonitor(Msg: PChar);
 begin
-  ClearRow(ROW_STATUS);
   ClearRow(ROW_NOTE);
-  TextAt(ROW_STATUS, COL, 'The system stopped.');
-  if Msg <> nil then TextAt(ROW_NOTE, COL, Msg);
-  HaltRom;
+  ClearRow(ROW_NOTE + 1);
+  TextAt(ROW_NOTE, COL, 'The system stopped.');
+  if Msg <> nil then TextAt(ROW_NOTE + 1, COL, Msg);
+  Menu(PByte(PROM_SYSTYPE)^);
 end;
 
 end.

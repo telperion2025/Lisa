@@ -28,7 +28,8 @@ build() {   # build VARIANT XL VERSION PREFIX
     ${X}as -m68000 -I $S --defsym XL=$xl -o $o/$f.o $S/$f.s
   done
   ${X}as -m68000 -o $o/font.o $B/font.s
-  $PC -Tembedded -Cp68000 -O2 -XP$X -Cn -vew -Fu$T/units/m68k-embedded/rtl \
+  local def=""; [ $xl = 1 ] && def=-dXL
+  $PC $def -Tembedded -Cp68000 -O2 -XP$X -Cn -vew -Fu$T/units/m68k-embedded/rtl \
     -FU$o -FE$o $S/boot.pas >$o/fpc.log 2>&1 || { cat $o/fpc.log; exit 1; }
   ${X}ld -T $S/rom.ld --gc-sections -e romstart -Map $o/rom.map -o $o/rom.elf \
     $o/rom.o $o/disk.o $o/font.o $o/boot.o

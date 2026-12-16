@@ -352,3 +352,18 @@ pram_sum:
         dbra    %d1,1b
         move.l  (%sp)+,%d2
         rts
+
+| function cops_byte: LongInt - the next byte from the COPS (keyboard,
+| mouse, reset codes), or -1 if none is waiting. The byte is latched on
+| the keyboard VIA's port A with CA1 (IFR bit 1); reading port A takes it
+| [hardware notes; lisarun pascal/src/cops.pas].
+        .globl  cops_byte
+cops_byte:
+        lea     KVIA,%a0
+        clr.b   VIA_DDRA*2(%a0)         | port A in
+        moveq   #-1,%d0
+        btst    #1,VIA_IFR*2(%a0)
+        beq.s   1f
+        moveq   #0,%d0
+        move.b  VIA_ORA*2(%a0),%d0
+1:      rts

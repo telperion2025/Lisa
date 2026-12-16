@@ -162,8 +162,11 @@
   --boot-rom S is the replacement boot ROM (docs/synthetic-roms.md):
   synth_boot_hi.bin and synth_boot_lo.bin from roms/synth's build in
   build/synth (--synth-rom-dir), or synth_xl_boot_* with the Mac XL's screen
-  on --model macxl. lisarun's boot forcing hooks are ROM H's, so S starts up
-  from what its parameter memory and keys choose.
+  on --model macxl. lisarun's boot forcing hooks are ROM H's; for S the
+  forcing is a start-up device written into the boot ROM's own bytes of
+  parameter memory before power-on (--boot-hd or no floppy: the hard
+  disk; else the floppy), and --no-forcing leaves S to parameter memory's
+  start-up device and its own order.
   --io-rom F gives the Lisa 1 controller 341-0138-F's id ($52) rather than
   D/E's ($40).
 
@@ -214,7 +217,7 @@ var
   win: TLisaWindow;
   winErr: string;
   script: TInputScript;
-  forcing: Boolean;
+  forcing, synthForce: Boolean;
   i, k: Integer;
   t0: TDateTime;
   ms: Int64;
@@ -901,6 +904,10 @@ begin
   end;
 
   if bootRom = '' then bootRom := 'H';
+  { ROM S takes its start-up device from lisarun through its own part of
+    parameter memory (below), not through hooks. }
+  synthForce := forcing and (bootRom = 'S');
+  if synthForce then forcing := False;
   { the boot forcing hooks are at ROM H's addresses }
   if forcing and (bootRom <> 'H') then
   begin
@@ -1068,6 +1075,13 @@ begin
       if not M.Bus.IO.Fdc.LoadParamMem(pramFile) then M.Bus.IO.Fdc.RunDownParamMem;
     end
     else if bootRom = '3A' then M.Bus.IO.Fdc.RunDownParamMem;
+    { The forcing for ROM S: the hard disk when lisarun would start up
+      from it (--boot-hd, or no floppy), else the floppy drive it would
+      start up from (roms/synth/boot.pas). }
+    if synthForce then
+      if BootFromHardDisk then M.Bus.IO.Fdc.SetRomBootChoice(2)
+      else if lisa1 and (ForcedFloppyId = 0) then M.Bus.IO.Fdc.SetRomBootChoice(3)
+      else M.Bus.IO.Fdc.SetRomBootChoice(1);
   end;
   M.PowerOn;
   if loadStateFile <> '' then
