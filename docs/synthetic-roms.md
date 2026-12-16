@@ -295,33 +295,60 @@ differ on purpose and are not compared.
 
 ## 9. The similarity check (no shared code sequences)
 
-A script, `scripts/rom-similarity.py`, run in CI on every change to the
-replacement, against every Apple ROM in `images/roms/` (boot ROMs B, C, D,
-F, H, 3A; the I/O ROMs; the card ROM). It fails the build when:
+`scripts/rom-similarity.py` (stage 1, 2026-12-16) compares a candidate
+binary with every Apple ROM in `images/roms/lisa/`: the boot ROMs B, C, D,
+F, H and 3A, the parallel card ROM, the I/O ROMs, the video PROM and the
+ProFile and Widget controller ROMs. It fails when:
 
-1. **Bytes.** Any run of **12 or more identical bytes** appears in both the
-   replacement and an Apple ROM, outside an exceptions list. The
-   exceptions are only the fixed interface of section 4 (vectors, the jump
-   table's offsets, the version and checksum words) and runs of a single
-   repeated byte (padding). Twelve bytes is six 68000 words, about two
-   or three instructions with their operands.
-2. **Instructions.** After disassembling both (`lisa_emu/tools/disasm.py`)
-   and normalising each instruction to its mnemonic, size and addressing
-   modes (registers kept, constants, displacements and addresses dropped),
-   any **sequence of 8 instructions** is shared, other than a short list of
-   unavoidable idioms written down and reviewed once (for example a
-   MOVEM save/restore pair, a DBRA loop of a single MOVE). This catches
-   code that was copied and then re-addressed.
-3. **Data.** Any glyph of the font or any icon is within a few pixels of
-   one in an Apple ROM (compared as bitmaps), or any string of 8 or more
-   characters is shared.
+1. **Bytes.** Any run of **16 or more identical bytes** appears in both the
+   candidate and an Apple ROM, outside the candidate's exception ranges.
+   Windows that are mostly one byte value (padding, blank glyph rows) are
+   skipped. The exceptions are only the fixed interface of section 4
+   (vectors, the jump table, the version and checksum words) and tables
+   whose content the hardware fixes, such as the keyboard's key-code to
+   character table.
+2. **Instructions.** Both are decoded as 68000 code from every even
+   offset (`lisa_emu/tools/disasm.py`), so code behind data or moved to a
+   new address still lines up. Each instruction is normalised to its
+   mnemonic, size and addressing modes: registers are kept, and constants,
+   displacements and addresses are dropped (a branch's size and abs.W
+   against abs.L are merged too). Any shared **sequence of 8
+   instructions** fails, other than the reviewed idioms in
+   `scripts/rom-similarity-idioms.txt` (empty so far). This catches code
+   that was copied and then re-addressed.
+3. **Strings.** Any printable string of **12 or more characters** is
+   shared, case ignored.
+4. **Glyphs.** Any glyph of the candidate's font with 10 or more pixels
+   set is within **2 pixels** of a glyph in an Apple boot ROM font, with
+   the glyphs lined up at any row and shifted up to one column.
 
-It also writes a report: the longest shared byte run, the count of shared
-instruction 8-grams before the idiom list, and the closest glyph. The
-report goes in the PR for every ROM change, so the numbers are on the
-record. Thresholds are a starting point; they are tuned on two
-independent 68000 programs (Carthage's kernel against ROM H, say) so the
-check does not fire on chance alone.
+The candidate's map file (JSON) gives its exception ranges and where its
+font is. The report shows the longest shared byte run, the count of shared
+4-, 6- and 8-instruction sequences, and the closest glyph. It goes in the
+PR for every ROM change, so the numbers are on the record.
+
+**Tuning (2026-12-16).** The design's first thresholds were 12 bytes and
+8-character strings. They were tuned on code and a font that do not come
+from Apple:
+
+| Sample | Result |
+|---|---|
+| Carthage's kernel (51 KB of 68000 code, this project's own), keyboard tables exempted (`scripts/rom-similarity-carthage.sh`) | pass. Longest shared byte run 14 bytes: three `TST.B` instructions on the same soft switches at $FCE00x, which the hardware fixes. Shared 4-instruction sequences 92, 6-instruction 0, 8-instruction 0. Longest shared strings: `" parallel "` (10) and `"bus error"` (9). |
+| The public-domain font8x8 (`pascal/src/font8x8.inc`) | pass; its closest glyph is 4 pixels from an Apple glyph |
+| Carthage's kernel with 100 bytes of ROM H's reset code spliced in | fails: a 100-byte run, and 8-instruction sequences against all six boot ROMs |
+| The same routine re-addressed (every constant changed, reassembled) | passes the byte check, fails the instruction check |
+| The Xenix console font (`scripts/xenix-font.txt`), which follows Apple's | fails on 48 glyphs |
+
+So the byte threshold went to 16 and the string threshold to 12, above
+what independent code and English text share by chance, and the
+instruction check carries the weight for copied code: independent code
+shares no 6-instruction sequence at all. `tests/test_rom_similarity.py`
+repeats the copied, re-addressed, string and font cases in `make check`,
+against a small program written for the test.
+
+Icons are not compared yet: the boot-only ROM of stage 2 has none, and
+Apple's are stored compressed. The icon check comes with stage 3, which
+adds the Startup From menu.
 
 What it cannot do: prove a structure or an algorithm was not followed.
 That is what section 10 is for.
@@ -360,7 +387,7 @@ That is what section 10 is for.
 | Stage | Delivers | Done when |
 |---|---|---|
 | 0 | S1 call census and S2 snapshots on ROM H and 3A; `docs/synthetic-roms-spec.md` written from them | every [TBD] in sections 3-5 answered. **Census done (2026-12-15):** [synthetic-roms-spec.md](synthetic-roms-spec.md); its section 9 has the results of the follow-up tests T1-T9 (stage 0b, also 2026-12-15) |
-| 1 | the similarity script, tuned, in CI | it passes on Carthage's kernel and fails on a deliberately copied routine |
+| 1 | the similarity script, tuned, in CI | it passes on Carthage's kernel and fails on a deliberately copied routine. **Done (2026-12-16):** section 9 |
 | 2 | boot-only ROM for 2/5 and 2/10: vectors, MMU, memory sizing, video, parameter memory, ProFile/Widget/Sony boot, the full jump table, monitor entry with a plain text screen | `make carthage-check` passes on `--boot-rom S`, then the Office System, the Workshop and Xenix |
 | 3 | Startup From menu, start-up keys, error codes, mouse, self-test, beep, contrast | S4 passes; the scripts that press keys work unchanged |
 | 4 | Mac XL build | MacWorks XL and Plus reach the Finder; Carthage on `--model macxl` |
