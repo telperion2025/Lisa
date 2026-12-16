@@ -63,6 +63,14 @@ class TestRomCompare(unittest.TestCase):
         ok, report = check(g, n)
         self.assertTrue(ok, report)
 
+    def test_card_call_stack_is_free(self):
+        g = load("H-2_5-card-call")
+        n = load("H-2_5-card-call")
+        n["ssp"] = 0xFFBC
+        ok, report = check(g, n)
+        self.assertTrue(ok, report)
+        self.assertIn("NOTE SSP", report)
+
     def test_card_call_checks_its_own_registers(self):
         g = load("H-2_5-card-call")
         n = load("H-2_5-card-call")
