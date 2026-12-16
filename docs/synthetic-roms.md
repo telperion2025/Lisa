@@ -1,12 +1,11 @@
 # Independently written replacement ROMs (design sketch)
 
-Status: **draft design, nothing implemented yet.** The plan is that these
-ROMs replace Apple's. Apple's ROMs stay in `images/roms/` only while the
-replacements are built and tested against them; once every check in
-section 8 passes on the replacements, they become lisarun's default and
-Apple's ROMs are removed from the repository (section 12). After that,
-lisarun starts the Lisa OS, the Workshop, MacWorks, Xenix and Carthage
-with no Apple ROM at all.
+Status: **ROM S implemented (2026-12-16), stages 2-6 in progress.** The
+replacement boot ROM and card ROM are in [roms/synth](../roms/synth/README.md)
+(`make synth-rom`, `lisarun --boot-rom S`). They start the Office System,
+the Workshop, Xenix, MacWorks and Carthage on every model, and pass the
+similarity check; the plan table (section 11) has the state of each stage.
+Apple's ROMs stay in `images/roms/` until the switch-over (section 12).
 
 Conventions as in `docs/research/hardware-notes.md`: [C] confirmed from a
 primary source, [S] supported by observation or a secondary source, [TBD]
@@ -40,7 +39,7 @@ catches it if it happens anyway.
 |---|---|---|---|
 | Boot ROM, 68000, 16 KB at $FE0000 (two 8 KB chips, hi/lo) | 341-0175/0176 H; 3A (Mac XL); C (Lisa 1) | **Yes.** Every start-up runs it. | **This design, sections 3-8.** |
 | I/O ROM, 6504 floppy controller, 4 KB | 341-0290-B (A8), 341-0281-D (88), 341-0138 (40) | **No.** `floppyctl.pas` models the controller at the command level; without a ROM file it uses built-in shared-RAM defaults (`ShareRom`, `TwiggyShareRom`: 13 and 14 bytes of drive parameters and the ROM id) and says so. | Nothing to write. Keep the built-in tables, document their values as interface data (the id byte and the parameter defaults the Lisa reads), and stop loading the file by default in the ROM-free mode. |
-| Dual Parallel Port card ID ROM, 2 KB | 341-0193-A | Only with `--card-hd`. | A small replacement: the id word ($E002 [C]) and whatever the boot ROM and OS read from it [TBD: list from observed reads, section 8]. |
+| Dual Parallel Port card ID ROM, 2 KB | 341-0193-A | Only with `--card-hd`. | A small replacement: the id word ($E002 [C]) and start-up code that leaves the card's VIAs quiet (spec section 8). **Done:** `roms/synth/card.s`. |
 | Video state PROM (serial number) | on the video board | No. `TLisaIO.SerialWord` makes the 112 serial bits from `--serial`. | Nothing to write. |
 | COPS (keyboard, mouse, clock) COP421 ROM | 341-0064 etc. | No. `cops.pas` is a behavioural model. | Nothing to write. |
 | ProFile and Widget controller ROMs | 341-0080-B, 341-0288/0289 | No. `profile.pas` speaks the drive protocol itself. | Nothing to write. |
@@ -242,14 +241,25 @@ Pascal where the logic is, and it fits.
 
 - **A ROM revision for it.** `--boot-rom S` (and `--rom-set synthetic`
   choosing S, no I/O ROM file and a synthetic card ROM). The settings
-  window's Boot ROM list gains it.
+  window's Boot ROM list gains it. **`--boot-rom S` done (2026-12-16):**
+  it loads `synth_boot_hi.bin`/`synth_boot_lo.bin` from `build/synth`
+  (`--synth-rom-dir`), or `synth_xl_boot_*` with the Mac XL screen on
+  `--model macxl`; `tests/test_synth_rom_option.py` checks it with a
+  stand-in image.
 - **Boot forcing without ROM H's addresses.** Today lisarun's default
   start-up uses PC hooks at ROM H addresses ($FE0AE2, $FE2DC6, $FE1754,
   `bringup.pas`) and turns forcing off for any other ROM. The replacement
   should not need hooks: it reads its boot device from parameter memory,
   so lisarun can force a device by writing parameter memory before reset.
   The same mechanism could then drive ROM H too (it also honours parameter
-  memory), and the hooks could go.
+  memory), and the hooks could go. **Done for S (2026-12-16):** lisarun
+  writes 'S', the device and its complement into the boot ROM's own bytes
+  of parameter memory (6504 $B0-$B2, `SetRomBootChoice`), and ROM S takes
+  that choice first; on the Mac XL, S starts with parameter memory run
+  down as 3A does. With S, `--card-hd` uses `synth_card.bin`.
+- **`--rom-set synthetic` (2026-12-16):** boot ROM S (unless `--boot-rom`
+  names another), `synth_card.bin`, and no I/O ROM file: the floppy
+  controller's built-in tables stand in. Nothing is read from `--rom-dir`.
 - **No other change to the machine model.** The replacement is real 68000
   code against the modelled hardware; nothing in lisarun knows it is not
   Apple's.
@@ -388,11 +398,11 @@ That is what section 10 is for.
 |---|---|---|
 | 0 | S1 call census and S2 snapshots on ROM H and 3A; `docs/synthetic-roms-spec.md` written from them | every [TBD] in sections 3-5 answered. **Census done (2026-12-15):** [synthetic-roms-spec.md](synthetic-roms-spec.md); its section 9 has the results of the follow-up tests T1-T9 (stage 0b, also 2026-12-15) |
 | 1 | the similarity script, tuned, in CI | it passes on Carthage's kernel and fails on a deliberately copied routine. **Done (2026-12-16):** section 9 |
-| 2 | boot-only ROM for 2/5 and 2/10: vectors, MMU, memory sizing, video, parameter memory, ProFile/Widget/Sony boot, the full jump table, monitor entry with a plain text screen | `make carthage-check` passes on `--boot-rom S`, then the Office System, the Workshop and Xenix |
-| 3 | Startup From menu, start-up keys, error codes, mouse, self-test, beep, contrast | S4 passes; the scripts that press keys work unchanged |
-| 4 | Mac XL build | MacWorks XL and Plus reach the Finder; Carthage on `--model macxl` |
-| 5 | Lisa 1 build: two Twiggies | Office 1.0 and the upgrade path in `check-models.sh` |
-| 6 | the card ROM; boot forcing through parameter memory; `--rom-set synthetic` | lisarun runs every script with no file from `images/roms/` |
+| 2 | boot-only ROM for 2/5 and 2/10: vectors, MMU, memory sizing, video, parameter memory, ProFile/Widget/Sony boot, the full jump table, monitor entry with a plain text screen | `make carthage-check` passes on `--boot-rom S`, then the Office System, the Workshop and Xenix. **Done (2026-12-16):** Carthage, the Office System (installed and started on S), the Workshop with the Environments window, Xenix on ProFiles and the Widget all start on `--boot-rom S` |
+| 3 | Startup From menu, start-up keys, error codes, mouse, self-test, beep, contrast | S4 passes; the scripts that press keys work unchanged. **Done (2026-12-16) except mouse, self-test and contrast:** the menu, Apple-1/2/3, parameter memory's device, error screens with a beep; `scripts/synth-rom-check.sh`. lisarun models no contrast; the self-test is the RAM test |
+| 4 | Mac XL build | MacWorks XL and Plus reach the Finder; Carthage on `--model macxl`. **Done (2026-12-16):** `synth_xl_boot`; MacWorks XL (check-models macxl), MacWorks Plus, Carthage on the Mac XL |
+| 5 | Lisa 1 build: two Twiggies | Office 1.0 and the upgrade path in `check-models.sh`. **Done (2026-12-16):** Office 1.0 installs from Twiggies and starts from the ProFile; the upgrade check passes |
+| 6 | the card ROM; boot forcing through parameter memory; `--rom-set synthetic` | lisarun runs every script with no file from `images/roms/`. **Card ROM and parameter-memory forcing done (2026-12-16):** `roms/synth/card.s`; lisarun forces S's device through the ROM's own parameter memory bytes; `--rom-set synthetic` runs with no file from `images/roms/` (boot ROM S, its card ROM, the built-in floppy controller tables), and `scripts/with-boot-rom.sh synthetic` runs a whole script that way |
 | 7 | the switch-over and removal (section 12) | the replacements are the default and no Apple ROM is in the tree |
 
 Stage 2 is the main risk: if the Lisa OS loader depends on something

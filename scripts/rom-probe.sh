@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # rom-probe.sh - boot a ProFile whose boot block calls the boot ROM's
 # hard-disk read ($FE0090), floppy read ($FE0094) and checksum ($FE00BC)
-# with chosen arguments, and print what each returned (stage 0b of
+# and the no-op entries with chosen arguments, and check what each returned
+# against docs/synthetic-roms-spec.md (scripts/rom-probe-check.py; stage 0b of
 # docs/synthetic-roms.md, tests T1, T2 and T4; later the S3 entry-point
 # test of a replacement ROM against the same expectations).
 #
@@ -23,33 +24,20 @@ make -s build/lisarun
 python3 -I - "$OUT/probe.bin" "$OUT/probe.img" <<'PY'
 import sys
 b = open(sys.argv[1], 'rb').read()
-assert len(b) <= 512, 'boot block too big'
-img = bytearray(532 * 9728)            # a 5 MB ProFile: 20-byte tag, 512 data bytes a block
+assert len(b) <= 4 * 512, 'probe too big for blocks 0-3'
+img = bytearray(532 * 9728)            # a 5 MB ProFile: 20-byte header, 512 data bytes a block
 img[4] = img[5] = 0xAA                 # the boot block's id
-img[20:20 + len(b)] = b
+for n in range(4):
+    img[532 * n + 20:532 * n + 20 + 512] = b[512 * n:512 * (n + 1)].ljust(512, b'\0')
+img[4] = img[5] = 0xAA
+blk = 532 * 10                         # block 10: the pattern rom-probe-check.py expects
+img[blk:blk + 20] = bytes((0x40 + i) & 0xFF for i in range(20))
+img[blk + 20:blk + 532] = bytes((i * 7 + 3) & 0xFF for i in range(512))
 open(sys.argv[2], 'wb').write(img)
 PY
 FLOPPY=${FLOPPY:-build/disks/office-1.image}
 disk=()
 [ -f "$FLOPPY" ] && disk=(--disk "$FLOPPY")
 build/lisarun --model 2/5 --hd "$OUT/probe.img" "${disk[@]}" --boot-hd --fixed-clock \
-  --steps 200000000 --dump 1000:200 "$@" > "$OUT/run.txt" 2>&1
-python3 -I - "$OUT/run.txt" <<'PY'
-import sys
-mem = bytearray()
-for line in open(sys.argv[1]):
-    if len(line) > 8 and line[6] == ':' and line[:6].isalnum():
-        mem += bytes(int(x, 16) for x in line[7:].split()[:16])
-names = ['$90 block 1', '$90 block 9728 (past the end)', '$90 block $FFFFFF',
-         '$94 drive $80 sector 0 track 0', '$94 sector 30', '$94 track 90', '$94 drive 0'] + \
-        ['$BC ' + p for p in ('0000 0000 0000 0000', '0001 0000 0000 0000', '0000 0001 0000 0000',
-                               '0000 0000 0000 0001', '8000 0000 0000 0000', '0000 8000 0000 0000',
-                               '1234 5678 9ABC DEF0', 'FFFF FFFF FFFF FFFF')]
-end = mem.find(b'PROB')
-if end < 0:
-    sys.exit('rom-probe: the probe did not finish (no end mark at $1000+)')
-for i, n in enumerate(names):
-    r = mem[20 * i:20 * i + 20]
-    w = [int.from_bytes(r[k:k + 4], 'big') for k in range(0, 20, 4)]
-    print('%-34s D0=%08X D2=%08X D3=%08X A0=%08X carry=%d' % (n, w[0], w[1], w[2], w[3], w[4] & 1))
-PY
+  --steps 200000000 --dump 1000:3200 "$@" > "$OUT/run.txt" 2>&1
+python3 scripts/rom-probe-check.py "$OUT/run.txt" "$OUT/probe.bin"
