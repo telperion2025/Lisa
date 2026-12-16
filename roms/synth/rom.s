@@ -59,6 +59,8 @@ jumptab_end:
 | through context 0's map, which is not set yet.
 reset:
         move.w  #0x2700,%sr
+        suba.l  %a5,%a5                 | a5: 0 cold, WARM from $84
+reset_setup:                            | setup mode on, context 0
         | the I/O space (segment 126) and this ROM's own (127) first, so
         | the control ports answer
         move.w  #SLIM_IO,0xFC8000        | segment 126's limit
@@ -72,6 +74,18 @@ reset:
         lea     1f,%a6                  | (no stack yet: the return in a6)
         bra     map_all
 1:      tst.b   SETUPOFF
+        | from $84: the message (physical address a4, mapped one to one
+        | now) to MONBUF, where the start-up keeps it
+        cmpa.l  #WARM,%a5
+        bne.s   2f
+        movea.l #MONBUF,%a0
+        move.l  %a4,%d0
+        beq.s   3f
+        moveq   #MONBUF_LEN-2,%d1
+4:      move.b  (%a4)+,(%a0)+
+        dbeq    %d1,4b
+3:      clr.b   (%a0)
+2:
         | --- RAM sizing, in registers: a signature in each 128 KB, written
         | top down so an alias shows as the lower segment's value
         moveq   #15,%d0
@@ -126,6 +140,8 @@ reset:
         add.l   %d0,%d0                 | d0 = logical top of RAM
         move.l  %d0,%d3
         moveq   #0,%d7
+        cmpa.l  #WARM,%a5               | from $84: RAM as the OS left it
+        beq     19f
         suba.l  %a0,%a0
 10:     move.l  %a0,%d1
         move.l  %d1,(%a0)+
@@ -163,6 +179,7 @@ reset:
 18:     clr.l   (%a0)+
         cmpa.w  #HANDOFF_SP,%a0
         bne.s   18b
+19:
         | --- RAM is usable: a stack, low memory and the screen
         lea     ROM_STACK,%sp
         | $100-$17F: ones (the OS copies the block), $180-$2FF the
@@ -199,7 +216,12 @@ reset:
         move.b  %d1,VIDLATCH
         bsr     clear_screen
         bsr     set_vectors
+        cmpa.l  #WARM,%a5
+        beq.s   1f
         jsr     rom_main                | boot.pas: never returns
+        bra     halt
+1:      movea.l #MONBUF,%a0             | the $84 message, then the menu
+        jsr     rom_monitor             | boot.pas: never returns
         bra     halt
 
 | map_all: context 0 segments 0-15 to physical 0-2 MB, 16-125 invalid.
@@ -317,8 +339,16 @@ nmi_any:
 
 | ------------------------------------------------------------------
 | The jump table's small entries.
+| $FE0080 restart, from software: the reset path assumes setup mode and
+| context 0, which only a hardware reset gives, so turn them on first
+| (through the caller's map, which has the I/O space in context 0).
 j_restart:
-        bra     reset
+        move.w  #0x2700,%sr
+        tst.b   SEG1OFF
+        tst.b   SEG2OFF
+        tst.b   SETUPON
+        suba.l  %a5,%a5
+        bra     reset_setup
 j_return:
 j_writemmu:
 j_readmmu:
@@ -369,12 +399,30 @@ j_beep:
 
 | $FE0084 monitor: A3 a zero-terminated message, or 0. Shows it on the
 | start-up screen and stops there (stage 2: no menu yet).
+| The caller's MMU map is not ours: the message's physical address is
+| found from its segment's origin (context 0, read in setup mode), then
+| the start-up maps memory again, without the RAM test, and shows it.
 j_monitor:
         move.w  #0x2700,%sr
-        lea     ROM_STACK,%sp
-        movea.l %a3,%a0
-        jsr     rom_monitor             | boot.pas
-        bra     halt
+        tst.b   SEG1OFF
+        tst.b   SEG2OFF
+        tst.b   SETUPON
+        move.l  %a3,%d0
+        beq.s   1f
+        andi.l  #0xFFFFFF,%d0
+        move.l  %d0,%d1
+        andi.l  #0xFE0000,%d1           | the segment's registers:
+        ori.w   #0x8008,%d1             | its origin at +$8008
+        movea.l %d1,%a0
+        move.w  (%a0),%d1
+        andi.l  #0xFFF,%d1
+        moveq   #9,%d2
+        lsl.l   %d2,%d1                 | the origin in bytes
+        andi.l  #0x1FFFF,%d0
+        add.l   %d1,%d0
+1:      movea.l %d0,%a4
+        movea.l #WARM,%a5
+        bra     reset_setup
 
 | $FE00BC verify a checksum (spec section 3): A0 the first word, D0.W the
 | number of words minus one. D1.W chooses the layout: 0, the words follow

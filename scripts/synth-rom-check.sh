@@ -24,13 +24,14 @@ C=build/synth-check
 mkdir -p $C
 [ -n "${LISARUN:-}" ] || make -s build/lisarun || exit 1
 [ -f build/synth/synth_boot_hi.bin ] || roms/synth/build.sh || exit 1
-for b in bootcheck trap cardprobe; do
+for b in bootcheck trap cardprobe restart monitor; do
   "${P}as" -m68000 -o $C/$b.o tests/synth-rom/$b.s || exit 1
   "${P}ld" -e 0x20000 -Ttext=0x20000 --oformat binary -o $C/$b.bin $C/$b.o || exit 1
 done
 python3 -I tests/synth-rom/mkdisks.py $C/bootcheck.bin $C || exit 1
 python3 -I tests/synth-rom/mkdisks.py $C/trap.bin $C/trap || exit 1
 python3 -I tests/synth-rom/mkdisks.py $C/cardprobe.bin $C/card || exit 1
+for b in restart monitor; do python3 -I tests/synth-rom/mkdisks.py $C/$b.bin $C/$b || exit 1; done
 
 FAILS=0
 ok()   { echo "  ok: $1"; }
@@ -131,6 +132,14 @@ boot_trap() {
   grep -Eq "^sound: 0\.1[0-9] s sounding" $C/trap.err && ok "the error beeps" || bad "no beep ($C/trap.err)"
 }
 boot_trap
+
+echo "restart and monitor from software (the caller's MMU map, not setup mode)"
+$L --boot-rom S --model 2/5 --disk '' --hd $C/restart/profile.img --steps 40000000 > $C/restart.out 2> $C/restart.err
+n=$(sed -n 's/^profile: \([0-9]*\) blocks read.*/\1/p' $C/restart.err)
+[ "${n:-0}" -ge 3 ] && ok "\$FE0080 restarts and boots again ($n boot block reads)" || bad "restart: $n block reads ($C/restart.err)"
+$L --boot-rom S --model 2/5 --disk '' --hd $C/monitor/profile.img --steps 16000000 --screen $C/monitor.pbm > $C/monitor.out 2> $C/monitor.err
+has $C/monitor.pbm "The system stopped." "Remapped message 42" "Start up from:" >/dev/null &&
+  ok "\$FE0084 shows a message from a remapped segment, then the menu" || bad "monitor screen ($C/monitor.png)"
 
 echo "the Dual Parallel Port card"
 # the replacement card ROM's start-up code, called by the boot ROM, leaves

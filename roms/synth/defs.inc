@@ -71,4 +71,7 @@
         .equ    HDR_FD,     0x1FFF4     | 12-byte floppy tag
         .equ    BOOTBLOCK,  0x20000
         .equ    BOOT_ID,    0xAAAA
+        .equ    WARM,       0x57524D21  | a5 on the $84 path
+        .equ    MONBUF,     0xE000      | the $84 message, copied
+        .equ    MONBUF_LEN, 80
         .equ    BEEP_LOOPS, 40000       | about 0.15 s at 5 MHz
