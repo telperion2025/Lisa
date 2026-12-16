@@ -117,7 +117,7 @@ reset:
         bra     map_ram
 9:      tst.b   SETUPOFF
         | --- RAM test, in registers: every long word its own address,
-        | then its complement, then 0. d7 = the first failing address + 1
+        | then its complement, then all ones. d7 = the first failing address + 1
         | (0: none).
         move.w  %d6,%d0
         sub.w   %d5,%d0
@@ -146,6 +146,7 @@ reset:
         addq.l  #1,%d7
         bra.s   12b
 14:     suba.l  %a0,%a0
+        moveq   #-1,%d2
 15:     move.l  %a0,%d1
         not.l   %d1
         cmp.l   (%a0),%d1
@@ -154,9 +155,14 @@ reset:
         bne.s   16f
         move.l  %a0,%d7
         addq.l  #1,%d7
-16:     clr.l   (%a0)+
-        cmpa.l  %d3,%a0
-        bne.s   15b
+16:     move.l  %d2,(%a0)+              | ones, as a Lisa's ROM leaves RAM
+        cmpa.l  %d3,%a0                 | (the Environments window reads
+        bne.s   15b                     | some unset RAM and wants ones)
+        | $180-$47F zero: the ROM's variables and the hand-off stack
+        movea.w #0x180,%a0
+18:     clr.l   (%a0)+
+        cmpa.w  #HANDOFF_SP,%a0
+        bne.s   18b
         | --- RAM is usable: a stack, low memory and the screen
         lea     ROM_STACK,%sp
         | $100-$17F: ones (the OS copies the block), $180-$2FF the
@@ -320,8 +326,45 @@ j_memtest:
 j_cops:
 j_clock:
 j_contrast:
-j_beep:
 j_serial:
+        rts
+
+| $FE00B8 beep: a short tone on the speaker, every register kept. The
+| speaker is CB2 of the keyboard VIA: the shift register shifting out
+| freely at the T2 rate with alternate bits makes a square wave, and port
+| B bits 1-3 are the volume [lisarun speaker.pas; 6522 data sheet]. The
+| VIA's ACR, port B and its directions are put back afterwards.
+        .globl  j_beep
+j_beep:
+        movem.l %d0-%d2/%a0,-(%sp)
+        lea     KVIA,%a0
+        move.b  VIA_ACR*2(%a0),%d2      | d2: ACR, DDRB, ORB in bytes 2, 1, 0
+        swap    %d2
+        move.b  VIA_DDRB*2(%a0),%d2
+        lsl.w   #8,%d2
+        move.b  VIA_ORB*2(%a0),%d2
+        ori.b   #0x0E,VIA_DDRB*2(%a0)   | the volume bits out: 4 of 7
+        move.b  %d2,%d1
+        andi.b  #0xF1,%d1
+        ori.b   #0x08,%d1
+        move.b  %d1,VIA_ORB*2(%a0)
+        move.b  #0x60,VIA_T2CL*2(%a0)   | the bit rate
+        move.l  %d2,%d1
+        swap    %d1
+        andi.b  #0xE3,%d1               | shift out free-running at the T2 rate
+        ori.b   #0x10,%d1
+        move.b  %d1,VIA_ACR*2(%a0)
+        move.b  #0x55,VIA_SR*2(%a0)
+        move.l  #BEEP_LOOPS,%d0
+1:      subq.l  #1,%d0
+        bne.s   1b
+        move.l  %d2,%d1
+        swap    %d1
+        move.b  %d1,VIA_ACR*2(%a0)      | the shift register stopped
+        move.b  %d2,VIA_ORB*2(%a0)
+        lsr.w   #8,%d2
+        move.b  %d2,VIA_DDRB*2(%a0)
+        movem.l (%sp)+,%d0-%d2/%a0
         rts
 
 | $FE0084 monitor: A3 a zero-terminated message, or 0. Shows it on the

@@ -54,6 +54,7 @@ procedure HaltRom; external name 'halt';
 function CopsByte: LongInt; external name 'cops_byte';
 function SlotId(Slot: LongInt): LongInt; external name 'slot_id';
 procedure CardStart(Slot: LongInt); external name 'card_start';
+procedure Beep; external name 'j_beep';
 
 const
   PROM_REALSIZE = $2A8;
@@ -374,6 +375,7 @@ procedure RomException(Vector, Address: LongInt; PC: Pointer);
 begin
   ClearRow(ROW_NOTE);
   ClearRow(ROW_NOTE + 1);
+  Beep;
   TextAt(ROW_NOTE, COL, 'The start-up program stopped with exception');
   DecAt(ROW_NOTE, COL + 44, Vector);
   TextAt(ROW_NOTE + 1, COL, 'at');
@@ -390,6 +392,7 @@ procedure RomMonitor(Msg: PChar);
 begin
   ClearRow(ROW_NOTE);
   ClearRow(ROW_NOTE + 1);
+  Beep;
   TextAt(ROW_NOTE, COL, 'The system stopped.');
   if Msg <> nil then TextAt(ROW_NOTE + 1, COL, Msg);
   Menu(PByte(PROM_SYSTYPE)^);

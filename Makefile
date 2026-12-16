@@ -9,7 +9,7 @@ P2P      := third_party/python_to_pascal
 # build several at once without two compilers writing the same .ppu file.
 PASCAL    = mkdir -p build/units/$(notdir $@) && $(FPC) $(FPCFLAGS) -FUbuild/units/$(notdir $@) -FEbuild -Fu$(SRC) -Fu$(P2P)
 
-.PHONY: all check test mmutest swaptest swapcheck envcheck carthage-tools carthage carthage-check cputest fdctest profiletest serialtest scclinktest viatest schedtest videotest gcrtest disktest hdtest twiggytest cpuexc bench lockstep clean
+.PHONY: all check test mmutest swaptest swapcheck envcheck carthage-tools carthage carthage-check synth-rom synth-rom-check cputest fdctest profiletest serialtest scclinktest viatest schedtest videotest gcrtest disktest hdtest twiggytest cpuexc bench lockstep clean
 
 all: build/lisarun build/cpuvec build/cpubench build/fdctest build/profiletest build/serialtest build/scclinktest build/viatest build/mmutest build/schedtest build/videotest build/gcrtest build/disktest build/hdtest build/twiggytest build/swaptest build/iwtest build/cpuexc build/musashi_dasm build/musashi_vectors build/musashi_vectors_exc
 
@@ -180,6 +180,15 @@ carthage:
 
 carthage-check: build/lisarun
 	scripts/carthage.sh check
+
+# The replacement boot ROM S and card ROM (roms/synth, docs/synthetic-roms.md)
+# into build/synth; needs make carthage-tools. synth-rom-check runs its own
+# checks (scripts/synth-rom-check.sh).
+synth-rom:
+	roms/synth/build.sh
+
+synth-rom-check: build/lisarun synth-rom
+	scripts/synth-rom-check.sh
 
 # Everything in make test that needs no disk images (the TOSEC zip is not
 # kept in git): what CI runs on each push and pull request.

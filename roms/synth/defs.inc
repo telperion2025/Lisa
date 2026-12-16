@@ -40,6 +40,9 @@
         .equ    VIA_ORA, 1
         .equ    VIA_DDRB, 2
         .equ    VIA_DDRA, 3
+        .equ    VIA_T2CL, 8
+        .equ    VIA_SR, 10
+        .equ    VIA_ACR, 11
         .equ    VIA_PCR, 12
         .equ    VIA_IFR, 13
         .equ    VIA_IER, 14
@@ -68,3 +71,4 @@
         .equ    HDR_FD,     0x1FFF4     | 12-byte floppy tag
         .equ    BOOTBLOCK,  0x20000
         .equ    BOOT_ID,    0xAAAA
+        .equ    BEEP_LOOPS, 40000       | about 0.15 s at 5 MHz

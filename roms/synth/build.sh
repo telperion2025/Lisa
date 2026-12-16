@@ -17,8 +17,8 @@ PC=$T/ppcross68k
 X=m68k-linux-gnu-
 [ -f $TOOLS/binutils-prefix ] && X=$(cat $TOOLS/binutils-prefix)
 [ -x $PC ] || { echo "roms/synth: run make carthage-tools first" >&2; exit 1; }
-S=roms/synth
-B=build/synth
+S=${SYNTH_SRC:-roms/synth}
+B=${SYNTH_OUT:-build/synth}   # SYNTH_OUT: another output directory
 mkdir -p $B
 python3 -I $S/gen-font.py pascal/src/font8x8.inc $B/font.s
 build() {   # build VARIANT XL VERSION PREFIX

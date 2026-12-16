@@ -122,10 +122,13 @@ t=$(dumpw $C/menu-key.out 001000:)
 
 echo "exceptions"
 boot_trap() {
-  $L --boot-rom S --model 2/5 --disk '' --hd $C/trap/profile.img --steps 16000000 --screen $C/trap.pbm > $C/trap.out 2> $C/trap.err
+  $L --boot-rom S --model 2/5 --disk '' --hd $C/trap/profile.img --steps 16000000 --screen $C/trap.pbm \
+    --sound $C/trap.wav > $C/trap.out 2> $C/trap.err
   if has $C/trap.pbm "stopped with exception 3" "address" "Start up from:" >/dev/null
   then ok "an address error in a boot block is shown, then the menu"
   else bad "exception screen ($C/trap.png)"; fi
+  # the beep ($FE00B8): about 0.15 s on the speaker
+  grep -Eq "^sound: 0\.1[0-9] s sounding" $C/trap.err && ok "the error beeps" || bad "no beep ($C/trap.err)"
 }
 boot_trap
 
