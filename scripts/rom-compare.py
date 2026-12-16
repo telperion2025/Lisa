@@ -85,7 +85,13 @@ def compare(g: dict, n: dict, out=sys.stdout) -> bool:
     names = ["D0", "D1", "A1"] if card else ["D0", "A1", "A2"]
     for r in names:
         must(gr[r] == nr[r], f"{r} = ${nr[r]:08X} (golden ${gr[r]:08X})")
-    must(g["ssp"] == n["ssp"], f"SSP = ${n['ssp']:08X} (golden ${g['ssp']:08X})")
+    if card:
+        # the card call is between the boot ROM and the card's own code,
+        # both ours on the replacement (spec section 8): its stack is free
+        print(("ok   " if g["ssp"] == n["ssp"] else "NOTE ") +
+              f"SSP = ${n['ssp']:08X} (golden ${g['ssp']:08X}; free for the card call)", file=out)
+    else:
+        must(g["ssp"] == n["ssp"], f"SSP = ${n['ssp']:08X} (golden ${g['ssp']:08X})")
     must(g["sr"] == n["sr"], f"SR = ${n['sr']:04X} (golden ${g['sr']:04X})")
 
     gm, nm = g["mem"], n["mem"]

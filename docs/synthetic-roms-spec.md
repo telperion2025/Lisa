@@ -261,6 +261,17 @@ wrote it [O]. Names from the OS equates where there is one [C].
 | $40E-$4DF, $542-$555 | | mostly $FF | the Office System's Environments window | not changed in T6 (section 9) |
 | $006, $008-$00F, $06C, $074-$077, $07C-$07F, $098-$09B | exception vectors (section 7.3) | ROM addresses | MacWorks, Xenix, the Office System, the boot blocks | must point at working ROM handlers |
 
+**Memory the ROM did not use reads as ones** [O, 2026-12-16]. At ROM H's
+hand-off, RAM above the low-memory area is all $FF (checked at $800,
+$10000, $80000 and $F0000 on a 2/5 with 1 MB; the golden files show the
+same for $480-$7FF outside the fields above). The ROM implementation
+thread found this is interface: on a disk with both the Office System and
+the Workshop (`check-environments.sh`), the Environments code reads RAM it
+never wrote, somewhere above $800, and with RAM left zeroed the start-up
+stopped in LisaBug ("Level 7 Interrupt") after 200 blocks. Copying ROM H's
+$180-$5FF did not help; filling RAM above $480 with $FF did. So the
+replacement leaves all RAM it does not use as $FF.
+
 **The start-up device and $1B3** [O, 2026-12-16]. On ROM H the start-up
 device comes from the high nibble of parameter memory's byte 4 (the
 floppy controller's RAM at $C4, address $FCC189), when parameter memory's

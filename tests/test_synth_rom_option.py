@@ -71,6 +71,18 @@ class TestSynthRomOption(unittest.TestCase):
             with open(pbm, 'rb') as f:
                 self.assertEqual(f.read().split(b'\n')[1], b'608 431')
 
+    def test_sxl_is_the_xl_build_on_any_model(self):
+        with tempfile.TemporaryDirectory() as d:
+            write_pair(d, 'synth_xl_boot', stand_in(0xFE0100))
+            pbm = os.path.join(d, 's.pbm')
+            r = run('--model', '2/5', '--boot-rom', 'SXL', '--synth-rom-dir', d,
+                    '--screen', pbm)
+            self.assertEqual(r.returncode, 0, r.stderr[-1000:])
+            pc = int(re.search(r'PC=([0-9A-F]+)', r.stderr + r.stdout).group(1), 16)
+            self.assertIn(pc, range(0xFE0100, 0xFE0104))
+            with open(pbm, 'rb') as f:
+                self.assertEqual(f.read().split(b'\n')[1], b'608 431')
+
     def test_missing_build_is_reported(self):
         with tempfile.TemporaryDirectory() as d:
             r = run('--boot-rom', 'S', '--synth-rom-dir', d)
