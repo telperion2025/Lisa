@@ -158,6 +158,30 @@ class TestImageWriterPages(unittest.TestCase):
         # A non-printing c draws nothing but still moves past the code.
         self.assertEqual(ref.render(b'\x1bR005\x01A\r\n'), ref.render(b'A\r\n'))
 
+    def test_negative_counts_end(self):
+        # ESC G-010 took -10 as the count and stepped back over the code,
+        # so both renderers looped for ever. A signed count is no count.
+        ref = load_reference()
+        for code in (b'G-010', b'S-010', b'g-01', b'V-0105'):
+            with self.subTest(code):
+                data = b'\x1b' + code + b'A\r\n'
+                with tempfile.TemporaryDirectory() as d:
+                    src = os.path.join(d, 'job.iw')
+                    open(src, 'wb').write(data)
+                    subprocess.run([IWTEST, src, os.path.join(d, 'page')],
+                                   capture_output=True, text=True, check=True, timeout=30)
+                self.assertEqual(len(ref.render(data)), 1)
+
+    def test_counts_with_other_bytes_match_reference(self):
+        # A count with a control code in it (here the next ESC, or 01) is no
+        # count in either renderer; Pascal's Trim used to drop the code and
+        # read 932 or 4 where the Python reference read 0.
+        ref = load_reference()
+        for data in (b'\x1bG932\x1bDAB\r\n', b'\x1bF04\x01\x1bZAB\r\n',
+                     b'\x1bF8\t\x1e\x1b:AB\r\n', b'\x1bG 2 \xff\xffAB\r\n'):
+            with self.subTest(data):
+                self.assert_pascal_matches(ref, data)
+
     def test_reset_restores_power_on_settings(self):
         # After ESC c, text is back at 12 characters an inch with 1/6 inch
         # line feeds and no margin, as if the codes before it never came.
