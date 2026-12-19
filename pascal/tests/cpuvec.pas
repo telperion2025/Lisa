@@ -234,7 +234,10 @@ begin
     for i := 0 to 7 do if gotS.D[i] <> expS.D[i] then msg := msg + Format(' D%d', [i]);
     for i := 0 to 6 do if gotS.A[i] <> expS.A[i] then msg := msg + Format(' A%d', [i]);
     if gotS.USP <> expS.USP then msg := msg + ' USP';
-    if gotS.SSP <> expS.SSP then msg := msg + ' SSP';
+    { after a double fault the CPU is halted until reset, which reloads SSP:
+      how far SSP moved before the halt cannot be seen (Musashi, UNLK A7 with
+      A7 odd and traced: 4 bytes; the Pascal core: none) }
+    if (gotS.SSP <> expS.SSP) and not cpu.Halted then msg := msg + ' SSP';
     if (gotS.SR and ($A700 or ccrMask)) <> (expS.SR and ($A700 or ccrMask)) then msg := msg + ' SR';
     if gotS.PC <> expS.PC then msg := msg + ' PC';
     if (msg = '') and not cpu.Halted and (LongWord(cpu.LastCycles) <> expCyc) then

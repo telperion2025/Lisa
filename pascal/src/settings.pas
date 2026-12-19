@@ -174,6 +174,7 @@ begin
 end;
 
 function ClockOk(const S: string): Boolean;
+var d: TDateTime;
 begin
   Result := ((Length(S) = 10) or ((Length(S) = 16) and (S[11] = 'T') and (S[14] = ':'))) and
     (S[5] = '-') and (S[8] = '-') and
@@ -181,6 +182,10 @@ begin
     (StrToIntDef(Copy(S, 6, 2), 0) in [1..12]) and (StrToIntDef(Copy(S, 9, 2), 0) in [1..31]) and
     ((Length(S) = 10) or ((StrToIntDef(Copy(S, 12, 2), -1) in [0..23]) and
                           (StrToIntDef(Copy(S, 15, 2), -1) in [0..59])));
+  { a day the month has: 1985-02-29 or 04-31 used to pass and then stop
+    lisarun with an exception when it set the clock }
+  Result := Result and TryEncodeDate(StrToInt(Copy(S, 1, 4)), StrToInt(Copy(S, 6, 2)),
+    StrToInt(Copy(S, 9, 2)), d);
 end;
 
 function CheckSetting(Index: Integer; const Value: string): string;
