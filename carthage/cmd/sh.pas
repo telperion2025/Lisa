@@ -1034,10 +1034,13 @@ begin
   Result := Copy(s, 1, 79);
 end;
 
-function newjob: LongInt;
+{ A background job may not take the last slot, which is kept for the
+  foreground: with every slot held by background jobs, not even ps or
+  jobs could run (too many jobs). }
+function newjob(bg: Boolean): LongInt;
 var i: LongInt;
 begin
-  for i := 1 to MAXJOB do
+  for i := 1 to MAXJOB - Ord(bg) do
     if not jobs[i].used then
     begin
       jobs[i].used := True;
@@ -1461,7 +1464,7 @@ end;
 function runjob(n: LongInt; bg: Boolean): LongInt;
 var j, p, infd, cmd: LongInt; fds: array[0..1] of LongInt;
 begin
-  j := newjob;
+  j := newjob(bg);
   if j = 0 then begin errs('too many jobs'); Exit(1); end;
   jobs[j].cmd := nodetext(n);
   if bg then jobs[j].cmd := Copy(jobs[j].cmd + ' &', 1, 79);
