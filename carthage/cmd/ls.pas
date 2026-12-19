@@ -10,7 +10,7 @@ uses cunix, cpwd;
 
 type
   TEnt = record
-    name: string[63];
+    name: ShortString;   { a name has up to 255 characters (MAXNAMLEN): string[63] cut longer ones short, and -l then could not stat them }
     st: TStat;
     ok: Boolean;
   end;

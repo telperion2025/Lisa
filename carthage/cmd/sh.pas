@@ -115,9 +115,12 @@ procedure shexit(code: LongInt); forward;
 function runnode(n: LongInt; bg: Boolean): LongInt; forward;
 function runstring(const s: ShortString): LongInt; forward;
 
+var
+  outfailed: Boolean;   { a write to standard output came up short (a full disk) }
+
 procedure outs(const s: ShortString);
 begin
-  fdputs(1, s);
+  if (s <> '') and (fdwrite(1, s[1], Length(s)) <> Length(s)) then outfailed := True;
 end;
 
 procedure errs(const s: ShortString);
@@ -645,16 +648,16 @@ end;
 { ---- expansion ---- }
 
 var
-  fields: array[0..MAXARGS - 1] of ShortString;
+  { grows as a glob needs: a fixed 64 dropped the rest of a long match
+    without a word (rm f* removed 64 of 120 files, for f in * saw 64) }
+  fields: array of ShortString;
   nfields: LongInt;
 
 procedure addfield(const s: ShortString);
 begin
-  if nfields < MAXARGS then
-  begin
-    fields[nfields] := s;
-    Inc(nfields);
-  end;
+  if nfields >= Length(fields) then SetLength(fields, 2 * nfields + 16);
+  fields[nfields] := s;
+  Inc(nfields);
 end;
 
 { pattern matching: * ? [a-z] [!a] and \ for a literal }
@@ -1339,6 +1342,11 @@ begin
       begin
         argstr[argc] := fields[i];
         Inc(argc);
+      end
+      else
+      begin
+        errs('too many arguments');
+        Exit(False);
       end;
     Inc(t);
   end;
@@ -1763,12 +1771,19 @@ begin
         i := 1;
         if (argc > 1) and (argstr[1] = '-n') then begin nl := False; i := 2; end;
         s := '';
+        outfailed := False;
         for j := i to argc - 1 do
         begin
           if j > i then outs(' ');
           outs(argstr[j]);
         end;
         if nl then outs(#10);
+        { echo x > file on a full disk used to say nothing and succeed }
+        if outfailed then
+        begin
+          errs('echo: write error');
+          Result := 1;
+        end;
       end;
     'export':
       if argc = 1 then
