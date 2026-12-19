@@ -1277,7 +1277,11 @@ begin
   if M.Bus.IO.HardDisk <> nil then
   begin
     WriteLn(StdErr, Format('profile: %d blocks read, %d written', [M.Bus.IO.HardDisk.Reads, M.Bus.IO.HardDisk.Writes]));
-    M.Bus.IO.HardDisk.Save;
+    try
+      M.Bus.IO.HardDisk.Save;
+    except
+      on E: Exception do begin WriteLn(StdErr, 'lisarun: could not save the hard disk: ', E.Message); ExitCode := 1; end;
+    end;
   end;
   for i := 0 to 2 do
     if M.Bus.IO.Cards[i] <> nil then
@@ -1287,7 +1291,11 @@ begin
           begin
             WriteLn(StdErr, Format('slot %d port %d profile: %d blocks read, %d written',
               [i + 1, k, Drive[k].Reads, Drive[k].Writes]));
-            Drive[k].Save;
+            try
+              Drive[k].Save;
+            except
+              on E: Exception do begin WriteLn(StdErr, 'lisarun: could not save a card hard disk: ', E.Message); ExitCode := 1; end;
+            end;
           end;
   if installLines <> nil then
   begin
