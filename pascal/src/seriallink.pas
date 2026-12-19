@@ -470,7 +470,8 @@ begin
       Answer('ERROR');
       Exit;
     end;
-  if (host = '') or (port = 0) then
+  { and not a leading -, which ssh would take as an option (ATDS -D1080) }
+  if (host = '') or (port = 0) or (host[1] = '-') then
   begin
     Answer('ERROR');
     Exit;

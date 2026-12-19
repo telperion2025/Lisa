@@ -95,6 +95,12 @@ begin
   Type_('ATDS me@mac;rm -rf x'#13);
   r := Run(500, 'ERROR');
   Check(Pos('ERROR', r) > 0, 'modem: a dial string with shell characters is refused');
+  Type_('ATDS -D1080'#13);
+  r := Run(500, 'ERROR');
+  Check(Pos('ERROR', r) > 0, 'modem: a dial string that ssh would take as an option is refused');
+  Type_('ATDT example.org:99999'#13);
+  r := Run(500, 'ERROR');
+  Check(Pos('ERROR', r) > 0, 'modem: a port past 65535 is refused');
   Type_('ATQ0V1X4&C1'#13);
   r := Run(500, 'OK');
   Check(Pos('OK', r) > 0, 'modem: setup strings terminal programs send answer OK');

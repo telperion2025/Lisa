@@ -1052,7 +1052,16 @@ begin
       { FILE.png or FILE.pdf: the pages are drawn at the end; any other
         name keeps the ImageWriter codes as they came. }
       if PrinterWantsPages(printerFile) then printer := TMemoryStream.Create
-      else printer := TFileStream.Create(printerFile, fmCreate);
+      else
+        try
+          printer := TFileStream.Create(printerFile, fmCreate);
+        except
+          on E: Exception do
+          begin
+            WriteLn(StdErr, 'lisarun: --printer: ', E.Message);
+            Halt(2);
+          end;
+        end;
       M.Bus.IO.Scc.Printer := printer;
     end;
     if (printerFile <> '') and (Cfg['port-a'] <> '') then

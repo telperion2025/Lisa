@@ -107,7 +107,7 @@ class TestBadInputs(unittest.TestCase):
 
     def test_unwritable_outputs(self):
         bad = os.path.join(self.d, 'no-such-folder', 'out')
-        for flag in ('--sound', '--screen', '--pram', '--save-state'):
+        for flag in ('--sound', '--screen', '--pram', '--save-state', '--printer'):
             with self.subTest(flag):
                 r = self.run_lisa(flag, bad)
                 self.assertClean(r, flag, '')
