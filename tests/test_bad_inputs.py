@@ -3,7 +3,7 @@ read, an input script it cannot parse, and --sound, --screen, --pram and
 --save-state paths it cannot write. Each is reported as one lisarun: line
 and a non-zero exit, never a Free Pascal exception dump; and an output
 that cannot be written no longer stops the run before the hard disk is
-saved. The ROM is the stand-in from test_synth_rom_option.
+saved; and a --clock day the month does not have is refused. The ROM is the stand-in from test_synth_rom_option.
 
 Copyright (c) 2026 telperion2025. MIT licence (see LICENSE)."""
 import os
@@ -76,6 +76,20 @@ class TestBadInputs(unittest.TestCase):
         r = self.run_lisa('--input', self.path('ins.txt', f'10 insert {img}\n'.encode()))
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn('input: insert: empty2.img: unsupported raw Sony image size', r.stderr)
+
+    def test_clock_days_the_month_lacks(self):
+        for day in ('1985-02-29', '1984-04-31', '1990-06-31T10:00'):
+            with self.subTest(day):
+                r = self.run_lisa('--clock', day)
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertNotIn('unhandled exception', r.stderr)
+                self.assertIn('argument --clock', r.stderr)
+        r = self.run_lisa('--clock', '1984-02-29')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        settings = self.path('leap.settings', b'clock = 1985-02-29\n')
+        r = self.run_lisa('--settings', settings)
+        self.assertNotIn('unhandled exception', r.stderr)
+        self.assertIn('clock must be', r.stderr)
 
     def test_unwritable_outputs(self):
         bad = os.path.join(self.d, 'no-such-folder', 'out')
