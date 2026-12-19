@@ -3,7 +3,7 @@
 program head;
 {$mode objfpc}{$H-}
 uses cunix;
-var n, first, i, fd: LongInt; a: ShortString;
+var ok: Boolean; n, first, i, fd: LongInt; a: ShortString;
 
 procedure dohead(fd: LongInt);
 var r: TLineReader; c: Char; lines: LongInt;
@@ -21,8 +21,16 @@ begin
   n := 10;
   first := 1;
   a := ParamStr(1);
-  if a = '-n' then begin atoi(ParamStr(2), n); first := 3; end
-  else if (a <> '') and (a[1] = '-') then begin atoi(Copy(a, 2, 255), n); first := 2; end;
+  ok := True;
+  if a = '-n' then begin ok := atoi(ParamStr(2), n); first := 3; end
+  else if (a <> '') and (a[1] = '-') then begin ok := atoi(Copy(a, 2, 255), n); first := 2; end;
+  { a count that is not a number (head -c 10, head -n -5) used to be
+    taken as 10 or as nothing, and the next word as a file }
+  if (not ok) or (n < 0) then
+  begin
+    progerr('illegal line count -- ' + ParamStr(first - 1));
+    Halt(1);
+  end;
   if first > ParamCount then dohead(0);
   for i := first to ParamCount do
   begin

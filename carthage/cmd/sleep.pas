@@ -5,7 +5,7 @@ program sleep_;
 uses cunix;
 var n, t: LongInt;
 begin
-  if not atoi(ParamStr(1), n) then begin errputs('usage: sleep seconds' + #10); Halt(1); end;
+  if not atoi(ParamStr(1), n) or (n < 0) then begin errputs('usage: sleep seconds' + #10); Halt(1); end;
   { a stop and continue cuts a sleep short: sleep again for the rest }
   t := unixtime + n;
   while unixtime < t do sleepsec(t - unixtime);
