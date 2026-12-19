@@ -410,22 +410,24 @@ end;
 
 procedure DumpMemory(const Spec: string);
 { ADDR:LEN in hex, logical (supervisor, current MMU state); 16 bytes a line }
-var p: Integer; addr, len, a: LongWord; line: string;
+var p: Integer; addr, len, a, i: LongWord; line: string;
 begin
   p := Pos(':', Spec);
   addr := StrToInt('$' + Copy(Spec, 1, p - 1));
   len := StrToInt('$' + Copy(Spec, p + 1, 255));
-  a := addr;
-  while a < addr + len do
+  { counted, not compared with addr + len: near $FFFFFFFF that sum wrapped
+    and the loop ran through 4 GB }
+  if len > $1000000 then len := $1000000;
+  for i := 0 to Int64(len) - 1 do
   begin
-    if (a - addr) mod 16 = 0 then line := Format('%.6x:', [a]);
+    a := LongWord(addr + i);
+    if i mod 16 = 0 then line := Format('%.6x:', [a and $FFFFFF]);
     try
       line := line + ' ' + IntToHex(M.Bus.Read8(a, True), 2);
     except
       on EM68kBusError do line := line + ' ..';
     end;
-    Inc(a);
-    if ((a - addr) mod 16 = 0) or (a = addr + len) then WriteLn(line);
+    if ((i + 1) mod 16 = 0) or (i + 1 = len) then WriteLn(line);
   end;
 end;
 

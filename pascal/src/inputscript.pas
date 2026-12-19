@@ -267,7 +267,16 @@ begin
     else if E.Kind = 'move' then MouseMove(E.A, E.B)
     else if E.Kind = 'button' then MouseButton(E.B <> 0)
     else if E.Kind = 'power' then SoftPower;
-  if E.Kind = 'screen' then SaveScreen(M, E.Arg)
+  if E.Kind = 'screen' then
+  begin
+    { a screen that cannot be saved is reported: stopping here would lose
+      the hard disk's writes }
+    try
+      SaveScreen(M, E.Arg);
+    except
+      on X: Exception do WriteLn(StdErr, 'input: screen: ', E.Arg, ': ', X.Message);
+    end;
+  end
   else if E.Kind = 'insert' then
   begin
     { a bad image is reported and the run goes on, as the window's menu does }

@@ -91,6 +91,20 @@ class TestBadInputs(unittest.TestCase):
         self.assertNotIn('unhandled exception', r.stderr)
         self.assertIn('clock must be', r.stderr)
 
+    def test_script_screen_to_a_missing_folder_goes_on(self):
+        bad = os.path.join(self.d, 'no-such-folder', 'x.pbm')
+        r = self.run_lisa('--input', self.path('scr.txt', f'100 screen {bad}\n'.encode()))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('input: screen: ', r.stderr)
+
+    def test_dump_across_the_top_of_memory_ends(self):
+        # FFFFFFF0 + 20 wrapped round to 10, so the dump ran on through 4 GB
+        r = subprocess.run([LISARUN, '--boot-rom', 'S', '--synth-rom-dir', self.d, '--steps', '10',
+                            '--dump', 'FFFFFFF0:20'], capture_output=True, text=True, cwd=ROOT,
+                           timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(len(r.stdout.splitlines()), 2, r.stdout[:500])
+
     def test_unwritable_outputs(self):
         bad = os.path.join(self.d, 'no-such-folder', 'out')
         for flag in ('--sound', '--screen', '--pram', '--save-state'):
