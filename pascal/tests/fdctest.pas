@@ -137,6 +137,42 @@ begin
     if Peek(BUF_DATA + i) <> Byte(B + i + K) then Result := False;
 end;
 
+{ A DC42 header with fewer tag bytes than the disk has blocks (here one
+  block's 12 for 800): blocks past the tags read zero tags and a write
+  there leaves the tag array alone, where it used to read and write past
+  its end. }
+procedure ShortTagTests;
+var b: array of Byte; f: TFileStream; img: TSonyImage; path: string;
+    buf: array[0..511] of Byte; tag, tag2: array[0..11] of Byte; i: Integer;
+begin
+  path := GetTempFileName('', 'shorttag');
+  SetLength(b, 84 + 409600 + 12);
+  FillChar(b[0], Length(b), 0);
+  b[66] := $40; b[67] := $00; b[65] := $06;     { data 409600 = $00064000 }
+  b[71] := 12;                                  { tags 12 }
+  b[82] := 1;
+  for i := 0 to 11 do b[84 + 409600 + i] := $A0 + i;
+  f := TFileStream.Create(path, fmCreate);
+  f.WriteBuffer(b[0], Length(b));
+  f.Free;
+  img := TSonyImage.LoadFromFile(path);
+  try
+    Check(Length(img.Tags) = 12, 'short tags: 12 tag bytes kept');
+    img.ReadTag(0, tag);
+    Check(tag[0] = $A0, 'short tags: block 0 has its tag');
+    FillChar(tag, SizeOf(tag), $55);
+    img.ReadTag(799, tag);
+    Check(tag[0] = 0, 'short tags: block 799 reads a zero tag');
+    FillChar(buf, SizeOf(buf), $77);
+    FillChar(tag2, SizeOf(tag2), $EE);
+    Check(img.WriteBlock(799, buf, tag2), 'short tags: block 799 written');
+    Check((Length(img.Tags) = 12) and (img.Tags[11] = $AB), 'short tags: tag array untouched');
+  finally
+    img.Free;
+    DeleteFile(path);
+  end;
+end;
+
 { The double-sided 800K drive with a raw 800K image (no tags) in the Mac's
   order: byte i of image block b is (b + i) mod 256. }
 procedure DoubleSidedTests;
@@ -588,6 +624,7 @@ begin
     DeleteFile(path);
   end;
   TwiggyTests;
+  ShortTagTests;
   DoubleSidedTests;
   DriveTimingTests;
   CallTests;

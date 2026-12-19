@@ -162,7 +162,7 @@ begin
 end;
 
 procedure TInputScript.LoadFromStrings(Lines: TStrings);
-var parts: TStringList; i: Integer; e: TInputEvent; s: string;
+var parts: TStringList; i: Integer; e: TInputEvent; s, k: string;
 begin
   parts := TStringList.Create;
   try
@@ -174,7 +174,13 @@ begin
       if (s = '') or (s[1] = '#') then Continue;
       parts.DelimitedText := s;
       if parts.Count < 2 then raise Exception.CreateFmt('input line %d: %s', [i + 1, s]);
+      { key, move and mouseto need two more words, button one }
+      k := LowerCase(parts[1]);
+      if (((k = 'key') or (k = 'move') or (k = 'mouseto')) and (parts.Count < 4)) or
+         ((k = 'button') and (parts.Count < 3)) then
+        raise Exception.CreateFmt('input line %d: %s needs more words: %s', [i + 1, k, s]);
       e := Default(TInputEvent);
+      try
       e.Rel := parts[0][1] = '+';
       if e.Rel then e.Step := StrToQWord(Copy(parts[0], 2, 255))
       else e.Step := StrToQWord(parts[0]);
@@ -205,6 +211,10 @@ begin
       end
       else if (e.Kind <> 'click') and (e.Kind <> 'power') and (e.Kind <> 'end') and (e.Kind <> 'wait') then
         raise Exception.CreateFmt('input line %d: unknown event %s', [i + 1, parts[1]]);
+      except
+        on X: EConvertError do
+          raise Exception.CreateFmt('input line %d: %s (%s)', [i + 1, X.Message, s]);
+      end;
       SetLength(Events, Length(Events) + 1);
       Events[High(Events)] := e;
       if e.Kind = 'click' then
@@ -248,6 +258,7 @@ begin
 end;
 
 procedure TInputScript.Fire(M: TLisaMachine; const E: TInputEvent);
+var err: string;
 begin
   if Log then
     WriteLn(StdErr, Format('input: step %d %s %d %d %s', [E.Step, E.Kind, E.A, E.B, E.Arg]));
@@ -257,7 +268,11 @@ begin
     else if E.Kind = 'button' then MouseButton(E.B <> 0)
     else if E.Kind = 'power' then SoftPower;
   if E.Kind = 'screen' then SaveScreen(M, E.Arg)
-  else if E.Kind = 'insert' then M.InsertDisk(E.Arg, E.A)
+  else if E.Kind = 'insert' then
+  begin
+    { a bad image is reported and the run goes on, as the window's menu does }
+    if not M.TryInsertDisk(E.Arg, E.A, err) then WriteLn(StdErr, 'input: insert: ', err);
+  end
   else if E.Kind = 'eject' then M.Bus.IO.Fdc.PressButton(E.A)
   else if E.Kind = 'pull' then M.Bus.IO.Fdc.ForceEject(E.A);
 end;

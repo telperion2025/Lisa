@@ -144,7 +144,7 @@ type
 
 implementation
 
-uses Classes;
+uses Classes{$ifdef unix}, BaseUnix{$endif};
 
 constructor TProFile.Create;
 begin
@@ -270,10 +270,22 @@ begin
 end;
 
 procedure TProFile.Save;
-var f: TFileStream; img: TBytes; ds, ts, b, sct: LongWord; name: string; i: Integer;
+var f: TFileStream; img: TBytes; ds, ts, b, sct: LongWord; name, outPath: string; i: Integer;
+    inPlace: Boolean;
 begin
   if (Path = '') or not Dirty then Exit;
-  f := TFileStream.Create(Path, fmCreate);
+  { Write a copy and rename it over the image, so a failed write (a full
+    disk) leaves the old image whole. A symbolic link is written through
+    in place, so it stays a link. }
+  inPlace := False;
+  {$ifdef unix}
+  inPlace := fpReadLink(Path) <> '';
+  {$endif}
+  if FileExists(Path) and FileIsReadOnly(Path) then
+    raise EProFileImage.CreateFmt('%s is read-only', [Path]);
+  if inPlace then outPath := Path else outPath := Path + '.saving';
+  f := TFileStream.Create(outPath, fmCreate);
+  try
   try
     if IsDC42 then
     begin
@@ -306,6 +318,19 @@ begin
       f.WriteBuffer(Data[0], Length(Data));
   finally
     f.Free;
+  end;
+  except
+    if not inPlace then DeleteFile(outPath);
+    raise;
+  end;
+  if not inPlace then
+  begin
+    {$ifndef unix}
+    if FileExists(Path) and not DeleteFile(Path) then
+      raise EProFileImage.CreateFmt('cannot replace %s', [Path]);
+    {$endif}
+    if not RenameFile(outPath, Path) then
+      raise EProFileImage.CreateFmt('cannot rename %s to %s', [outPath, Path]);
   end;
   Dirty := False;
 end;

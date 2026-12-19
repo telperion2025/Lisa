@@ -217,7 +217,7 @@ var
   useWindow, noAudio, stepsGiven: Boolean;
   scale: Integer;
   win: TLisaWindow;
-  winErr: string;
+  winErr, diskErr: string;
   script: TInputScript;
   forcing, synthForce: Boolean;
   i, k: Integer;
@@ -1015,8 +1015,16 @@ begin
     WriteLn(StdErr, 'lisarun: no such floppy image: ', disk2);
     Halt(2);
   end;
-  if disk <> '' then M.InsertDisk(disk);
-  if disk2 <> '' then M.InsertDisk(disk2, 1);
+  if (disk <> '') and not M.TryInsertDisk(disk, -1, diskErr) then
+  begin
+    WriteLn(StdErr, 'lisarun: --disk: ', diskErr);
+    Halt(2);
+  end;
+  if (disk2 <> '') and not M.TryInsertDisk(disk2, 1, diskErr) then
+  begin
+    WriteLn(StdErr, 'lisarun: --disk2: ', diskErr);
+    Halt(2);
+  end;
   { The floppy stubs stand in for the controller; with it they are not
     needed. They stay for --no-fdc, which matches the Python reference. }
   if not M.Bus.IO.FdcEnabled then InstallFloppyBootStubs(M)
@@ -1141,7 +1149,16 @@ begin
     script := TInputScript.Create;
     script.Log := True;
     if installLines <> nil then script.LoadFromStrings(installLines)
-    else script.LoadFromFile(inputFile);
+    else
+      try
+        script.LoadFromFile(inputFile);
+      except
+        on E: Exception do
+        begin
+          WriteLn(StdErr, 'lisarun: --input: ', E.Message);
+          Halt(2);
+        end;
+      end;
     script.Host := win;
     done := script.Run(M, steps);
     script.Free;
@@ -1175,12 +1192,17 @@ begin
     win.Free;
   end;
   M.SaveDisks;
+  { The outputs below are reported and skipped when they cannot be
+    written (a missing folder, a full disk): an exception here would stop
+    lisarun before it saves the hard disks further down. }
   if soundFile <> '' then
-  begin
+  try
     M.Bus.IO.Speaker.SaveWav(soundFile);
     WriteLn(StdErr, Format('sound: %.2f s sounding, %d samples, peak %d, saved to %s',
       [M.Bus.IO.Speaker.SoundTicks / E_CLOCK_HZ, M.Bus.IO.Speaker.Samples,
        M.Bus.IO.Speaker.Peak, soundFile]));
+  except
+    on E: Exception do begin WriteLn(StdErr, 'lisarun: --sound: ', E.Message); ExitCode := 1; end;
   end;
   { Scripts look for this line: without it, a hard disk the OS had in use
     was saved as it stood, and the OS will ask to check it next time. }
@@ -1199,19 +1221,35 @@ begin
       printed := nil;
       SetLength(printed, printer.Size);
       if printer.Size > 0 then Move(TMemoryStream(printer).Memory^, printed[0], printer.Size);
-      WriteLn(StdErr, SavePrinterOutput(printed, printerFile));
+      try
+        WriteLn(StdErr, SavePrinterOutput(printed, printerFile));
+      except
+        on E: Exception do begin WriteLn(StdErr, 'lisarun: --printer: ', E.Message); ExitCode := 1; end;
+      end;
     end
     else
       WriteLn(StdErr, Format('printer: %d bytes saved to %s', [printer.Size, printerFile]));
     M.Bus.IO.Scc.Printer := nil;
     printer.Free;
   end;
-  if pramFile <> '' then M.Bus.IO.Fdc.SaveParamMem(pramFile);
-  if screenFile <> '' then SaveScreen(M, screenFile);
+  if pramFile <> '' then
+  try
+    M.Bus.IO.Fdc.SaveParamMem(pramFile);
+  except
+    on E: Exception do begin WriteLn(StdErr, 'lisarun: --pram: ', E.Message); ExitCode := 1; end;
+  end;
+  if screenFile <> '' then
+  try
+    SaveScreen(M, screenFile);
+  except
+    on E: Exception do begin WriteLn(StdErr, 'lisarun: --screen: ', E.Message); ExitCode := 1; end;
+  end;
   if saveStateFile <> '' then
-  begin
+  try
     M.SaveStateFile(saveStateFile);
     WriteLn(StdErr, Format('state saved to %s at step %d', [saveStateFile, M.Cpu.Steps]));
+  except
+    on E: Exception do begin WriteLn(StdErr, 'lisarun: --save-state: ', E.Message); ExitCode := 1; end;
   end;
   if M.Profile then DumpProfile;
   for i := 0 to High(dumps) do DumpMemory(dumps[i]);
