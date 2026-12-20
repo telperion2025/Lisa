@@ -12,8 +12,8 @@ interface
 const
   { The boot ROM's globals [C, LISA_OS/OS source-LDEQU] }
   PROM_SCREEN = $110;       { the frame buffer's address }
-  PROM_MEMSIZE = $294;      { bytes of memory found }
-  PROM_BYTE0 = $2A4;        { first physical byte }
+  PROM_MEMSIZE = $294;      { last physical byte of memory + 1 }
+  PROM_BYTE0 = $2A4;        { first physical byte: $80000 under 2 MB }
   PROM_BOOTDEV = $1B3;      { 0 Twiggy, 1 ProFile, 2 Sony, 3 Widget, ... }
   PROM_VERSION = $FE3FFC;   { the ROM's version word }
 

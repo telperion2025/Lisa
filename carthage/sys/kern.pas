@@ -7,9 +7,11 @@
   memory, [text][data, bss and heap][stack], mapped through MMU segments:
   text read-only from logical 0, data read-write from DATABASE ($100000),
   and the stack as a stack segment ending at USRSTACK ($FC0000). The
-  kernel runs in supervisor mode through context 0, which maps physical
-  memory one to one (as the boot ROM leaves it), and reaches user memory
-  by its physical address. User processes run in contexts 1-3; a process
+  kernel runs in supervisor mode through context 0, which maps RAM from
+  address 0 in one piece (as the boot ROM leaves it), and reaches user
+  memory there. Those are the addresses the maps and the process table
+  hold; the RAM itself starts at rambase ($80000 on a Lisa with less than
+  2 MB), which buildsegs adds for the MMU. User processes run in contexts 1-3; a process
   keeps its context until another needs it, so switching among the last
   three is only a write of the two context bits.
 
@@ -168,6 +170,7 @@ var
   lbolt: LongInt;             { wakeup channel, once a second }
   coremap, swapmap: TRmap;
   physmem, kernsize: LongWord;
+  rambase: LongWord;          { the first physical byte of RAM }
   swaptotal: LongInt;
   nswapout, nswapin: LongInt;
   ctxowner: array[1..3] of PProc;
@@ -760,7 +763,7 @@ begin
     t^[i].sorg := 0;
   end;
   { text: read only, from segment 0 }
-  base := p^.paddr;
+  base := rambase + p^.paddr;
   pages := p^.tsize shr 9;
   s := 0;
   while pages > 0 do
@@ -773,7 +776,7 @@ begin
     Inc(s);
   end;
   { data: read/write, from DATABASE }
-  base := p^.paddr + p^.tsize;
+  base := rambase + p^.paddr + p^.tsize;
   pages := p^.dsize shr 9;
   s := DATABASE shr 17;
   while pages > 0 do
@@ -791,7 +794,7 @@ begin
   if n > 0 then
   begin
     s := (USRSTACK shr 17) - 1;
-    base := p^.paddr + p^.tsize + p^.dsize;
+    base := rambase + p^.paddr + p^.tsize + p^.dsize;
     t^[s].sorg := Word(((base shr 9) - LongWord(256 - n)) and $FFF);
     t^[s].slim := $600 or Word(n - 1);
   end;
