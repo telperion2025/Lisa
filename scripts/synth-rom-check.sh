@@ -124,6 +124,31 @@ $L --boot-rom S --model 2/5 --disk '' --steps 25000000 --dump 1000:4 --input $C/
 t=$(dumpw $C/menu-key.out 001000:)
 [ "$t" != "60 0D 00 02" ] && ok "the menu's 1 key retries the hard disk (no boot block: stays in the menu)" || bad "menu key ($C/menu-key.out)"
 
+# the mouse: a click on the hard disk's line reads it again
+cp -f $C/profile-noboot.img $C/menu-click.img
+for x in "40 miss" "60 hit"; do
+  printf '13000000 move -40 %s\n+300000 screen %s\n+300000 click\n' ${x% *} $C/menu-${x#* }.pbm > $C/menu-click.input
+  $L --boot-rom S --model 2/5 --disk '' --steps 20000000 --input $C/menu-click.input \
+    --no-forcing --hd $C/menu-click.img > $C/menu-${x#* }.out 2> $C/menu-${x#* }.err
+done
+grep -q "^profile: 1 blocks read" $C/menu-miss.err && grep -q "^profile: 2 blocks read" $C/menu-hit.err &&
+  ok "a click on the hard disk's line reads it, one on the empty floppy's does not" ||
+  bad "menu clicks ($C/menu-hit.err, $C/menu-miss.err)"
+cmp -s $C/menu-hit.pbm $C/menu-miss.pbm && bad "the pointer does not move ($C/menu-hit.pbm)" || ok "the pointer moves"
+
+echo "self-test"
+# a ROM with one bit wrong says so and waits in the menu. (The other parts
+# need a machine with a fault in it: worklog 2026-12-20.)
+mkdir -p $C/badrom/build/synth
+cp -f build/synth/synth_boot_*.bin $C/badrom/build/synth/
+python3 -I -c 'import sys; p=sys.argv[1]; b=bytearray(open(p,"rb").read()); b[0x1800]^=4; open(p,"wb").write(b)' \
+  $C/badrom/build/synth/synth_boot_hi.bin
+case $L in /*) LA=$L ;; *) LA=$PWD/$L ;; esac
+(cd $C/badrom && "$LA" --boot-rom S --model 2/5 --disk '' --hd ../profile.img --no-forcing --steps 16000000 \
+  --screen ../badrom.pbm > ../badrom.out 2> ../badrom.err)
+has $C/badrom.pbm "Self-test failed: ROM" "Start up from:" >/dev/null && grep -q "^profile: 0 blocks read" $C/badrom.err &&
+  ok "a ROM with a wrong bit is reported, and nothing starts up" || bad "self-test ($C/badrom.png)"
+
 echo "exceptions"
 boot_trap() {
   $L --boot-rom S --model 2/5 --disk '' --hd $C/trap/profile.img --steps 16000000 --screen $C/trap.pbm \
@@ -154,7 +179,7 @@ for slot in 1 2 3; do
     --card-hd $C/card/c2.img --card-slot $slot --dump 1000:22 > $C/card$slot.out 2> $C/card$slot.err
   got="$(dumpw $C/card$slot.out 001000:)"
   if [ $slot = 1 ]; then
-    [ "$got" = "00 00 00 00 80 00 01 FF 00 00 00 00 80 00 1E FF" ] && grep -q "^001020: 60 0D" $C/card$slot.out &&
+    [ "$got" = "00 00 00 00 80 00 03 FF 00 00 00 00 80 00 1E FF" ] && grep -q "^001020: 60 0D" $C/card$slot.out &&
       ok "slot 1: the card's VIAs quiet at the hand-off, then the ProFile start-up" ||
       bad "slot 1: card VIAs '$got' ($C/card$slot.out)"
   else

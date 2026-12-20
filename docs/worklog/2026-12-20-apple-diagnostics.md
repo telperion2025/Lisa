@@ -44,6 +44,8 @@ comes on the diskette image already holds entries [S: the likely reason].
 
 ## RAM placement: still open
 
+(Done later the same day: `2026-12-20-rom-s-and-ram-base.md`.)
+
 lisarun puts 512K to 1.5M of RAM at physical address 0. LisaTest 1.0 expects
 the first 512K board at $80000 and the second at $100000, and its memory
 test fails without that. A trial build with RAM from $80000 gives "LisaTest

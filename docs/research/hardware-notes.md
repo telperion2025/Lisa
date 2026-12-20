@@ -49,6 +49,11 @@ verified against the RM248 boot ROM listing (LisaBootROMListing_djvu.txt,
 DTC/IA; RM248.M.TEXT equates match):
 
 - RAM: 512 KB minimum, 2 MB maximum, in 512 KB increments.
+- The first 512 KB answers at physical $080000, not 0, and a 1 MB machine's
+  boards are at $080000 and $100000; only 2 MB fills the space from 0.
+  [S: LisaTest 1.0's memory test fails with RAM anywhere else, and passes
+  with it there; ROMs C and H then report `prom_byte0` = $080000 and
+  `prom_memsize` = $180000 for 1 MB. worklog 2026-12-20-rom-s-and-ram-base]
 - Addressing is **segmentation**: address lines A23–A17 (7 bits) select one of
   **128 segments**; A16–A0 (17 bits) are the offset (top 8 = logical page,
   low 9 = 512-byte displacement). Physical = `SORG[11:0] << 9 | displacement`

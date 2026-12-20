@@ -38,6 +38,7 @@ glyphs (numbers below).
 | `defs.inc` | addresses and constants (MMU, VIAs, floppy controller, low memory) |
 | `rom.s` | reset, MMU set-up, RAM sizing and test, the vectors, the jump table at $FE0080 and its small entries, text output, exceptions, the hand-off |
 | `disk.s` | the ProFile/Widget read ($FE0090), the floppy read ($FE0094), parameter memory, the COPS, the expansion slots |
+| `test.s` | the self-test beyond RAM, the mouse pointer, COPS commands |
 | `boot.pas` | the start-up logic in Free Pascal: model and memory banner, start-up keys, device choice, the Startup From menu, error screens |
 | `card.s` | the Dual Parallel Port card's ID ROM: id $E002 and start-up code |
 | `gen-font.py`, `finish.py`, `rom.ld`, `build.sh` | the font (from lisarun's own `font8x8.inc`), padding, version word, checksum word, chip split, link map and similarity map |
@@ -53,7 +54,12 @@ From reset: maps I/O and the special space, sizes RAM by writing a
 signature into each 128 KB segment, maps the first contiguous run from
 logical 0, tests it (address, complement, then ones), puts the screen at
 the top of memory, sets the low-memory fields the Lisa OS reads (section
-4.2 of the design), runs the start-up code of any Dual Parallel Port card,
+4.2 of the design), and runs the self-test: the registers of MMU contexts
+1-3 (before RAM), the ROM's own checksum, a timer register pair of each
+VIA, the floppy controller idle, the serial chip's baud registers, and a
+vertical retrace. A failure, also of RAM, is named on the screen and the
+ROM waits in the menu. Then it runs the start-up code of any Dual Parallel
+Port card,
 then listens briefly for start-up keys and picks a device:
 
 1. a key held at power-on: Apple-1 the hard disk (on a Lisa 1, the upper
@@ -65,14 +71,15 @@ then listens briefly for start-up keys and picks a device:
 
 A boot block (id $AAAA) is started at $20000 with the registers and low
 memory the OS expects. With nothing to start, or after an exception in
-the boot block, it shows the Startup From menu (Apple-1/2/3) and beeps on
-an error. Every jump-table entry exists: $88, $90, $94, $B0, $BC and $C0
+the boot block, it shows the Startup From menu (Apple-1/2/3, or the mouse: click a
+device's line) and beeps on an error. Every jump-table entry exists: $88, $90, $94, $B0, $BC and $C0
 work as the spec says; $B8 beeps; the rest return (lisarun models no
 contrast, and the OS never calls them [spec section 3]).
 
 ## Checked
 
-All with `--boot-rom S` (2026-12-16):
+All with `--boot-rom S` (2026-12-16; again 2026-12-20 as the worklog
+`2026-12-20-rom-s-and-ram-base.md` says):
 
 - `scripts/synth-rom-check.sh`: device choice for every model and device
   set, start-up keys, parameter memory, memory sizes 512K-2M, menus,

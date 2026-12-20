@@ -359,6 +359,26 @@ begin
   Check(p = 0, 'port x: none');
 end;
 
+{ Registers 12, 13 and 15 read back [C, Z8530 data sheet]. }
+procedure TestReadBack;
+var c, r: Integer;
+begin
+  for c := 0 to 1 do
+  begin
+    for r := 12 to 13 do
+    begin
+      S.Write(c, r); S.Write(c, $A6);
+      S.Write(c, r);
+      Check(S.Read(c) = $A6, 'scc: the baud rate registers read back');
+      S.Write(c, r); S.Write(c, 0);
+    end;
+    S.Write(c, 15); S.Write(c, $0D);
+    S.Write(c, 15);
+    Check(S.Read(c) = $08, 'scc: register 15 reads back, bits 0 and 2 as 0');
+    S.Write(c, 15); S.Write(c, 0);
+  end;
+end;
+
 begin
   S := nil;
   TestModemCommands;
@@ -368,6 +388,7 @@ begin
   TestLoopAndInterrupts;
   TestBaud;
   TestHostPort;
+  TestReadBack;
   S.Free;
   if Failures = 0 then WriteLn('scclinktest: all passed')
   else WriteLn('scclinktest: ', Failures, ' failed');
