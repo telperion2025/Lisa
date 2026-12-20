@@ -253,8 +253,8 @@ begin
     --no-fdc, to keep the Python reference's memory. }
   if M.Bus.IO.FdcEnabled then
   begin
-    M.Bus.Mem[$10000] := $FF;
-    M.Bus.Mem[$10001] := $FF;
+    M.Bus.Mem[M.Bus.RamLo + $10000] := $FF;
+    M.Bus.Mem[M.Bus.RamLo + $10001] := $FF;
   end;
   Result := True;
 end;
@@ -264,12 +264,12 @@ begin
   if BootFromHardDisk then
   begin
     M.Cpu.D[0] := (M.Cpu.D[0] and $FFFFFF00) or ForcedHardDiskId;
-    M.Bus.Mem[$01B3] := ForcedHardDiskId;
+    M.Bus.Mem[M.Bus.RamLo + $01B3] := ForcedHardDiskId;
   end
   else
   begin
     M.Cpu.D[0] := (M.Cpu.D[0] and $FFFFFF00) or ForcedFloppyId;
-    M.Bus.Mem[$01B3] := ForcedFloppyId;   { raw RAM write, as in Python (no overlay mark) }
+    M.Bus.Mem[M.Bus.RamLo + $01B3] := ForcedFloppyId;   { raw RAM write, as in Python (no overlay mark) }
   end;
   Result := False;
 end;
