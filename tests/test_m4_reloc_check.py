@@ -26,7 +26,8 @@ def run(*args):
 class TestRelocCheck(unittest.TestCase):
     def test_report_without_an_os(self):
         out = run('--model', '2/5', '--disk', '', '--steps', '2000000')
-        self.assertIn('relocation check: 0 segments mapped to a new place', out)
+        # the boot ROM itself moves its map up to where the RAM starts ($80000)
+        self.assertRegex(out, r'relocation check: \d+ segments mapped to a new place \(\d+ KB\), 0 of them not')
         self.assertIn('map check: 0 process maps checked', out)
 
     @unittest.skipUnless(os.path.exists(APPS_HD), 'scripts/install-office-apps.sh first')

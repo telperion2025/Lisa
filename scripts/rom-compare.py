@@ -104,8 +104,10 @@ def compare(g: dict, n: dict, out=sys.stdout) -> bool:
          (f" (not: {', '.join(str(v) for v in bad)})" if bad else ""))
 
     screen = long_at(nm, 0x110)
-    must(n.get("latch", -1) * 0x8000 == screen,
-         f"video latch ${n.get('latch', 0):02X} shows the screen at $110 (${screen:06X})")
+    base = long_at(nm, 0x2A4)       # $110 is logical; logical 0 is the first RAM byte
+    must(n.get("latch", -1) * 0x8000 == screen + base,
+         f"video latch ${n.get('latch', 0):02X} shows the screen at $110 "
+         f"(${screen:06X}, physical ${screen + base:06X})")
     must(n.get("context") == 0 and n.get("setup") == 0,
          f"MMU context {n.get('context')} setup {n.get('setup')} (golden 0, 0)")
 

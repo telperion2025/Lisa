@@ -70,7 +70,7 @@ end;
 function NewMachine(const Prog: array of Byte; Cycle: Boolean): TLisaMachine;
 var i: Integer;
 begin
-  Result := TLisaMachine.Create;
+  Result := TLisaMachine.Create($200000);   { 2 MB: RAM from 0, where the programs are }
   Result.CycleTiming := Cycle;
   with Result.Bus do
   begin

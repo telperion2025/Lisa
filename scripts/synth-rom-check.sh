@@ -90,14 +90,17 @@ boot key-apple3 00 --model 2/5 --disk $C/sony.dc42 --hd $C/profile.img --no-forc
 boot key-apple2 01 --model 2/5 --disk $C/sony.dc42 --hd $C/profile.img --boot-hd --input $C/apple2.input
 
 echo "memory sizes"
-for m in 2/5:512K:00080000:0F 2/5:1M:00100000:1F 2/10:1.5M:00180000:2F macxl:2M:00200000:3F; do
-  IFS=: read -r model ram size latch <<<"$m"
+# size, first byte (RAM starts at $80000 unless 2 MB is fitted), latch
+for m in 2/5:512K:00080000:00080000:1F 2/5:1M:00100000:00080000:2F 2/10:1.5M:00180000:00080000:3F macxl:2M:00200000:00000000:3F; do
+  IFS=: read -r model ram size base latch <<<"$m"
   n=mem-${model//\//_}-$ram
   $L --boot-rom S --model $model --ram $ram --disk '' --steps 14000000 --dump 110:4 --dump 294:4 \
     --dump 2A4:8 --dump 2AC:4 --screen $C/$n.pbm > $C/$n.out 2> $C/$n.err
   scr=$(printf '%08X' $((0x$size - 0x8000)))
+  end=$(printf '%08X' $((0x$size + 0x$base)))
+  spaced() { echo "$1" | sed 's/../& /g;s/ $//'; }
   got="$(dumpw $C/$n.out 000110:) / $(dumpw $C/$n.out 000294:) / $(dumpw $C/$n.out 0002A4:)"
-  want="$(echo $scr | sed 's/../& /g;s/ $//') / $(echo $size | sed 's/../& /g;s/ $//') / 00 00 00 00 $(echo $size | sed 's/../& /g;s/ $//')"
+  want="$(spaced $scr) / $(spaced $end) / $(spaced $base) $(spaced $size)"
   if [ "$got" = "$want" ] && grep -q "latch $latch" $C/$n.err; then ok "$model $ram: screen, memory size, first byte, real size, latch $latch"
   else bad "$model $ram: $got, wanted $want, latch $latch ($C/$n.out)"; fi
 done
@@ -109,7 +112,7 @@ for w in "Lisa 2/5" "memory 1024 K" "Start up from:" "Apple-2" "(empty)" "Apple-
 done
 $L --boot-rom S --model macxl --disk '' --steps 14000000 --screen $C/menu-xl.pbm > $C/menu-xl.out 2> $C/menu-xl.err
 has $C/menu-xl.pbm XL "Macintosh XL" "Start up from:" >/dev/null && ok "the Mac XL build names the Macintosh XL" || bad "Mac XL banner ($C/menu-xl.png)"
-grep -q "frame buffer at 0F8000" $C/menu-xl.err && ok "the Mac XL screen at the top of 2 MB" || bad "Mac XL screen ($C/menu-xl.out)"
+grep -q "frame buffer at 178000" $C/menu-xl.err && ok "the Mac XL screen at the top of its 1 MB (from \$80000)" || bad "Mac XL screen ($C/menu-xl.out)"
 $L --boot-rom S --model lisa1 --disk '' --steps 14000000 --screen $C/menu-l1.pbm > $C/menu-l1.out 2> $C/menu-l1.err
 has $C/menu-l1.pbm "the upper floppy drive" "the lower floppy drive" "Lisa 1" >/dev/null && ok "the Lisa 1 menu lists two floppy drives" || bad "Lisa 1 menu ($C/menu-l1.png)"
 $L --boot-rom S --model 2/5 --disk '' --hd $C/profile-noboot.img --boot-hd --steps 14000000 --screen $C/noboot.pbm > $C/noboot.out 2> $C/noboot.err

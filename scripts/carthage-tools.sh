@@ -61,10 +61,14 @@ if [ -z "$SRC" ]; then
 fi
 
 echo "carthage-tools: building ppcross68k and the m68k-embedded RTL (a few minutes)"
-make -C "$SRC" -j"${JOBS:-4}" crossall OS_TARGET=embedded CPU_TARGET=m68k \
+# macOS keeps its libraries in the SDK, and FPC's makefiles do not read the
+# fpc.cfg that says where.
+opt=()
+[ "$(uname)" = Darwin ] && opt=(OPT="-Fl$(xcrun --show-sdk-path)/usr/lib")
+make -C "$SRC" -j"${JOBS:-4}" ${opt[@]+"${opt[@]}"} crossall OS_TARGET=embedded CPU_TARGET=m68k \
   CROSSOPT="-Cp68000 -O2" BINUTILSPREFIX="$prefix" FPC="${FPC:-fpc}" >"$TOOLS/build.log" 2>&1 \
   || { tail -20 "$TOOLS/build.log"; exit 1; }
-make -C "$SRC" crossinstall OS_TARGET=embedded CPU_TARGET=m68k \
+make -C "$SRC" ${opt[@]+"${opt[@]}"} crossinstall OS_TARGET=embedded CPU_TARGET=m68k \
   CROSSOPT="-Cp68000 -O2" BINUTILSPREFIX="$prefix" INSTALL_PREFIX="$TOOLS/fpc" >>"$TOOLS/build.log" 2>&1 \
   || { tail -20 "$TOOLS/build.log"; exit 1; }
 echo "carthage-tools: $PPC (binutils ${prefix})"

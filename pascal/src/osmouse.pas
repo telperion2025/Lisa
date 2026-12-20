@@ -79,7 +79,7 @@ begin
   except
     Exit(False);
   end;
-  if phys + 3 >= M.Bus.RamBytes then Exit(False);
+  if phys + 3 >= M.Bus.RamHi then Exit(False);
   for i := 0 to 3 do V := (V shl 8) or M.Bus.Mem[phys + LongWord(i)];
   Result := True;
 end;
