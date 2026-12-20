@@ -13,17 +13,30 @@ not by the host's toolkit.
 | F8 | insert a disk: the file browser for the floppy drive |
 | F9 | eject. On a Lisa 1, the Twiggy drive's eject button (Shift-F9 the lower drive): the OS puts the disk's files away and ejects it. The Lisa 2's Sony drive has no button [C, OS SOURCE-SONY: "SONY has no button"], so F9 pulls the disk out, as a paper clip in the eject hole does; it asks for a second press within 3 seconds |
 | drop an image file on the window | insert it (the default drive; on a Lisa 1, the lower drive if the upper one is full) |
+| F11 | full screen, and back (also **Full screen** on the Settings page) |
 | F12 | the Lisa's power button (as before) |
 
 The left button is the Lisa's one mouse button. While the menu is open the
 keyboard and mouse go to it, not to the Lisa, and the host's pointer shows.
-In the menu: Up and Down choose, Return or a click acts, Left and Right step
-a setting back and on, Tab changes page, Page Up and Page Down scroll, a
-letter or digit jumps to the next item starting with it, and Escape goes
-back or closes it.
+In the menu: Up and Down choose, Return or a click acts, Left and Right (or
+a right-click) step a setting back and on, Tab changes page (Disks,
+Settings, Help), Page Up and Page Down scroll, a letter or digit jumps to
+the next item starting with it, and Escape goes back or closes it. The
+**Help** page has the keys, including which PC and Mac keys are the
+Lisa's Apple, Option, Clear and Enter keys.
 
-Messages (a disk inserted, an error) show at the foot of the menu, and for a
-few seconds in the window's title when the menu is shut.
+Messages (a disk inserted, an error) show at the foot of the menu, and
+when the menu is shut, for a few seconds in a box at the foot of the
+window and in its title. When the window opens, a box says where the menu
+is; if the Lisa has no disks at all it says how to give it one.
+
+## Starting lisarun
+
+`lisarun` with no arguments (or opened from a file manager) opens the
+window, as `lisarun --window`. lisarun finds its ROMs in
+`images/roms/lisa` in the current folder, else beside itself (in its own
+folder, the one above it, as for `build/lisarun`, or a Mac app's
+Resources), so it can be started from any folder.
 
 ## The Disks page
 
@@ -51,10 +64,13 @@ For each floppy drive: the disk in it (its file name, `[write-protected]`,
 
 The hard disk changes only while the Lisa is off (**Choose another hard
 disk...**, **New blank hard disk**); while it runs these items say so.
+The exception is a Lisa with no disks at all (no floppy, no hard disk),
+which has nothing to lose: then these items, and the installs below,
+start the Lisa up again at once with the new hard disk.
 
 ### Installing the Office System and the Workshop
 
-While the Lisa is off, the Disks page can also build a hard disk by
+While the Lisa is off (or has no disks), the Disks page can also build a hard disk by
 running Apple's installers, as a person would at the Lisa:
 
 - **New hard disk: Office System and Workshop**: both on one new disk.
@@ -92,7 +108,11 @@ images alone.
 
 ## The Settings page
 
-Every setting in the table below, with its value. Settings marked `*` take
+Every setting in the table below, in groups (Machine; Disks; Speed,
+screen and sound; Printer and serial ports; Other), with its value in
+words: the model `2/5` shows as Lisa 2/5, `speed = lisa` as a real Lisa's,
+`port-b = pty` as a host terminal, and so on (the settings file keeps the
+short form). Settings marked `*` take
 effect when the Lisa starts up again; the rest apply at once. Each change is
 saved to the settings file straight away. **Reset to defaults** puts every
 setting back except the disk and file names.
@@ -122,7 +142,8 @@ that setting keeps its default; the rest of the file still loads.
 
 `lisarun --settings FILE` reads it. With `--window` and no `--settings`,
 lisarun uses `HD.settings` beside the hard disk (`--hd HD`), else
-`lisa.settings` in the current folder, if it is there. Flags on the command
+`lisa.settings` in the current folder if it is there, else the user's
+own `~/.config/lisarun/lisa.settings`. Flags on the command
 line override the file. The window saves the settings it is running with,
 flags included, to the same file. `lisarun --print-settings` prints the
 settings a run would use and stops.
@@ -154,7 +175,7 @@ settings a run would use and stops.
 | `keyboard` | `us`, `uk`, `de`, `fr` | `us` | `--keyboard` | now |
 | `serial-number` | `0`-`99999999` | `1234567` | `--serial` | start-up |
 | `save-floppies` | `on`, `off` | `on` | `--save-floppies` | now |
-| `disk-folder` | where Insert a disk starts | the last disk's folder | | now |
+| `disk-folder` | where Insert a disk starts, and where new disks are made | the last disk's folder (else the hard disk's, else the current folder; `~/Lisa` when that is `/`, as when opened from the Finder) | | now |
 
 The Settings page shows the CRC-32 of the boot ROM files (hi and lo) and of
 the I/O board's floppy controller ROM file for the model chosen. lisarun

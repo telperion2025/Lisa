@@ -85,8 +85,11 @@
   --settings reads the machine's settings file (docs/settings.md): the
   model, memory, ROMs, disks, speed, window, sound, clock, keyboard and
   so on, one "key = value" a line. The flags override it. With --window
-  and no --settings, HD.settings beside --hd HD, or lisa.settings, is
-  read if it is there, and the window saves its settings there.
+  and no --settings, HD.settings beside --hd HD, or lisa.settings (in
+  the current folder if it is there, else ~/.config/lisarun), is read if
+  it is there, and the window saves its settings there. lisarun with no
+  arguments at all opens the window. The ROMs are looked for in
+  images/roms/lisa here, else beside lisarun (or the folder above it).
   --print-settings prints the settings the run would use and stops.
   --keyboard is the keyboard the Lisa is told it has (its COPS id: US,
   UK, German or French legends).
@@ -289,6 +292,34 @@ begin
     args[High(args) - 1] := '--install-disks'; args[High(args)] := InstallDir;
   end;
   StartWith(args);
+end;
+
+function FindBesideProgram(const Dir: string): string;
+{ A folder named relative to the current one (images/roms/lisa,
+  build/synth): there if it is, else beside lisarun itself, so lisarun
+  finds its ROMs whatever folder it is started from: Dir in lisarun's
+  folder, in the one above it (build/lisarun in the repository), or in
+  a Mac app's Resources. }
+var base, c: string;
+begin
+  Result := Dir;
+  if (Dir = '') or DirectoryExists(Dir) or (Dir[1] = PathDelim) then Exit;
+  base := ExtractFilePath(ExpandFileName(ParamStr(0)));
+  for c in [base, base + '..' + PathDelim, base + '..' + PathDelim + 'Resources' + PathDelim] do
+    if DirectoryExists(c + Dir) then Exit(ExpandFileName(c + Dir));
+end;
+
+function DefaultSettingsFile: string;
+{ The window's settings without --hd or --settings: lisa.settings here
+  if there is one, else the user's own (~/.config/lisarun/lisa.settings
+  on Linux and the Mac), so a lisarun opened from anywhere keeps them. }
+var dir: string;
+begin
+  Result := 'lisa.settings';
+  if FileExists(Result) then Exit;
+  dir := GetAppConfigDir(False);
+  if (dir = '') or not (DirectoryExists(dir) or ForceDirectories(dir)) then Exit;
+  Result := IncludeTrailingPathDelimiter(dir) + 'lisa.settings';
 end;
 
 function InstallCarthage(const HdPath, Model: string; Widget: Boolean; out Err: string): Boolean;
@@ -632,6 +663,12 @@ begin
     argv := nil;
     SetLength(argv, ParamCount);
     for k := 1 to ParamCount do argv[k - 1] := ParamStr(k);
+    { lisarun on its own (or opened from a file manager): the window }
+    if ParamCount = 0 then
+    begin
+      SetLength(argv, 1);
+      argv[0] := '--window';
+    end;
     Args := P.ParseArgsOrExit(argv);
     try
       { The settings file first (--settings, or with --window the one
@@ -641,7 +678,7 @@ begin
       else if Args.GetBoolean('window') then
       begin
         if Args.IsSet('hd') then settingsFile := Args.GetString('hd') + '.settings'
-        else settingsFile := 'lisa.settings';
+        else settingsFile := DefaultSettingsFile;
       end;
       if (settingsFile <> '') and FileExists(settingsFile) then
       begin
@@ -878,6 +915,8 @@ begin
   M := TLisaMachine.Create;
   Cfg := TLisaSettings.Create;
   ParseCommandLine;
+  romDir := FindBesideProgram(romDir);
+  SynthRomDir := FindBesideProgram(SynthRomDir);
   SetTextBuf(Output, outBuf, SizeOf(outBuf));
   if useWindow then
   begin

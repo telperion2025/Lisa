@@ -79,6 +79,14 @@ type
     FNoteUntil: QWord;
     FSoundBuf: array of SmallInt;
     FPullArmed: QWord;
+    FFullScreen: Boolean;
+    FToast: string;                 { a notice over the running Lisa }
+    FToastErr: Boolean;
+    FToastUntil: QWord;
+    FToastDrawn: string;            { what the menu texture holds now }
+    procedure Toast(const S: string; Ms: Integer; IsError: Boolean = False);
+    procedure StartTip(M: TLisaMachine);
+    procedure ToggleFullScreen;
     procedure UpdateTitle(M: TLisaMachine);
     procedure MenuKey(M: TLisaMachine; Scancode, Modifiers: Integer);
     procedure MenuPoint(X, Y: Integer; out MX, MY: Integer);
@@ -165,7 +173,8 @@ implementation
 
 const
   SC_F12 = 69;
-  SC_F8 = 65; SC_F9 = 66; SC_F10 = 67;
+  SC_F8 = 65; SC_F9 = 66; SC_F10 = 67; SC_F11 = 68;
+  SDL_WINDOW_FULLSCREEN_DESKTOP = $1001;
   SC_ESCAPE = 41;
   SDL_BUTTON_RIGHT = 3;
 
@@ -325,6 +334,7 @@ begin
   Menu.OnLive := @LiveSetting;
   Menu.OnStartUp := @StartUpAgain;
   Menu.OnQuit := @QuitNow;
+  Menu.OnFullScreen := @ToggleFullScreen;
   MakeMenuTexture;
   if StartupErrors <> '' then
   begin
@@ -399,7 +409,7 @@ begin
     if Down then M.Bus.IO.Cops.SoftPower;
     Exit;
   end;
-  if (Scancode = SC_F8) or (Scancode = SC_F9) or (Scancode = SC_F10) then Exit;
+  if Scancode in [SC_F8, SC_F9, SC_F10, SC_F11] then Exit;
   code := LisaKeyCode(Scancode);
   { the key beside left Shift is the European keyboard's >< key ($43)
     [C, LIBHW LEGENDS: "The European Layout has one additional key"] }
@@ -493,7 +503,7 @@ begin
           if ev.type_ = SDL_KEYDOWN then MenuKey(M, ev.key.keysym.scancode, ev.key.keysym.modifiers);
         end
         else if (ev.type_ = SDL_KEYDOWN) and (ev.key.repeat_ = 0) and
-                (ev.key.keysym.scancode in [SC_F8, SC_F9, SC_F10]) then
+                (ev.key.keysym.scancode in [SC_F8, SC_F9, SC_F10, SC_F11]) then
           MenuKey(M, ev.key.keysym.scancode, ev.key.keysym.modifiers)
         else if (ev.key.repeat_ = 0) and not ScriptActive then
           KeyEvent(M, ev.key.keysym.scancode, ev.type_ = SDL_KEYDOWN);
@@ -553,6 +563,7 @@ begin
     end;
   if not Menu.IsOpen then SDL_ShowCursor(SDL_DISABLE);
   if not Menu.IsOpen then TrackMouse(M);
+  if Frames = 0 then StartTip(M);
   PlaySound(M);
   UpdateTitle(M);
 
@@ -569,7 +580,22 @@ begin
   SDL_RenderCopy(FRen, FTex, nil, @r);
   if Menu.IsOpen and (FMenuTex <> nil) then
   begin
-    if Menu.Draw then SDL_UpdateTexture(FMenuTex, nil, @Menu.Pixels[0], FScrW * 4);
+    if Menu.Draw then
+    begin
+      SDL_UpdateTexture(FMenuTex, nil, @Menu.Pixels[0], FScrW * 4);
+      FToastDrawn := #0;
+    end;
+    SDL_RenderCopy(FRen, FMenuTex, nil, @r);
+  end
+  else if (FMenuTex <> nil) and (FToast <> '') and (GetTickCount64 < FToastUntil) then
+  begin
+    { a notice at the foot, over the Lisa's screen }
+    if FToastDrawn <> FToast then
+    begin
+      Menu.DrawToast(FToast, FToastErr);
+      SDL_UpdateTexture(FMenuTex, nil, @Menu.Pixels[0], FScrW * 4);
+      FToastDrawn := FToast;
+    end;
     SDL_RenderCopy(FRen, FMenuTex, nil, @r);
   end;
   SDL_RenderPresent(FRen);
@@ -585,7 +611,7 @@ begin
     done := M.Run(Min(N - Result, QWord(SLICE_STEPS)));
     Inc(Result, done);
     Update(M);
-    if (done = 0) or M.Cpu.Halted or M.Bus.IO.Cops.PoweredOff then Break;
+    if (done = 0) or M.Cpu.Halted or M.Bus.IO.Cops.PoweredOff or RestartRequested then Break;
   end;
   { The Lisa is off: keep the window, with the menu, until Start up again
     or Quit. The floppies are saved now, as they would be left. }
@@ -625,6 +651,7 @@ begin
     Exit;
   end;
   case Scancode of
+    SC_F11: ToggleFullScreen;
     SC_F10:
       if Menu.IsOpen then Menu.Hide
       else
@@ -702,6 +729,42 @@ begin
   Menu.Changed;
 end;
 
+procedure TLisaWindow.Toast(const S: string; Ms: Integer; IsError: Boolean);
+begin
+  FToast := S;
+  FToastErr := IsError;
+  FToastUntil := GetTickCount64 + QWord(Ms);
+end;
+
+procedure TLisaWindow.StartTip(M: TLisaMachine);
+{ The first frame: say where the menu is, and what to do when the Lisa
+  has nothing to start up from. }
+var i: Integer; any: Boolean;
+begin
+  if Menu.IsOpen or ScriptActive then Exit;
+  any := M.Bus.IO.HardDisk <> nil;
+  for i := 0 to 1 do any := any or (M.Bus.IO.Fdc.Drives[i] <> nil);
+  for i := 0 to 2 do any := any or (M.Bus.IO.Cards[i] <> nil);
+  if any then
+    Toast('F10 or right-click: disks, settings and help.  F12: power', 6000)
+  else
+    Toast('No disks yet. Drop a disk image on the window, or press F10 to ' +
+      'install a system onto a new hard disk', 12000);
+end;
+
+procedure TLisaWindow.ToggleFullScreen;
+begin
+  if not Assigned(SDL_SetWindowFullscreen) then
+  begin
+    Menu.Note('full screen needs a newer SDL2', True);
+    Exit;
+  end;
+  FFullScreen := not FFullScreen;
+  if FFullScreen then SDL_SetWindowFullscreen(FWin, SDL_WINDOW_FULLSCREEN_DESKTOP)
+  else SDL_SetWindowFullscreen(FWin, 0);
+  if FFullScreen and not Menu.IsOpen then Toast('Full screen: F11 to leave it', 3000);
+end;
+
 procedure TLisaWindow.StartUpAgain;
 begin
   RestartRequested := True;
@@ -737,6 +800,7 @@ begin
   begin
     FNoteShown := Menu.Message;
     FNoteUntil := t + 5000;
+    if (FNoteShown <> '') and not Menu.IsOpen then Toast(FNoteShown, 5000, Menu.MessageIsError);
   end;
   if not Menu.IsOpen and (t < FNoteUntil) and (FNoteShown <> '') then
     s := s + ' - ' + BoolToStr(Menu.MessageIsError, '! ', '') + FNoteShown

@@ -159,6 +159,8 @@ var
   SDL_ShowCursor: function(toggle: LongInt): LongInt; cdecl;
   SDL_SetTextureBlendMode: function(texture: PSDL_Texture; mode: LongInt): LongInt; cdecl;
   SDL_SetWindowSize: procedure(window: PSDL_Window; w, h: LongInt); cdecl;
+  { Optional: nil in an SDL2 that lacks it (full screen is then refused). }
+  SDL_SetWindowFullscreen: function(window: PSDL_Window; flags: LongWord): LongInt; cdecl;
   { Audio, for the speaker (optional: nil when the library lacks them). }
   SDL_OpenAudioDevice: function(device: PChar; iscapture: LongInt; desired, obtained: Pointer;
     allowed_changes: LongInt): TSDL_AudioDeviceID; cdecl;
@@ -257,6 +259,7 @@ begin
   Bind(SDL_ShowCursor, 'SDL_ShowCursor');
   Bind(SDL_SetTextureBlendMode, 'SDL_SetTextureBlendMode');
   Bind(SDL_SetWindowSize, 'SDL_SetWindowSize');
+  Bind(SDL_SetWindowFullscreen, 'SDL_SetWindowFullscreen', False);
   Bind(SDL_OpenAudioDevice, 'SDL_OpenAudioDevice', False);
   Bind(SDL_CloseAudioDevice, 'SDL_CloseAudioDevice', False);
   Bind(SDL_PauseAudioDevice, 'SDL_PauseAudioDevice', False);
