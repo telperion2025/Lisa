@@ -10,6 +10,7 @@ measures time must fail in it).
 | Burn-in diagnostics, P/N 889-4011-A (for the 2/10 board) | 2/10 | failed from the first VIA test on | a whole round with no error: ROM, VIA, MMU, shared RAM, serial, clock, error logic, video, memory |
 | LisaTest 2.2, short test | 2/10 | CPU and I/O boards failed | CPU, memory and I/O boards passed |
 | LisaTest 2.2, short test | 2/5 | CPU and I/O boards failed | CPU, memory and I/O boards passed |
+| LisaTest 3.0 (077-0140), short test | 2/5 | I/O board failed | CPU, memory and I/O boards passed |
 | LisaTest 1.0 (Twiggy) | Lisa 1 | Continue did nothing | CPU and I/O boards passed; the memory board fails because of where lisarun puts RAM (below) |
 
 The burn-in disk's serial test needs loopback plugs: `--port-a loop --port-b
