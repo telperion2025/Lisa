@@ -67,8 +67,10 @@ const
   V_RAMERR = $240;
   V_KEYS = $246;        { bit 0: Apple down; bit 1: the next byte is a keyboard id }
   V_PICK = $247;        { a device kind picked with the keys or mouse, 0 none }
-  V_MX = $286;          { the pointer's place }
-  V_MY = $288;
+  V_MX = $486;          { the pointer's place, where ROM H has it: lisarun's
+                          window reads it there (osmouse.pas). $FFFF outside
+                          the menu, as this RAM is left at the hand-off }
+  V_MY = $488;
   V_MPACK = $28A;       { mouse bytes still to come: 2 dx, 1 dy }
   MOUSE_ON = $7C;       { COPS: report the mouse, every 16 ms }
   MOUSE_OFF = $70;
@@ -387,10 +389,10 @@ end;
 { The start-up menu: the devices there are, and the keys that pick
   them. Waits for a key, a click or a disk, then tries what was picked. }
 procedure Menu(Sys: Byte);
-var row: LongInt; seen0, seen1: LongInt; pick: Byte;
+var row, x, y, seen0, seen1: LongInt; pick: Byte;
 begin
-  PInt(V_MX)^ := SCREEN_W div 2;
-  PInt(V_MY)^ := ROW_STATUS * 10;
+  x := SCREEN_W div 2;
+  y := ROW_STATUS * 10;
   repeat
     ClearRow(ROW_STATUS);
     TextAt(ROW_STATUS, COL, 'Start up from:');
@@ -417,7 +419,9 @@ begin
     seen1 := FdInserted(1);
     PByte(V_PICK)^ := 0;
     TextAt(ROW_MENU + 4 * MENU_STEP, COL, 'Press the keys, click a line or insert a disk.');
-    XorPointer(PInt(V_MX)^, PInt(V_MY)^);
+    PInt(V_MX)^ := x;
+    PInt(V_MY)^ := y;
+    XorPointer(x, y);
     CopsCommand(MOUSE_ON);
     repeat
       TakeKeys(Sys, True);
@@ -426,6 +430,10 @@ begin
     PByte(V_PICK)^ := 0;
     CopsCommand(MOUSE_OFF);
     XorPointer(PInt(V_MX)^, PInt(V_MY)^);
+    x := PInt(V_MX)^;
+    y := PInt(V_MY)^;
+    PInt(V_MX)^ := -1;
+    PInt(V_MY)^ := -1;
     if pick <> 0 then TryDevice(pick, Sys)
     else if FdInserted(0) <> seen0 then TryDevice(3, Sys)
     else TryDevice(1, Sys);

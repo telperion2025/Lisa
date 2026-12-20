@@ -73,8 +73,6 @@
         .equ    V_LATCH,   0x244        | the video latch value
         .equ    V_REGS,    0x248        | d0-a6 at an unexpected exception (60 bytes)
         .equ    V_TESTS,   0x284        | the self-test's failures, TEST_* bits
-        .equ    V_MX,      0x286        | the pointer's place
-        .equ    V_MY,      0x288
 
 | self-test results (test.s; boot.pas names them)
         .equ    TEST_MMU,      0x01

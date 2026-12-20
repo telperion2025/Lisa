@@ -23,6 +23,9 @@ What had to follow:
 - **Carthage** took the end of RAM for its size, and gave user processes
   kernel addresses as physical ones: `init` died. It would have done so on a
   real 1 MB Lisa. Fixed with `rambase`.
+- The host mouse (`osmouse.pas`) and the bring-up hooks took places in low
+  RAM for physical addresses. MacWorks Plus's install script lost its
+  pointer; the window's mouse in the ROM's menu would have too.
 - **ROM S** sized such a machine correctly already, but its monitor entry
   ($FE0084) saved the message before it knew where RAM starts, and lost it.
 
