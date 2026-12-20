@@ -29,7 +29,7 @@ mkdir -p "$OUT"
 if [ ! -f "$TOSEC" ]; then
   # No TOSEC set: the bitsavers images of disks 3-6 are the same 3.0 set.
   for d in 3 4 5 6; do
-    cp "$WS"/688-00*_Pascal_Workshop_3.0_$d.dc42 "$OUT/workshop-$d.image"
+    cp -f "$WS"/688-00*_Pascal_Workshop_3.0_$d.dc42 "$OUT/workshop-$d.image"
   done
 else
 python3 -I - "$TOSEC" "$OUT" <<'EOF'

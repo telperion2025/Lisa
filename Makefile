@@ -10,9 +10,9 @@ P2P      := third_party/python_to_pascal
 # (or, on macOS, the same ppaslink.sh); the program is then moved to build/.
 PASCAL    = mkdir -p build/units/$(notdir $@) && $(FPC) $(FPCFLAGS) -FUbuild/units/$(notdir $@) -FEbuild/units/$(notdir $@) -Fu$(SRC) -Fu$(P2P)
 
-.PHONY: all check test mmutest swaptest swapcheck envcheck carthage-tools carthage carthage-check synth-rom synth-rom-check cputest fdctest profiletest serialtest scclinktest viatest schedtest videotest gcrtest disktest hdtest twiggytest cpuexc bench lockstep clean
+.PHONY: all check test mmutest swaptest swapcheck envcheck carthage-tools carthage carthage-check synth-rom synth-rom-check cputest fdctest profiletest serialtest scclinktest viatest iotest schedtest videotest gcrtest disktest hdtest twiggytest cpuexc bench lockstep clean
 
-all: build/lisarun build/cpuvec build/cpubench build/fdctest build/profiletest build/serialtest build/scclinktest build/viatest build/mmutest build/schedtest build/videotest build/gcrtest build/disktest build/hdtest build/twiggytest build/swaptest build/iwtest build/cpuexc build/musashi_dasm build/musashi_vectors build/musashi_vectors_exc
+all: build/lisarun build/cpuvec build/cpubench build/fdctest build/profiletest build/serialtest build/scclinktest build/viatest build/iotest build/mmutest build/schedtest build/videotest build/gcrtest build/disktest build/hdtest build/twiggytest build/swaptest build/iwtest build/cpuexc build/musashi_dasm build/musashi_vectors build/musashi_vectors_exc
 
 build:
 	mkdir -p build
@@ -39,6 +39,9 @@ build/scclinktest: pascal/tests/scclinktest.pas $(SRC)/scc.pas $(SRC)/seriallink
 	$(PASCAL) $< && mv -f build/units/$(notdir $@)/$(notdir $@) $@
 
 build/viatest: pascal/tests/viatest.pas $(wildcard $(SRC)/*.pas) | build
+	$(PASCAL) $< && mv -f build/units/$(notdir $@)/$(notdir $@) $@
+
+build/iotest: pascal/tests/iotest.pas $(wildcard $(SRC)/*.pas) | build
 	$(PASCAL) $< && mv -f build/units/$(notdir $@)/$(notdir $@) $@
 
 build/mmutest: pascal/tests/mmutest.pas $(SRC)/lisammu.pas $(SRC)/m68k.pas | build
@@ -130,6 +133,10 @@ scclinktest: build/scclinktest
 viatest: build/viatest
 	build/viatest
 
+# What Apple's burn-in diagnostics measure: errors, video bit, alarm, 6504.
+iotest: build/iotest
+	build/iotest
+
 # The MMU's access control, supervisor-only segments and setup decode (M1).
 mmutest: build/mmutest
 	build/mmutest
@@ -193,10 +200,10 @@ synth-rom-check: build/lisarun synth-rom
 
 # Everything in make test that needs no disk images (the TOSEC zip is not
 # kept in git): what CI runs on each push and pull request.
-check: build/lisarun cputest mmutest fdctest profiletest serialtest scclinktest viatest schedtest videotest hdtest twiggytest swaptest build/musashi_dasm build/iwtest
+check: build/lisarun cputest mmutest fdctest profiletest serialtest scclinktest viatest iotest schedtest videotest hdtest twiggytest swaptest build/musashi_dasm build/iwtest
 	python3 -m pytest tests -q -p no:cacheprovider
 
-test: build/lisarun cputest mmutest fdctest profiletest serialtest scclinktest viatest schedtest videotest gcrtest disktest hdtest twiggytest swaptest swapcheck build/musashi_dasm build/iwtest
+test: build/lisarun cputest mmutest fdctest profiletest serialtest scclinktest viatest iotest schedtest videotest gcrtest disktest hdtest twiggytest swaptest swapcheck build/musashi_dasm build/iwtest
 	python3 -m pytest tests -q -p no:cacheprovider
 
 # Boot trace compared step by step with the Python reference

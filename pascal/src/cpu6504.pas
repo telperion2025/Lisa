@@ -26,8 +26,16 @@
   The ROM is not run, since the IWM and the Sony drive behind it are not
   modelled: a JSR or JMP into the ROM ($1000-$1FFF, the 4 KB ROM at the
   top of the 8 KB address space) goes to the Rom callback, which does
-  what that ROM routine would and returns as if by RTS. Any other address
+  what that ROM routine would and returns as if by RTS. The board's output
+  latches at $x10-$x1F (bit 0 of the address is the value written to latch
+  (address shr 1) and 7) go to the Latch callback; any other address
   outside the RAM reads as 0 and ignores writes.
+
+  Code that returns soon is run to its end by Call. Code that works a
+  latch, or runs on (the burn-in diagnostics' shared-RAM test loads a loop
+  that toggles DSKDIAG until the 68000 stops it), is stepped along with the
+  rest of the machine: Call stops with Running set and the controller calls
+  StepOn from then on.
 
   Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
 unit cpu6504;
@@ -44,6 +52,8 @@ type
     is not known (the core then stops). }
   TRomCall = function(C: TCpu6504; Addr: Word): Boolean of object;
 
+  TLatchEvent = procedure(Latch: Integer; High: Boolean) of object;
+
   TCpu6504 = class
   public
     A, X, Y, S, P: Byte;
@@ -53,15 +63,23 @@ type
     { The I/O ROM, read at $1000-$1FFF when loaded (nil: reads 0). }
     RomImage: PByte;
     Rom: TRomCall;
+    Latch: TLatchEvent;
+    Running: Boolean;      { the last Call has not returned yet }
     Steps: LongWord;
+    Cycles: LongWord;      { clock cycles run (page crossings not counted) }
     Error: string;         { why the last Call stopped early, or '' }
-    { Runs the routine at Addr until it returns (RTS from the top level),
-      at most MaxSteps instructions. True if it returned. }
     procedure SyncState(St: TStateIO);
-    function Call(Addr: Word; MaxSteps: LongWord = 100000): Boolean;
+    { Runs the routine at Addr until it returns (RTS from the top level),
+      writes to a latch, or has run MaxSteps instructions; in the last two
+      cases Running is set and StepOn goes on with it. False if it ran
+      into something not modelled (Error says what). }
+    function Call(Addr: Word; MaxSteps: LongWord = 2000): Boolean;
+    { One more instruction of a routine that is still Running. }
+    function StepOn: Boolean;
     function Carry: Boolean;
     procedure SetCarry(V: Boolean);
   private
+    FLatched: Boolean;
     function Rd(Addr: Word): Byte;
     procedure Wr(Addr: Word; V: Byte);
     function Fetch: Byte;
@@ -86,6 +104,17 @@ implementation
 uses SysUtils;
 
 const
+  { Clock cycles of each opcode [C, MOS 6500 programming manual]; a taken
+    branch is one more. 0: not documented. }
+  OPCODE_CYCLES: array[Byte] of Byte = (
+    7,6,0,0,0,3,5,0, 3,2,2,0,0,4,6,0,  2,5,0,0,0,4,6,0, 2,4,0,0,0,4,7,0,
+    6,6,0,0,3,3,5,0, 4,2,2,0,4,4,6,0,  2,5,0,0,0,4,6,0, 2,4,0,0,0,4,7,0,
+    6,6,0,0,0,3,5,0, 3,2,2,0,3,4,6,0,  2,5,0,0,0,4,6,0, 2,4,0,0,0,4,7,0,
+    6,6,0,0,0,3,5,0, 4,2,2,0,5,4,6,0,  2,5,0,0,0,4,6,0, 2,4,0,0,0,4,7,0,
+    0,6,0,0,3,3,3,0, 2,0,2,0,4,4,4,0,  2,6,0,0,4,4,4,0, 2,5,2,0,0,5,0,0,
+    2,6,2,0,3,3,3,0, 2,2,2,0,4,4,4,0,  2,5,0,0,4,4,4,0, 2,4,2,0,4,4,4,0,
+    2,6,0,0,3,3,5,0, 2,2,2,0,4,4,6,0,  2,5,0,0,0,4,6,0, 2,4,0,0,0,4,7,0,
+    2,6,0,0,3,3,5,0, 2,2,2,0,4,4,6,0,  2,5,0,0,0,4,6,0, 2,4,0,0,0,4,7,0);
   RETURN_MARK = $FFFF;   { Call's return address + 1: RTS there ends it }
 
 function TCpu6504.Rd(Addr: Word): Byte;
@@ -99,7 +128,12 @@ end;
 procedure TCpu6504.Wr(Addr: Word; V: Byte);
 begin
   Addr := Addr and $1FFF;
-  if Addr < RamSize then Ram[Addr] := V;
+  if Addr < RamSize then Ram[Addr] := V
+  else if (Addr < ROM6504_LO) and ((Addr and $10) <> 0) then
+  begin
+    FLatched := True;
+    if Assigned(Latch) then Latch((Addr shr 1) and 7, Odd(Addr));
+  end;
 end;
 
 function TCpu6504.Fetch: Byte;
@@ -209,7 +243,11 @@ var op, v: Byte; ea, t: Word; mode: Integer;
   var d: ShortInt;
   begin
     d := ShortInt(Fetch);
-    if Cond then PC := Word(PC + d);
+    if Cond then
+    begin
+      PC := Word(PC + d);
+      Inc(Cycles);
+    end;
   end;
   { Operand address for the usual addressing modes of group 1/2/3
     opcodes: mode is bits 4-2 of the opcode. }
@@ -261,6 +299,7 @@ begin
   Inc(Steps);
   ea := 0;
   op := Fetch;
+  Inc(Cycles, OPCODE_CYCLES[op]);
   case op of
     { group 1: ORA AND EOR ADC STA LDA CMP SBC }
     $01, $05, $09, $0D, $11, $15, $19, $1D,
@@ -368,6 +407,8 @@ function TCpu6504.Call(Addr: Word; MaxSteps: LongWord): Boolean;
 var n: LongWord;
 begin
   Error := '';
+  Running := False;
+  FLatched := False;
   S := $FF;
   P := FLAG_U or FLAG_I;
   Push(Hi(RETURN_MARK - 1));
@@ -385,13 +426,19 @@ begin
   end;
   PC := Addr;
   n := 0;
-  while n < MaxSteps do
+  Running := True;
+  while Running and not FLatched and (n < MaxSteps) do
   begin
-    if not Step then Exit(Error = '');
+    StepOn;
     Inc(n);
   end;
-  Error := Format('6504 code at $%.4x still running after %d instructions', [Addr, MaxSteps]);
-  Result := False;
+  Result := Error = '';
+end;
+
+function TCpu6504.StepOn: Boolean;
+begin
+  if Running and not Step then Running := False;
+  Result := Error = '';
 end;
 
 procedure TCpu6504.SyncState(St: TStateIO);

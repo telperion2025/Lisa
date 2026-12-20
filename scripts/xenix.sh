@@ -95,9 +95,9 @@ fi
 mkdir -p "$OUT"
 for dir in "${XENIX_DISKS:-}" images/disks/xenix_3.0_rel1.0 "$HOME/mirrors/bitsavers-lisa/bits/xenix_3.0_rel1.0"; do
   if [ -n "$dir" ] && [ -f "$dir/$SYS/boot.dc42" ] && [ -f "$dir/$DEV/dev_04.dc42" ]; then
-    cp "$dir/$SYS/boot.dc42" "$OUT/boot.dc42"
-    for i in 1 2 3 4 5 6 7; do cp "$dir/$SYS/os_0$i.dc42" "$OUT/"; done
-    for i in 1 2 3 4; do cp "$dir/$DEV/dev_0$i.dc42" "$OUT/"; done
+    cp -f "$dir/$SYS/boot.dc42" "$OUT/boot.dc42"
+    for i in 1 2 3 4 5 6 7; do cp -f "$dir/$SYS/os_0$i.dc42" "$OUT/"; done
+    for i in 1 2 3 4; do cp -f "$dir/$DEV/dev_0$i.dc42" "$OUT/"; done
     break
   fi
 done

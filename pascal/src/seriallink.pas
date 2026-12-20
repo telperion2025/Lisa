@@ -64,10 +64,14 @@ type
     { Data carrier detect: something is connected. }
     function Carrier: Boolean; virtual;
     function Description: string; virtual;
+    { A loopback plug: the port's own DTR and RTS come back on its inputs,
+      and nothing holds bytes back for the Lisa's handshake. }
+    function Loops: Boolean; virtual;
   end;
 
   TLoopLink = class(TSerialLink)
   public
+    function Loops: Boolean; override;
     procedure Send(B: Byte); override;
     function Description: string; override;
   end;
@@ -213,7 +217,17 @@ begin
   Result := ClassName;
 end;
 
+function TSerialLink.Loops: Boolean;
+begin
+  Result := False;
+end;
+
 { TLoopLink }
+
+function TLoopLink.Loops: Boolean;
+begin
+  Result := True;
+end;
 
 procedure TLoopLink.Send(B: Byte);
 begin

@@ -62,9 +62,11 @@
   - the shared parameters at $10-$1D come from the ROM at reset; they are
     the table in 341-0138-D/E (its id $40 at $18, positive: a Lisa 1
     board; the boot ROM sets SYSTYPE 0 from it). 341-0138-F has id $52.
-  Where the Twiggy ROM keeps IMSK is not known [TBD: disassemble
-  341-0138]; it stays at $2C here (the boot ROM reads $2C as a retry count
-  only after an error). Error codes are the new-firmware ones (RM248.E):
+  - IMSK is at $44, the interrupt sent to the 68000 (OKTOGO) at $43 and
+    the alive counter at $2E, not at $2C, $2E and $28 [seen by running
+    341-0138-E and -F on cpu6504 and giving them commands]. The boot ROM
+    reads $2C as a retry count after an error.
+  Error codes are the new-firmware ones (RM248.E):
   7 no disk, 23 read error.
 
   Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
@@ -103,6 +105,7 @@ const
   PARAM_LO = $B0;    PARAM_HI = $FF;
   { Lisa 1 (Twiggy) controller }
   TW_STST = $0B;     TW_D0IN = $25;      TW_D1IN = $27;     TW_IIOB = $30;
+  TW_OKTOGO = $43;   TW_IMSK = $44;      TW_ALIVE = $2E;
   TW_ROM_ID = $40;   TW_MAX_TRACK = 45;
   { Lisa 2 Sony controller ROM ids (see SonyRomId) }
   SONY_ROM_ID_2_5 = $A8;  SONY_ROM_ID_2_10 = $88;
@@ -136,12 +139,23 @@ const
     since power-on, so reading sectors in order costs what it would.
     The Twiggy ROM's table has the same layout as far as these go [TBD]. }
   E_PER_MS = 500;
+  { While it waits for a command the 6504 looks at the drive's disk switch
+    every 2/3 s, and DSKDIAG is low while it does. Measured by running the
+    three controller ROMs on cpu6504 with nothing behind the drive's
+    registers and watching latch 6 ($x1C/$x1D): low for 23 instructions
+    (341-0290-B) to 74 (341-0138-E), about 40 us or more, once every
+    328,000. The burn-in diagnostics' shared-RAM test restarts the
+    controller ($88, $69, $96) and then waits for the line to go high, low
+    and high again. The Wait in ROM command keeps it high. }
+  SCAN_PERIOD_E = 333500;
+  SCAN_LOW_E = 21;
   SONY_SECTOR_E = 6345;          { 60 s / 394 rpm / 12, in E clocks }
   TWIGGY_SECTOR_E = 6255;        { 60 s / 218 rpm / 22 }
   SH_SCDLY = 5; SH_HEADELAY = 6; SH_MAXDDLY = 7; SH_STPDLY = 11; SH_MONDLY = 12;
 
 type
-  TFdcState = (fsIdle, fsAccepting, fsBusy, fsWaitRom, fsWaitRom69, fsDead);
+  TFdcState = (fsIdle, fsAccepting, fsBusy, fsWaitRom, fsWaitRom69, fsDead,
+    fsCalled);                      { 6504 code the 68000 loaded is running }
   { Called when a disk leaves a drive (Drive 0 upper, 1 lower), before the
     drive is emptied: the Lisa's unclamp command, or ForceEject. }
   TEjectEvent = procedure(Drive: Integer; Disk: TSonyImage) of object;
@@ -151,11 +165,18 @@ type
     Cpu: TCpu6504;
     FTwiggy: Boolean;
     FShareFromRom: Boolean;
+    CpuBudget: Integer;             { 6504 cycles it may still run }
+    FDiagLatch, FFdirLatch, FRamLatch: Boolean; { as called 6504 code drives them }
+    FImsk, FOkToGo, FAlive: Integer; { where this controller's ROM keeps them }
     FShareAt: Integer;              { offset of the defaults in IoRom }
     function GetDisk: TSonyImage;
     procedure SetDisk(ADisk: TSonyImage);
     procedure SetTwiggy(Value: Boolean);
     procedure CallRoutine(Addr: Word);
+    procedure CallEnded;
+    procedure NeedCpu;
+    procedure PlaceBytes;
+    procedure Latch6504(Latch: Integer; High: Boolean);
     function Rom6504(C: TCpu6504; Addr: Word): Boolean;
   public
     Ram: array[0..FDC_RAM_SIZE - 1] of Byte;
@@ -240,6 +261,8 @@ type
     property Disk: TSonyImage read GetDisk write SetDisk;
     { The Lisa 1 controller with two Twiggy drives. Setting it resets the
       controller. }
+    { Where the controller's ROM keeps the interrupt mask. }
+    property ImskAddr: Integer read FImsk;
     property Twiggy: Boolean read FTwiggy write SetTwiggy;
     function DefaultDrive: Integer;
     procedure Tick;
@@ -247,7 +270,13 @@ type
     function Read(Offset: LongWord): Byte;
     procedure Write(Offset: LongWord; Value: Byte);
     function Fdir: Boolean; inline;
-    { DSKDIAG: high when the controller is listening, low while busy. }
+    { Called 6504 code has shut the 68000 out of the RAM (the DIS line: an
+      access then ends in a bus timeout [C: hardware manual Sep 1982, 6.2.2;
+      the burn-in diagnostics test it]). The ROM does so while it reads or
+      writes a sector; that is not modelled. }
+    function KeepsRam: Boolean; inline;
+    { DSKDIAG: high when the controller is listening, low while busy and
+      while it looks at the drive's switch. }
     function DiskDiag: Boolean; inline;
   private
     Iiob: array[0..7] of Byte;      { internal copy of the IOB }
@@ -377,6 +406,18 @@ begin
   inherited Destroy;
 end;
 
+procedure TFloppyController.PlaceBytes;
+begin
+  if FTwiggy then
+  begin
+    FImsk := TW_IMSK; FOkToGo := TW_OKTOGO; FAlive := TW_ALIVE;
+  end
+  else
+  begin
+    FImsk := ST_IMSK; FOkToGo := ST_OKTOGO; FAlive := ST_ALIVE;
+  end;
+end;
+
 procedure TFloppyController.Reset;
 var i: Integer; pm: array[PARAM_LO..PARAM_HI] of Byte;
 begin
@@ -386,6 +427,7 @@ begin
   FillChar(Ram, SizeOf(Ram), 0);
   Move(pm[PARAM_LO], Ram[PARAM_LO], SizeOf(pm));
   FillChar(Iiob, SizeOf(Iiob), 0);
+  PlaceBytes;
   if FTwiggy then
   begin
     for i := 0 to High(TwiggyShareRom) do Ram[SHARE_RAM + i] := TwiggyShareRom[i];
@@ -446,7 +488,7 @@ begin
   if not FTwiggy then Exit;
   if (Drive < 0) or (Drive > 1) then Drive := DefaultDrive;
   if Drives[Drive] = nil then Exit;
-  if (Ram[ST_IMSK] and MaskBit[Drive]) <> 0 then
+  if (Ram[FImsk] and MaskBit[Drive]) <> 0 then
   begin
     Ram[ST_IST] := Ram[ST_IST] or BtnBit[Drive];
     UpdInt;
@@ -484,24 +526,38 @@ begin
     begin
       Ram[addr] := $FF;
       Ram[ST_CURTRACK] := 0;
-      if (Ram[ST_IMSK] and MaskBit[d]) <> 0 then Ram[ST_IST] := Ram[ST_IST] or InBit[d];
+      if (Ram[FImsk] and MaskBit[d]) <> 0 then Ram[ST_IST] := Ram[ST_IST] or InBit[d];
     end;
   end;
   UpdInt;
 end;
 
-{ UpdInt (LOOP.Text): IST bit 7 is the OR of bits 4-6 (bit 3 of bits 0-2
-  for the upper drive); FDIR is IST AND IMSK, remembered in OKTOGO. }
+{ UpdInt (LOOP.Text): bit 7 is set when any of bits 4-6 is (bit 3 for
+  bits 0-2, the upper drive), and FDIR follows those two AND IMSK,
+  remembered in OKTOGO. A Sony ROM told to clear bits 4-6 but not 7
+  leaves bit 7 set in IST though FDIR drops; a Twiggy ROM clears it
+  [seen by running both ROMs; the burn-in diagnostics' shared-RAM test
+  clears with mask $77 and needs FDIR to drop]. }
 procedure TFloppyController.UpdInt;
+var sum: Byte;
 begin
-  if (Ram[ST_IST] and $70) <> 0 then Ram[ST_IST] := Ram[ST_IST] or $80;
-  if (Ram[ST_IST] and $07) <> 0 then Ram[ST_IST] := Ram[ST_IST] or $08;
-  Ram[ST_OKTOGO] := Ram[ST_IST] and Ram[ST_IMSK];
+  sum := 0;
+  if (Ram[ST_IST] and $70) <> 0 then sum := sum or $80;
+  if (Ram[ST_IST] and $07) <> 0 then sum := sum or $08;
+  if FTwiggy then Ram[ST_IST] := Ram[ST_IST] and $77;
+  Ram[ST_IST] := Ram[ST_IST] or sum;
+  Ram[FOkToGo] := sum and Ram[FImsk];
 end;
 
 function TFloppyController.Fdir: Boolean;
 begin
-  Result := (Ram[ST_OKTOGO] and $88) <> 0;
+  if State = fsCalled then Result := FFdirLatch
+  else Result := (Ram[FOkToGo] and $88) <> 0;
+end;
+
+function TFloppyController.KeepsRam: Boolean;
+begin
+  Result := (State = fsCalled) and FRamLatch;
 end;
 
 function TFloppyController.CmdDrive: Integer;
@@ -516,7 +572,13 @@ end;
 
 function TFloppyController.DiskDiag: Boolean;
 begin
-  Result := State <> fsBusy;
+  case State of
+    fsBusy: Result := False;
+    fsCalled: Result := FDiagLatch;
+    fsIdle: Result := Ticks mod SCAN_PERIOD_E >= SCAN_LOW_E;
+  else
+    Result := True;
+  end;
 end;
 
 function TFloppyController.Read(Offset: LongWord): Byte;
@@ -544,7 +606,7 @@ begin
       end
       else
       begin
-        Inc(Ram[ST_ALIVE]);
+        Inc(Ram[FAlive]);
         { the ROM's loop turns the motor off after MAXDDLY x 2/3 s }
         if Timing and (Ram[ST_MOTORON] <> 0) then
         begin
@@ -573,6 +635,18 @@ begin
       if Ram[IOB_GOBYTE] = $96 then Reset
       else if Ram[IOB_GOBYTE] <> $69 then State := fsWaitRom;
     fsDead: ;
+    { The 6504 runs at 2 MHz, 4 cycles an E clock. }
+    fsCalled:
+      begin
+        Inc(CpuBudget, 4);
+        while Cpu.Running and (CpuBudget > 0) do
+        begin
+          Cpu.Cycles := 0;
+          Cpu.StepOn;
+          Dec(CpuBudget, Cpu.Cycles);
+        end;
+        if not Cpu.Running then CallEnded;
+      end;
   end;
 end;
 
@@ -587,12 +661,12 @@ begin
     begin
       { [S] the Sony ROM's checks, per drive }
       if not (Iiob[IOB_DRIVE] in [$00, $80]) or (Drives[CmdDrive] = nil) then Exit(GERR_CLAMP);
-      if (Ram[ST_IMSK] and ($08 shl (4 * CmdDrive))) = 0 then Exit(GERR_ENABLE);
+      if (Ram[FImsk] and ($08 shl (4 * CmdDrive))) = 0 then Exit(GERR_ENABLE);
     end
     else
     begin
       if (Iiob[IOB_DRIVE] <> $80) or (Ram[ST_CLAMPED] = 0) then Exit(GERR_CLAMP);
-      if (Ram[ST_IMSK] and $80) = 0 then Exit(GERR_ENABLE);
+      if (Ram[FImsk] and $80) = 0 then Exit(GERR_ENABLE);
     end;
   if (Tests and TT_SIDE) <> 0 then
     if FTwiggy then
@@ -629,6 +703,17 @@ begin
   Result := 0;
 end;
 
+procedure TFloppyController.NeedCpu;
+begin
+  if Cpu <> nil then Exit;
+  Cpu := TCpu6504.Create;
+  Cpu.Ram := @Ram[0];
+  Cpu.RamSize := FDC_RAM_SIZE;
+  Cpu.Rom := @Rom6504;
+  Cpu.Latch := @Latch6504;
+  if Length(IoRom) > 0 then Cpu.RomImage := @IoRom[0];
+end;
+
 { Cmd and Rwts (CMD.Text). The IOB is copied to the internal IOB and the go
   byte cleared when the command is taken; disk commands then keep the
   controller busy and end with IST bit 6 (Rwts5). }
@@ -654,20 +739,37 @@ begin
     Reset;
     Exit;
   end;
-  if Cpu = nil then
-  begin
-    Cpu := TCpu6504.Create;
-    Cpu.Ram := @Ram[0];
-    Cpu.RamSize := FDC_RAM_SIZE;
-    Cpu.Rom := @Rom6504;
-    if Length(IoRom) > 0 then Cpu.RomImage := @IoRom[0];
-  end;
-  if not Cpu.Call(Addr) then
-    WriteLn(StdErr, Format('fdc: call %.4x: %s', [Addr, Cpu.Error]))
-  else if Log then
-    WriteLn(StdErr, Format('fdc: call %.4x returned after %d instructions; A=%.2x X=%.2x Y=%.2x P=%.2x',
-      [Addr, Cpu.Steps, Cpu.A, Cpu.X, Cpu.Y, Cpu.P]));
+  NeedCpu;
+  FDiagLatch := True;
+  FRamLatch := False;
+  CpuBudget := 0;
+  FFdirLatch := (Ram[FOkToGo] and $88) <> 0;
   Cpu.Steps := 0;
+  Cpu.Call(Addr);
+  if Cpu.Running then State := fsCalled
+  else CallEnded;
+end;
+
+{ The called code returned, or ran into something that is not modelled. }
+procedure TFloppyController.CallEnded;
+begin
+  State := fsIdle;
+  if Cpu.Error <> '' then
+    WriteLn(StdErr, 'fdc: call: ', Cpu.Error)
+  else if Log then
+    WriteLn(StdErr, Format('fdc: call returned after %d instructions; A=%.2x X=%.2x Y=%.2x P=%.2x',
+      [Cpu.Steps, Cpu.A, Cpu.X, Cpu.Y, Cpu.P]));
+end;
+
+{ The output latches that go to the 68000's side: 4 is DIS, 6 is DSKDIAG and 7
+  FDIR, seen by running the controller ROMs (see SCAN_PERIOD_E): a disk
+  command's end raises 7, the clear IST command drops it, 6 is low while
+  the controller is busy. }
+procedure TFloppyController.Latch6504(Latch: Integer; High: Boolean);
+begin
+  if Latch = 4 then FRamLatch := High
+  else if Latch = 6 then FDiagLatch := High
+  else if Latch = 7 then FFdirLatch := High;
 end;
 
 { The ROM 88 routines that code run by Call may use, at their ROM 88
@@ -693,7 +795,7 @@ procedure TFloppyController.StartCommand;
 var go, cmd: Byte; err: Integer;
 begin
   Move(Ram[0], Iiob[0], SizeOf(Iiob));
-  if FTwiggy then Move(Iiob[0], Ram[TW_IIOB], SizeOf(Iiob));
+  Move(Iiob[0], Ram[TW_IIOB], SizeOf(Iiob));
   go := Iiob[IOB_GOBYTE];
   Inc(Commands);
   if Log then
@@ -706,7 +808,7 @@ begin
     $81:
       begin
         cmd := Iiob[IOB_COMMAND];
-        if Ram[ST_OKTOGO] <> 0 then err := GERR_INTR
+        if Ram[FOkToGo] <> 0 then err := GERR_INTR
         else if cmd > 9 then err := GERR_CMD
         else err := Validate(RwtsTests[cmd]);
         Ram[IOB_ERRSTAT] := err;
@@ -741,8 +843,8 @@ begin
         Exit;
       end;
     $85: begin Ram[ST_IST] := Ram[ST_IST] and not Iiob[IOB_COMMAND]; UpdInt; end;
-    $86: begin Ram[ST_IMSK] := Ram[ST_IMSK] or Iiob[IOB_COMMAND]; CheckDip; end;
-    $87: begin Ram[ST_IMSK] := Ram[ST_IMSK] and not Iiob[IOB_COMMAND]; UpdInt; end;
+    $86: begin Ram[FImsk] := Ram[FImsk] or Iiob[IOB_COMMAND]; CheckDip; end;
+    $87: begin Ram[FImsk] := Ram[FImsk] and not Iiob[IOB_COMMAND]; UpdInt; end;
     $88, $89:                    { wait in ROM; drop dead (loops forever) }
       begin
         Ram[IOB_ERRSTAT] := 0;
@@ -969,8 +1071,23 @@ begin
   S.L(Commands); S.L(DiskReads); S.L(DiskWrites); S.Q(Ticks);
   S.Bytes(IoRom);
   S.Block(Iiob, SizeOf(Iiob));
-  { The 6504 core only runs code MacWorks hands the controller, to the
-    end of each call, so it holds nothing between instructions. }
+  { The 6504 core holds something between instructions only while code the
+    68000 loaded is running. }
+  if State = fsCalled then
+  begin
+    NeedCpu;
+    Cpu.SyncState(S);
+    Cpu.Running := True;
+    S.I(CpuBudget);
+    S.Bool(FDiagLatch); S.Bool(FRamLatch); S.Bool(FFdirLatch);
+  end;
+  PlaceBytes;
+  { A Lisa 1 state saved before IMSK moved to its own place. }
+  if not S.Saving and FTwiggy and (Ram[TW_IMSK] = 0) and (Ram[ST_IMSK] in [$08, $80, $88]) then
+  begin
+    Ram[TW_IMSK] := Ram[ST_IMSK]; Ram[ST_IMSK] := 0;
+    Ram[TW_OKTOGO] := Ram[ST_OKTOGO] and $88;
+  end;
   if not S.Saving and (Cpu <> nil) then
     if Length(IoRom) > 0 then Cpu.RomImage := @IoRom[0] else Cpu.RomImage := nil;
 end;

@@ -34,6 +34,12 @@ type
     T1Counter, T1Latch, T2Counter: Word;
     T2LatchLo, Acr: Byte;
     T1Armed, T2Armed: Boolean;
+    { The next clock loads the counter instead of counting: after a write
+      of the high byte, and after a free-running T1 has passed 0. So a
+      flag comes N+2 clocks after the write (N+1.5 on the chip) and a
+      free-running T1 every N+2 [C, 6522 data sheet]. LisaTest reads the
+      high byte back one clock after writing it, and wants it unchanged. }
+    T1Load, T2Load: Boolean;
     { Shift register, only the mode the speaker uses (ACR bits 4-2 = 100,
       shift out free-running at the T2 rate): the low byte of T2 counts
       down from its latch, CB1 toggles at each time-out (every N+2 E
@@ -138,6 +144,14 @@ const
   { Vertical retrace: 60 Hz [C, manual] in E-clock ticks (5.09376 MHz CPU
     clock / 10 / 60). }
   VR_PERIOD = 8490;
+  { Wait clocks of an access to a 2/10's VIAs, or to the CPU board's own
+    registers from $FCE000 (see PendingCycles). }
+  IO_WAIT = 4;
+  { The 68000 clocks before an access nothing answers ends in a bus error:
+    50 us [C, manual Jul81 p.17; Sep82 has about 30, and 30 to 300]. The
+    CPUERR test of the diagnostics takes 18 to 126 us on a 2/10 and, timing
+    it with a slower VIA, 46 to 316 on a 2/5. }
+  BUS_TIMEOUT = 256;
   { The serial number lisarun gives the Lisa unless --serial says another
     [TBD: made up, not a real machine's]: digits 012 and 34567. }
   DEFAULT_SERIAL = 1234567;
@@ -165,6 +179,8 @@ type
     { Video address latch $FCE800 [C, RM248/LDEQU]: D5-D0 are physical
       address bits 20-15 of the frame buffer (90 bytes a line, 720x364). }
     VideoLatch: Byte;
+    { The RAM the video circuit reads, from physical 0 (the bus sets it). }
+    VideoMem: PByte;
     { The screen's shape. A Lisa's: 720x364, 90 bytes a line, dots taller
       than wide (2:3). The Macintosh XL Screen Kit (1985: boot ROM 3A and a
       new video state ROM) makes it 608x431, 76 bytes a line, with square
@@ -177,6 +193,9 @@ type
       half states, an E clock) since the frame began, and whether this
       frame's retrace interrupt has been asked for. }
     FrameTicks: Integer;
+    { CPU clocks run beyond the last E clock (0-9; the machine sets it
+      between instructions), so a program polling the beam sees it move. }
+    SubClocks: Integer;
     FrameIrqDone: Boolean;
     { The frame's timing: the Lisa's video state PROM, or the plain 60 Hz
       frame for the Mac XL Screen Kit. }
@@ -205,6 +224,23 @@ type
       ROM's video test counts on it: 3572 polls of the status register must
       outlast a 16.7 ms frame]. Full I/O model only. }
     PendingTicks: Integer;
+    { The same in 68000 clocks, with CycleTiming only, for what does not
+      wait for the E clock: a 2/10's fast VIAs (CPU/4) and the CPU board's
+      registers from $FCE000. 4 clocks, one more memory slot, with every
+      instruction brought up to a multiple of 4 (machine.pas CpuHook).
+      Apple's burn-in disk for the 2/10 (P/N 889-4011-A) measures both:
+      its VIA test polls port B in a 70-clock loop while T1 and T2 run,
+      and passes a timer of 32768 only if the loop went round 1724 to 1726
+      times, that is 76 clocks each; its video test must poll the status
+      register 2121 to 2125 times in a frame with a 34-clock loop, 40
+      clocks each. The ROM's 3572 polls come out as 24 clocks each, just
+      over a frame. }
+    PendingCycles: Integer;
+    CycleTiming: Boolean;
+    { With CycleTiming, an access to a VIA on the E clock (all but the
+      2/10's) ends with an E clock [C, 68000 manual: VPA cycles]. LisaTest's
+      VIA test wants a 70-clock polling loop to take 80 that way. }
+    PendingSync: Boolean;
     { Serial number [C, RM248.S RDSERN and OS SERNUM]: after syncing to the
       vertical retrace (disable, enable, wait), the 68000 reads 56 + 56
       words at $FE8000 (special space); bit 15 of each is one bit of the
@@ -219,6 +255,14 @@ type
       latches the physical address, read at $FCF000 as address >> 5.
       Full I/O model only. }
     ParityOn, WwpOn, ParityError, NmiPending: Boolean;
+    { Soft (corrected) errors, which only ECC memory makes by itself:
+      $FCE016/$FCE014 turn their detection on and off, and $FCE002/$FCE000
+      the DIAG1 flip-flop that forces one. DIAG1 and DIAG2 ($FCE006, the
+      wrong parity above) force their error on every write cycle, to any
+      address [C: manual Jul81 "Memory diagnostic mode", Sep82 4.7.2; the
+      burn-in diagnostics' CPUERR test]. Reading the error latch $FCF000
+      clears the soft error, bus timeout and retrace bits [C, manual]. }
+    SoftOn, Diag1On, SoftError, BusTimeout: Boolean;
     ErrAddr: LongWord;
     BadParity: array of LongWord;   { word addresses written with WWP on }
     SerialBits: array[0..111] of Byte;
@@ -232,8 +276,13 @@ type
     function SerialWord: Word;
     procedure RamWritten(Phys: LongWord);
     procedure ParityControl(Phys: LongWord);
+    procedure WriteCycle(Phys: LongWord);
     procedure RamRead(Phys: LongWord);
     function StatusReg: Byte;
+    { True, and the bus timeout bit set, when nothing answers at this I/O
+      address: an empty expansion slot, or the floppy controller's RAM
+      while the 6504 keeps it to itself. }
+    function NoAnswer(Phys: LongWord): Boolean;
     constructor Create;
     { The Mac XL Screen Kit's 608x431 square-dot screen. }
     procedure UseMacXLScreen;
@@ -262,6 +311,7 @@ type
     FXLVideo: TVideoTiming;
     procedure TickHardDisk;
     procedure HardDiskLines;
+    procedure AccessWait(Phys: LongWord);
     function DecodeVia(Phys: LongWord; out Via: TVIA6522): Integer;
   end;
 
@@ -444,20 +494,23 @@ begin
     end
     else Dec(SrCount);
   end;
-  if T1Counter = 0 then
+  if T1Load then
+  begin
+    T1Counter := T1Latch;
+    T1Load := False;
+  end
+  else if T1Counter = 0 then
   begin
     if T1Armed then Ifr := Ifr or $40;
-    if (Acr and $40) <> 0 then T1Counter := T1Latch   { free-running }
-    else
-    begin
-      T1Armed := False;                                 { one-shot }
-      T1Counter := $FFFF;
-    end;
+    if (Acr and $40) <> 0 then T1Load := True         { free-running }
+    else T1Armed := False;                              { one-shot }
+    T1Counter := $FFFF;
   end
   else Dec(T1Counter);
   if (Acr and $20) = 0 then
   begin
-    if T2Counter = 0 then
+    if T2Load then T2Load := False
+    else if T2Counter = 0 then
     begin
       if T2Armed then Ifr := Ifr or $20;
       T2Armed := False;
@@ -562,6 +615,7 @@ begin
       begin
         T1Latch := (T1Latch and $00FF) or (Word(Value) shl 8);
         T1Counter := T1Latch;
+        T1Load := True;
         Ifr := Ifr and not $40;
         T1Armed := True;
       end;
@@ -574,6 +628,7 @@ begin
     9:
       begin
         T2Counter := (Word(Value) shl 8) or T2LatchLo;
+        T2Load := True;
         Ifr := Ifr and not $20;
         T2Armed := True;
       end;
@@ -663,9 +718,26 @@ begin
   end;
 end;
 
+procedure TLisaIO.WriteCycle(Phys: LongWord);
+begin
+  if not ((WwpOn and ParityOn) or (Diag1On and SoftOn)) then Exit;
+  { The error line stays down until it is cleared: one NMI. }
+  if not (ParityError or SoftError) then
+  begin
+    ErrAddr := Phys;
+    NmiPending := True;
+  end;
+  if WwpOn and ParityOn then ParityError := True;
+  if Diag1On and SoftOn then SoftError := True;
+end;
+
 procedure TLisaIO.ParityControl(Phys: LongWord);
 begin
   case Phys of
+    $FCE000: Diag1On := False;
+    $FCE002: Diag1On := True;
+    $FCE014: begin SoftOn := False; SoftError := False; end;
+    $FCE016: SoftOn := True;
     $FCE004: WwpOn := False;
     $FCE006: WwpOn := True;
     $FCE01C: begin ParityOn := False; ParityError := False; end;
@@ -680,9 +752,12 @@ begin
   for i := 0 to High(BadParity) do
     if BadParity[i] = Phys then
     begin
-      if not ParityError then ErrAddr := Phys;
+      if not (ParityError or SoftError) then
+      begin
+        ErrAddr := Phys;
+        NmiPending := True;
+      end;
       ParityError := True;
-      NmiPending := True;
       Exit;
     end;
 end;
@@ -781,8 +856,8 @@ begin
   for i := 0 to 1 do
   begin
     Via[i] := TVIA6522.Create(Format('SLOT%d.%d', [ASlot + 1, i]));
-    { nothing on the port: OCD (PB0) reads 1, cable open }
-    Via[i].IrbIn := $01;
+    { nothing on the port: OCD (PB0) and BSY (PB1) read 1, cable open }
+    Via[i].IrbIn := $03;
   end;
 end;
 
@@ -974,8 +1049,10 @@ begin
   if Cards[1] <> nil then Cards[1].Tick;
   if Cards[2] <> nil then Cards[2].Tick;
   if HardDisk <> nil then TickHardDisk
-  { No drive on the parallel port: OCD (PB0) reads 1, cable open. }
-  else if FdcEnabled then Via1.IrbIn := Via1.IrbIn or $01;
+  { No drive on the parallel port: OCD (PB0) reads 1, cable open, and so
+    does BSY (PB1), which only a drive pulls low. With BSY at 0 LisaTest
+    2.2 waited for ever for the drive that was not there. }
+  else if FdcEnabled then Via1.IrbIn := Via1.IrbIn or $03;
   { The beam: the retrace interrupt is asked for when it reaches the
     blanking lines (the PROM's interrupt output goes low), once a frame. }
   Inc(FrameTicks, 5);
@@ -1003,14 +1080,42 @@ begin
   else Result := 0;
 end;
 
-function TLisaIO.StatusReg: Byte;
+function TLisaIO.NoAnswer(Phys: LongWord): Boolean;
 begin
-  Result := $0B;
+  if not FdcEnabled then Exit(False);
+  if Phys < $FCC000 then Result := CardAt(Phys) = nil
+  else Result := (Phys <= FDC_LAST) and Fdc.KeepsRam;
+  if not Result then Exit;
+  BusTimeout := True;
+  if CycleTiming then Inc(PendingCycles, BUS_TIMEOUT);
+end;
+
+function TLisaIO.StatusReg: Byte;
+var st, beam: Integer; dots: Byte;
+begin
+  { bit 6: the picture is inverse video, 0 in memory a bright dot, as on
+    every Lisa screen [S: the burn-in diagnostics turn their expected dots
+    over when it is 1, and then agree with the manual's bit 4] }
+  Result := $4B;
   if not VrPending then Result := Result or $04;
-  { bit 5: composite sync from the video PROM [C: MAME lisavideo.cpp]; bit 4,
-    the dot being shown, reads 0 [TBD] }
-  if Video.States[FrameTicks shr 1].CSync then Result := Result or $20;
+  { bit 5: composite sync from the video PROM [C: MAME lisavideo.cpp]; bit
+    4: the dot being shown, 1 a bright one [C, manual Jul81]. The word a
+    state fetches is shown during the next one [S: the burn-in diagnostics
+    see the line's last dots right up to the sync pulse]. }
+  beam := FrameTicks + SubClocks div 2;
+  if beam >= 2 * Video.Count then Dec(beam, 2 * Video.Count);
+  st := beam shr 1;
+  if Video.States[st].CSync then Result := Result or $20;
+  if (VideoMem <> nil) and (st > 0) and Video.States[st - 1].Display and
+     (Video.States[st - 1].Line < Video.ShownLines) then
+  begin
+    dots := VideoMem[(LongWord(VideoLatch and $3F) shl 15) + 2 * LongWord(Video.States[st - 1].Address) +
+      LongWord(beam and 1)];
+    if (dots and $80) = 0 then Result := Result or $10;
+  end;
+  if SoftError then Result := Result and not $01;
   if ParityError then Result := Result and not $02;
+  if BusTimeout then Result := Result and not $08;
 end;
 
 function TLisaIO.DecodeVia(Phys: LongWord; out Via: TVIA6522): Integer;
@@ -1046,10 +1151,20 @@ begin
   Result := -1;
 end;
 
+procedure TLisaIO.AccessWait(Phys: LongWord);
+begin
+  if not FdcEnabled or (Phys < $FC0000) or (Phys > $FDFFFF) then Exit;
+  if CycleTiming and ((Phys >= $FCE000) or
+     (FastVias and (Phys >= $FCD800) and (Phys <= $FCDFFF))) then
+    Inc(PendingCycles, IO_WAIT)
+  else if CycleTiming and (Phys >= $FCD800) then PendingSync := True
+  else Inc(PendingTicks);
+end;
+
 function TLisaIO.Read(Phys: LongWord): Integer;
 var via: TVIA6522; reg: Integer; card: TParallelCard;
 begin
-  if FdcEnabled and (Phys >= $FC0000) and (Phys <= $FDFFFF) then Inc(PendingTicks);
+  AccessWait(Phys);
   if Phys < $FCC000 then
   begin
     card := CardAt(Phys);
@@ -1081,8 +1196,13 @@ begin
   end;
   if FdcEnabled then
     case Phys of
-      $FCE004, $FCE006, $FCE01C, $FCE01E: begin ParityControl(Phys); Exit(0); end;
-      $FCF000: Exit((ErrAddr shr 5) and $FFFF);
+      $FCE000..$FCE006, $FCE014, $FCE016, $FCE01C, $FCE01E:
+        begin ParityControl(Phys); Exit(0); end;
+      $FCF000:
+        begin
+          SoftError := False; BusTimeout := False; VrPending := False;
+          Exit((ErrAddr shr 5) and $FFFF);
+        end;
     end;
   if (Phys >= FDC_BASE) and (Phys <= FDC_LAST) then
   begin
@@ -1114,7 +1234,7 @@ end;
 function TLisaIO.Write(Phys: LongWord; Value: LongWord): Boolean;
 var via: TVIA6522; reg: Integer; card: TParallelCard;
 begin
-  if FdcEnabled and (Phys >= $FC0000) and (Phys <= $FDFFFF) then Inc(PendingTicks);
+  AccessWait(Phys);
   if Phys < $FCC000 then
   begin
     card := CardAt(Phys);
@@ -1152,16 +1272,17 @@ begin
   end;
   if FdcEnabled then
     case Phys of
-      $FCE004, $FCE006, $FCE01C, $FCE01E: ParityControl(Phys);
+      $FCE000..$FCE006, $FCE014, $FCE016, $FCE01C, $FCE01E: ParityControl(Phys);
     end;
   if FdcEnabled and (Phys >= $FCD200) and (Phys <= $FCD3FF) and Odd(Phys) then
     Scc.Write((Phys shr 1) and 3, Byte(Value));
   if FdcEnabled and (Phys >= FDC_BASE) and (Phys <= FDC_LAST) then Fdc.Write(Phys - FDC_BASE, Byte(Value));
   Result := (Phys >= $FC0000) and (Phys <= $FDFFFF);
+  if Result then WriteCycle(Phys);
 end;
 
 procedure TVIA6522.SyncState(S: TStateIO);
-var n: Integer;
+var n: Integer; b: Byte;
 begin
   S.Section('via ' + Name);
   S.Block(Regs, SizeOf(Regs));
@@ -1171,7 +1292,11 @@ begin
   if n > 0 then S.Block(InputQueue[0], n);
   S.Bool(DirectInput); S.Bool(CopsReadyStub); S.I(CopsPolls);
   S.W(T1Counter); S.W(T1Latch); S.W(T2Counter); S.B(T2LatchLo); S.B(Acr);
-  S.Bool(T1Armed); S.Bool(T2Armed);
+  S.Bool(T1Armed);
+  { T2Armed, and the two load flags (0 in states saved before them) }
+  b := Ord(T2Armed) or (Ord(T1Load) shl 1) or (Ord(T2Load) shl 2);
+  S.B(b);
+  T2Armed := (b and 1) <> 0; T1Load := (b and 2) <> 0; T2Load := (b and 4) <> 0;
   S.B(Sr); S.I(SrCount); S.Bool(SrPhase); S.I(SrBits); S.Bool(SrRunning);
   S.Bool(Cb2); S.B(Pcr);
   S.Bool(Ca1Line); S.Bool(Ca2Line); S.Bool(Cb1Line); S.Bool(Cb2In);
@@ -1197,7 +1322,7 @@ begin
 end;
 
 procedure TLisaIO.SyncState(S: TStateIO);
-var k, n: Integer; present: Boolean;
+var k, n: Integer; present: Boolean; flags: Byte;
 begin
   S.Section('io');
   Via1.SyncState(S); Via2.SyncState(S);
@@ -1216,8 +1341,19 @@ begin
   S.I(FrameTicks); S.Bool(FrameIrqDone);
   if (FrameTicks < 0) or (FrameTicks >= 2 * Video.Count) then
     raise EStateError.Create('the state''s video frame does not fit this model''s'); S.Bool(CopsResetHigh); S.Q(Ticks);
-  S.Bool(FastVias); S.Bool(FViaPhase); S.I(PendingTicks); S.I(SerialPos);
-  S.Bool(ParityOn); S.Bool(WwpOn); S.Bool(ParityError); S.Bool(NmiPending);
+  S.Bool(FastVias); S.Bool(FViaPhase);
+  { PendingCycles in the high half, so states saved before it still load. }
+  n := PendingTicks or (PendingCycles shl 16);
+  S.I(n);
+  PendingTicks := n and $FFFF; PendingCycles := n shr 16;
+  S.I(SerialPos);
+  { one byte, 0 or 1 in states saved before the soft errors }
+  flags := Ord(ParityOn) or (Ord(SoftOn) shl 1) or (Ord(Diag1On) shl 2) or
+    (Ord(SoftError) shl 3) or (Ord(BusTimeout) shl 4);
+  S.B(flags);
+  ParityOn := Odd(flags); SoftOn := (flags and 2) <> 0; Diag1On := (flags and 4) <> 0;
+  SoftError := (flags and 8) <> 0; BusTimeout := (flags and 16) <> 0;
+  S.Bool(WwpOn); S.Bool(ParityError); S.Bool(NmiPending);
   S.L(ErrAddr);
   n := S.Len(Length(BadParity));
   if not S.Saving then SetLength(BadParity, n);

@@ -7,10 +7,19 @@
   1 vertical sync, 2 display (the video address counts), 3 end of frame,
   4 composite sync, 5 vertical retrace interrupt (low = requested),
   6 horizontal sync, 7 serial number data. Walking it once gives the
-  frame: 371 lines of 56 states (896 dots), 364 of them shown, 20,776
-  states, 61.29 Hz; the retrace interrupt is asked for from line 364
-  on, and ends with the frame. The PROM is built in below (the file in
-  images/roms/lisa/video).
+  frame: 379 lines of 56 states (896 dots), 364 of them shown, 21,224
+  states, 84,896 CPU clocks, 60 Hz; the retrace interrupt is asked for
+  from line 364 on, and ends with the frame. The PROM is built in below
+  (the file in images/roms/lisa/video).
+
+  Bit 3 is set at the end of every line of the PROM's last quarter, where
+  the video address goes up by 16 a line, so taken alone it ends the frame
+  after one such line: 371 lines. The hardware manual (Sep 1982, 3.5.5 and
+  4.5) has 15 lines of retrace: 6 of vertical sync and 9 after it, which
+  is what comes out if the frame ends at a line's end with video address
+  bit 7 set too [S: the gate is not seen on a readable schematic]. Apple's
+  burn-in diagnostics agree: they want 380 composite sync pulses a frame
+  and a frame 2121 to 2125 times round a 40-clock loop.
 
   The Macintosh XL Screen Kit has its own PROM, not dumped here; for it
   BuildPlain makes a table of the old fixed 60 Hz frame (8490 E clocks)
@@ -96,7 +105,7 @@ begin
     States[n].SerialBit := (v and $80) <> 0;
     Inc(n);
     if (v and $04) <> 0 then Inc(address);
-    if (v and $08) <> 0 then Break;
+    if ((v and $08) <> 0) and ((address and $80) <> 0) then Break;
     if (v and $01) <> 0 then
     begin
       counter := 0; x := 0; Inc(y);

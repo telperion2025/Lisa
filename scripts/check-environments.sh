@@ -59,7 +59,9 @@ for n in z.namelist():
             m = [x for x in inner.namelist() if x.endswith('.image')][0]
             open(os.path.join(sys.argv[2], v), 'wb').write(inner.read(m))
 PY
-cp --update=none "$WS/688-0036_Pascal_Workshop_3.0_1.dc42" "$WS/688-0037_Pascal_Workshop_3.0_2.dc42" "$OUT/"
+for f in 688-0036_Pascal_Workshop_3.0_1.dc42 688-0037_Pascal_Workshop_3.0_2.dc42; do
+  [ -e "$OUT/$f" ] || cp "$WS/$f" "$OUT/"
+done
 
 echo "== 1. lisarun --install office+workshop onto $HD"
 rm -f "$HD" "$PRAM"

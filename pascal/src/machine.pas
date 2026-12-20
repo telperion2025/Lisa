@@ -379,16 +379,26 @@ var k, pc: LongWord; i, lvl: Integer;
 begin
   { Devices advance on the E clock, the CPU clock / 10. In Turbo timing
     (the default) that is one E clock per instruction; with CycleTiming it
-    is one per 10 of the 68000 clock cycles the last step took. An
+    is one per 10 of the 68000 clock cycles the last step took, which wait
+    states bring up to a multiple of 4 [C: hardware manual, Jul81 "68000",
+    Sep82 1.3: the CPU and the video take turns at the memory]. An
     asserted level above the mask is taken before the step. }
+  Bus.IO.CycleTiming := CycleTiming;
   if CycleTiming then
   begin
-    Inc(FCycleAcc, C.LastCycles);
+    Inc(FCycleAcc, (C.LastCycles + Bus.IO.PendingCycles + 3) and not 3);
+    Bus.IO.PendingCycles := 0;
+    if Bus.IO.PendingSync then
+    begin
+      FCycleAcc := (FCycleAcc + 9) div 10 * 10;
+      Bus.IO.PendingSync := False;
+    end;
     while FCycleAcc >= 10 do
     begin
       Dec(FCycleAcc, 10);
       Bus.IO.Tick;
     end;
+    Bus.IO.SubClocks := FCycleAcc;
   end
   else Bus.IO.Tick;
   while Bus.IO.PendingTicks > 0 do

@@ -90,16 +90,17 @@ procedure CycleBudget;
 var M: TLisaMachine;
 begin
   Section := 'cycle budget accounting';
-  { CycleTiming: one E clock per 10 CPU cycles the steps took }
+  { CycleTiming: one E clock per 10 CPU cycles the steps took, each step
+    brought up to a multiple of 4: a BRA's 10 cycles take 12 }
   M := NewMachine(P_NOPS, True);
   M.Run(10000);
   Check(M.Cpu.Cycles = 5000 * 4 + 5000 * 10,
     Format('NOP (4) + BRA (10) cycles: %d', [M.Cpu.Cycles]));
   { the hook runs before each step, so the last step's cycles are not yet
     counted }
-  Check(M.Bus.IO.Ticks = (M.Cpu.Cycles - M.Cpu.LastCycles) div 10,
-    Format('E clocks = cycles before the last step / 10 (%d vs %d)',
-      [M.Bus.IO.Ticks, (M.Cpu.Cycles - M.Cpu.LastCycles) div 10]));
+  Check(M.Bus.IO.Ticks = (5000 * 4 + 4999 * 12) div 10,
+    Format('E clocks = clocks before the last step / 10 (%d vs %d)',
+      [M.Bus.IO.Ticks, (5000 * 4 + 4999 * 12) div 10]));
   M.Free;
   { Turbo: one E clock per instruction }
   M := NewMachine(P_NOPS, False);
@@ -129,9 +130,9 @@ begin
   { one emulated second }
   n := 0;
   while M.Bus.IO.Ticks < E_PER_SECOND do Inc(n, M.Run(1000));
-  { the video state PROM's frame: 20,776 states of 4 CPU clocks, 61.29 Hz }
-  Check((M.Cpu.D[7] >= 60) and (M.Cpu.D[7] <= 62),
-    Format('61 retrace interrupts in an emulated second (%d)', [M.Cpu.D[7]]));
+  { the video state PROM's frame: 21,224 states of 4 CPU clocks, 60.0 Hz }
+  Check((M.Cpu.D[7] >= 59) and (M.Cpu.D[7] <= 61),
+    Format('60 retrace interrupts in an emulated second (%d)', [M.Cpu.D[7]]));
   Check(M.IrqCount[1] = M.Cpu.D[7], 'each one taken once, at level 1');
   M.Free;
   { the period itself }
@@ -153,8 +154,8 @@ begin
   Section := 'video timing at line rate';
   T := LisaVideoTiming;
   Check(T.FromProm, 'the Lisa''s timing comes from the PROM');
-  Check(T.Count = 20776, Format('20,776 states a frame (%d)', [T.Count]));
-  Check(T.Lines = 371, Format('371 lines (%d)', [T.Lines]));
+  Check(T.Count = 21224, Format('21,224 states a frame (%d)', [T.Count]));
+  Check(T.Lines = 379, Format('379 lines (%d)', [T.Lines]));
   Check(T.StatesPerLine = 56, Format('56 states (896 dots) a line (%d)', [T.StatesPerLine]));
   Check(T.ShownLines = 364, Format('the interrupt is asked for from line 364 (%d)', [T.ShownLines]));
   ok := True;
@@ -211,7 +212,7 @@ begin
 end;
 
 procedure LongRun;
-var A, B: TLisaMachine; i: Integer; same: Boolean;
+var A, B: TLisaMachine; i: Integer; same: Boolean; clocks: Int64;
 begin
   Section := 'long-run stability (1M cycles)';
   A := NewMachine(P_WORK, True);
@@ -219,13 +220,19 @@ begin
   A.Bus.IO.VrEnabled := True;
   B.Bus.IO.VrEnabled := True;
   { the work loop ends in STOP #$2700; run on past 1M cycles }
-  while A.Cpu.Cycles < 1000000 do A.Run(1000);
-  while B.Cpu.Cycles < 1000000 do B.Run(1000);
+  clocks := 0;
+  while A.Cpu.Cycles < 1000000 do
+  begin
+    { what the last step took, in memory slots of 4 clocks }
+    Inc(clocks, (A.Cpu.LastCycles + 3) and not 3);
+    A.Run(1);
+  end;
+  while B.Cpu.Cycles < 1000000 do B.Run(1);
   Check(not A.Cpu.Halted, 'no halt in 1M cycles');
   Check(Peek32(A, $4000 + 999 * 4) = 499500, Format('work loop sum 0..999 = %d', [Peek32(A, $4000 + 999 * 4)]));
   Check(A.Cpu.Cycles = B.Cpu.Cycles, 'two runs take the same cycles');
   Check(A.Bus.IO.Ticks = B.Bus.IO.Ticks, 'and the same E clocks');
-  Check(A.Bus.IO.Ticks = (A.Cpu.Cycles - A.Cpu.LastCycles) div 10,
+  Check(A.Bus.IO.Ticks = clocks div 10,
     'no E clocks lost or gained over 1M cycles');
   same := True;
   for i := 0 to $FFFF do if A.Bus.Mem[i] <> B.Bus.Mem[i] then same := False;
@@ -295,13 +302,14 @@ begin
   Section := 'clock ratio 10:1 (E clock)';
   M := NewMachine(P_NOPS, True);
   M.Run(1000000);
-  Check(M.Bus.IO.Ticks = (M.Cpu.Cycles - M.Cpu.LastCycles) div 10,
+  Check(M.Bus.IO.Ticks = (500000 * 4 + 499999 * 12) div 10,
     Format('%d cycles, %d E clocks', [M.Cpu.Cycles, M.Bus.IO.Ticks]));
   M.Free;
   { a VIA timer counts once an E clock on a Lisa 2/5... }
   IO := TLisaIO.Create;
   IO.Via1.Write(4, $FF); IO.Via1.Write(5, $FF);
   c0 := IO.Via1.T1Counter;
+  IO.Via1.Tick;   { the write's load }
   for i := 1 to 1000 do IO.Tick;
   Check(c0 - IO.Via1.T1Counter = 1000, 'VIA on the E clock: 1000 counts in 1000 clocks');
   IO.Free;
@@ -310,6 +318,7 @@ begin
   IO.FastVias := True;
   IO.Via1.Write(4, $FF); IO.Via1.Write(5, $FF);
   c0 := IO.Via1.T1Counter;
+  IO.Via1.Tick;   { the write's load }
   for i := 1 to 1000 do IO.Tick;
   Check(c0 - IO.Via1.T1Counter = 2500, Format('VIA at CPU/4: 2500 counts in 1000 E clocks (%d)',
     [c0 - IO.Via1.T1Counter]));

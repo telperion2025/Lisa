@@ -101,6 +101,7 @@ begin
   VersionOverride := -1;
   Mmu := TLisaMMU.Create;
   IO := TLisaIO.Create;
+  IO.VideoMem := @Mem[0];
 end;
 
 destructor TLisaBus.Destroy;
@@ -203,8 +204,7 @@ begin
   if phys >= $FC0000 then
   begin
     if Ctrl(phys, False, 0, v) then Exit(v and mask);
-    if IO.FdcEnabled and (phys < $FCC000) and (IO.CardAt(phys) = nil) then
-      raise EM68kBusError.Create(Addr, False);
+    if IO.NoAnswer(phys) then raise EM68kBusError.Create(Addr, False);
     if not Fetch then
     begin
       { A long access is two word cycles on the 68000: both addresses are
@@ -286,8 +286,7 @@ begin
   phys := Mmu.Translate(Addr, True, Sup);
   if N < 4 then Value := Value and ((LongWord(1) shl (8 * N)) - 1);
   if Ctrl(phys, True, Value, v) then Exit;
-  if IO.FdcEnabled and (phys >= $FC0000) and (phys < $FCC000) and (IO.CardAt(phys) = nil) then
-    raise EM68kBusError.Create(Addr, True);
+  if (phys >= $FC0000) and IO.NoAnswer(phys) then raise EM68kBusError.Create(Addr, True);
   if (N = 4) and IO.FdcEnabled and (phys >= $FC0000) then
   begin
     if IoWriteWord(IO, phys, Value shr 16) then
@@ -309,6 +308,7 @@ begin
     for i := 0 to N - 1 do OverlayDirty[phys + LongWord(i)] := True;
   if (IO.WwpOn or (Length(IO.BadParity) > 0)) and (phys < RamBytes) then
     for i := 0 to (N - 1) div 2 do IO.RamWritten(phys + LongWord(2 * i));
+  if IO.WwpOn or IO.Diag1On then IO.WriteCycle(phys);
   for i := N - 1 downto 0 do
   begin
     Mem[(phys + LongWord(i)) and $FFFFFF] := Byte(Value);

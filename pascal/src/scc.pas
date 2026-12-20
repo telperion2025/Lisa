@@ -233,7 +233,7 @@ begin
     if Ch[c].RxGap > 0 then Dec(Ch[c].RxGap);
     if (Ch[c].RxGap = 0) and ((Ch[c].WR[3] and $01) <> 0) and (Length(Ch[c].Rx) = 0) and
        not Looped(c) and
-       (((Ch[c].WR[5] and $08) = 0) or ((Ch[c].WR[5] and $80) <> 0)) and Link[c].Available then
+       (((Ch[c].WR[5] and $08) = 0) or ((Ch[c].WR[5] and $80) <> 0) or Link[c].Loops) and Link[c].Available then
     begin
       SetLength(Ch[c].Rx, 1);
       Ch[c].Rx[0] := Link[c].Take;
@@ -344,6 +344,20 @@ begin
         if (c = 0) and ((Printer <> nil) or (Link[0] <> nil)) then
           Result := Result or $10;    { DSR: ready }
         if (Link[c] <> nil) and Link[c].Carrier then Result := Result or $08;  { DCD }
+        { A loopback plug gives the port its own DTR and RTS back: on port A
+          DTR, or RTS, at DCD, DSR and CTS, on port B DTR at DSR, which
+          reads inverted [S: what the burn-in diagnostics' serial test,
+          made for such plugs, wants to see]. }
+        if (Link[c] <> nil) and Link[c].Loops then
+        begin
+          Result := Result and not $38;
+          if c = 0 then
+          begin
+            if (Ch[c].WR[5] and $82) <> 0 then Result := Result or $38;
+          end
+          else if (Ch[c].WR[5] and $80) = 0 then Result := Result or $20
+          else Result := Result or $08;
+        end;
         if (Ch[c].WR[15] and $02) <> 0 then Result := Result or $02;  { zero count }
       end;
     1, 5: Result := $01;              { all sent }
