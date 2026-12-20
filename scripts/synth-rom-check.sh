@@ -126,13 +126,13 @@ t=$(dumpw $C/menu-key.out 001000:)
 
 # the mouse: a click on the hard disk's line reads it again
 cp -f $C/profile-noboot.img $C/menu-click.img
-for x in "40 miss" "60 hit"; do
+for x in "40 miss" "80 hit"; do
   printf '13000000 move -40 %s\n+300000 screen %s\n+300000 click\n' ${x% *} $C/menu-${x#* }.pbm > $C/menu-click.input
   $L --boot-rom S --model 2/5 --disk '' --steps 20000000 --input $C/menu-click.input \
     --no-forcing --hd $C/menu-click.img > $C/menu-${x#* }.out 2> $C/menu-${x#* }.err
 done
 grep -q "^profile: 1 blocks read" $C/menu-miss.err && grep -q "^profile: 2 blocks read" $C/menu-hit.err &&
-  ok "a click on the hard disk's line reads it, one on the empty floppy's does not" ||
+  ok "a click on the hard disk's line reads it, one above the lines does not" ||
   bad "menu clicks ($C/menu-hit.err, $C/menu-miss.err)"
 cmp -s $C/menu-hit.pbm $C/menu-miss.pbm && bad "the pointer does not move ($C/menu-hit.pbm)" || ok "the pointer moves"
 

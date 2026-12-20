@@ -463,10 +463,10 @@ begin
       1: choice := 1;
     end;
   if choice <> 0 then TryDevice(choice, sys);
-  { then the floppies, the upper drive first, then the hard disk }
-  TryDevice(3, sys);
-  TryDevice(1, sys);
-  TryDevice(2, sys);
+  { then the others: the floppies, the upper drive first, the hard disk }
+  if choice <> 3 then TryDevice(3, sys);
+  if choice <> 1 then TryDevice(1, sys);
+  if choice <> 2 then TryDevice(2, sys);
   Menu(sys);
 end;
 
