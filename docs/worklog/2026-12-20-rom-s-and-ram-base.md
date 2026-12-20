@@ -44,7 +44,9 @@ New in ROM S:
   waits in the menu instead of starting up. Each of the seven was seen to
   fail, the ROM with a wrong bit in the image (kept in
   `synth-rom-check.sh`), the others on a lisarun altered to have that fault;
-- a device that fails as the start-up choice is not read a second time.
+- a device that fails as the start-up choice is not read a second time;
+- a floppy inserted while the menu waits starts up on a Lisa 2 (it was taken
+  for the Lisa 1's upper drive and passed over).
 
 The serial test found that lisarun's Z8530 read registers 12, 13 and 15 as 0.
 They read back now, as the data sheet says.

@@ -136,6 +136,14 @@ grep -q "^profile: 1 blocks read" $C/menu-miss.err && grep -q "^profile: 2 block
   bad "menu clicks ($C/menu-hit.err, $C/menu-miss.err)"
 cmp -s $C/menu-hit.pbm $C/menu-miss.pbm && bad "the pointer does not move ($C/menu-hit.pbm)" || ok "the pointer moves"
 
+# a floppy put in while the menu waits starts up
+cp -f $C/sony.dc42 $C/menu-insert.dc42
+echo "13000000 insert $C/menu-insert.dc42" > $C/menu-insert.input
+$L --boot-rom S --model 2/5 --disk '' --no-forcing --steps 30000000 --input $C/menu-insert.input \
+  --dump 1000:4 > $C/menu-insert.out 2> $C/menu-insert.err
+[ "$(dumpw $C/menu-insert.out 001000:)" = "60 0D 00 01" ] && ok "a floppy inserted at the menu starts up" ||
+  bad "floppy inserted at the menu ($C/menu-insert.out)"
+
 echo "self-test"
 # a ROM with one bit wrong says so and waits in the menu. (The other parts
 # need a machine with a fault in it: worklog 2026-12-20.)

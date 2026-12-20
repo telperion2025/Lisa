@@ -435,7 +435,7 @@ begin
     PInt(V_MX)^ := -1;
     PInt(V_MY)^ := -1;
     if pick <> 0 then TryDevice(pick, Sys)
-    else if FdInserted(0) <> seen0 then TryDevice(3, Sys)
+    else if (Sys = 0) and (FdInserted(0) <> seen0) then TryDevice(3, Sys)
     else TryDevice(1, Sys);
   until False;
 end;
