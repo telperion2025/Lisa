@@ -1222,7 +1222,7 @@ milestone exist only in the sandbox.**
 - Step 233: pascal/src/lisammu.pas Regs[0..3, 0..127] (the maps live in the MMU's register RAM; the OS's segment map table in main memory is software, copied in by DO_AN_MMU), docs/worklog/2026-12-12-m1-mmu-verification.md section 8
 - Step 415: pascal/src/savestate.pas and SyncState in every device; lisarun --save-state/--load-state and the debugger's save/load; tests/test_m2_savestate.py, scripts/check-savestate.sh (Office, Lisa 1 Twiggy and Mac XL runs split and resumed byte for byte); docs/worklog/2026-12-14-sixty-loose-ends.md
 - Steps 430, 794: scripts/golden-session.py (check/record/show, NAME-diff.png on a mismatch), scripts/check-golden.sh, tests/golden/*.session, tests/test_m6_golden.py; docs/worklog/2026-12-14-sixty-loose-ends.md
-- Step 389: pascal/src/videotiming.pas (the video state PROM 341-0229-A: 20,776 states, 371 lines of 56, 364 shown, retrace from line 364, 61.29 Hz), lisaio.pas, pascal/tests/schedtest.pas LineRate; docs/worklog/2026-12-14-sixty-loose-ends.md
+- Step 389: pascal/src/videotiming.pas (the video state PROM 341-0229-A: 21,224 states, 379 lines of 56, 364 shown, retrace from line 364, 60.0 Hz), lisaio.pas, pascal/tests/schedtest.pas LineRate; docs/worklog/2026-12-14-sixty-loose-ends.md
 - Step 428: scripts/frame-zero-profile.py (host and Lisa time per million steps to the startup screen, with the busiest ROM loop); docs/worklog/2026-12-14-sixty-loose-ends.md
 - Step 585: tests/golden/rom-h-2-10-widget-error-84.session (a blank Widget: the boot ROM's error 84 screen); docs/worklog/2026-12-14-sixty-loose-ends.md
 - Step 586: docs/research/hd-cold-format.md

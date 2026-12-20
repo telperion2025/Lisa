@@ -186,6 +186,26 @@ begin
 
   Check(F.Read(1) = 0, 'and the call returns');
   F.Free;
+
+  { The Lisa 1's controller: a longer pulse, and its stack out of the way of
+    a routine at the top of page 1 (LisaTest 1.0 puts one at $01F4). }
+  F := TFloppyController.Create;
+  F.Twiggy := True;
+  F.Reset;
+  for i := 1 to 5000 do F.Tick;
+  lows := 0;
+  for i := 1 to SCAN_PERIOD_E do
+  begin
+    F.Tick;
+    if not F.DiskDiag then Inc(lows);
+  end;
+  Check(lows = SCAN_LOW_TWIGGY_E, Format('Twiggy: DSKDIAG is low for %d E clocks of the scan (%d)', [SCAN_LOW_TWIGGY_E, lows]));
+  for i := 0 to High(HOLD) do F.Write(2 * ($1F4 + i) + 1, HOLD[i]);
+  F.Write(3, $F4); F.Write(5, 1);
+  F.Write(1, $84);
+  for i := 1 to 3000 do F.Tick;
+  Check(F.Read(2 * $1FF + 1) = $60, 'a called routine at $01F4-$01FF is not overwritten by the stack');
+  F.Free;
 end;
 
 begin

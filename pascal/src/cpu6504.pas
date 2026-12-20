@@ -66,6 +66,7 @@ type
     Latch: TLatchEvent;
     Running: Boolean;      { the last Call has not returned yet }
     Steps: LongWord;
+    CallS: Byte;           { the stack pointer a called routine starts with }
     Cycles: LongWord;      { clock cycles run (page crossings not counted) }
     Error: string;         { why the last Call stopped early, or '' }
     procedure SyncState(St: TStateIO);
@@ -409,7 +410,7 @@ begin
   Error := '';
   Running := False;
   FLatched := False;
-  S := $FF;
+  S := Byte(CallS + 2);
   P := FLAG_U or FLAG_I;
   Push(Hi(RETURN_MARK - 1));
   Push(Lo(RETURN_MARK - 1));

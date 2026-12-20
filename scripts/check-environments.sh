@@ -61,6 +61,7 @@ for n in z.namelist():
 PY
 for f in 688-0036_Pascal_Workshop_3.0_1.dc42 688-0037_Pascal_Workshop_3.0_2.dc42; do
   [ -e "$OUT/$f" ] || cp "$WS/$f" "$OUT/"
+  chmod u+w "$OUT/$f"   # a read-only image is a write-protected diskette, which the installer can't start from
 done
 
 echo "== 1. lisarun --install office+workshop onto $HD"

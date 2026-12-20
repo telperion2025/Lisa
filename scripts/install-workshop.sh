@@ -44,6 +44,12 @@ for n in z.namelist():
 EOF
 fi
 
+# Work on writable copies of disks 1 and 2: a read-only image is a
+# write-protected diskette, which the installer can't start from.
+cp -f "$WS/688-0036_Pascal_Workshop_3.0_1.dc42" "$OUT/workshop-1.image"
+cp -f "$WS/688-0037_Pascal_Workshop_3.0_2.dc42" "$OUT/workshop-2.image"
+chmod u+w "$OUT"/workshop-[1-6].image
+
 SCRIPT=build/install-$TAG.input
 {
   echo "25000000 mouseto 600 208"     # Install
@@ -55,12 +61,7 @@ SCRIPT=build/install-$TAG.input
   echo "+80000000 mouseto 600 70"     # Don't Share (no MacWorks part)
   echo "+500000 click"
   for d in 2 3 4 5 6 1; do
-    case $d in
-      1) f="$WS/688-0036_Pascal_Workshop_3.0_1.dc42" ;;
-      2) f="$WS/688-0037_Pascal_Workshop_3.0_2.dc42" ;;
-      *) f="$OUT/workshop-$d.image" ;;
-    esac
-    echo "+1 insert $f"
+    echo "+1 insert $OUT/workshop-$d.image"
     echo "+1 mouseto 600 118"         # Continue
     echo "+500000 click"
   done
@@ -70,7 +71,11 @@ SCRIPT=build/install-$TAG.input
 } > "$SCRIPT"
 
 rm -f "$HD"
-build/lisarun ${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"} --hd "$HD" --input "$SCRIPT" --steps 1400000000 2>&1 | grep -v '^input:'
+build/lisarun ${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"} --disk "$OUT/workshop-1.image" --hd "$HD" --input "$SCRIPT" --steps 1400000000 2>&1 | grep -v '^input:' |
+  tee "build/install-$TAG.log"
+written=$(sed -n 's/^profile: .* read, \([0-9]*\) written.*/\1/p' "build/install-$TAG.log")
+[ "${written:-0}" -gt 1000 ] || {
+  echo "install-workshop: the installer wrote ${written:-0} blocks to $HD; it did not install" >&2; exit 1; }
 echo "installed onto $HD; starting up from it (boot ROM, no shortcuts):"
 printf '60000000 screen build/%s-boot.pbm\n' "$TAG" > build/boot-$TAG.input
 build/lisarun ${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"} --disk '' --hd "$HD" --no-forcing --input build/boot-$TAG.input --steps 60000000 2>&1 | grep -v '^input:'

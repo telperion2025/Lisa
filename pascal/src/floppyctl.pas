@@ -140,15 +140,19 @@ const
     The Twiggy ROM's table has the same layout as far as these go [TBD]. }
   E_PER_MS = 500;
   { While it waits for a command the 6504 looks at the drive's disk switch
-    every 2/3 s, and DSKDIAG is low while it does. Measured by running the
-    three controller ROMs on cpu6504 with nothing behind the drive's
-    registers and watching latch 6 ($x1C/$x1D): low for 23 instructions
-    (341-0290-B) to 74 (341-0138-E), about 40 us or more, once every
-    328,000. The burn-in diagnostics' shared-RAM test restarts the
-    controller ($88, $69, $96) and then waits for the line to go high, low
-    and high again. The Wait in ROM command keeps it high. }
-  SCAN_PERIOD_E = 333500;
+    every 0.6 s, and DSKDIAG is low while it does. Measured by running the
+    controller ROMs on cpu6504 with nothing behind the drive's registers
+    and watching latch 6 ($x1C/$x1D): low for 85 clock cycles in the Sony
+    ROM (341-0290-B) and 267 in the Twiggy ones (341-0138-E, -F), once
+    every 1,247,000 (1,575,000 in 341-0138-F). The
+    burn-in diagnostics' shared-RAM test restarts the controller ($88, $69,
+    $96) and then waits for the line to go high, low and high again;
+    LisaTest 1.0 samples the line for about 1.5 s on a Lisa 1 and wants it
+    low in 16 samples or more, which needs the longer pulse. The Wait in ROM
+    command keeps it high. }
+  SCAN_PERIOD_E = 311800;
   SCAN_LOW_E = 21;
+  SCAN_LOW_TWIGGY_E = 67;
   SONY_SECTOR_E = 6345;          { 60 s / 394 rpm / 12, in E clocks }
   TWIGGY_SECTOR_E = 6255;        { 60 s / 218 rpm / 22 }
   SH_SCDLY = 5; SH_HEADELAY = 6; SH_MAXDDLY = 7; SH_STPDLY = 11; SH_MONDLY = 12;
@@ -575,7 +579,9 @@ begin
   case State of
     fsBusy: Result := False;
     fsCalled: Result := FDiagLatch;
-    fsIdle: Result := Ticks mod SCAN_PERIOD_E >= SCAN_LOW_E;
+    fsIdle:
+      if FTwiggy then Result := Ticks mod SCAN_PERIOD_E >= SCAN_LOW_TWIGGY_E
+      else Result := Ticks mod SCAN_PERIOD_E >= SCAN_LOW_E;
   else
     Result := True;
   end;
@@ -712,6 +718,13 @@ begin
   Cpu.Rom := @Rom6504;
   Cpu.Latch := @Latch6504;
   if Length(IoRom) > 0 then Cpu.RomImage := @IoRom[0];
+  { Where the controller ROMs have the stack when they jump to a called
+    routine, seen by running 341-0138-D, -E and -F (Twiggy) and 341-0290-B
+    (Sony) on cpu6504; 341-0281-D did not get as far as the jump with no
+    drive behind it and is taken to be like the other Sony ROM. It
+    matters: LisaTest 1.0's shared-RAM test puts a routine at $01F4-$01FF,
+    which a stack starting at $01FF overwrites. }
+  if FTwiggy then Cpu.CallS := $7C else Cpu.CallS := $CB;
 end;
 
 { Cmd and Rwts (CMD.Text). The IOB is copied to the internal IOB and the go
