@@ -12,15 +12,23 @@
               Sony drive has no button), write protect; new blank 400K and
               800K disks; the hard disk, which changes only while the Lisa
               is off.
-    Settings  every setting of settings.pas, with its value. A choice
+    Settings  every setting of settings.pas, in groups, with its value in
+              words (the settings file keeps the short form). A choice
               steps to the next value (Return, a click or Right; Left
               goes back); a file opens the browser. Each change is saved
               to the settings file at once. Those marked "restart" take
               effect when the Lisa starts up again; the rest apply now.
+    Help      getting started, the keys, and the Lisa's keys on a PC or
+              Mac keyboard.
     Browse    a folder's files and folders, for a disk image or a file
               setting.
   When the OS has turned the power off the menu stays open with "Start up
-  again", which starts lisarun again with the saved settings.
+  again", which starts lisarun again with the saved settings. The hard
+  disk can also be changed, and a system installed, while the Lisa has no
+  disk at all (nothing can be lost): lisarun then starts again at once.
+
+  DrawToast draws a short notice instead, at the foot of an otherwise
+  clear overlay, for the window to show over the running Lisa.
 
   Keys while it is open: Up/Down choose, Return or a click acts,
   Left/Right step a setting, Tab changes page, Page Up/Down scroll, a
@@ -46,14 +54,16 @@ const
   A_NONE = 0; A_TAB = 1; A_INSERT = 2; A_BUTTON = 3; A_PULL = 4; A_PROTECT = 5;
   A_BLANK = 6; A_HD = 7; A_SETTING = 8; A_RESET = 9; A_OPEN = 10; A_UP = 11;
   A_PICK = 12; A_NOFILE = 13; A_CANCEL = 14; A_STARTUP = 15; A_QUIT = 16;
-  A_INSTALL = 17;
+  A_INSTALL = 17; A_FULLSCREEN = 18;
+
+  FOOT_LINES = 4;             { the hint and the message, two lines each }
 
   { colours, ARGB }
   C_BACKDROP = $B0000000; C_PAPER = $FFFFFFFF; C_INK = $FF000000;
   C_GREY = $FF8C8C8C; C_ERROR = $FFC00000; C_LIGHT = $FFE4E4E4;
 
 type
-  TMenuPage = (mpDisks, mpSettings, mpBrowse);
+  TMenuPage = (mpDisks, mpSettings, mpHelp, mpBrowse);
 
   TMenuItem = record
     Text: string;
@@ -63,6 +73,7 @@ type
     Key: string;              { the setting, or the file for A_PICK/A_OPEN }
     Enabled: Boolean;
     Hint: string;             { shown at the foot while chosen }
+    Heading: Boolean;         { a group's title, drawn bold }
   end;
 
   TLiveEvent = procedure(const Key: string) of object;
@@ -85,6 +96,11 @@ type
     procedure BuildDisks;
     procedure BuildSettings;
     procedure BuildBrowse;
+    procedure BuildHelp;
+    procedure Heading(const Text: string);
+    procedure SetPage(Page: TMenuPage);
+    function TabAt(X: Integer): Integer;
+    function CanChangeHd: Boolean;
     procedure Act(Index: Integer; Step: Integer = 1);
     procedure ChangeSetting(const Key, Value: string);
     procedure SaveSettings;
@@ -113,6 +129,8 @@ type
     OnLive: TLiveEvent;
     { "Start up again" and "Quit", when the Lisa is off. }
     OnStartUp, OnQuit: TNotifyProc;
+    { "Full screen" on the Settings page (the window's F11). }
+    OnFullScreen: TNotifyProc;
     { An install chosen on the Disks page (as lisarun --install takes it)
       and the folder of its diskettes: lisarun starts again to run it. }
     InstallRequest, InstallDir: string;
@@ -124,6 +142,9 @@ type
     procedure Changed;
     { Redraws into Pixels if anything changed; True if it did. }
     function Draw: Boolean;
+    { Clears Pixels and draws S in a box at the foot, for the window to
+      show over the running Lisa while the menu is closed. }
+    procedure DrawToast(const S: string; IsError: Boolean);
     procedure Click(X, Y: Integer; Right: Boolean);
     procedure Hover(X, Y: Integer);
     procedure Wheel(Dy: Integer);
@@ -155,6 +176,13 @@ function FileCrc(const Path: string): string;
 { S cut to N characters, keeping its end (for file names). }
 function Shorten(const S: string; N: Integer): string;
 
+{ A setting's value as the menu shows it, in words ('2/5' is 'Lisa 2/5'). }
+function FriendlyValue(const Key, V: string): string;
+
+{ S broken at spaces into lines of at most Cols characters; at most
+  MaxLines of them, the last ending '...' if S does not fit. }
+function WrapText(const S: string; Cols, MaxLines: Integer): TStringArray;
+
 implementation
 
 function FileCrc(const Path: string): string;
@@ -183,6 +211,103 @@ begin
   if N < 4 then N := 4;
   if Length(S) <= N then Result := S
   else Result := '...' + Copy(S, Length(S) - N + 4, N - 3);
+end;
+
+function FriendlyValue(const Key, V: string): string;
+begin
+  Result := V;
+  if Key = 'model' then
+    case V of
+      'default': Result := 'Lisa 2 (lisarun''s own)';
+      'lisa1': Result := 'Lisa 1';
+      'macxl': Result := 'Macintosh XL';
+    else Result := 'Lisa ' + V;
+    end
+  else if Key = 'ram' then
+  begin
+    if Copy(V, Length(V), 1) = 'K' then Result := Copy(V, 1, Length(V) - 1) + ' KB'
+    else if Copy(V, Length(V), 1) = 'M' then Result := Copy(V, 1, Length(V) - 1) + ' MB';
+  end
+  else if (Key = 'boot-rom') or (Key = 'io-rom') then
+    case V of
+      'model': Result := 'the model''s';
+      'S': Result := 'S (our own)';
+      'SXL': Result := 'SXL (our own, Mac XL)';
+    else Result := 'revision ' + V;
+    end
+  else if Key = 'floppy' then
+  begin
+    if V = '800K' then Result := '800K double-sided' else Result := '400K single-sided';
+  end
+  else if Key = 'speed' then
+    case V of
+      'lisa': Result := 'a real Lisa''s';
+      'turbo': Result := 'as fast as possible';
+      'cycles': Result := 'fast, cycle-counted';
+    end
+  else if Key = 'scale' then Result := V + 'x'
+  else if Key = 'pixels' then
+  begin
+    if V = 'square' then Result := 'square' else Result := 'tall, as on a Lisa';
+  end
+  else if Key = 'volume' then Result := V + '%'
+  else if (Key = 'port-a') or (Key = 'port-b') then
+    case V of
+      '', 'off': Result := 'nothing';
+      'modem': Result := 'a modem (dials the internet)';
+      'pty': Result := 'a host terminal (pty)';
+      'loop': Result := 'a loopback plug';
+    end
+  else if Key = 'serial-speed' then
+  begin
+    if V = 'turbo' then Result := 'fast' else Result := 'the real baud rate';
+  end
+  else if Key = 'clock' then
+    case V of
+      'host': Result := 'the computer''s time';
+      'fixed': Result := 'fixed (1 Jan 1984)';
+    end
+  else if Key = 'keyboard' then
+    case V of
+      'us': Result := 'US';
+      'uk': Result := 'British';
+      'de': Result := 'German';
+      'fr': Result := 'French';
+    end
+  else if Key = 'save-floppies' then
+  begin
+    if V = 'on' then Result := 'yes, to the file' else Result := 'no, memory only';
+  end;
+end;
+
+function WrapText(const S: string; Cols, MaxLines: Integer): TStringArray;
+var rest, line: string; n, cut: Integer;
+begin
+  Result := nil;
+  if Cols < 8 then Cols := 8;
+  rest := Trim(S);
+  n := 0;
+  while (rest <> '') and (n < MaxLines) do
+  begin
+    if Length(rest) <= Cols then
+    begin
+      line := rest;
+      rest := '';
+    end
+    else
+    begin
+      cut := Cols + 1;
+      while (cut > 1) and (rest[cut] <> ' ') do Dec(cut);
+      if cut <= 1 then cut := Cols + 1;   { one long word: break it }
+      line := TrimRight(Copy(rest, 1, cut - 1));
+      rest := TrimLeft(Copy(rest, cut, Length(rest)));
+    end;
+    if (n = MaxLines - 1) and (rest <> '') then
+      line := Copy(line, 1, Cols - 3) + '...';
+    SetLength(Result, n + 1);
+    Result[n] := line;
+    Inc(n);
+  end;
 end;
 
 constructor TWinMenu.Create(AW, AH: Integer);
@@ -265,6 +390,13 @@ begin
   { else beside the hard disk, else here }
   if Cfg['hd'] <> '' then Exit(ExtractFileDir(ExpandFileName(Cfg['hd'])));
   Result := GetCurrentDir;
+  { opened from the Finder or a file manager, lisarun is in / : a Lisa
+    folder in the home folder instead }
+  if (Result = PathDelim) or (Result = '') then
+  begin
+    Result := GetUserDir + 'Lisa';
+    if not DirectoryExists(Result) and not ForceDirectories(Result) then Result := GetUserDir;
+  end;
 end;
 
 function TWinMenu.InsertImage(const Path: string; Drive: Integer): Boolean;
@@ -377,6 +509,21 @@ begin
   FDirty := True;
 end;
 
+function TWinMenu.CanChangeHd: Boolean;
+{ The Lisa is off, or has no disk at all to lose work on (no floppy, no
+  hard disk, no card): it is at the boot ROM's start-up screen. }
+var i: Integer;
+begin
+  Result := PoweredOff;
+  if Result then Exit;
+  if M.Bus.IO.HardDisk <> nil then Exit;
+  for i := 0 to 1 do
+    if M.Bus.IO.Fdc.Drives[i] <> nil then Exit;
+  for i := 0 to 2 do
+    if M.Bus.IO.Cards[i] <> nil then Exit;
+  Result := True;
+end;
+
 { What is missing of each system's diskettes in Dir ('' if none). }
 function MissingDisks(const What, Dir: string): string;
 var first, rest, left, err, miss: string; disks: TDiskList;
@@ -404,7 +551,7 @@ procedure TWinMenu.Install(Which: Integer);
   --install, and the window shows the installers at work. }
 var what, dir, miss, v: string; i: Integer;
 begin
-  if not PoweredOff then
+  if not CanChangeHd then
   begin
     Note('installs run only while the Lisa is off: shut it down first (F12)', True);
     Exit;
@@ -430,7 +577,8 @@ begin
   end;
   if miss <> '' then
   begin
-    Note(miss + ' (set the disk folder in Settings to where the diskettes are)', True);
+    Note(miss + '. Put the diskette images in ' + dir +
+      ', or set the disk folder in Settings to where they are', True);
     Exit;
   end;
   if Which <= 2 then
@@ -471,13 +619,19 @@ begin
   FItems[n].Right := Right;
 end;
 
+procedure TWinMenu.Heading(const Text: string);
+begin
+  Add(Text);
+  FItems[High(FItems)].Heading := True;
+end;
+
 procedure TWinMenu.BuildDisks;
 var d, k: Integer; img: TSonyImage; s, hd: string; off: Boolean;
 begin
-  off := PoweredOff;
-  if off then
+  off := CanChangeHd;
+  if PoweredOff then
   begin
-    Add('The Lisa is off.');
+    Heading('The Lisa is off');
     Add('  Start up again', A_STARTUP, 0, True,
       'Starts lisarun again with the saved settings (F12 does the same)');
     Add('  Quit', A_QUIT, 0, True, 'Closes the window (so does closing it)');
@@ -487,8 +641,8 @@ begin
   begin
     if DriveCount = 1 then d := -1 else d := k;
     img := M.Bus.IO.Fdc.Drives[RealDrive(d)];
-    Add(DriveName(d));
-    if img = nil then Add('  empty')
+    Heading(DriveName(d));
+    if img = nil then Add('  empty: insert a disk, or drop one on the window')
     else
     begin
       s := '  ' + ExtractFileName(img.Path);
@@ -519,8 +673,9 @@ begin
     Add('');
   end;
   if M.Bus.IO.HardDisk <> nil then hd := M.Bus.IO.HardDisk.Path else hd := '';
-  Add('Hard disk');
-  if hd = '' then Add('  none') else Add('  ' + Shorten(hd, 70));
+  Heading('Hard disk');
+  if hd = '' then Add('  none: make one below to install a system on')
+  else Add('  ' + Shorten(hd, 70));
   if Cfg['hd'] <> hd then Add('  next start-up: ' + Shorten(BoolToStr(Cfg['hd'] = '', 'none', Cfg['hd']), 60));
   Add('  Choose another hard disk...', A_HD, 0, True,
     BoolToStr(off, 'Takes effect when the Lisa starts up again',
@@ -531,13 +686,13 @@ begin
   if not M.Bus.IO.Fdc.Twiggy then
   begin
     Add('  New hard disk: Office System and Workshop', A_INSTALL, 0, True,
-      BoolToStr(off, 'Runs both installers onto a new hard disk; the Environments window then offers both',
+      BoolToStr(off, 'Both installers onto a new disk (Office System 3.0 and Workshop 3.0 diskettes in the disk folder)',
         'Only while the Lisa is off: shut it down first (F12)'));
     Add('  New hard disk: Office System', A_INSTALL, 1, True,
-      BoolToStr(off, 'Runs the Office System installer onto a new hard disk',
+      BoolToStr(off, 'Runs the installer onto a new hard disk (the Office System 3.0''s five diskettes in the disk folder)',
         'Only while the Lisa is off: shut it down first (F12)'));
     Add('  New hard disk: Workshop', A_INSTALL, 2, True,
-      BoolToStr(off, 'Runs the Workshop installer onto a new hard disk',
+      BoolToStr(off, 'Runs the installer onto a new hard disk (the Workshop 3.0''s diskettes in the disk folder)',
         'Only while the Lisa is off: shut it down first (F12)'));
     Add('  Add the Workshop to this hard disk', A_INSTALL, 3, hd <> '',
       BoolToStr(off, 'The Workshop installer with Don''t Erase: the Office System stays, and you choose at start-up',
@@ -547,33 +702,56 @@ begin
         'Only while the Lisa is off: shut it down first (F12)'));
   end;
   Add('');
-  Add('Keys: F10 or right-click this menu, F8 insert, F9 eject, F12 power');
+  Add('Help and keys: Tab, or click Help above');
 end;
 
 procedure TWinMenu.BuildSettings;
-var i: Integer; d: TSettingDef; v, right, hint: string;
+var i, k: Integer; d: TSettingDef; v, right, hint, choices: string; parts: TStringArray;
 begin
   for i := 0 to SETTING_COUNT - 1 do
   begin
     d := SETTING_DEFS[i];
     if (d.Key = 'disk2') and (Cfg['model'] <> 'lisa1') then Continue;
+    { the groups, in the table's order }
+    if d.Key = 'model' then Heading('Machine')
+    else if d.Key = 'disk' then begin Add(''); Heading('Disks'); end
+    else if d.Key = 'speed' then
+    begin
+      Add('');
+      Heading('Speed, screen and sound');
+      Add('  Full screen', A_FULLSCREEN, 0, True, 'Fills the screen; F11 switches back');
+    end
+    else if d.Key = 'printer' then begin Add(''); Heading('Printer and serial ports'); end
+    else if d.Key = 'clock' then begin Add(''); Heading('Other'); end;
     v := Cfg[d.Key];
     if (d.Kind = skPath) and (v = '') then v := 'none'
-    else if d.Kind = skPath then v := Shorten(v, 44);
+    else if d.Kind = skPath then v := Shorten(v, 44)
+    else v := FriendlyValue(d.Key, v);
     right := v;
     if d.Restart then right := right + ' *';
     case d.Kind of
-      skChoice: hint := 'Return/Right next, Left back: ' +
-                  StringReplace(d.Choices, '|', ' ', [rfReplaceAll]);
+      skChoice:
+        begin
+          parts := d.Choices.Split('|');
+          choices := '';
+          for k := 0 to High(parts) do
+          begin
+            if k > 0 then choices := choices + ' / ';
+            choices := choices + FriendlyValue(d.Key, parts[k]);
+          end;
+          hint := 'Click: next; right-click: back. ' + choices;
+        end;
       skPath: hint := 'Choose a file (or none)';
-      skText: if d.Key = 'clock' then hint := 'host or fixed here; a date can be put in the settings file'
+      skText: if d.Key = 'clock' then hint := 'The computer''s time or a fixed one; a date can be put in the settings file'
               else if Copy(d.Key, 1, 5) = 'port-' then
-                hint := 'Return: none, modem, pty, loop; tcp:, exec:, pty:LINK, file: in the settings file'
+                hint := 'Click: nothing, a modem, a host terminal, a loopback plug. tcp:, exec:, pty:LINK and file: go in the settings file'
               else hint := 'Change it in the settings file';
     end;
-    if d.Key = 'boot-rom' then hint := 'ROM file CRC-32: ' + FRomCrc
-    else if d.Key = 'io-rom' then hint := 'Lisa 1 Twiggy ROM revision. ROM file CRC-32: ' + FIoCrc;
-    if d.Restart then hint := hint + '. * = when the Lisa starts up again';
+    if d.Key = 'boot-rom' then hint := hint + '. ROM file CRC-32: ' + FRomCrc
+    else if d.Key = 'io-rom' then hint := 'Lisa 1 Twiggy ROM revision: ' + choices + '. ROM file CRC-32: ' + FIoCrc
+    else if d.Key = 'speed' then hint := hint + '. Use a real Lisa''s for typing and double-clicks'
+    else if d.Key = 'save-floppies' then hint := hint + '. Whether the Lisa''s changes to a floppy are written back to its file';
+    if d.Restart then hint := hint + '. * = takes effect when the Lisa starts up again';
     Add('  ' + d.Title, A_SETTING, i, (d.Kind <> skText) or (d.Key = 'clock') or
       (Copy(d.Key, 1, 5) = 'port-'), hint, d.Key, right);
   end;
@@ -582,6 +760,34 @@ begin
     'Every setting back to its default, except the disk and file names');
   Add('Settings file: ' + Shorten(SettingsPath, 60));
   Add('* takes effect when the Lisa starts up again; the rest apply now');
+end;
+
+procedure TWinMenu.BuildHelp;
+begin
+  Heading('Getting started');
+  Add('  Disks page, "New hard disk: Office System": installs Apple''s');
+  Add('  Office System 3.0 from its five diskette images, then starts it.');
+  Add('  Or drop a disk image (.dc42, .image, .dsk) on the window.');
+  Add('  Turn the Lisa off with Shut Down on its desktop, F12, or by');
+  Add('  closing the window: the Lisa puts its files away first.');
+  Add('');
+  Heading('Keys');
+  Add('  F10, or the right mouse button     this menu');
+  Add('  F8 / F9                            insert a floppy / eject it');
+  Add('  F11                                full screen');
+  Add('  F12                                the Lisa''s power button');
+  Add('  Ctrl, or Command on a Mac          the Lisa''s Apple key');
+  Add('  Alt / Option                       Option');
+  Add('  Num Lock (PC) or Clear (Mac pad)   Clear (Escape in Unix)');
+  Add('  Return on the keypad               Enter');
+  Add('');
+  Heading('In this menu');
+  Add('  Click, or Up/Down and Return       choose and act');
+  Add('  Right-click, or Left/Right         a setting back and on');
+  Add('  Tab                                the next page');
+  Add('  Escape                             back, or close the menu');
+  Add('');
+  Add('More: docs/running.md and docs/settings.md');
 end;
 
 procedure TWinMenu.BuildBrowse;
@@ -628,6 +834,7 @@ begin
   case FPage of
     mpDisks: BuildDisks;
     mpSettings: BuildSettings;
+    mpHelp: BuildHelp;
     mpBrowse: BuildBrowse;
   end;
   if FSel >= Length(FItems) then FSel := Length(FItems) - 1;
@@ -697,9 +904,18 @@ begin
       end;
     end;
   end
-  else if (FBrowseFor = 'hd') and not PoweredOff then
+  else if (FBrowseFor = 'hd') and not CanChangeHd then
     Note('the hard disk changes only while the Lisa is off: shut it down first', True)
-  else ChangeSetting(FBrowseFor, Path);
+  else
+  begin
+    ChangeSetting(FBrowseFor, Path);
+    { a Lisa with no disks has nothing to lose: start up from it now }
+    if (FBrowseFor = 'hd') and not PoweredOff and not FError and Assigned(OnStartUp) then
+    begin
+      ChangeSetting('disk', '');
+      OnStartUp;
+    end;
+  end;
   FSel := -1;
   Build;
   MoveSel(1);
@@ -732,7 +948,7 @@ begin
     A_BLANK: NewBlank(it.Arg);
     A_INSTALL: Install(it.Arg);
     A_HD:
-      if not PoweredOff then
+      if not CanChangeHd then
         Note('the hard disk changes only while the Lisa is off: shut it down first (F12)', True)
       else if it.Arg = 1 then
       begin
@@ -743,7 +959,11 @@ begin
           Inc(i);
         until not FileExists(v);
         ChangeSetting('hd', v);
-        if not FError then Note('the Lisa starts up again with a new blank hard disk: ' + v);
+        if not FError then
+        begin
+          Note('the Lisa starts up again with a new blank hard disk: ' + v);
+          if not PoweredOff and Assigned(OnStartUp) then OnStartUp;
+        end;
       end
       else StartBrowse('hd', ExtractFileDir(ExpandFileName(BoolToStr(Cfg['hd'] = '', DiskFolder + PathDelim + 'x', Cfg['hd']))));
     A_SETTING:
@@ -816,6 +1036,7 @@ begin
         FSel := -1;
       end;
     A_STARTUP: if Assigned(OnStartUp) then OnStartUp;
+    A_FULLSCREEN: if Assigned(OnFullScreen) then OnFullScreen;
     A_QUIT: if Assigned(OnQuit) then OnQuit;
   end;
   Build;
@@ -826,9 +1047,36 @@ end;
 { layout: the panel is inset 12 dots; the tabs on its first line, then the
   list, then the hint and the message on the last two lines }
 
+const
+  TAB_NAMES: array[0..2] of string = (' Disks ', ' Settings ', ' Help ');
+  TAB_PAGES: array[0..2] of TMenuPage = (mpDisks, mpSettings, mpHelp);
+
+{ The tab under X on the tab line (0-2), 3 for "close", -1 for none. }
+function TWinMenu.TabAt(X: Integer): Integer;
+var i, x0: Integer;
+begin
+  Result := -1;
+  x0 := 20;
+  for i := 0 to High(TAB_NAMES) do
+  begin
+    if (X >= x0 - 4) and (X < x0 + Length(TAB_NAMES[i]) * CHAR_W + 4) then Exit(i);
+    Inc(x0, (Length(TAB_NAMES[i]) + 1) * CHAR_W);
+  end;
+  if X >= W - 12 - 12 * CHAR_W then Result := 3;
+end;
+
+procedure TWinMenu.SetPage(Page: TMenuPage);
+begin
+  FPage := Page;
+  FSel := -1; FTop := 0;
+  Build;
+  MoveSel(1);
+  FDirty := True;
+end;
+
 function TWinMenu.Rows: Integer;
 begin
-  Result := (H - 24) div ROW_H - 5;
+  Result := (H - 24) div ROW_H - 3 - FOOT_LINES;
   if Result < 3 then Result := 3;
 end;
 
@@ -873,14 +1121,11 @@ procedure TWinMenu.Click(X, Y: Integer; Right: Boolean);
 var i: Integer;
 begin
   { the tabs }
-  if (Y >= 12) and (Y < 12 + ROW_H) then
+  if (Y >= 8) and (Y < 12 + ROW_H + 4) then
   begin
-    if (X >= 20) and (X < 20 + 7 * CHAR_W) then begin FPage := mpDisks; FSel := -1; FTop := 0; Build; MoveSel(1); end
-    else if (X >= 20 + 8 * CHAR_W) and (X < 20 + 18 * CHAR_W) then
-    begin
-      FPage := mpSettings; FSel := -1; FTop := 0; Build; MoveSel(1);
-    end
-    else if X >= W - 12 - 10 * CHAR_W then Hide;
+    i := TabAt(X);
+    if i in [0..2] then SetPage(TAB_PAGES[i])
+    else if i = 3 then Hide;
     FDirty := True;
     Exit;
   end;
@@ -929,6 +1174,11 @@ begin
     FDirty := True;
     Exit;
   end;
+  if FPage = mpHelp then
+    case Scancode of
+      82, 75: begin Wheel(1); Exit; end;
+      81, 78: begin Wheel(-1); Exit; end;
+    end;
   case Scancode of
     82: MoveSel(-1);
     81: MoveSel(1);
@@ -939,9 +1189,10 @@ begin
     80: if (FSel >= 0) and (FItems[FSel].Action = A_SETTING) then Act(FSel, -1)
         else if FPage = mpBrowse then Act(-1);
     43:
-      begin
-        if FPage = mpDisks then FPage := mpSettings else FPage := mpDisks;
-        FSel := -1; FTop := 0; Build; MoveSel(1);
+      case FPage of
+        mpDisks: SetPage(mpSettings);
+        mpSettings: SetPage(mpHelp);
+      else SetPage(mpDisks);
       end;
     41:
       if FPage = mpBrowse then
@@ -988,7 +1239,8 @@ begin
 end;
 
 function TWinMenu.Draw: Boolean;
-var i, r, y, cols, x0, x1: Integer; it: TMenuItem; fg, bg: LongWord; s, foot: string;
+var i, r, y, cols, x0, x1, tx: Integer; it: TMenuItem; fg, bg: LongWord; s, foot: string;
+  lines: TStringArray; cur: TMenuPage;
 begin
   Result := FDirty;
   if not FDirty then Exit;
@@ -1025,20 +1277,25 @@ begin
   Fill(x0, 8, x1 - x0, H - 16, C_INK);
   Fill(x0 + 1, 9, x1 - x0 - 2, H - 18, C_PAPER);
   cols := (x1 - x0 - 24) div CHAR_W;
-  { tabs }
-  if FPage = mpDisks then
+  { tabs: the browser belongs to the page it was opened from }
+  cur := FPage;
+  if cur = mpBrowse then cur := FBack;
+  tx := 20;
+  for i := 0 to High(TAB_NAMES) do
   begin
-    Fill(20 - 2, 12, 7 * CHAR_W + 4, ROW_H, C_INK);
-    Text(20, 12, ' Disks ', C_PAPER);
-  end
-  else Text(20, 12, ' Disks ', C_INK);
-  if FPage = mpSettings then
-  begin
-    Fill(20 + 8 * CHAR_W - 2, 12, 10 * CHAR_W + 4, ROW_H, C_INK);
-    Text(20 + 8 * CHAR_W, 12, ' Settings ', C_PAPER);
-  end
-  else Text(20 + 8 * CHAR_W, 12, ' Settings ', C_INK);
-  if not PoweredOff then Text(x1 - 10 * CHAR_W, 12, 'Esc close', C_GREY);
+    if TAB_PAGES[i] = cur then
+    begin
+      Fill(tx - 2, 12, Length(TAB_NAMES[i]) * CHAR_W + 4, ROW_H, C_INK);
+      Text(tx, 12, TAB_NAMES[i], C_PAPER);
+    end
+    else
+    begin
+      Text(tx, 12, TAB_NAMES[i], C_INK);
+      Fill(tx + CHAR_W, 12 + ROW_H - 1, (Length(TAB_NAMES[i]) - 2) * CHAR_W, 1, C_GREY);
+    end;
+    Inc(tx, (Length(TAB_NAMES[i]) + 1) * CHAR_W);
+  end;
+  if not PoweredOff then Text(x1 - 12 * CHAR_W, 12, '[x] Esc', C_GREY);
   Fill(x0, 12 + ROW_H + 4, x1 - x0, 1, C_INK);
   { the list }
   for r := 0 to Rows - 1 do
@@ -1058,24 +1315,55 @@ begin
       Fill(x0 + 4, y, x1 - x0 - 8, ROW_H, bg);
     end;
     s := it.Text;
-    if it.Right <> '' then
+    if it.Heading then
+    begin
+      { bold: drawn twice, a dot apart }
+      Text(x0 + 8, y, Copy(s, 1, cols), fg);
+      Text(x0 + 9, y, Copy(s, 1, cols), fg);
+    end
+    else if it.Right <> '' then
     begin
       Text(x0 + 8, y, Copy(s, 1, cols - Length(it.Right) - 2), fg);
       Text(x0 + 8 + (cols - Length(it.Right)) * CHAR_W, y, it.Right, fg);
     end
     else Text(x0 + 8, y, Copy(s, 1, cols), fg);
   end;
-  if FTop > 0 then Text(x1 - 3 * CHAR_W, ListTop, '^', C_GREY);
-  if FTop + Rows < Length(FItems) then Text(x1 - 3 * CHAR_W, ListTop + (Rows - 1) * ROW_H, 'v', C_GREY);
-  { the foot: the chosen item's hint, then the last message }
+  if FTop > 0 then Text(x1 - 11, ListTop, '^', C_GREY);
+  if FTop + Rows < Length(FItems) then Text(x1 - 11, ListTop + (Rows - 1) * ROW_H, 'v', C_GREY);
+  { the foot: the chosen item's hint, then the last message, each on up
+    to two lines }
   y := ListTop + Rows * ROW_H + 4;
   Fill(x0, y, x1 - x0, 1, C_INK);
   foot := '';
   if (FSel >= 0) and (FSel < Length(FItems)) then foot := FItems[FSel].Hint;
-  Text(x0 + 8, y + 4, Copy(foot, 1, cols), C_GREY);
+  lines := WrapText(foot, cols, 2);
+  for r := 0 to High(lines) do Text(x0 + 8, y + 4 + r * ROW_H, lines[r], C_GREY);
   s := StringReplace(Trim(FMessage), LineEnding, '; ', [rfReplaceAll]);
   if FError then fg := C_ERROR else fg := C_INK;
-  Text(x0 + 8, y + 4 + ROW_H, Copy(s, 1, cols), fg);
+  lines := WrapText(s, cols, 2);
+  for r := 0 to High(lines) do Text(x0 + 8, y + 4 + (2 + r) * ROW_H, lines[r], fg);
+end;
+
+procedure TWinMenu.DrawToast(const S: string; IsError: Boolean);
+var lines: TStringArray; cols, i, bw, bh, bx, by, n: Integer; fg: LongWord;
+begin
+  Fill(0, 0, W, H, 0);
+  cols := (W - 64) div CHAR_W;
+  lines := WrapText(StringReplace(Trim(S), LineEnding, '; ', [rfReplaceAll]), cols, 3);
+  if Length(lines) = 0 then Exit;
+  n := 0;
+  for i := 0 to High(lines) do n := Max(n, Length(lines[i]));
+  bw := n * CHAR_W + 24;
+  bh := Length(lines) * ROW_H + 12;
+  bx := (W - bw) div 2;
+  by := H - bh - 16;
+  Fill(bx - 2, by - 2, bw + 4, bh + 4, C_PAPER);
+  Fill(bx, by, bw, bh, C_INK);
+  Fill(bx + 1, by + 1, bw - 2, bh - 2, C_PAPER);
+  if IsError then fg := C_ERROR else fg := C_INK;
+  for i := 0 to High(lines) do Text(bx + 12, by + 6 + i * ROW_H, lines[i], fg);
+  { the menu draws itself afresh when it opens }
+  FDirty := True;
 end;
 
 end.
