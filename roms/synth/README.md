@@ -99,13 +99,13 @@ All with `--boot-rom S` (2026-12-16; again 2026-12-20 as the worklog
 `python3 scripts/rom-similarity.py build/synth/synth_boot.bin --map
 build/synth/synth_boot.map.json` against every Apple ROM in
 `images/roms/lisa/` (B, C, D, F, H, 3A, the card ROM, the I/O, video and
-disk controller ROMs), on the build of 2026-12-16:
+disk controller ROMs), on the build of 2026-12-20:
 
 | | `synth_boot` | `synth_xl_boot` | `synth_card` |
 |---|---|---|---|
-| longest shared byte run outside the exceptions (fails at 16) | 12 bytes, at $00D8: MMU set-up writes whose addresses and values the hardware fixes | 12 bytes, the same | 9 bytes |
+| longest shared byte run outside the exceptions (fails at 16) | 12 bytes, at $00DA: MMU set-up writes whose addresses and values the hardware fixes | 12 bytes, the same | 9 bytes |
 | shared 8-instruction sequences outside the exceptions (fails at 1) | none | none | none |
-| for scale: shared 4- and 6-instruction sequences | 40 and 18 | 40 and 18 | 0 and 0 |
+| for scale: shared 4- and 6-instruction sequences | 58 and 18 | 58 and 18 | 0 and 0 |
 | shared strings, 12+ characters | none | none | none |
 | closest font glyph (fails at 2 pixels) | 4 pixels ('=') | 4 pixels | no font |
 | result | pass | pass | pass |
