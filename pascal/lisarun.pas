@@ -470,6 +470,7 @@ begin
   len := StrToInt('$' + Copy(Spec, p + 1, 255));
   { counted, not compared with addr + len: near $FFFFFFFF that sum wrapped
     and the loop ran through 4 GB }
+  if len = 0 then Exit;               { 0 to -1 would run through 4 GB }
   if len > $1000000 then len := $1000000;
   for i := 0 to Int64(len) - 1 do
   begin
@@ -1026,7 +1027,8 @@ begin
     with M.Bus.IO do win.SetScreen(ScreenW, ScreenH, SquarePixels);
     if bigScale > 0 then win.Scale := bigScale else win.Scale := scale;
     win.Sound := not noAudio;
-    win.RomMouse := (bootRom = '') or (bootRom = 'H') or (bootRom = '3A') or (bootRom = 'A3');
+    win.RomMouse := (bootRom = '') or (bootRom = 'H') or (bootRom = '3A') or (bootRom = 'A3') or
+      (bootRom = 'S') or (bootRom = 'SXL');
     if not win.Open(winErr) then
     begin
       if appMode then AppFatal(winErr);

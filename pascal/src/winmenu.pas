@@ -782,7 +782,7 @@ begin
   Add('  F12                                the Lisa''s power button');
   Add('  Ctrl, or Command on a Mac          the Lisa''s Apple key');
   Add('  Alt / Option                       Option');
-  Add('  Num Lock (PC) or Clear (Mac pad)   Clear (Escape in Unix)');
+  Add('  Escape, Num Lock or Clear (Mac)    Clear (Escape in Unix)');
   Add('  Return on the keypad               Enter');
   Add('');
   Heading('In this menu');

@@ -12,7 +12,7 @@ program profiletest;
 
 {$mode objfpc}{$H+}
 
-uses SysUtils, Classes, lisaio, profile;
+uses SysUtils, Classes, lisaio, profile{$ifdef unix}, BaseUnix{$endif};
 
 const
   BASE = $FCD901;   { ROM address; the OS uses $FCD801 }
@@ -116,6 +116,7 @@ end;
 
 var
   a, b: array[0..PROFILE_BLOCK - 1] of Byte;
+  {$ifdef unix} st: stat; {$endif}
   i: Integer;
   f: TFileStream;
 begin
@@ -158,6 +159,32 @@ begin
     finally
       f.Free;
     end;
+
+    { No copy can be made beside the image (here a folder has its name):
+      the image is written in place, not lost. }
+    a[0] := a[0] xor $FF;
+    WriteBlock(5, a);
+    ForceDirectories(Path + '.saving');
+    try
+      IO.HardDisk.Save;
+    finally
+      RemoveDir(Path + '.saving');
+    end;
+    f := TFileStream.Create(Path, fmOpenRead);
+    try
+      Check(f.Size = PROFILE_BLOCK * PROFILE_BLOCKS, 'image size, written in place');
+      f.Position := 5 * PROFILE_BLOCK;
+      f.ReadBuffer(b[0], PROFILE_BLOCK);
+      Check(CompareMem(@a[0], @b[0], PROFILE_BLOCK), 'block 5 written in place');
+    finally
+      f.Free;
+    end;
+    {$ifdef unix}
+    fpChmod(Path, &600);
+    WriteBlock(5, a);
+    IO.HardDisk.Save;
+    Check((fpStat(Path, st) = 0) and (st.st_mode and &777 = &600), 'a save keeps the image''s permissions');
+    {$endif}
   finally
     IO.Free;
     DeleteFile(Path);

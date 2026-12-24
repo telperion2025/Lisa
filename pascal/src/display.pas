@@ -1073,10 +1073,7 @@ begin
     MC_DOTS:
       if Arg = 1 then Menu.ChangeSetting('pixels', 'square')
       else Menu.ChangeSetting('pixels', 'lisa');
-    MC_FULLSCREEN:
-      if Assigned(SDL_SetWindowFullscreen) then
-        if MenuState.FullScreen then SDL_SetWindowFullscreen(FWin, 0)
-        else SDL_SetWindowFullscreen(FWin, SDL_WINDOW_FULLSCREEN_DESKTOP);
+    MC_FULLSCREEN: ToggleFullScreen;
   end;
   { switching machine or model waits for the Lisa to shut down }
   if action <> '' then
@@ -1151,6 +1148,9 @@ begin
     Menu.Note('full screen needs a newer SDL2', True);
     Exit;
   end;
+  { ask SDL: the Mac's View menu switches it too }
+  if Assigned(SDL_GetWindowFlags) then
+    FFullScreen := (SDL_GetWindowFlags(FWin) and SDL_WINDOW_FULLSCREEN_DESKTOP) <> 0;
   FFullScreen := not FFullScreen;
   if FFullScreen then SDL_SetWindowFullscreen(FWin, SDL_WINDOW_FULLSCREEN_DESKTOP)
   else SDL_SetWindowFullscreen(FWin, 0);
