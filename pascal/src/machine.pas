@@ -78,9 +78,12 @@ type
       many times faster than the real one. CycleTiming: devices follow the
       68000 cycle counts (5.09376 MHz CPU clock, E = CPU / 10), so the
       emulated time is the real Lisa's. RealTime (needs CycleTiming): the
-      run is held back to the wall clock, at the speed of a real Lisa. }
+      run is held back to the wall clock, at the speed of a real Lisa.
+      PaceFactor (RealTime): how many times a real Lisa's speed the wall
+      clock is held to (1, or 2 and 4 for the Mac app's Speed menu). }
     CycleTiming: Boolean;
     RealTime: Boolean;
+    PaceFactor: Integer;
     Trace: Boolean;
     TraceFrom: QWord;                  { first step to trace }
     TraceLines: QWord;
@@ -652,7 +655,8 @@ begin
     FPaceStartTicks := Bus.IO.Ticks;
     Exit;
   end;
-  ahead := Int64((Bus.IO.Ticks - FPaceStartTicks) * 1000 div E_CLOCK_HZ) -
+  if PaceFactor < 1 then PaceFactor := 1;
+  ahead := Int64((Bus.IO.Ticks - FPaceStartTicks) * 1000 div (E_CLOCK_HZ * QWord(PaceFactor))) -
            Int64(GetTickCount64 - FPaceStartMs);
   if ahead > 0 then Sleep(ahead);
 end;
