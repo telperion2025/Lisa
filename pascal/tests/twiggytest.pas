@@ -238,7 +238,7 @@ begin
   Check(Peek(ST_IST) = $CC, 'both drives done: IST $CC');
   Poke(IOB_COMMAND, $04);
   Go($85);
-  Check(Peek(ST_IST) = $C8, 'clearing bit 2 leaves the lower drive''s bits');
+  Check(Peek(ST_IST) = $C0, 'clearing bit 2, its one event, drops bit 3 and leaves the lower drive''s bits');
   Check(F.Fdir, 'FDIR stays for the lower drive');
   ClearIst;
   Check((Peek(ST_IST) = 0) and not F.Fdir, 'all cleared');
@@ -246,7 +246,7 @@ begin
   Section := 'M5 Twiggy unit: command 9';      { $87 masks a drive }
   Poke(IOB_COMMAND, $80);
   Go($87);
-  Check(Peek(ST_IMSK) = $08, 'IMSK $08: the lower drive masked');
+  Check(Peek(TW_IMSK) = $08, 'IMSK $08: the lower drive masked');
   Poke(IOB_COMMAND, 0); Poke(IOB_DRIVE, $80); Go($81);
   Check(Peek(IOB_ERRSTAT) = GERR_ENABLE, 'a masked drive refuses commands: error 8');
   Check(not F.Fdir, 'and does not interrupt');
@@ -255,7 +255,7 @@ begin
   Section := 'M5 Twiggy unit: command 10';     { $86 enables it again }
   Poke(IOB_COMMAND, $80);
   Go($86);
-  Check(Peek(ST_IMSK) = $88, 'IMSK $88');
+  Check(Peek(TW_IMSK) = $88, 'IMSK $88');
   Check(Peek(ST_IST) = 0, 'a disk already in does not interrupt again');
   Check(Rwts(0, $80, 0, 5, 0) = 0, 'the lower drive reads again');
 
@@ -386,20 +386,20 @@ begin
 
   Section := 'M5 Twiggy unit: command 30';     { call $1FFB restarts }
   Poke(IOB_COMMAND, $FB); Poke(IOB_DRIVE, $1F);
-  Poke(ST_IMSK, $88);
+  Poke(TW_IMSK, $88);
   Check(Go($84), 'call taken');
-  Check((Peek(ST_IMSK) = 0) and (Peek(ROM_ID) = $40), 'the restart code clears IMSK, keeps the ROM id');
+  Check((Peek(TW_IMSK) = 0) and (Peek(ROM_ID) = $40), 'the restart code clears IMSK, keeps the ROM id');
 
   Section := 'M5 Twiggy unit: command 31';     { the alive counter }
-  i := Peek(ST_ALIVE);
+  i := Peek(TW_ALIVE);
   for t := 1 to 10 do F.Tick;
-  Check(Peek(ST_ALIVE) = Byte(i + 10), 'ST_ALIVE counts while idle');
+  Check(Peek(TW_ALIVE) = Byte(i + 10), 'TW_ALIVE counts while idle');
   Poke(IOB_COMMAND, $88); Go($86);
   Poke(IOB_COMMAND, 0); Poke(IOB_DRIVE, $00); Poke(IOB_SIDE, 0); Poke(IOB_SECTOR, 0); Poke(IOB_TRACK, 0);
   Poke(IOB_GOBYTE, $81);
-  i := Peek(ST_ALIVE);
+  i := Peek(TW_ALIVE);
   for t := 1 to 100 do F.Tick;
-  Check(Peek(ST_ALIVE) = i, 'and stops while busy');
+  Check(Peek(TW_ALIVE) = i, 'and stops while busy');
   WaitFdir; ClearIst;
 
   Section := 'M5 Twiggy unit: command 32';     { $89 drops dead }

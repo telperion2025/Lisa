@@ -440,7 +440,7 @@ begin
 
     Poke(IOB_COMMAND, $88);
     Go($86);
-    Check(Peek(ST_IMSK) = $88, 'Twiggy: both drives enabled');
+    Check(Peek(TW_IMSK) = $88, 'Twiggy: both drives enabled');
 
     { upper drive, side 1 track 23 sector 0 = block 1320 }
     RwtsD(0, $00, 1, 0, 23);
@@ -517,6 +517,7 @@ begin
     Check(F.Read($31) = $88, 'ROM id read through the 68000 offset');
     Check(F.Read($30) = 0, 'even bytes are not connected');
     Check(Peek(ST_CLAMPED) = 0, 'no disk: not clamped');
+    for i := 1 to SCAN_LOW_E do F.Tick;   { past the idle scan's pulse }
     Check(F.DiskDiag, 'DSKDIAG high when idle');
 
     { handshake }

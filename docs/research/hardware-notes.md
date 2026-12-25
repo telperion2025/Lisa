@@ -94,6 +94,18 @@ DTC/IA; RM248.M.TEXT equates match):
     `INVIDBIT` bit 6. (Manual Jul81 text names bits 6/7 as serial-number data/sync,
     the older design; ROM H tests bit 6 for inverse video and reads the serial
     number at $FE8000.) [C, 2026-12-12]
+  - Measured with Apple's diagnostics (docs/worklog/2026-12-20-apple-diagnostics.md)
+    [S]: bits 0 (soft error), 1 (hard) and 3 (bus timeout) are low when set;
+    bit 4 follows the dot being shown, 1 bright; bit 6 reads 1, the picture
+    being "inverse": 0 in memory is bright. Reading $FCF000 clears the soft
+    error and the bus timeout, $FCE01C/$FCE014 clear theirs. DIAG1 ($FCE002)
+    and DIAG2 ($FCE006) force a soft or hard error on every write while its
+    detection is on, with one NMI until it is cleared. An access nothing
+    answers ends in a bus error after about 50 us.
+  - 68000 timing [C, manual Jul81 "68000"; S, diagnostics]: instructions fit
+    memory slots of 4 clocks; an access to the CPU board's registers or a
+    2/10's VIAs takes one slot more; an access to a VIA on the E clock ends
+    with it.
 - This is Apple's own MMU design, *not* a Motorola 68851-style paged MMU.
 
 **Interrupts, VIAs and status register (2026-12-10).**
@@ -207,7 +219,11 @@ lisa_rom_collection/Lisa_IO_ROM_88_Sources.zip`: `VAR`, `CMD`, `LOOP`,
 - (The source's `RwtsCmd .Equ 091` is a transcription slip: its own
   comments and the OS use $81.)
 - FDIR reads on VIA2 PB4 (LDSONY's shutdown polls it) and drives level 1;
-  DSKDIAG (controller listening) reads on VIA1 PB6 [S, LDSONY wait_drv].
+  DSKDIAG (controller listening) reads on VIA1 PB6 [S, LDSONY wait_drv]. Idle,
+  the 6504 looks at the drive every 0.6 s and drops DSKDIAG for about 42 us
+  (134 us in the Lisa 1's Twiggy ROMs, which LisaTest 1.0 checks)
+  [S, ROM A8 and 88 run as black boxes]. 6504 code can hold the shared RAM
+  (DIS): the 68000 then gets a bus timeout [S, burn-in disk SHBUS test].
 - Modelled in `pascal/src/floppyctl.pas` at this level (no 6504 core,
   IWM or GCR); see `docs/worklog/2026-12-10-floppy-controller.md`.
 
@@ -412,10 +428,10 @@ abandonware, development use, removed on rights-holder request.
 | # | Question | Status / where the answer will come from |
 |---|---|---|
 | Q1 | SORG/SLIM encoding, fault vector, status register | **Closed (2026-12-12).** SORG/SLIM 16-bit, low 12 bits significant; SORG=base page (<<9), SLIM=len[7:0]+access[11:8]; reg addrs $00008000/$00008008+seg<<17; SETUP $00FCE010/$00FCE012; SEG1/2 $00FCE008/0A/0C/0E. Access codes [C, manual table + OS MMPRIM/LOADER constants]: $4 RO stack, $5 RO, $6 RW stack, $7 RW, $8/$9 I/O (OS mmuio=8, ROM4K IOLMT $0800, ROM IOLMT $0900), $F special, anything else ($C INVPAG) page invalid. Limit and invalid-page faults are bus errors ($0008) [C, manual]; a write to a read-only segment is taken as a bus error too [S: the manual lists read-only access; the OS's VALID_ADDR in EXCEPASM refuses writes to mmureadonly segments]. NMI on hard/soft mem err ($007C); MEALTCH $00FCF000 holds A20-A5 (RM248.S shifts it left 5 to get the physical address); STATREG $00FCF801 active low. Bits 6/7: the Jul81 manual's serial-number data/sync is the older design; ROM H tests bit 6 as INVIDBIT (RM248.K INVTST) and both ROM (RM248.S RDSERN) and OS (SERNUM) read the serial number as data words at $FE8000. Evidence: docs/worklog/2026-12-12-m1-mmu-verification.md. |
-| Q2 | Video stride, video latch + page register addresses | **Closed for the emulator (2026-12-13).** 720x364 frame, 90 bytes a row, no padding, most significant bit leftmost, 1 = black (pascal/src/videoframe.pas, make videotest, 32 checks; the OS screen matches across the Office System, the Workshop and MacWorks); VIDLTCH $00FCE800 [C, RM248 + OS LDEQU `vidlatch`]. The latch's top bit, D7, is the front-panel LED [C, RM248.E DEFVID2 $AF "video latch setting and LED on", RM248.K sets and clears it around its tests]; D6 is not used by the ROM or the OS [S]. There is no inverse-video bit: white on black is drawn by software. |
+| Q2 | Video stride, video latch + page register addresses | **Closed for the emulator (2026-12-13).** A frame is 379 lines of 224 CPU clocks, 60.0 Hz [C, manual Sep82 3.5.5; S, the burn-in disk's video test]. 720x364 shown, 90 bytes a row, no padding, most significant bit leftmost, 1 = black (pascal/src/videoframe.pas, make videotest, 32 checks; the OS screen matches across the Office System, the Workshop and MacWorks); VIDLTCH $00FCE800 [C, RM248 + OS LDEQU `vidlatch`]. The latch's top bit, D7, is the front-panel LED [C, RM248.E DEFVID2 $AF "video latch setting and LED on", RM248.K sets and clears it around its tests]; D6 is not used by the ROM or the OS [S]. The latch has no inverse-video bit: white on black is drawn by software. |
 | Q3 | Sony 400 KB sector layout and GCR specifics | **Closed (2026-12-11).** 80 tracks in five speed classes of 12 to 8 sectors, 524-byte sectors (12 tag + 512), the address and data fields, the 6-and-2 nibble table [C, I/O ROM 88 source TABLES/NEWRWADDR/NREAD16]; pascal/src/gcr.pas and sonydisk.pas, make gcrtest (44 checks) and make disktest (48); docs/worklog/2026-12-11-m3-sony-tests.md. |
 | Q4 | Twiggy command set and bit timing | **Closed (2026-12-14).** Command set (2026-12-10): the Sony interface with two drives, see section 6 (Twiggy interface); make twiggytest, 371 checks. Timing (M5, steps 695 and 708): the drive's bits are read and written by the 6504, so what the Lisa's software can see of their timing is how long each command takes; `lisarun --floppy-timing drive` gives commands the drive's time: motor on, steps, settling and speed change from the shared parameters, rotation at 218-320 rpm with 22-15 sectors a track [S, MAME floppy_twiggy], 2:1 interleave (section 6a). make fdctest checks it. |
 | Q5 | ProFile/Widget command protocol | **Closed (2026-12-10).** The parallel-port handshake, the command bytes, the 532-byte blocks and the status block [C, RM248.B PROINIT..DOCRES, OS SOURCE-PROFILEASM/source-PROFILE]; pascal/src/profile.pas, make hdtest (87 checks), the Office System, the Workshop, MacWorks and Xenix on the ProFile and the Widget. |
-| Q6 | I/O board 6504 protocol and I/O ROM entry points | **Closed (2026-12-13).** The shared-RAM command interface (go byte, RWTS commands, IST/IMSK, the restart sequence) [C, I/O ROM 88 source VAR/CMD/LOOP]; pascal/src/floppyctl.pas, make fdctest; the ROM's shared-RAM defaults and id now come from the I/O ROM file itself (LoadIoRom, found through its reset copy loop); ROM entry points that 6504 code handed to the controller calls are modelled at their ROM 88 addresses (Rom6504). The Twiggy ROM's IMSK location stays [TBD], reassigned to M5. |
+| Q6 | I/O board 6504 protocol and I/O ROM entry points | **Closed (2026-12-13).** The shared-RAM command interface (go byte, RWTS commands, IST/IMSK, the restart sequence) [C, I/O ROM 88 source VAR/CMD/LOOP]; pascal/src/floppyctl.pas, make fdctest; the ROM's shared-RAM defaults and id now come from the I/O ROM file itself (LoadIoRom, found through its reset copy loop); ROM entry points that 6504 code handed to the controller calls are modelled at their ROM 88 addresses (Rom6504). The Twiggy ROM keeps IMSK at $FCC089, the interrupt it would raise at $FCC087 and its alive counter at $FCC05D (the Sony ROMs: $FCC059, $FCC05D, $FCC051) [S, 2026-12-20, the controller ROMs run as black boxes]. |
 | Q7 | Slot address windows | **Closed (2026-12-13).** $FC0000, $FC4000, $FC8000, 16 KB each, ID ROM on odd bytes [C, RM248.E SLOT1L-SLOT3L, RM248.S RDSLOTS]; section 8. |
 | Q8 | Interrupt priority chain (VIA/CSC/... vectors) | **Closed (2026-12-13).** Autovectors [C, RM248.K LVL1VCT-LVL7VCT]: 1 internal I/O (floppy controller FDIR, vertical retrace, the parallel VIA), 2 keyboard (the COPS VIA), 3 slot 3, 4 slot 2, 5 slot 1, 6 RS-232 (the SCC), 7 NMI (memory error, power switch); pascal/src/lisaio.pas IrqLevel, make cputest (cpuexc: every level against every mask). |

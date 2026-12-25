@@ -6,73 +6,77 @@ MUSASHI  := third_party/musashi
 SRC      := pascal/src
 P2P      := third_party/python_to_pascal
 # Each program keeps its compiled units in its own folder, so make -j can
-# build several at once without two compilers writing the same .ppu file.
-PASCAL    = mkdir -p build/units/$(notdir $@) && $(FPC) $(FPCFLAGS) -FUbuild/units/$(notdir $@) -FEbuild -Fu$(SRC) -Fu$(P2P)
+# build several at once without two compilers writing the same .ppu file
+# (or, on macOS, the same ppaslink.sh); the program is then moved to build/.
+PASCAL    = mkdir -p build/units/$(notdir $@) && $(FPC) $(FPCFLAGS) -FUbuild/units/$(notdir $@) -FEbuild/units/$(notdir $@) -Fu$(SRC) -Fu$(P2P)
 
-.PHONY: all check test mmutest swaptest swapcheck envcheck carthage-tools carthage carthage-check synth-rom synth-rom-check cputest fdctest profiletest serialtest scclinktest viatest schedtest videotest gcrtest disktest hdtest twiggytest cpuexc bench lockstep clean
+.PHONY: all check test mmutest swaptest swapcheck envcheck carthage-tools carthage carthage-check synth-rom synth-rom-check cputest fdctest profiletest serialtest scclinktest viatest iotest schedtest videotest gcrtest disktest hdtest twiggytest cpuexc bench lockstep clean
 
-all: build/lisarun build/cpuvec build/cpubench build/fdctest build/profiletest build/serialtest build/scclinktest build/viatest build/mmutest build/schedtest build/videotest build/gcrtest build/disktest build/hdtest build/twiggytest build/swaptest build/iwtest build/cpuexc build/musashi_dasm build/musashi_vectors build/musashi_vectors_exc
+all: build/lisarun build/cpuvec build/cpubench build/fdctest build/profiletest build/serialtest build/scclinktest build/viatest build/iotest build/mmutest build/schedtest build/videotest build/gcrtest build/disktest build/hdtest build/twiggytest build/swaptest build/iwtest build/cpuexc build/musashi_dasm build/musashi_vectors build/musashi_vectors_exc
 
 build:
 	mkdir -p build
 
 build/lisarun: pascal/lisarun.pas $(wildcard $(SRC)/*.pas) $(wildcard $(P2P)/*.pas) | build
-	$(PASCAL) $<
+	$(PASCAL) $< && mv -f build/units/$(notdir $@)/$(notdir $@) $@
 
 build/cpuvec: pascal/tests/cpuvec.pas $(SRC)/m68k.pas | build
-	$(PASCAL) $<
+	$(PASCAL) $< && mv -f build/units/$(notdir $@)/$(notdir $@) $@
 
 build/fdctest: pascal/tests/fdctest.pas $(SRC)/floppyctl.pas $(SRC)/sonydisk.pas $(SRC)/cpu6504.pas | build
-	$(PASCAL) $<
+	$(PASCAL) $< && mv -f build/units/$(notdir $@)/$(notdir $@) $@
 
 build/profiletest: pascal/tests/profiletest.pas $(wildcard $(SRC)/*.pas) | build
-	$(PASCAL) $<
+	$(PASCAL) $< && mv -f build/units/$(notdir $@)/$(notdir $@) $@
 
 build/iwtest: pascal/tests/iwtest.pas $(SRC)/imagewriter.pas | build
-	$(PASCAL) $<
+	$(PASCAL) $< && mv -f build/units/$(notdir $@)/$(notdir $@) $@
 
 build/serialtest: pascal/tests/serialtest.pas $(wildcard $(SRC)/*.pas) | build
-	$(PASCAL) $<
+	$(PASCAL) $< && mv -f build/units/$(notdir $@)/$(notdir $@) $@
 
 build/scclinktest: pascal/tests/scclinktest.pas $(SRC)/scc.pas $(SRC)/seriallink.pas | build
-	$(PASCAL) $<
+	$(PASCAL) $< && mv -f build/units/$(notdir $@)/$(notdir $@) $@
 
 build/viatest: pascal/tests/viatest.pas $(wildcard $(SRC)/*.pas) | build
-	$(PASCAL) $<
+	$(PASCAL) $< && mv -f build/units/$(notdir $@)/$(notdir $@) $@
+
+build/iotest: pascal/tests/iotest.pas $(wildcard $(SRC)/*.pas) | build
+	$(PASCAL) $< && mv -f build/units/$(notdir $@)/$(notdir $@) $@
 
 build/mmutest: pascal/tests/mmutest.pas $(SRC)/lisammu.pas $(SRC)/m68k.pas | build
-	$(PASCAL) $<
+	$(PASCAL) $< && mv -f build/units/$(notdir $@)/$(notdir $@) $@
 
 build/schedtest: pascal/tests/schedtest.pas $(wildcard $(SRC)/*.pas) | build
-	$(PASCAL) $<
+	$(PASCAL) $< && mv -f build/units/$(notdir $@)/$(notdir $@) $@
 
 build/videotest: pascal/tests/videotest.pas $(wildcard $(SRC)/*.pas) | build
-	$(PASCAL) $<
+	$(PASCAL) $< && mv -f build/units/$(notdir $@)/$(notdir $@) $@
 
 build/gcrtest: pascal/tests/gcrtest.pas $(wildcard $(SRC)/*.pas) | build
-	$(PASCAL) $<
+	$(PASCAL) $< && mv -f build/units/$(notdir $@)/$(notdir $@) $@
 
 build/disktest: pascal/tests/disktest.pas $(wildcard $(SRC)/*.pas) | build
-	$(PASCAL) $<
+	$(PASCAL) $< && mv -f build/units/$(notdir $@)/$(notdir $@) $@
 
 build/hdtest: pascal/tests/hdtest.pas $(wildcard $(SRC)/*.pas) | build
-	$(PASCAL) $<
+	$(PASCAL) $< && mv -f build/units/$(notdir $@)/$(notdir $@) $@
 
 build/twiggytest: pascal/tests/twiggytest.pas $(wildcard $(SRC)/*.pas) | build
-	$(PASCAL) $<
+	$(PASCAL) $< && mv -f build/units/$(notdir $@)/$(notdir $@) $@
 
 build/swaptest: pascal/tests/swaptest.pas $(wildcard $(SRC)/*.pas) | build
-	$(PASCAL) $<
+	$(PASCAL) $< && mv -f build/units/$(notdir $@)/$(notdir $@) $@
 
 build/cpuexc: pascal/tests/cpuexc.pas $(SRC)/m68k.pas | build
-	$(PASCAL) $<
+	$(PASCAL) $< && mv -f build/units/$(notdir $@)/$(notdir $@) $@
 
 # The TOSEC disk set, one DC42 image per diskette (M3 tests and boot checks).
 build/disks/tosec/LisaOffice-Disk1of5.image: images/disks/Apple_Lisa_TOSEC_2012_04_23.zip scripts/unpack-tosec.py
 	python3 -I scripts/unpack-tosec.py $< build/disks/tosec
 
 build/cpubench: pascal/tests/cpubench.pas $(SRC)/m68k.pas | build
-	$(PASCAL) $<
+	$(PASCAL) $< && mv -f build/units/$(notdir $@)/$(notdir $@) $@
 
 # Musashi with its trace and address-error emulation on, as the Pascal
 # core has them; the _exc build also starts vectors traced and with odd
@@ -128,6 +132,10 @@ scclinktest: build/scclinktest
 # The 6522 VIA, the scheduling of E clocks, and the screen (M2 units).
 viatest: build/viatest
 	build/viatest
+
+# What Apple's burn-in diagnostics measure: errors, video bit, alarm, 6504.
+iotest: build/iotest
+	build/iotest
 
 # The MMU's access control, supervisor-only segments and setup decode (M1).
 mmutest: build/mmutest
@@ -192,10 +200,10 @@ synth-rom-check: build/lisarun synth-rom
 
 # Everything in make test that needs no disk images (the TOSEC zip is not
 # kept in git): what CI runs on each push and pull request.
-check: build/lisarun cputest mmutest fdctest profiletest serialtest scclinktest viatest schedtest videotest hdtest twiggytest swaptest build/musashi_dasm build/iwtest
+check: build/lisarun cputest mmutest fdctest profiletest serialtest scclinktest viatest iotest schedtest videotest hdtest twiggytest swaptest build/musashi_dasm build/iwtest
 	python3 -m pytest tests -q -p no:cacheprovider
 
-test: build/lisarun cputest mmutest fdctest profiletest serialtest scclinktest viatest schedtest videotest gcrtest disktest hdtest twiggytest swaptest swapcheck build/musashi_dasm build/iwtest
+test: build/lisarun cputest mmutest fdctest profiletest serialtest scclinktest viatest iotest schedtest videotest gcrtest disktest hdtest twiggytest swaptest swapcheck build/musashi_dasm build/iwtest
 	python3 -m pytest tests -q -p no:cacheprovider
 
 # Boot trace compared step by step with the Python reference

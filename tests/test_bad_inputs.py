@@ -73,7 +73,7 @@ class TestBadInputs(unittest.TestCase):
 
     def test_script_insert_of_a_bad_image_goes_on(self):
         img = self.path('empty2.img', b'')
-        r = self.run_lisa('--input', self.path('ins.txt', f'10 insert {img}\n'.encode()))
+        r = self.run_lisa('--disk', '', '--input', self.path('ins.txt', f'10 insert {img}\n'.encode()))
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn('input: insert: empty2.img: unsupported raw Sony image size', r.stderr)
 

@@ -151,13 +151,13 @@ begin
   V.Write(T1CH, 0);
   Check(V.Read(T1LL) = 100, 'latch low reads back');
   a := ClocksUntil(F_T1, 1000);
-  Check(a = 101, Format('first time-out after N+1 clocks (got %d)', [a]));
+  Check(a = 102, Format('first time-out after N+2 clocks (got %d)', [a]));
   V.Read(T1CL);
   Check(V.Ifr and F_T1 = 0, 'reading T1C-L clears the flag');
   b := ClocksUntil(F_T1, 1000);
   V.Write(IFR, F_T1);
   c := ClocksUntil(F_T1, 1000);
-  Check((b = 101) and (c = 101), Format('reloads from the latch: period N+1 (got %d, %d)', [b, c]));
+  Check((b = 102) and (c = 102), Format('reloads from the latch: period N+2 (got %d, %d)', [b, c]));
   { a new latch value takes effect at the next reload }
   V.Write(T1LL, 50);
   V.Write(T1LH, 0);
@@ -165,7 +165,7 @@ begin
   ClocksUntil(F_T1, 1000);
   V.Write(IFR, F_T1);
   c := ClocksUntil(F_T1, 1000);
-  Check(c = 51, Format('new latch at the next reload (got %d)', [c]));
+  Check(c = 52, Format('new latch at the next reload (got %d)', [c]));
 end;
 
 procedure Timer1OneShot;
@@ -176,7 +176,7 @@ begin
   V.Write(T1CH, 0);
   Check(V.T1Counter = 20, 'writing T1C-H loads the counter from the latch');
   a := ClocksUntil(F_T1, 100);
-  Check(a = 21, Format('flag after N+1 clocks (got %d)', [a]));
+  Check(a = 22, Format('flag after N+2 clocks (got %d)', [a]));
   V.Write(IFR, F_T1);
   Check(ClocksUntil(F_T1, 200000) = -1, 'one shot: no second flag');
   { the counter keeps counting down after the time-out }
@@ -185,11 +185,13 @@ begin
   Check(V.T1Counter = a - 1, 'counter runs on after the time-out');
   { re-armed by writing T1C-H again }
   V.Write(T1CH, 0);
-  Check(ClocksUntil(F_T1, 100) = 21, 're-armed by T1C-H');
+  Check(ClocksUntil(F_T1, 100) = 22, 're-armed by T1C-H');
   { T1 counter reads }
   V.Write(T1CL, $34);
   V.Write(T1CH, $12);
   Check((V.Read(T1CH) = $12) and (V.Read(T1CL) = $34), 'counter reads $1234');
+  V.Tick;
+  Check((V.Read(T1CH) = $12) and (V.Read(T1CL) = $34), 'and still does a clock later');
   V.Tick;
   Check(V.Read(T1CL) = $33, 'counter counts down');
 end;
@@ -202,7 +204,7 @@ begin
   V.Write(T2CL, 30);
   V.Write(T2CH, 0);
   a := ClocksUntil(F_T2, 100);
-  Check(a = 31, Format('interval: flag after N+1 clocks (got %d)', [a]));
+  Check(a = 32, Format('interval: flag after N+2 clocks (got %d)', [a]));
   V.Read(T2CL);
   Check(V.Ifr and F_T2 = 0, 'reading T2C-L clears the flag');
   Check(ClocksUntil(F_T2, 200000) = -1, 'T2 is one-shot');

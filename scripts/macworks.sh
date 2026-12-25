@@ -82,7 +82,7 @@ fi
 mkdir -p "$OUT"
 for dir in "${MACWORKS_DISKS:-}" images/disks/macworks_xl "$HOME/mirrors/bitsavers-lisa/bits/macworks_xl"; do
   if [ -n "$dir" ] && [ -f "$dir/$BOOT" ] && [ -f "$dir/$SYS" ]; then
-    [ "$dir" -ef "$OUT" ] || cp "$dir/$BOOT" "$dir/$SYS" "$OUT/"
+    [ "$dir" -ef "$OUT" ] || cp -f "$dir/$BOOT" "$dir/$SYS" "$OUT/"
     break
   fi
 done

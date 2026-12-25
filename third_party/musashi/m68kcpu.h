@@ -628,6 +628,10 @@ extern sigjmp_buf m68ki_aerr_trap;
 				m68ki_remaining_cycles = 0; \
 			return m68ki_initial_cycles; \
 		} \
+		/* local change: as in the plain setjmp version below, or an odd \
+		   address error vector loops for ever on macOS and the BSDs */ \
+		if(GET_CYCLES() <= 0) \
+			return m68ki_initial_cycles - GET_CYCLES(); \
 	}
 
 #define m68ki_check_address_error(ADDR, WRITE_MODE, FC) \

@@ -29,6 +29,9 @@ DISK=$TWIGGY_DIR/t001_Office_System_I.dc42
 [ -n "${LISARUN_NOBUILD:-}" ] || make -s build/lisarun
 OUT=build/lisa1-roms
 mkdir -p "$OUT"
+# On a writable copy: a read-only image is a write-protected disk, and the
+# Office System does not start from one.
+cp "$DISK" "$OUT/twiggy.dc42"; chmod u+w "$OUT/twiggy.dc42"; DISK=$OUT/twiggy.dc42
 
 fail=0
 printf '%-4s %-8s %8s %8s  %s\n' ROM EXPECT SECTORS PC RESULT

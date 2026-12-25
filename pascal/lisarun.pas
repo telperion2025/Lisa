@@ -1261,7 +1261,7 @@ begin
   else if M.Cpu.Stopped then WriteLn(StdErr, 'stopped (STOP instruction)');
   with M.Bus.IO.Fdc do
     WriteLn(StdErr, Format('floppy controller: %d commands, %d sectors read, %d written; IST %.2x IMSK %.2x',
-      [Commands, DiskReads, DiskWrites, Ram[ST_IST], Ram[ST_IMSK]]));
+      [Commands, DiskReads, DiskWrites, Ram[ST_IST], Ram[ImskAddr]]));
   if M.Bus.IO.Fdc.Timing then
     WriteLn(StdErr, Format('floppy drive time: %d ms', [M.Bus.IO.Fdc.TimedMs]));
   if printer <> nil then

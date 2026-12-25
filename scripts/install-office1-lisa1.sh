@@ -45,11 +45,17 @@ shift
 for x in "$@"; do [ -f "${x#master:}" ] || { echo "no ${x#master:}" >&2; exit 1; }; done
 make -s build/lisarun
 
+# The installer writes on its own diskettes: work on writable copies (the
+# originals may be read-only files).
+for d in t001_Office_System_I t008_Office_System_II; do
+  cp -f "$TW/$d.dc42" "build/install-$d.dc42"; chmod u+w "build/install-$d.dc42"
+done
+
 SCRIPT=build/install-office1.input
 {
   echo "250000000 mouseto 600 180"     # Install
   echo "+500000 click"
-  echo "+60000000 insert-lower $TW/t008_Office_System_II.dc42"
+  echo "+60000000 insert-lower build/install-t008_Office_System_II.dc42"
   echo "+1 mouseto 600 118"            # Continue
   echo "+500000 click"
   echo "+80000000 mouseto 603 118"     # OK: the startup software is installed
@@ -74,7 +80,7 @@ STEPS=$((600000000 + 250000000 * $#))
 
 LOG=build/install-office1.log
 rm -f "$HD"
-build/lisarun --lisa1 --disk "$TW/t001_Office_System_I.dc42" --hd "$HD" --input "$SCRIPT" \
+build/lisarun --lisa1 --disk build/install-t001_Office_System_I.dc42 --hd "$HD" --input "$SCRIPT" \
   --steps "$STEPS" --fixed-clock 2>&1 | grep -v '^input:' | tee "$LOG"
 grep -q '^powered off by the OS' "$LOG" || {
   echo "install-office1-lisa1: the installer did not turn the Lisa off" >&2; exit 1; }

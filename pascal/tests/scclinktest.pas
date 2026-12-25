@@ -272,13 +272,25 @@ begin
   r := Run(50, 'k');
   Check(r = 'k', 'receive: it arrives once the receiver is on');
   { DTR off (the driver's type-ahead buffer full) holds them too. }
+  SetUp(1, OpenSerialLink('exec:cat'));
   WReg(5, $6A);
   Type_('m');
-  r := Run(50);
+  r := Run(200);
   Check(r = '', 'receive: nothing arrives while DTR is off');
   WReg(5, $EA);
-  r := Run(50, 'm');
+  r := Run(2000, 'm');
   Check(r = 'm', 'receive: it arrives when DTR is back on');
+
+  { A loopback plug holds nothing back and returns DTR and RTS on the
+    inputs, as the burn-in diagnostics' serial test checks. }
+  SetUp(1, OpenSerialLink('loop'));
+  WReg(5, $6A);
+  Type_('n');
+  Check(Run(50, 'n') = 'n', 'loop plug: a byte comes back with DTR off');
+  WReg(5, $00);
+  Check((RReg(0) and $20) <> 0, 'loop plug: port B, DTR off reads 1');
+  WReg(5, $80);
+  Check((RReg(0) and $20) = 0, 'loop plug: port B, DTR on reads 0');
 
   { Local loopback, as the boot ROM's self-test uses it (RM248.S LPTEST):
     the bytes come straight back and the modem neither gets them nor

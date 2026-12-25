@@ -108,6 +108,11 @@ type
     procedure SetClockDate(T: TDateTime);
   private
     ClkY, ClkDay, ClkH, ClkM, ClkS, ClkT, ClkTicks: Integer;
+    { The clock mode, bits 1-0 of command $2x [C, manual Jul81 p.36]:
+      0 clock and timer stopped, 1 clock on, 2 and 3 timer on too. }
+    Mode: Byte;
+    Alarm: LongWord;        { seconds left, $FFFFF once it has run out }
+    AlarmTenths: Integer;   { to the next count }
     SetMode: Boolean;
     SetNibbles: array[0..15] of Byte;
     SetCount: Integer;
@@ -127,6 +132,8 @@ constructor TCops.Create;
 begin
   inherited Create;
   PortOn := True;
+  Mode := 1;
+  Alarm := $FFFFF;
   KeyboardId := KEYBOARD_ID;
   SetClock(4, 1, 0, 0, 0);
 end;
@@ -166,8 +173,9 @@ begin
 end;
 
 procedure TCops.ClockNibbles(var N: array of Byte);
+var i: Integer;
 begin
-  N[0] := 0; N[1] := 0; N[2] := 0; N[3] := 0; N[4] := 0;   { alarm [TBD] }
+  for i := 0 to 4 do N[i] := (Alarm shr (16 - 4 * i)) and 15;
   N[5] := ClkY;
   N[6] := ClkDay div 100; N[7] := (ClkDay div 10) mod 10; N[8] := ClkDay mod 10;
   N[9] := ClkH div 10; N[10] := ClkH mod 10;
@@ -177,7 +185,12 @@ begin
 end;
 
 procedure TCops.ApplyNibbles(const N: array of Byte);
+var i: Integer;
 begin
+  Alarm := 0;
+  for i := 0 to 4 do Alarm := (Alarm shl 4) or (N[i] and 15);
+  AlarmTenths := 0;
+  if SetCount <= 5 then Exit;         { the alarm alone }
   ClkY := N[5] and 15;
   ClkDay := N[6] * 100 + N[7] * 10 + N[8];
   ClkH := N[9] * 10 + N[10];
@@ -219,10 +232,28 @@ begin
   Inc(CrdyCount);
   if CrdyCount >= CRDY_PERIOD then CrdyCount := 0;
   if Gap > 0 then Dec(Gap);
-  if SetMode then Exit;               { stopped while being set }
+  if Mode = 0 then Exit;              { the clock is stopped }
   Inc(ClkTicks);
   if ClkTicks < TENTH_TICKS then Exit;
   ClkTicks := 0;
+  { The alarm: reset code $FC when it counts down past 0 [C, manual Jul81
+    pp.31 and 36]. The burn-in diagnostics' clock test sets 4 and 2 seconds
+    and takes 0.4 s less to 0.6 s more, so the count that passes 0 comes
+    as many seconds after the setting as were set. }
+  if Mode >= 2 then
+  begin
+    if (Alarm = 0) and (AlarmTenths = 0) then
+    begin
+      Alarm := $FFFFF;
+      Send($80); Send($FC);
+    end;
+    Inc(AlarmTenths);
+    if AlarmTenths >= 10 then
+    begin
+      AlarmTenths := 0;
+      if Alarm <> $FFFFF then Dec(Alarm);
+    end;
+  end;
   Inc(ClkT);
   if ClkT < 10 then Exit;
   ClkT := 0; Inc(ClkS);
@@ -268,7 +299,8 @@ end;
   COPS state 3). Setting (manual p.36): $2x with the s bit (bit 3) set
   starts set mode, each $1n enters the next nibble in the order aaaaa y
   ddd hh mm ss t, and $2x with s clear ends it; only the nibbles entered
-  change. }
+  change. Bits 1-0 are the mode: 0 stops the clock, 2 and 3 start the
+  alarm, which 3 also lets turn the Lisa on [TBD: not while it is off]. }
 procedure TCops.Command(Value: Byte);
 var n: array[0..15] of Byte; i: Integer;
 begin
@@ -294,6 +326,8 @@ begin
         Inc(SetCount);
       end;
     2:
+    begin
+      Mode := Value and 3;
       if (Value and $C) = 0 then PoweredOff := True
       else if (Value and 8) <> 0 then
       begin
@@ -306,14 +340,14 @@ begin
         for i := 0 to SetCount - 1 do n[i] := SetNibbles[i];
         ApplyNibbles(n);
       end;
+    end;
     7:
       begin
         MouseEnabled := (Value and 8) <> 0;
         MouseInterval := Value and 7;
       end;
   end;
-  { 2 (timer modes, the alarm), 3/4 keyboard LEDs, 5/6 NMI key, 8-F null:
-    no visible effect here [TBD: alarm]. }
+  { 3/4 keyboard LEDs, 5/6 NMI key, 8-F null: no visible effect here. }
 end;
 
 procedure TCops.Key(Code: Byte; Down: Boolean);
@@ -357,7 +391,19 @@ begin
   S.Bool(PortOn); S.L(Commands); S.B(LastCommand); S.Bool(PoweredOff);
   S.B(KeyboardId);
   S.I(ClkY); S.I(ClkDay); S.I(ClkH); S.I(ClkM); S.I(ClkS); S.I(ClkT); S.I(ClkTicks);
-  S.Bool(SetMode); S.Block(SetNibbles, SizeOf(SetNibbles)); S.I(SetCount);
+  S.Bool(SetMode); S.Block(SetNibbles, SizeOf(SetNibbles)); 
+  { The alarm is packed in with SetCount, which is at most 16: states saved
+    before it have 0 there, a running clock and no alarm. }
+  n := SetCount or (Mode shl 5) or (AlarmTenths shl 7) or (Integer($FFFFF xor Alarm) shl 11);
+  if S.Saving then n := n or (1 shl 31) else n := 0;
+  S.I(n);
+  SetCount := n and $1F;
+  if n < 0 then
+  begin
+    Mode := (n shr 5) and 3; AlarmTenths := (n shr 7) and 15;
+    Alarm := $FFFFF xor (LongWord(n shr 11) and $FFFFF);
+  end
+  else begin Mode := 1; AlarmTenths := 0; Alarm := $FFFFF; end;
 end;
 
 end.
