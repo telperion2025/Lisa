@@ -59,6 +59,7 @@ type
   TMacMenuState = record
     AppMode: Boolean;           { opened as the app: machines can be made and opened }
     PoweredOff: Boolean;
+    CanChangeHd: Boolean;    { off, or nothing on any disk (TWinMenu.CanChangeHd) }
     Running: Boolean;
     Model: string;              { a MODEL_KEYS entry, '' for lisarun's default machine }
     RomSet: string;             { 'synthetic' or 'apple' }
@@ -141,7 +142,7 @@ begin
       MC_PASTE: ok := Running;
       MC_INSERT, MC_RECENT: ok := not FloppyIn;
       MC_EJECT: ok := FloppyIn;
-      MC_ATTACH_HD: ok := PoweredOff;
+      MC_ATTACH_HD: ok := CanChangeHd;
       MC_DETACH_HD: ok := PoweredOff and HardDisk;
       MC_MODEL:
         begin

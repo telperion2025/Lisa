@@ -74,6 +74,7 @@ const
   V_MPACK = $28A;       { mouse bytes still to come: 2 dx, 1 dy }
   MOUSE_ON = $7C;       { COPS: report the mouse, every 16 ms }
   MOUSE_OFF = $70;
+  POWER_OFF = $21;      { COPS: turn the power off, the clock kept running }
   {$ifdef XL} SCREEN_W = 608; SCREEN_H = 431;
   {$else} SCREEN_W = 720; SCREEN_H = 364; {$endif}
   ARROW = 16;           { the pointer's size }
@@ -306,7 +307,11 @@ begin
       if Plain then MovePointer(0, ShortInt(b));
     end
     else if (k and 2) <> 0 then
-      PByte(V_KEYS)^ := k and not 2          { the keyboard id: passed over }
+    begin
+      PByte(V_KEYS)^ := k and not 2;         { the keyboard id: passed over }
+      { the power button, in the menu: turn the Lisa off }
+      if Plain and (b = $FB) then CopsCommand(POWER_OFF);
+    end
     else if b = $80 then
       PByte(V_KEYS)^ := k or 2
     else if b = 0 then

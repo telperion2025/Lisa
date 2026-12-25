@@ -136,6 +136,13 @@ grep -q "^profile: 1 blocks read" $C/menu-miss.err && grep -q "^profile: 2 block
   bad "menu clicks ($C/menu-hit.err, $C/menu-miss.err)"
 cmp -s $C/menu-hit.pbm $C/menu-miss.pbm && bad "the pointer does not move ($C/menu-hit.pbm)" || ok "the pointer moves"
 
+# the power button in the menu turns the Lisa off
+echo "13000000 power" > $C/menu-power.input
+$L --boot-rom S --model 2/5 --disk '' --no-forcing --steps 20000000 --input $C/menu-power.input \
+  > $C/menu-power.out 2> $C/menu-power.err
+grep -q '^powered off by the OS' $C/menu-power.err && ok "the power button turns the Lisa off at the menu" ||
+  bad "power button at the menu ($C/menu-power.err)"
+
 # a floppy put in while the menu waits starts up
 cp -f $C/sony.dc42 $C/menu-insert.dc42
 echo "13000000 insert $C/menu-insert.dc42" > $C/menu-insert.input

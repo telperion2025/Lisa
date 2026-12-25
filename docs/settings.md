@@ -64,13 +64,14 @@ For each floppy drive: the disk in it (its file name, `[write-protected]`,
 
 The hard disk changes only while the Lisa is off (**Choose another hard
 disk...**, **New blank hard disk**); while it runs these items say so.
-The exception is a Lisa with no disks at all (no floppy, no hard disk),
-which has nothing to lose: then these items, and the installs below,
+The exception is a Lisa with nothing on its disks (no floppy, and no hard
+disk or a blank one, as a new machine in the Mac app has), which has
+nothing to lose: then these items, and the installs below,
 start the Lisa up again at once with the new hard disk.
 
 ### Installing the Office System and the Workshop
 
-While the Lisa is off (or has no disks), the Disks page can also build a hard disk by
+While the Lisa is off (or has nothing on its disks), the Disks page can also build a hard disk by
 running Apple's installers, as a person would at the Lisa:
 
 - **New hard disk: Office System and Workshop**: both on one new disk.
