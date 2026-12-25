@@ -10,7 +10,7 @@ program schedtest;
 
 {$mode objfpc}{$H+}
 
-uses SysUtils, m68k, lisaio, lisabus, machine, floppyctl, videotiming;
+uses SysUtils, m68k, lisaio, lisabus, machine, floppyctl, videotiming, osmouse;
 
 const
   { MOVE.W #$2000,SR; L: ADDQ.L #1,D0; BRA L }
@@ -211,6 +211,33 @@ begin
   M.Free;
 end;
 
+{ The Lisa's cursor location (osmouse.pas) is not read while the MMU is in
+  setup mode: MousX's logical address is then a physical one, and the window
+  steered by whatever was there. }
+procedure MouseMapOff;
+const
+  { MOVE.L $020100,D0; MOVE.W D0,D1; SWAP D0; RTS: LibHW's MouseLocation }
+  P_MOUSELOC: array[0..11] of Byte = ($20,$39,$00,$02,$01,$00,$32,$00,$48,$40,$4E,$75);
+var M: TLisaMachine; mouse: TOsMouse; i, x, y: Integer;
+begin
+  Section := 'mouse location';
+  M := NewMachine(P_NOPS, False);
+  M.Bus.Mmu.Regs[0, 1].Sorg := $200;    { segment 1 at $40000 }
+  M.Bus.Mmu.Regs[0, 1].Slim := $0700;   { type 7: read and write }
+  for i := 0 to High(P_MOUSELOC) do M.Bus.Mem[$3000 + i] := P_MOUSELOC[i];
+  Poke32(M, $40100, (300 shl 16) or 200);
+  Poke32(M, $20100, (252 shl 16) or 57352);
+  Poke32(M, $824, $10000);              { not the Mac's ScrnBase: no MacWorks }
+  mouse := TOsMouse.Create;
+  Check(mouse.XY(M, x, y) and (x = 300) and (y = 200), 'mapped: 300,200');
+  M.Bus.Mmu.Setup := True;
+  Check(mouse.MapOff(M) and not mouse.XY(M, x, y), 'setup mode: no location');
+  M.Bus.Mmu.Setup := False;
+  Check(mouse.XY(M, x, y) and (x = 300) and (y = 200), 'mapped again: the location is back');
+  mouse.Free;
+  M.Free;
+end;
+
 procedure LongRun;
 var A, B: TLisaMachine; i: Integer; same: Boolean; clocks: Int64;
 begin
@@ -330,6 +357,7 @@ begin
   RefreshRate;
   LineRate;
   IdleCatchUp;
+  MouseMapOff;
   LongRun;
   ResetMidRun;
   TwoCpuInterleave;
