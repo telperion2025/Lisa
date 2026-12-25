@@ -46,6 +46,15 @@ end;
 function newline(const s: ShortString): PLine;
 begin
   Result := GetMem(Length(s) + 1);
+  if Result = nil then
+  begin
+    { out of memory anywhere but a read: say so, rather than runtime
+      error 203 }
+    outln('?');
+    flushout;
+    errputs('ed: out of memory' + #10);
+    _exit(2);
+  end;
   Move(s, Result^, Length(s) + 1);
 end;
 
@@ -70,13 +79,18 @@ begin
   dirty := True;
 end;
 
-procedure insertat(after: LongInt; const s: ShortString);
+procedure insertp(after: LongInt; p: PLine);
 var i: LongInt;
 begin
   if nlines + 2 > Length(lines) then SetLength(lines, Length(lines) * 2 + 16);
   for i := nlines downto after + 1 do lines[i + 1] := lines[i];
-  lines[after + 1] := newline(s);
+  lines[after + 1] := p;
   Inc(nlines);
+end;
+
+procedure insertat(after: LongInt; const s: ShortString);
+begin
+  insertp(after, newline(s));
 end;
 
 procedure deletelines(a, b: LongInt);
@@ -95,7 +109,7 @@ begin
 end;
 
 function readfile(const name: ShortString; after: LongInt; quiet: Boolean): LongInt;
-var fd: LongInt; r: TLineReader; s: ShortString; bytes: LongInt;
+var fd: LongInt; r: TLineReader; s: ShortString; bytes, first: LongInt; p: PLine;
 begin
   Result := -1;
   fd := fdopen(name, O_RDONLY);
@@ -106,9 +120,21 @@ begin
   end;
   lrinit(r, fd);
   bytes := 0;
+  first := after;
   while lrread(r, s) do
   begin
-    insertat(after, s);
+    { a file too big for memory is not read at all (a part of it, written
+      back, would lose the rest); it used to stop ed with runtime error 203 }
+    p := GetMem(Length(s) + 1);
+    if p = nil then
+    begin
+      fdclose(fd);
+      if after > first then deletelines(first + 1, after);
+      err('out of memory: ' + name + ' not read');
+      Exit;
+    end;
+    Move(s, p^, Length(s) + 1);
+    insertp(after, p);
     Inc(after);
     Inc(bytes, Length(s) + 1);
   end;
@@ -634,6 +660,7 @@ end;
 
 var s: ShortString; i: LongInt;
 begin
+  ReturnNilIfGrowHeapFails := True;   { GetMem gives nil when the heap is full }
   SetLength(lines, 64);
   nlines := 0;
   cur := 0;

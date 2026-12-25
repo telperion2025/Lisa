@@ -4,15 +4,23 @@ program tail;
 {$mode objfpc}{$H-}
 uses cunix;
 const MAXL = 200;
-var n, first, fd, k, total: LongInt; a, line: ShortString;
+var ok: Boolean; n, first, fd, k, total: LongInt; a, line: ShortString;
     ring: array[0..MAXL - 1] of ShortString;
     r: TLineReader;
 begin
   n := 10;
   first := 1;
   a := ParamStr(1);
-  if a = '-n' then begin atoi(ParamStr(2), n); first := 3; end
-  else if (a <> '') and (a[1] = '-') then begin atoi(Copy(a, 2, 255), n); first := 2; end;
+  ok := True;
+  if a = '-n' then begin ok := atoi(ParamStr(2), n); first := 3; end
+  else if (a <> '') and (a[1] = '-') then begin ok := atoi(Copy(a, 2, 255), n); first := 2; end;
+  { a count that is not a number (head -c 10, head -n -5) used to be
+    taken as 10 or as nothing, and the next word as a file }
+  if not ok then
+  begin
+    progerr('illegal line count -- ' + ParamStr(first - 1));
+    Halt(1);
+  end;
   if n > MAXL then n := MAXL;
   if first <= ParamCount then
   begin

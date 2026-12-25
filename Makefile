@@ -192,10 +192,10 @@ synth-rom-check: build/lisarun synth-rom
 
 # Everything in make test that needs no disk images (the TOSEC zip is not
 # kept in git): what CI runs on each push and pull request.
-check: cputest mmutest fdctest profiletest serialtest scclinktest viatest schedtest videotest hdtest twiggytest swaptest build/musashi_dasm build/iwtest
+check: build/lisarun cputest mmutest fdctest profiletest serialtest scclinktest viatest schedtest videotest hdtest twiggytest swaptest build/musashi_dasm build/iwtest
 	python3 -m pytest tests -q -p no:cacheprovider
 
-test: cputest mmutest fdctest profiletest serialtest scclinktest viatest schedtest videotest gcrtest disktest hdtest twiggytest swaptest swapcheck build/musashi_dasm build/iwtest
+test: build/lisarun cputest mmutest fdctest profiletest serialtest scclinktest viatest schedtest videotest gcrtest disktest hdtest twiggytest swaptest swapcheck build/musashi_dasm build/iwtest
 	python3 -m pytest tests -q -p no:cacheprovider
 
 # Boot trace compared step by step with the Python reference

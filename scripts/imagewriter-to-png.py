@@ -132,10 +132,11 @@ def render(data):
         x += 8 * 160 / cdpi
 
     def num(i, n):
-        try:
-            return int(data[i:i + n].decode('ascii'))
-        except ValueError:
-            return 0
+        # The counts are digits, with spaces around them: anything else is
+        # no count. A sign used to step the parser back (ESC G-010 looped
+        # for ever), and int() took control codes such as 1C-1F for spaces.
+        s = data[i:i + n].strip(b' ')
+        return int(s) if s and all(48 <= c <= 57 for c in s) else 0
 
     def new_page():
         nonlocal page, y, inked

@@ -187,6 +187,19 @@ begin
   Check((Cpu.A[7] = $8000 - 14) and (Bus.Read16(Cpu.A[7], True) = $15) and
         (R32(Cpu.A[7] + 2) = $4001) and (Bus.Read16(Cpu.A[7] + 6, True) = $3010),
     'frame: SSW (read, supervisor data), access address, instruction');
+
+  { UNLK A7 with A7 odd, in user mode: the read faults before A7 moves, so
+    USP is as it was (it used to move by 4 first, as UNLK An does) }
+  W16($2200, $4E5F);                           { UNLK A7 }
+  Cpu.SetSR($0000); Cpu.SetSSP($8000); Cpu.SetUSP($5001); Cpu.PC := $2200;
+  Cpu.Run(1);
+  Check((Cpu.PC = $30000) and (Cpu.LastException = 3), 'UNLK A7, A7 odd: vector 3');
+  Check(Cpu.GetUSP = $5001, 'UNLK A7, A7 odd: USP unchanged');
+  { UNLK A6 with A6 odd: A7 takes A6 + 4 first, as on Musashi }
+  W16($2300, $4E5E);                           { UNLK A6 }
+  Cpu.SetSR($0000); Cpu.SetSSP($8000); Cpu.SetUSP($6000); Cpu.A[6] := $5003; Cpu.PC := $2300;
+  Cpu.Run(1);
+  Check((Cpu.LastException = 3) and (Cpu.GetUSP = $5007), 'UNLK A6, A6 odd: A7 = A6 + 4');
 end;
 
 begin

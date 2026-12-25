@@ -6,6 +6,7 @@
 #   scripts/carthage.sh start   [MODEL] [lisarun options]   a live window
 #   scripts/carthage.sh check   [MODEL ...]       headless regression
 #   scripts/carthage.sh serial                    port B login, headless
+#   scripts/carthage.sh edge                      edge tests over port B, headless
 #
 # MODEL is 2/5 (a 5 MB ProFile, the default), 2/10 (the internal 10 MB
 # Widget) or macxl (a Macintosh XL with the Screen Kit and a Widget).
@@ -166,6 +167,26 @@ case "$MODE" in
     fi
     ;;
 
+  edge)
+    # edge tests over port B (scripts/carthage-edge.py): a glob of 120
+    # names, a 100-character name, a full disk, fsck; about 5 minutes
+    build_carthage
+    HD=build/carthage-check-edge.img
+    rm -f "$HD" "$HD.settings" build/carthage-edge.log
+    build/lisarun --model 2/5 --hd "$HD" --install carthage | tail -1
+    build/lisarun --model 2/5 --hd "$HD" --disk '' --boot-hd --steps 8000000000 \
+      --port-b "exec:python3 -I scripts/carthage-edge.py build/carthage-edge.log" \
+      >build/carthage-edge.run.log 2>&1
+    FAILS=0
+    for want in "long-names 1" "sh: too many arguments" "rm-rc=1" "left 0" \
+                "sh: echo: write error" "echo-rc=1" "fsck-rc=0"; do
+      if tr -d '\r' < build/carthage-edge.log | grep -qF -- "$want"; then echo "  ok: $want"
+      else echo "  MISSING: $want"; FAILS=$((FAILS + 1)); fi
+    done
+    if [ "$FAILS" -gt 0 ]; then echo "carthage.sh edge: $FAILS missing (build/carthage-edge.log)"; exit 1; fi
+    echo "carthage.sh edge: all passed"
+    ;;
+
   *)
-    echo "usage: scripts/carthage.sh install|start|check|serial" >&2; exit 2;;
+    echo "usage: scripts/carthage.sh install|start|check|serial|edge" >&2; exit 2;;
 esac

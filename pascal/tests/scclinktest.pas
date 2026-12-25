@@ -95,6 +95,12 @@ begin
   Type_('ATDS me@mac;rm -rf x'#13);
   r := Run(500, 'ERROR');
   Check(Pos('ERROR', r) > 0, 'modem: a dial string with shell characters is refused');
+  Type_('ATDS -D1080'#13);
+  r := Run(500, 'ERROR');
+  Check(Pos('ERROR', r) > 0, 'modem: a dial string that ssh would take as an option is refused');
+  Type_('ATDT example.org:99999'#13);
+  r := Run(500, 'ERROR');
+  Check(Pos('ERROR', r) > 0, 'modem: a port past 65535 is refused');
   Type_('ATQ0V1X4&C1'#13);
   r := Run(500, 'OK');
   Check(Pos('OK', r) > 0, 'modem: setup strings terminal programs send answer OK');
@@ -322,6 +328,25 @@ begin
   Check(S.CharTicks(1) = TURBO_TICKS, 'baud: turbo, 22 whatever the rate');
 end;
 
+{ host:port as tcp: and ATDT give it: a port past 65535 is no port (it used
+  to wrap round, 99999 to 34463) }
+procedure TestHostPort;
+var h: string; p: Word;
+begin
+  SplitHostPort('example.org:2323', 23, h, p);
+  Check((h = 'example.org') and (p = 2323), 'host:port');
+  SplitHostPort('example.org', 23, h, p);
+  Check((h = 'example.org') and (p = 23), 'host alone: the default port');
+  SplitHostPort('example.org:99999', 23, h, p);
+  Check(p = 0, 'port 99999: none');
+  SplitHostPort('example.org:65536', 23, h, p);
+  Check(p = 0, 'port 65536: none');
+  SplitHostPort('example.org:0', 23, h, p);
+  Check(p = 0, 'port 0: none');
+  SplitHostPort('example.org:x', 23, h, p);
+  Check(p = 0, 'port x: none');
+end;
+
 begin
   S := nil;
   TestModemCommands;
@@ -330,6 +355,7 @@ begin
   TestPtyFileOff;
   TestLoopAndInterrupts;
   TestBaud;
+  TestHostPort;
   S.Free;
   if Failures = 0 then WriteLn('scclinktest: all passed')
   else WriteLn('scclinktest: ', Failures, ' failed');

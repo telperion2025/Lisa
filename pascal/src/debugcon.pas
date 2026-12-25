@@ -86,20 +86,22 @@ begin
 end;
 
 procedure ShowMemory(M: TLisaMachine; Addr, Len: LongWord);
-var a: LongWord; line: string;
+var a, i: LongWord; line: string;
 begin
-  a := Addr;
+  { counted, not compared with Addr + Len: near $FFFFFFFF that sum wrapped
+    and the loop ran through 4 GB }
+  if Len > $1000000 then Len := $1000000;
   line := '';
-  while a < Addr + Len do
+  for i := 0 to Int64(Len) - 1 do
   begin
-    if (a - Addr) mod 16 = 0 then line := Format('%.6x:', [a and $FFFFFF]);
+    a := LongWord(Addr + i);
+    if i mod 16 = 0 then line := Format('%.6x:', [a and $FFFFFF]);
     try
       line := line + ' ' + IntToHex(M.Bus.Read8(a, True), 2);
     except
       on EM68kBusError do line := line + ' ..';
     end;
-    Inc(a);
-    if ((a - Addr) mod 16 = 0) or (a = Addr + Len) then WriteLn(line);
+    if ((i + 1) mod 16 = 0) or (i + 1 = Len) then WriteLn(line);
   end;
 end;
 
@@ -238,8 +240,12 @@ begin
       begin
         if (arg <> '') and Assigned(DebugSaveScreen) then
         begin
-          DebugSaveScreen(M, arg);
-          WriteLn('screen saved to ', arg);
+          try
+            DebugSaveScreen(M, arg);
+            WriteLn('screen saved to ', arg);
+          except
+            on E: Exception do WriteLn('screen: ', E.Message);
+          end;
         end
         else WriteLn('screen FILE.pbm');
       end

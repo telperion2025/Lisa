@@ -1156,8 +1156,10 @@ var
               3: begin                       { UNLK }
                    addr := A[reg];
                    if (addr and 1) <> 0 then
-                   begin                     { as Musashi: A7 moves first }
-                     A[7] := addr + 4;
+                   begin                     { as Musashi: A7 moves first, but
+                                               UNLK A7 reads before it moves, so
+                                               a fault leaves A7 as it was }
+                     if reg <> 7 then A[7] := addr + 4;
                      OddAccess(addr, False, Sup, False);
                    end;
                    v := FBus.Read32(addr, Sup);

@@ -138,7 +138,17 @@ var
     s := '';
     for j := at to at + count - 1 do
       if j < len then s := s + Chr(Data[j]);
-    Result := StrToIntDef(Trim(s), 0);
+    { The counts are digits, with spaces around them: anything else is no
+      count. A sign used to step the parser back (ESC G-010 looped for
+      ever), and Trim took control codes for spaces where the Python
+      reference renderer did not. }
+    while (s <> '') and (s[1] = ' ') do Delete(s, 1, 1);
+    while (s <> '') and (s[Length(s)] = ' ') do Delete(s, Length(s), 1);
+    Result := 0;
+    if s = '' then Exit;
+    for j := 1 to Length(s) do
+      if not (s[j] in ['0'..'9']) then Exit;
+    Result := StrToInt(s);
   end;
 
 begin

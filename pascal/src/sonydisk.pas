@@ -358,9 +358,10 @@ end;
 function TSonyImage.ReadTag(Block: Integer; out Buf: array of Byte): Boolean;
 begin
   FillChar(Buf[0], TAG_BYTES, 0);
-  if Length(Tags) = 0 then Exit(True);
   Result := (Block >= 0) and (Block < BlockCount);
-  if Result then Move(Tags[Block * TAG_BYTES], Buf[0], TAG_BYTES);
+  { a DC42 header can give fewer tag bytes than blocks; the rest read as 0 }
+  if Result and (Int64(Block + 1) * TAG_BYTES <= Length(Tags)) then
+    Move(Tags[Block * TAG_BYTES], Buf[0], TAG_BYTES);
 end;
 
 function TSonyImage.WriteBlock(Block: Integer; const Buf, Tag: array of Byte): Boolean;
@@ -368,7 +369,8 @@ begin
   Result := (Block >= 0) and (Block < BlockCount);
   if not Result then Exit;
   Move(Buf[0], Data[Block * BYTES_PER_SECTOR], BYTES_PER_SECTOR);
-  if Length(Tags) > 0 then Move(Tag[0], Tags[Block * TAG_BYTES], TAG_BYTES);
+  if Int64(Block + 1) * TAG_BYTES <= Length(Tags) then
+    Move(Tag[0], Tags[Block * TAG_BYTES], TAG_BYTES);
   Dirty := True;
 end;
 

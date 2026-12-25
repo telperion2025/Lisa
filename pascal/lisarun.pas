@@ -217,7 +217,7 @@ var
   useWindow, noAudio, stepsGiven: Boolean;
   scale: Integer;
   win: TLisaWindow;
-  winErr: string;
+  winErr, diskErr: string;
   script: TInputScript;
   forcing, synthForce: Boolean;
   i, k: Integer;
@@ -410,22 +410,24 @@ end;
 
 procedure DumpMemory(const Spec: string);
 { ADDR:LEN in hex, logical (supervisor, current MMU state); 16 bytes a line }
-var p: Integer; addr, len, a: LongWord; line: string;
+var p: Integer; addr, len, a, i: LongWord; line: string;
 begin
   p := Pos(':', Spec);
   addr := StrToInt('$' + Copy(Spec, 1, p - 1));
   len := StrToInt('$' + Copy(Spec, p + 1, 255));
-  a := addr;
-  while a < addr + len do
+  { counted, not compared with addr + len: near $FFFFFFFF that sum wrapped
+    and the loop ran through 4 GB }
+  if len > $1000000 then len := $1000000;
+  for i := 0 to Int64(len) - 1 do
   begin
-    if (a - addr) mod 16 = 0 then line := Format('%.6x:', [a]);
+    a := LongWord(addr + i);
+    if i mod 16 = 0 then line := Format('%.6x:', [a and $FFFFFF]);
     try
       line := line + ' ' + IntToHex(M.Bus.Read8(a, True), 2);
     except
       on EM68kBusError do line := line + ' ..';
     end;
-    Inc(a);
-    if ((a - addr) mod 16 = 0) or (a = addr + len) then WriteLn(line);
+    if ((i + 1) mod 16 = 0) or (i + 1 = len) then WriteLn(line);
   end;
 end;
 
@@ -1015,8 +1017,16 @@ begin
     WriteLn(StdErr, 'lisarun: no such floppy image: ', disk2);
     Halt(2);
   end;
-  if disk <> '' then M.InsertDisk(disk);
-  if disk2 <> '' then M.InsertDisk(disk2, 1);
+  if (disk <> '') and not M.TryInsertDisk(disk, -1, diskErr) then
+  begin
+    WriteLn(StdErr, 'lisarun: --disk: ', diskErr);
+    Halt(2);
+  end;
+  if (disk2 <> '') and not M.TryInsertDisk(disk2, 1, diskErr) then
+  begin
+    WriteLn(StdErr, 'lisarun: --disk2: ', diskErr);
+    Halt(2);
+  end;
   { The floppy stubs stand in for the controller; with it they are not
     needed. They stay for --no-fdc, which matches the Python reference. }
   if not M.Bus.IO.FdcEnabled then InstallFloppyBootStubs(M)
@@ -1042,7 +1052,16 @@ begin
       { FILE.png or FILE.pdf: the pages are drawn at the end; any other
         name keeps the ImageWriter codes as they came. }
       if PrinterWantsPages(printerFile) then printer := TMemoryStream.Create
-      else printer := TFileStream.Create(printerFile, fmCreate);
+      else
+        try
+          printer := TFileStream.Create(printerFile, fmCreate);
+        except
+          on E: Exception do
+          begin
+            WriteLn(StdErr, 'lisarun: --printer: ', E.Message);
+            Halt(2);
+          end;
+        end;
       M.Bus.IO.Scc.Printer := printer;
     end;
     if (printerFile <> '') and (Cfg['port-a'] <> '') then
@@ -1141,7 +1160,16 @@ begin
     script := TInputScript.Create;
     script.Log := True;
     if installLines <> nil then script.LoadFromStrings(installLines)
-    else script.LoadFromFile(inputFile);
+    else
+      try
+        script.LoadFromFile(inputFile);
+      except
+        on E: Exception do
+        begin
+          WriteLn(StdErr, 'lisarun: --input: ', E.Message);
+          Halt(2);
+        end;
+      end;
     script.Host := win;
     done := script.Run(M, steps);
     script.Free;
@@ -1175,12 +1203,17 @@ begin
     win.Free;
   end;
   M.SaveDisks;
+  { The outputs below are reported and skipped when they cannot be
+    written (a missing folder, a full disk): an exception here would stop
+    lisarun before it saves the hard disks further down. }
   if soundFile <> '' then
-  begin
+  try
     M.Bus.IO.Speaker.SaveWav(soundFile);
     WriteLn(StdErr, Format('sound: %.2f s sounding, %d samples, peak %d, saved to %s',
       [M.Bus.IO.Speaker.SoundTicks / E_CLOCK_HZ, M.Bus.IO.Speaker.Samples,
        M.Bus.IO.Speaker.Peak, soundFile]));
+  except
+    on E: Exception do begin WriteLn(StdErr, 'lisarun: --sound: ', E.Message); ExitCode := 1; end;
   end;
   { Scripts look for this line: without it, a hard disk the OS had in use
     was saved as it stood, and the OS will ask to check it next time. }
@@ -1199,19 +1232,35 @@ begin
       printed := nil;
       SetLength(printed, printer.Size);
       if printer.Size > 0 then Move(TMemoryStream(printer).Memory^, printed[0], printer.Size);
-      WriteLn(StdErr, SavePrinterOutput(printed, printerFile));
+      try
+        WriteLn(StdErr, SavePrinterOutput(printed, printerFile));
+      except
+        on E: Exception do begin WriteLn(StdErr, 'lisarun: --printer: ', E.Message); ExitCode := 1; end;
+      end;
     end
     else
       WriteLn(StdErr, Format('printer: %d bytes saved to %s', [printer.Size, printerFile]));
     M.Bus.IO.Scc.Printer := nil;
     printer.Free;
   end;
-  if pramFile <> '' then M.Bus.IO.Fdc.SaveParamMem(pramFile);
-  if screenFile <> '' then SaveScreen(M, screenFile);
+  if pramFile <> '' then
+  try
+    M.Bus.IO.Fdc.SaveParamMem(pramFile);
+  except
+    on E: Exception do begin WriteLn(StdErr, 'lisarun: --pram: ', E.Message); ExitCode := 1; end;
+  end;
+  if screenFile <> '' then
+  try
+    SaveScreen(M, screenFile);
+  except
+    on E: Exception do begin WriteLn(StdErr, 'lisarun: --screen: ', E.Message); ExitCode := 1; end;
+  end;
   if saveStateFile <> '' then
-  begin
+  try
     M.SaveStateFile(saveStateFile);
     WriteLn(StdErr, Format('state saved to %s at step %d', [saveStateFile, M.Cpu.Steps]));
+  except
+    on E: Exception do begin WriteLn(StdErr, 'lisarun: --save-state: ', E.Message); ExitCode := 1; end;
   end;
   if M.Profile then DumpProfile;
   for i := 0 to High(dumps) do DumpMemory(dumps[i]);
@@ -1228,7 +1277,11 @@ begin
   if M.Bus.IO.HardDisk <> nil then
   begin
     WriteLn(StdErr, Format('profile: %d blocks read, %d written', [M.Bus.IO.HardDisk.Reads, M.Bus.IO.HardDisk.Writes]));
-    M.Bus.IO.HardDisk.Save;
+    try
+      M.Bus.IO.HardDisk.Save;
+    except
+      on E: Exception do begin WriteLn(StdErr, 'lisarun: could not save the hard disk: ', E.Message); ExitCode := 1; end;
+    end;
   end;
   for i := 0 to 2 do
     if M.Bus.IO.Cards[i] <> nil then
@@ -1238,7 +1291,11 @@ begin
           begin
             WriteLn(StdErr, Format('slot %d port %d profile: %d blocks read, %d written',
               [i + 1, k, Drive[k].Reads, Drive[k].Writes]));
-            Drive[k].Save;
+            try
+              Drive[k].Save;
+            except
+              on E: Exception do begin WriteLn(StdErr, 'lisarun: could not save a card hard disk: ', E.Message); ExitCode := 1; end;
+            end;
           end;
   if installLines <> nil then
   begin

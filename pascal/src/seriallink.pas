@@ -438,14 +438,17 @@ begin
 end;
 
 procedure SplitHostPort(const S: string; Default: Word; out Host: string; out Port: Word);
-var p: Integer;
+var p, n: Integer;
 begin
   Host := Trim(S);
   Port := Default;
   p := LastDelimiter(':', Host);
   if p > 0 then
   begin
-    Port := StrToIntDef(Copy(Host, p + 1, 5), 0);
+    { 0 for anything but 1-65535: 99999 used to wrap round to port 34463 }
+    n := StrToIntDef(Copy(Host, p + 1, MaxInt), 0);
+    if (n < 1) or (n > 65535) then n := 0;
+    Port := n;
     Host := Copy(Host, 1, p - 1);
   end;
 end;
@@ -467,7 +470,8 @@ begin
       Answer('ERROR');
       Exit;
     end;
-  if (host = '') or (port = 0) then
+  { and not a leading -, which ssh would take as an option (ATDS -D1080) }
+  if (host = '') or (port = 0) or (host[1] = '-') then
   begin
     Answer('ERROR');
     Exit;
@@ -657,6 +661,8 @@ begin
   if Copy(Spec, 1, 4) = 'tcp:' then
   begin
     SplitHostPort(Copy(Spec, 5, MaxInt), 23, host, port);
+    if (host = '') or (port = 0) then
+      raise ESerialLink.Create('expected tcp:HOST:PORT with a port of 1-65535, got ''' + Spec + '''');
     Exit(TFdLink.CreateTcp(host, port));
   end;
   if Copy(Spec, 1, 5) = 'exec:' then Exit(TFdLink.CreateExec(Copy(Spec, 6, MaxInt)));
