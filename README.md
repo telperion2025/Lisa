@@ -17,7 +17,7 @@ build/lisarun --hd build/office-hd.img --install office   # install the Office S
 build/lisarun --window --hd build/office-hd.img           # and start it up
 ```
 
-F10 opens lisarun's menu for disks and settings ([docs/settings.md](docs/settings.md)); dropping a disk image on the window inserts it. Full instructions, the disk images and headless use: [docs/running.md](docs/running.md).
+`build/lisarun` on its own opens the window too, from any folder. F10 (or the right mouse button) opens lisarun's menu: disks, settings and a Help page with the keys; F11 is full screen. With no disks, the menu's **New hard disk: Office System** installs the Office System from its diskette images and starts it ([docs/settings.md](docs/settings.md)); dropping a disk image on the window inserts it. Full instructions, the disk images and headless use: [docs/running.md](docs/running.md).
 
 ## Serial ports and a modem
 
