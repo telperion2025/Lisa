@@ -607,6 +607,10 @@ begin
   P := TProFile.Create;
   P.Open(Tmp + 'new.dc42');
   Check(P.IsDC42, 'a new file named .dc42 is made a DC42 image');
+  Check(P.Blank, 'a new drive is blank');
+  P.Data[High(P.Data)] := 1;
+  Inc(P.Writes);
+  Check(not P.Blank, 'a drive written to is not blank');
   for i := 0 to High(P.Data) do P.Data[i] := Byte((i * 7 + i div 532) and $FF);
   P.Dirty := True;
   P.Save;

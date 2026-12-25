@@ -121,6 +121,8 @@ type
     procedure Save;
     { The image is DC42 (Open found one, or the name ends .dc42). }
     function IsDC42: Boolean;
+    { Nothing has ever been put on the drive: every byte is zero. }
+    function Blank: Boolean;
     procedure Reset;
     procedure Tick;
     { Port B output changed: CMD is bit 4 (0 = asserted). Reply is what the
@@ -133,6 +135,9 @@ type
     { What the ProFile drives on port A (register 15). }
     function Bus: Byte;
   private
+    { Blank's last answer, and the Writes it was worked out at }
+    FBlank, FBlankKnown: Boolean;
+    FBlankWrites: LongWord;
     procedure BeginResponse;
     procedure StartWork(Ticks: Integer);
     procedure DoRead(Block: LongWord);
@@ -267,6 +272,20 @@ begin
     end;
   end;
   Dirty := False;
+end;
+
+function TProFile.Blank: Boolean;
+var i: Integer;
+begin
+  if not FBlankKnown or (FBlankWrites <> Writes) then
+  begin
+    FBlank := True;
+    for i := 0 to High(Data) do
+      if Data[i] <> 0 then begin FBlank := False; Break; end;
+    FBlankKnown := True;
+    FBlankWrites := Writes;
+  end;
+  Result := FBlank;
 end;
 
 procedure TProFile.Save;

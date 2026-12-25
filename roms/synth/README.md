@@ -72,7 +72,7 @@ then listens briefly for start-up keys and picks a device:
 A boot block (id $AAAA) is started at $20000 with the registers and low
 memory the OS expects. With nothing to start, or after an exception in
 the boot block, it shows the Startup From menu (Apple-1/2/3, or the mouse: click a
-device's line) and beeps on an error. Every jump-table entry exists: $88, $90, $94, $B0, $BC and $C0
+device's line) and beeps on an error; the power button there turns the Lisa off. Every jump-table entry exists: $88, $90, $94, $B0, $BC and $C0
 work as the spec says; $B8 beeps; the rest return (lisarun models no
 contrast, and the OS never calls them [spec section 3]).
 

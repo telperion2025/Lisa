@@ -779,6 +779,7 @@ begin
       FloppyIn := (M.Bus.IO.Fdc.Drives[0] <> nil) and (M.Bus.IO.Fdc.Drives[1] <> nil)
     else FloppyIn := M.Bus.IO.Fdc.Disk <> nil;
     HardDisk := Cfg['hd'] <> '';
+    CanChangeHd := Menu.CanChangeHd;
     if Assigned(SDL_GetWindowFlags) then
     begin
       fl := SDL_GetWindowFlags(FWin);
@@ -1030,6 +1031,12 @@ begin
       begin
         Menu.ChangeSetting('hd', path);
         Menu.Note('the Lisa starts up from ' + ExtractFileName(path) + ' next time');
+        { at the start-up screen with a blank disk or none: start up now }
+        if not off and Menu.CanChangeHd then
+        begin
+          Menu.ChangeSetting('disk', '');
+          RestartRequested := True;
+        end;
       end;
     MC_DETACH_HD:
       begin
@@ -1131,13 +1138,13 @@ procedure TLisaWindow.StartTip(M: TLisaMachine);
 var i: Integer; any: Boolean;
 begin
   if Menu.IsOpen or ScriptActive then Exit;
-  any := M.Bus.IO.HardDisk <> nil;
+  any := (M.Bus.IO.HardDisk <> nil) and not M.Bus.IO.HardDisk.Blank;
   for i := 0 to 1 do any := any or (M.Bus.IO.Fdc.Drives[i] <> nil);
   for i := 0 to 2 do any := any or (M.Bus.IO.Cards[i] <> nil);
   if any then
     Toast('F10 or right-click: disks, settings and help.  F12: power', 6000)
   else
-    Toast('No disks yet. Drop a disk image on the window, or press F10 to ' +
+    Toast('No system to start up yet. Drop a floppy image on the window, or press F10 to ' +
       'install a system onto a new hard disk', 12000);
 end;
 

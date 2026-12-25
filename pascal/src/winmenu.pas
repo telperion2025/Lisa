@@ -100,7 +100,6 @@ type
     procedure Heading(const Text: string);
     procedure SetPage(Page: TMenuPage);
     function TabAt(X: Integer): Integer;
-    function CanChangeHd: Boolean;
     procedure Act(Index: Integer; Step: Integer = 1);
     procedure SaveSettings;
     procedure StartBrowse(const ForWhat, Dir: string);
@@ -154,6 +153,9 @@ type
     procedure Note(const S: string; IsError: Boolean = False);
     property Message: string read FMessage;
     property MessageIsError: Boolean read FError;
+    { The hard disk may be changed: the Lisa is off, or has no disk with
+      anything on it (display.pas's Mac menu asks too). }
+    function CanChangeHd: Boolean;
     { The disk actions, also used by the window's keys and drag and drop.
       Drive -1 is the default drive. }
     function InsertImage(const Path: string; Drive: Integer): Boolean;
@@ -514,13 +516,14 @@ begin
 end;
 
 function TWinMenu.CanChangeHd: Boolean;
-{ The Lisa is off, or has no disk at all to lose work on (no floppy, no
-  hard disk, no card): it is at the boot ROM's start-up screen. }
+{ The Lisa is off, or has nothing to lose work on (no floppy, no card, and
+  no hard disk or a blank one, as a new machine of the Mac app has): it is
+  at the boot ROM's start-up screen. }
 var i: Integer;
 begin
   Result := PoweredOff;
   if Result then Exit;
-  if M.Bus.IO.HardDisk <> nil then Exit;
+  if (M.Bus.IO.HardDisk <> nil) and not M.Bus.IO.HardDisk.Blank then Exit;
   for i := 0 to 1 do
     if M.Bus.IO.Fdc.Drives[i] <> nil then Exit;
   for i := 0 to 2 do
@@ -913,7 +916,7 @@ begin
   else
   begin
     ChangeSetting(FBrowseFor, Path);
-    { a Lisa with no disks has nothing to lose: start up from it now }
+    { a Lisa with nothing on its disks has nothing to lose: start up from it now }
     if (FBrowseFor = 'hd') and not PoweredOff and not FError and Assigned(OnStartUp) then
     begin
       ChangeSetting('disk', '');

@@ -85,8 +85,10 @@ Machine opens another; File, Show Machine Folder shows it in the Finder.
 Floppy images are looked for first in `~/Library/Application
 Support/Lisa/Disks`.
 
-A new machine's hard disk is blank, so its first start-up ends on the boot
-ROM's error 84 screen (no system on the disk). To put the Office System or the
+A new machine's hard disk is blank, so its first start-up ends on ROM S's
+start-up menu ("The hard disk has no start-up program"; Apple's ROM shows
+error 84). If you have a hard disk image with a system on it, choose it with
+Disks, Attach Hard Disk: the Lisa starts up from it at once. To put the Office System or the
 Workshop on it, copy their floppy images (the TOSEC or bitsavers names, as
 docs/settings.md lists) into the Disks folder, then Disks, Disks and
 Installers (F10), and one of the New hard disk items. The installers run by
@@ -114,7 +116,8 @@ lisarun: F8 insert, F9 eject, F10 lisarun's menu, F12 the power button.
   2 it pulls the disk out, after asking: put the disk away on the Lisa
   first (Eject in the Office System, Unmount in the Workshop).
 - **Attach** and **Detach Hard Disk** change the hard disk for the next
-  start-up; they work while the Lisa is off.
+  start-up; they work while the Lisa is off. Attach also works while the
+  Lisa's disks are blank, and starts it up again at once.
 - **Machine type**: changing it while the Lisa runs shuts it down first and
   starts it again as the new model. The Lisa 1 and 2/5 share the ProFile,
   the 2/10 and Macintosh XL the Widget; a machine's hard disk does not move
