@@ -1,6 +1,6 @@
 /* kernel.ld - the Carthage kernel's link map: loaded by the boot block
    at $30000 (KERNBASE), run in supervisor mode through MMU context 0,
-   which maps physical memory one to one. */
+   which maps RAM from address 0. */
 ENTRY(_start)
 SECTIONS
 {

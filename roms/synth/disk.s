@@ -416,6 +416,7 @@ card_start:
         move.b  (%a1),%d1
         lsl.w   #8,%d1
         move.b  2(%a1),%d1
+        move.w  #0x2710,%sr             | as at ROM H's call [spec section 8, the golden file]
         jsr     BOOTBLOCK
         movem.l (%sp)+,%d2-%d7/%a2-%a6
         rts

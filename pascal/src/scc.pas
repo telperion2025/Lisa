@@ -376,6 +376,10 @@ begin
         if ((Ch[0].WR[1] and $18) <> 0) and (Length(Ch[0].Rx) > 0) then Result := Result or $20;
       end
       else Result := 0;
+    { The baud rate time constant, and which external interrupts are on
+      (bits 0 and 2 always 0), read back [C, Z8530 data sheet]. }
+    12, 13: Result := Ch[c].WR[r];
+    15: Result := Ch[c].WR[15] and $FA;
   else
     Result := 0;
   end;

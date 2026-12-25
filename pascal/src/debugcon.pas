@@ -90,6 +90,7 @@ var a, i: LongWord; line: string;
 begin
   { counted, not compared with Addr + Len: near $FFFFFFFF that sum wrapped
     and the loop ran through 4 GB }
+  if Len = 0 then Exit;               { 0 to -1 would run through 4 GB }
   if Len > $1000000 then Len := $1000000;
   line := '';
   for i := 0 to Int64(Len) - 1 do

@@ -25,7 +25,9 @@
         .equ    SETUPON,  0xFCE010
         .equ    SETUPOFF, 0xFCE012
         .equ    SEG1OFF,  0xFCE008
+        .equ    SEG1ON,   0xFCE00A
         .equ    SEG2OFF,  0xFCE00C
+        .equ    SEG2ON,   0xFCE00E
         .equ    SLIM_RAM, 0x0700        | read/write, full length
         .equ    SLIM_IO,  0x0900
         .equ    SLIM_SPECIAL, 0x0F00
@@ -34,12 +36,19 @@
 
 | I/O
         .equ    VIDLATCH, 0xFCE800
+        .equ    VROFF,    0xFCE018      | vertical retrace interrupt off, and cleared
+        .equ    VRON,     0xFCE01A
+        .equ    STATUS,   0xFCF801      | active low; bit 2 vertical retrace
+        .equ    SCCB,     0xFCD241      | the serial chip's control ports
+        .equ    SCCA,     0xFCD243
         .equ    PVIA,     0xFCD901      | parallel port VIA, registers 8 apart
         .equ    KVIA,     0xFCDD81      | keyboard (COPS) VIA, registers 2 apart
         .equ    VIA_ORB, 0
         .equ    VIA_ORA, 1
         .equ    VIA_DDRB, 2
         .equ    VIA_DDRA, 3
+        .equ    VIA_T1LL, 6
+        .equ    VIA_T1LH, 7
         .equ    VIA_T2CL, 8
         .equ    VIA_SR, 10
         .equ    VIA_ACR, 11
@@ -63,6 +72,16 @@
         .equ    V_RAMERR,  0x240        | first failing RAM address + 1, or 0
         .equ    V_LATCH,   0x244        | the video latch value
         .equ    V_REGS,    0x248        | d0-a6 at an unexpected exception (60 bytes)
+        .equ    V_TESTS,   0x284        | the self-test's failures, TEST_* bits
+
+| self-test results (test.s; boot.pas names them)
+        .equ    TEST_MMU,      0x01
+        .equ    TEST_ROM,      0x02
+        .equ    TEST_KVIA,     0x04
+        .equ    TEST_PVIA,     0x08
+        .equ    TEST_FDC,      0x10
+        .equ    TEST_SCC,      0x20
+        .equ    TEST_RETRACE,  0x40
 
 | the hand-off (spec section 7)
         .equ    HANDOFF_SP, 0x480

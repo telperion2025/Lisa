@@ -70,22 +70,17 @@ reset_setup:                            | setup mode on, context 0
         tst.b   SEG1OFF                 | context 0
         tst.b   SEG2OFF
         tst.b   0xFCE018                | no vertical retrace interrupt
+        | a cold start tests the registers of contexts 1-3 (test.s); a4
+        | holds the result until there is RAM to keep it in
+        cmpa.l  #WARM,%a5
+        beq.s   7f
+        lea     7f,%a6                  | (no stack yet: the return in a6)
+        bra     mmu_test
+7:
         | every possible RAM segment one to one, 2 MB; the rest invalid
-        lea     1f,%a6                  | (no stack yet: the return in a6)
+        lea     1f,%a6
         bra     map_all
 1:      tst.b   SETUPOFF
-        | from $84: the message (physical address a4, mapped one to one
-        | now) to MONBUF, where the start-up keeps it
-        cmpa.l  #WARM,%a5
-        bne.s   2f
-        movea.l #MONBUF,%a0
-        move.l  %a4,%d0
-        beq.s   3f
-        moveq   #MONBUF_LEN-2,%d1
-4:      move.b  (%a4)+,(%a0)+
-        dbeq    %d1,4b
-3:      clr.b   (%a0)
-2:
         | --- RAM sizing, in registers: a signature in each 128 KB, written
         | top down so an alias shows as the lower segment's value
         moveq   #15,%d0
@@ -125,7 +120,23 @@ reset_setup:                            | setup mode on, context 0
         beq.s   7f
         btst    %d6,%d4
         bne.s   6b
-7:      | map logical segments 0.. onto that run, the rest invalid
+7:      | from $84: the message (physical address a4, mapped one to one
+        | still) to MONBUF in the first RAM, where the start-up keeps it
+        cmpa.l  #WARM,%a5
+        bne.s   2f
+        move.l  %d5,%d0
+        swap    %d0
+        clr.w   %d0
+        add.l   %d0,%d0
+        add.l   #MONBUF,%d0
+        movea.l %d0,%a0
+        move.l  %a4,%d0
+        beq.s   3f
+        moveq   #MONBUF_LEN-2,%d1
+4:      move.b  (%a4)+,(%a0)+
+        dbeq    %d1,4b
+3:      clr.b   (%a0)
+2:      | map logical segments 0.. onto that run, the rest invalid
         tst.b   SETUPON
         lea     9f,%a6
         bra     map_ram
@@ -203,6 +214,10 @@ reset_setup:                            | setup mode on, context 0
         sub.l   %d0,%d1
         move.l  %d1,PROM_REALSIZE.w
         move.l  %d7,V_RAMERR.w
+        cmpa.l  #WARM,%a5
+        beq.s   20f
+        move.w  %a4,V_TESTS.w
+20:
         | the screen: the top 32 KB of RAM
         move.l  %d3,%d0
         sub.l   #0x8000,%d0

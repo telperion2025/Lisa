@@ -24,7 +24,7 @@ python3 -I $S/gen-font.py pascal/src/font8x8.inc $B/font.s
 build() {   # build VARIANT XL VERSION PREFIX
   local v=$1 xl=$2 version=$3 prefix=$4 o=$B/$1
   mkdir -p $o
-  for f in rom disk; do
+  for f in rom disk test; do
     ${X}as -m68000 -I $S --defsym XL=$xl -o $o/$f.o $S/$f.s
   done
   ${X}as -m68000 -o $o/font.o $B/font.s
@@ -32,7 +32,7 @@ build() {   # build VARIANT XL VERSION PREFIX
   $PC $def -Tembedded -Cp68000 -O2 -XP$X -Cn -vew -Fu$T/units/m68k-embedded/rtl \
     -FU$o -FE$o $S/boot.pas >$o/fpc.log 2>&1 || { cat $o/fpc.log; exit 1; }
   ${X}ld -T $S/rom.ld --gc-sections -e romstart -Map $o/rom.map -o $o/rom.elf \
-    $o/rom.o $o/disk.o $o/font.o $o/boot.o
+    $o/rom.o $o/disk.o $o/test.o $o/font.o $o/boot.o
   ${X}objcopy -O binary $o/rom.elf $o/rom.bin
   ${X}nm $o/rom.elf > $o/rom.nm
   python3 -I $S/finish.py $o/rom.bin $o/rom.nm $version $B $prefix

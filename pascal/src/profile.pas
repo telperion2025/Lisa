@@ -272,19 +272,37 @@ end;
 procedure TProFile.Save;
 var f: TFileStream; img: TBytes; ds, ts, b, sct: LongWord; name, outPath: string; i: Integer;
     inPlace: Boolean;
+    {$ifdef unix} st: stat; haveStat: Boolean; {$endif}
 begin
   if (Path = '') or not Dirty then Exit;
   { Write a copy and rename it over the image, so a failed write (a full
-    disk) leaves the old image whole. A symbolic link is written through
-    in place, so it stays a link. }
+    disk) leaves the old image whole. The image is written in place when it
+    is a link, symbolic or hard, so it stays one, and when the copy cannot
+    be made (a folder that cannot be written to): else the writes would be
+    lost. }
   inPlace := False;
   {$ifdef unix}
-  inPlace := fpReadLink(Path) <> '';
+  haveStat := fpStat(Path, st) = 0;
+  inPlace := (fpReadLink(Path) <> '') or (haveStat and (st.st_nlink > 1));
   {$endif}
   if FileExists(Path) and FileIsReadOnly(Path) then
     raise EProFileImage.CreateFmt('%s is read-only', [Path]);
-  if inPlace then outPath := Path else outPath := Path + '.saving';
-  f := TFileStream.Create(outPath, fmCreate);
+  f := nil;
+  outPath := Path + '.saving';
+  if not inPlace then
+    try
+      f := TFileStream.Create(outPath, fmCreate);
+      {$ifdef unix}
+      if haveStat then fpChmod(outPath, st.st_mode and &7777);   { the image's own }
+      {$endif}
+    except
+      on EFCreateError do inPlace := True;
+    end;
+  if inPlace then
+  begin
+    outPath := Path;
+    f := TFileStream.Create(outPath, fmCreate);
+  end;
   try
   try
     if IsDC42 then

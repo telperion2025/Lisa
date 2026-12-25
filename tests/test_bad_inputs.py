@@ -120,6 +120,13 @@ class TestBadInputs(unittest.TestCase):
         self.assertClean(r, '--screen', '')
         self.assertIn('profile: 0 blocks read', r.stderr)
 
+    def test_debugger_shows_no_bytes(self):
+        # m ADDR 0 used to run through 4 GB
+        r = subprocess.run([LISARUN, '--boot-rom', 'S', '--synth-rom-dir', self.d, '--disk', '',
+                            '--steps', '3000', '--debug'], input='m 100 0\nq\n',
+                           capture_output=True, text=True, cwd=ROOT, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()

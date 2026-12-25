@@ -28,7 +28,7 @@ type
       the OS has not been found in memory (the boot ROM, for one). }
     function XY(M: TLisaMachine; out X, Y: Integer): Boolean;
     { The boot ROM's cursor location, while the ROM is running (PC in
-      $FE0000-$FE3FFF): words at physical $486 (x) and $488 (y), copied at
+      $FE0000-$FE3FFF): words at $486 (x) and $488 (y) from the start of RAM, copied at
       $496/$498 [S: ROM H, found by moving the mouse in the startup menu
       and comparing memory; the ROM scales x motion by about 1.5]. ROM 3A
       (Mac XL) keeps it at the same place [S, found the same way]. }
@@ -37,8 +37,8 @@ type
       memory global Mouse ($830: v, then h, words) [C, Inside Macintosh
       III, "Summary of the Toolbox Event Manager"]. MacWorks keeps the
       Mac's low memory at logical 0; it is taken to be running when the
-      global ScrnBase ($824) holds the frame buffer's address (the video
-      latch's page), and the location is inside the screen. }
+      global ScrnBase ($824) maps to the frame buffer (the video latch's
+      page), and the location is inside the screen. }
     function MacXY(M: TLisaMachine; out X, Y: Integer): Boolean;
     { Forgets the address (after a restart, say). }
     procedure Reset;
@@ -79,7 +79,7 @@ begin
   except
     Exit(False);
   end;
-  if phys + 3 >= M.Bus.RamBytes then Exit(False);
+  if (phys < M.Bus.RamLo) or (phys + 3 >= M.Bus.RamHi) then Exit(False);
   for i := 0 to 3 do V := (V shl 8) or M.Bus.Mem[phys + LongWord(i)];
   Result := True;
 end;
@@ -89,7 +89,12 @@ var base, scrn, v: LongWord;
 begin
   X := 0; Y := 0;
   base := LongWord(M.Bus.IO.VideoLatch and $3F) shl 15;
-  if not PeekRam32(M, $824, scrn) or (scrn <> base) then Exit(False);
+  if not PeekRam32(M, $824, scrn) then Exit(False);
+  try
+    if M.Bus.Mmu.Translate(scrn and $FFFFFF, False, True) <> base then Exit(False);
+  except
+    Exit(False);
+  end;
   if not PeekRam32(M, $830, v) then Exit(False);
   Y := SmallInt(v shr 16);
   X := SmallInt(v and $FFFF);
@@ -113,11 +118,12 @@ begin
 end;
 
 function TOsMouse.RomXY(M: TLisaMachine; out X, Y: Integer): Boolean;
-var pc: LongWord;
+var pc, a: LongWord;
 begin
   pc := M.Cpu.PC and $FFFFFF;
-  X := (M.Bus.Mem[$486] shl 8) or M.Bus.Mem[$487];
-  Y := (M.Bus.Mem[$488] shl 8) or M.Bus.Mem[$489];
+  a := M.Bus.RamLo + $486;
+  X := (M.Bus.Mem[a] shl 8) or M.Bus.Mem[a + 1];
+  Y := (M.Bus.Mem[a + 2] shl 8) or M.Bus.Mem[a + 3];
   Result := (pc >= $FE0000) and (pc < $FE4000) and (X < M.Bus.IO.ScreenW) and (Y < M.Bus.IO.ScreenH);
 end;
 

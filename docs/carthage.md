@@ -67,7 +67,11 @@ V7 and 2.11BSD, with the 4.4BSD system call interface and commands.
 - **Segments.** The MMU maps the 16 MB logical space as 128 segments of
   128 KB, each with an origin (SORG, 512-byte units), a limit (SLIM) and an
   access code (read-only, read-write, stack, I/O, invalid). Physical memory is
-  at most 2 MB (docs/worklog/2026-12-10-mmu-hardware-rules.md).
+  at most 2 MB (docs/worklog/2026-12-10-mmu-hardware-rules.md), and starts
+  at $80000 when less than 2 MB is fitted: the kernel sees it from 0. A
+  disk installed before 2026-12-20 has a kernel that does not know this and
+  stops with `panic: no init` on such a Lisa. Start it with `--ram 2M` to
+  copy files off, then install afresh.
 - **Contexts.** The MMU holds four sets of segment registers. Context 0 is the
   kernel; contexts 1-3 hold the three most recently run processes, and a switch
   to any other process reloads a context's registers. A process gets text,

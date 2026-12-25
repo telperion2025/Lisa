@@ -98,6 +98,9 @@ for dir in "${XENIX_DISKS:-}" images/disks/xenix_3.0_rel1.0 "$HOME/mirrors/bitsa
     cp -f "$dir/$SYS/boot.dc42" "$OUT/boot.dc42"
     for i in 1 2 3 4 5 6 7; do cp -f "$dir/$SYS/os_0$i.dc42" "$OUT/"; done
     for i in 1 2 3 4; do cp -f "$dir/$DEV/dev_0$i.dc42" "$OUT/"; done
+    # a read-only image is a write-protected floppy, and hdinit mounts its
+    # Boot floppy to write on it
+    chmod u+w "$OUT"/*.dc42
     break
   fi
 done

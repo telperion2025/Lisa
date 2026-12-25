@@ -39,6 +39,7 @@ implementation
 type
   PByte = ^Byte;
   PWord = ^Word;
+  PInt = ^SmallInt;
   PLong = ^LongWord;
 
 procedure TextAt(Row, Col: LongInt; S: PChar); external name 'text_at';
@@ -55,6 +56,9 @@ function CopsByte: LongInt; external name 'cops_byte';
 function SlotId(Slot: LongInt): LongInt; external name 'slot_id';
 procedure CardStart(Slot: LongInt); external name 'card_start';
 procedure Beep; external name 'j_beep';
+function SelfTest: LongInt; external name 'self_test';
+procedure CopsCommand(Value: LongInt); external name 'cops_command';
+procedure XorPointer(X, Y: LongInt); external name 'xor_pointer';
 
 const
   PROM_REALSIZE = $2A8;
@@ -62,7 +66,17 @@ const
   PROM_IOROM = $2A1;    { the I/O ROM's id, as check-models.sh reads it }
   V_RAMERR = $240;
   V_KEYS = $246;        { bit 0: Apple down; bit 1: the next byte is a keyboard id }
-  V_PICK = $247;        { a device kind picked with the keys, 0 none }
+  V_PICK = $247;        { a device kind picked with the keys or mouse, 0 none }
+  V_MX = $486;          { the pointer's place, where ROM H has it: lisarun's
+                          window reads it there (osmouse.pas). $FFFF outside
+                          the menu, as this RAM is left at the hand-off }
+  V_MY = $488;
+  V_MPACK = $28A;       { mouse bytes still to come: 2 dx, 1 dy }
+  MOUSE_ON = $7C;       { COPS: report the mouse, every 16 ms }
+  MOUSE_OFF = $70;
+  {$ifdef XL} SCREEN_W = 608; SCREEN_H = 431;
+  {$else} SCREEN_W = 720; SCREEN_H = 364; {$endif}
+  ARROW = 16;           { the pointer's size }
   HDR_HD = $1FFEC;
   HDR_FD = $1FFF4;
   BOOTBLOCK = $20000;
@@ -75,6 +89,7 @@ const
   ROW_NOTE = 10;
   ROW_MENU = 13;
   LISTEN = 60000;       { polls of the keyboard before starting up }
+  MENU_STEP = 2;        { rows from one device to the next }
   COL = 4;
 
 { Lisa 1 board: the controller ROM's id is positive. A Lisa 2/5 board has
@@ -170,6 +185,24 @@ begin
     TextAt(ROW_INFO + 2, COL, 'Parameter memory is not valid; using the defaults.');
 end;
 
+{ What the self-test (test.s) found wrong, one word a part. }
+procedure ShowTests(Failed: LongInt);
+const NAMES: array[0..6] of PChar = ('MMU', 'ROM', 'keyboard', 'parallel',
+        'floppy', 'serial', 'retrace');
+var i, c: LongInt; p: PChar;
+begin
+  TextAt(ROW_NOTE, COL, 'Self-test failed:');
+  c := COL + 18;
+  for i := 0 to 6 do
+    if (Failed and (1 shl i)) <> 0 then
+    begin
+      p := NAMES[i];
+      TextAt(ROW_NOTE, c, p);
+      while p^ <> #0 do begin Inc(p); Inc(c); end;
+      Inc(c);
+    end;
+end;
+
 { Block 0 of the hard disk: its header to $1FFEC, its data to $20000. }
 procedure TryHardDisk(Device: LongInt);
 var err: LongInt;
@@ -220,7 +253,41 @@ end;
   (the Final US layout, scripts/lisa-type.py). Apple-1 picks the Lisa 1's
   upper drive or a Lisa 2's hard disk, Apple-2 the floppy (the Sony drive,
   the Lisa 1's lower drive), Apple-3 the hard disk on the parallel port;
-  so do the keys 1, 2, 3 alone in the start-up menu. }
+  so do the keys 1, 2, 3 alone in the start-up menu, and a click on a
+  device's row there (Plain: the menu is up). The mouse sends $00, dx, dy;
+  its button is key $06. }
+function Limit(V, Max: LongInt): LongInt;
+begin
+  if V < 0 then V := 0;
+  if V > Max then V := Max;
+  Result := V;
+end;
+
+procedure MovePointer(Dx, Dy: LongInt);
+begin
+  XorPointer(PInt(V_MX)^, PInt(V_MY)^);
+  PInt(V_MX)^ := Limit(PInt(V_MX)^ + Dx, SCREEN_W - ARROW);
+  PInt(V_MY)^ := Limit(PInt(V_MY)^ + Dy, SCREEN_H - ARROW);
+  XorPointer(PInt(V_MX)^, PInt(V_MY)^);
+end;
+
+{ The device kind of the menu row the pointer is on, 0 none. }
+function PointedAt(Sys: Byte): Byte;
+var y: LongInt; r: LongInt;
+begin
+  Result := 0;
+  y := PInt(V_MY)^ - (ROW_MENU * 10 - 5);
+  r := 0;
+  while y >= MENU_STEP * 10 do begin Dec(y, MENU_STEP * 10); Inc(r); end;
+  if y < 0 then Exit;
+  if Sys <> 0 then Inc(r);
+  case r of
+    0: Result := 3;
+    1: Result := 1;
+    2: Result := 2;
+  end;
+end;
+
 procedure TakeKeys(Sys: Byte; Plain: Boolean);
 var b: LongInt; k, code, n: Byte;
 begin
@@ -228,10 +295,28 @@ begin
     b := CopsByte;
     if b < 0 then Exit;
     k := PByte(V_KEYS)^;
-    if (k and 2) <> 0 then
+    if PByte(V_MPACK)^ = 2 then
+    begin
+      PByte(V_MPACK)^ := 1;
+      if Plain then MovePointer(ShortInt(b), 0);
+    end
+    else if PByte(V_MPACK)^ = 1 then
+    begin
+      PByte(V_MPACK)^ := 0;
+      if Plain then MovePointer(0, ShortInt(b));
+    end
+    else if (k and 2) <> 0 then
       PByte(V_KEYS)^ := k and not 2          { the keyboard id: passed over }
     else if b = $80 then
       PByte(V_KEYS)^ := k or 2
+    else if b = 0 then
+      PByte(V_MPACK)^ := 2
+    else if b = $86 then                     { the mouse button down }
+    begin
+      n := 0;
+      if Plain then n := PointedAt(Sys);
+      if n <> 0 then PByte(V_PICK)^ := n;
+    end
     else
     begin
       code := b and $7F;
@@ -302,55 +387,77 @@ begin
 end;
 
 { The start-up menu: the devices there are, and the keys that pick
-  them. Waits for a key or a disk, then tries what was picked. }
+  them. Waits for a key, a click or a disk, then tries what was picked. }
 procedure Menu(Sys: Byte);
-var row: LongInt; seen0, seen1: LongInt; pick: Byte;
+var row, x, y, seen0, seen1: LongInt; pick: Byte;
 begin
+  x := SCREEN_W div 2;
+  y := ROW_STATUS * 10;
   repeat
     ClearRow(ROW_STATUS);
     TextAt(ROW_STATUS, COL, 'Start up from:');
-    for row := ROW_MENU to ROW_MENU + 3 do ClearRow(row);
+    for row := ROW_MENU to ROW_MENU + 2 * MENU_STEP do ClearRow(row);
     row := ROW_MENU;
     if Sys = 0 then
     begin
       TextAt(row, COL + 2, 'Apple-1   the upper floppy drive');
       if FdInserted(0) = 0 then TextAt(row, COL + 36, '(empty)');
-      Inc(row);
+      Inc(row, MENU_STEP);
       TextAt(row, COL + 2, 'Apple-2   the lower floppy drive');
       if FdInserted(1) = 0 then TextAt(row, COL + 36, '(empty)');
-      Inc(row);
+      Inc(row, MENU_STEP);
     end
     else
     begin
       TextAt(row, COL + 2, 'Apple-2   the floppy drive');
       if FdInserted(1) = 0 then TextAt(row, COL + 36, '(empty)');
-      Inc(row);
+      Inc(row, MENU_STEP);
     end;
     TextAt(row, COL + 2, 'Apple-3   the hard disk');
     if HdAttached = 0 then TextAt(row, COL + 36, '(none)');
     seen0 := FdInserted(0);
     seen1 := FdInserted(1);
     PByte(V_PICK)^ := 0;
+    TextAt(ROW_MENU + 4 * MENU_STEP, COL, 'Press the keys, click a line or insert a disk.');
+    PInt(V_MX)^ := x;
+    PInt(V_MY)^ := y;
+    XorPointer(x, y);
+    CopsCommand(MOUSE_ON);
     repeat
       TakeKeys(Sys, True);
       pick := PByte(V_PICK)^;
     until (pick <> 0) or (FdInserted(0) <> seen0) or (FdInserted(1) <> seen1);
     PByte(V_PICK)^ := 0;
+    CopsCommand(MOUSE_OFF);
+    XorPointer(PInt(V_MX)^, PInt(V_MY)^);
+    x := PInt(V_MX)^;
+    y := PInt(V_MY)^;
+    PInt(V_MX)^ := -1;
+    PInt(V_MY)^ := -1;
     if pick <> 0 then TryDevice(pick, Sys)
-    else if FdInserted(0) <> seen0 then TryDevice(3, Sys)
+    else if (Sys = 0) and (FdInserted(0) <> seen0) then TryDevice(3, Sys)
     else TryDevice(1, Sys);
   until False;
 end;
 
 procedure RomMain;
-var sys, choice: Byte; i: LongInt;
+var sys, choice: Byte; i, failed: LongInt;
 begin
   sys := SystemType;
   PByte(PROM_SYSTYPE)^ := sys;
   PByte(PROM_IOROM)^ := IoRomId;
   PByte(V_KEYS)^ := 0;
   PByte(V_PICK)^ := 0;
+  PByte(V_MPACK)^ := 0;
   Banner;
+  { a part that failed: say so and wait in the menu, not start up }
+  failed := SelfTest;
+  if failed <> 0 then ShowTests(failed);
+  if (failed <> 0) or (PLong(V_RAMERR)^ <> 0) then
+  begin
+    Beep;
+    Menu(sys);
+  end;
   { the start-up code of each Dual Parallel Port card (id $E002) }
   for i := 0 to 2 do
     if SlotId(i) = CARD_ID then CardStart(i);
@@ -364,10 +471,10 @@ begin
       1: choice := 1;
     end;
   if choice <> 0 then TryDevice(choice, sys);
-  { then the floppies, the upper drive first, then the hard disk }
-  TryDevice(3, sys);
-  TryDevice(1, sys);
-  TryDevice(2, sys);
+  { then the others: the floppies, the upper drive first, the hard disk }
+  if choice <> 3 then TryDevice(3, sys);
+  if choice <> 1 then TryDevice(1, sys);
+  if choice <> 2 then TryDevice(2, sys);
   Menu(sys);
 end;
 

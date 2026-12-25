@@ -36,11 +36,14 @@ const
 
 type
   TLisaBus = class(TM68kBus)
+  private
+    procedure SetRamBytes(Value: LongWord);
+    function GetRamBytes: LongWord;
   public
     Mem: array of Byte;          { 16 MB, indexed by physical address }
     Mmu: TLisaMMU;
     IO: TLisaIO;
-    RamBytes: LongWord;
+    RamLo, RamHi: LongWord;   { the RAM fitted: physical RamLo .. RamHi - 1 }
     Rom: array of Byte;          { boot ROM image, also the overlay at 0 }
     OverlayDirty: array of Boolean;
     { --watch: report writes to logical addresses WatchLo..WatchHi }
@@ -73,6 +76,8 @@ type
     procedure CheckMaps(Ctx: Integer);
     constructor Create(ARamBytes: LongWord);
     destructor Destroy; override;
+    { How much RAM is fitted: 512K, 1M, 1.5M or 2M. }
+    property RamBytes: LongWord read GetRamBytes write SetRamBytes;
     procedure LoadRom(const Image: array of Byte);
     procedure SyncState(S: TStateIO);
     function ReadN(Addr: LongWord; N: Integer; Sup: Boolean; Fetch: Boolean): LongWord;
@@ -97,11 +102,27 @@ constructor TLisaBus.Create(ARamBytes: LongWord);
 begin
   inherited Create;
   SetLength(Mem, PHYS_SIZE);
-  RamBytes := ARamBytes;
+  SetRamBytes(ARamBytes);
   VersionOverride := -1;
   Mmu := TLisaMMU.Create;
   IO := TLisaIO.Create;
   IO.VideoMem := @Mem[0];
+end;
+
+{ The first 512K of memory boards answers at $80000, not 0; only 2 MB
+  fills the space from 0 [S: LisaTest 1.0's memory test takes a 1 MB Lisa's
+  boards to be at $80000 and $100000 and fails with RAM anywhere else; boot
+  ROMs C and H size such a machine as $80000 up and start every system on
+  it]. }
+procedure TLisaBus.SetRamBytes(Value: LongWord);
+begin
+  if Value < $200000 then RamLo := $80000 else RamLo := 0;
+  RamHi := RamLo + Value;
+end;
+
+function TLisaBus.GetRamBytes: LongWord;
+begin
+  Result := RamHi - RamLo;
 end;
 
 destructor TLisaBus.Destroy;
@@ -233,7 +254,7 @@ begin
     Ctrl(phys, False, 0, v);
     Exit(v and mask);
   end;
-  if (phys >= RamBytes) and (phys < $200000) then Exit(mask);
+  if ((phys >= RamHi) or (phys < RamLo)) and (phys < $200000) then Exit(mask);
   { Serial number bits at $FE8000-$FEBFFF of the special space (lisaio). }
   if IO.FdcEnabled and not Fetch and ((phys and $FFC000) = $FE8000) then
   begin
@@ -255,7 +276,7 @@ begin
       Exit(v);
     end;
   end;
-  if IO.ParityOn and (Length(IO.BadParity) > 0) and (phys < RamBytes) then
+  if IO.ParityOn and (Length(IO.BadParity) > 0) and (phys < RamHi) then
     for i := 0 to (N - 1) div 2 do IO.RamRead(phys + LongWord(2 * i));
   v := 0;
   for i := 0 to N - 1 do v := (v shl 8) or Mem[(phys + LongWord(i)) and $FFFFFF];
@@ -297,7 +318,7 @@ begin
   end
   else if (N = 2) and IoWriteWord(IO, phys, Value) then Exit
   else if (N <> 2) and IO.Write(phys, Value) then Exit;
-  if (phys >= RamBytes) and (phys < $200000) then
+  if ((phys >= RamHi) or (phys < RamLo)) and (phys < $200000) then
   begin
     if RelocCheck and (Mmu.Context <> 0) then Inc(RelocEmpty);
     Exit;
@@ -306,7 +327,7 @@ begin
   if (phys >= ROM_BASE) and ((phys and $3FFF) + LongWord(N) - 1 <= $3FFF) then Exit;
   if phys + LongWord(N) - 1 < LongWord(Length(Rom)) then
     for i := 0 to N - 1 do OverlayDirty[phys + LongWord(i)] := True;
-  if (IO.WwpOn or (Length(IO.BadParity) > 0)) and (phys < RamBytes) then
+  if (IO.WwpOn or (Length(IO.BadParity) > 0)) and (phys < RamHi) then
     for i := 0 to (N - 1) div 2 do IO.RamWritten(phys + LongWord(2 * i));
   if IO.WwpOn or IO.Diag1On then IO.WriteCycle(phys);
   for i := N - 1 downto 0 do
@@ -348,10 +369,19 @@ procedure TLisaBus.Write32(Addr: LongWord; Value: LongWord; Sup: Boolean);
 begin WriteN(Addr, 4, Value, Sup); end;
 
 procedure TLisaBus.SyncState(S: TStateIO);
-var n: Integer;
+var n: Integer; size: LongWord;
 begin
   S.Section('bus');
-  S.L(RamBytes);
+  { The size, plus 1 when the RAM starts at $80000. A state from before it
+    did has bit 0 clear, and keeps its RAM at 0. }
+  size := RamHi - RamLo;
+  if RamLo <> 0 then size := size or 1;
+  S.L(size);
+  if not S.Saving then
+  begin
+    if (size and 1) <> 0 then RamLo := $80000 else RamLo := 0;
+    RamHi := RamLo + (size and not LongWord(1));
+  end;
   n := S.Len(Length(Mem));
   if n <> Length(Mem) then raise EStateError.Create('bus: memory size differs');
   S.Block(Mem[0], n);
@@ -435,7 +465,7 @@ begin
     oldBase := ((LongWord(oldOrg) shl 9) + st0 + n0 - n) and $1FFFFF;
     newBase := ((LongWord(newOrg) shl 9) + st1 + n1 - n) and $1FFFFF;
   end;
-  if (oldBase + n > RamBytes) or (newBase + n > RamBytes) then Exit;
+  if (oldBase < RamLo) or (newBase < RamLo) or (oldBase + n > RamHi) or (newBase + n > RamHi) then Exit;
   Inc(Relocations);
   Inc(RelocBytes, n);
   bad := 0;
@@ -483,10 +513,10 @@ begin
       oa := Mmu.Regs[ctx, a].Sorg and $FFF;
       lo1 := ((LongWord(oa) shl 9) + sa) and $1FFFFF;   { the MMU adds modulo 2 MB }
       hi1 := lo1 + na;
-      if hi1 > RamBytes then
+      if (lo1 < RamLo) or (hi1 > RamHi) then
       begin
         if Fresh(Format('b%d.%d.%x.%x', [ctx, a, oa, Mmu.Regs[ctx, a].Slim])) then Inc(RelocBeyond);
-        Note(Format('context %d segment %d: origin $%.3x maps to $%.6x, past the end of RAM',
+        Note(Format('context %d segment %d: origin $%.3x maps to $%.6x, outside RAM',
           [ctx, a, oa, hi1]));
         Continue;
       end;

@@ -6,7 +6,8 @@
   Only the functions below are bound; the records follow SDL2's C layout
   (SDL_events.h, SDL_keyboard.h, SDL_audio.h, SDL 2.0.4 and later).
 
-  Search order: $LISA_SDL2 if set, then the usual names for the host
+  Search order: $LISA_SDL2 if set, then the SDL2.framework inside the Mac
+  app (Lisa.app/Contents/Frameworks), then the usual names for the host
   (macOS: Homebrew's /opt/homebrew/lib and /usr/local/lib, the framework,
   then the plain name; Linux: libSDL2-2.0.so.0; Windows: SDL2.dll).
 
@@ -29,6 +30,9 @@ const
   SDL_WINDOW_SHOWN = $00000004;
   SDL_WINDOW_RESIZABLE = $00000020;
   SDL_WINDOW_ALLOW_HIGHDPI = $00002000;
+  SDL_WINDOW_FULLSCREEN_DESKTOP = $00001001;
+  SDL_MESSAGEBOX_ERROR = $10;
+  SDL_MESSAGEBOX_INFORMATION = $40;
 
   SDL_RENDERER_ACCELERATED = $00000002;
   SDL_RENDERER_PRESENTVSYNC = $00000004;
@@ -168,6 +172,10 @@ var
   SDL_PauseAudioDevice: procedure(dev: TSDL_AudioDeviceID; pause_on: LongInt); cdecl;
   SDL_QueueAudio: function(dev: TSDL_AudioDeviceID; data: Pointer; len: LongWord): LongInt; cdecl;
   SDL_GetQueuedAudioSize: function(dev: TSDL_AudioDeviceID): LongWord; cdecl;
+  { The Mac app's menus and first-run message (optional too). }
+  SDL_GetClipboardText: function: PChar; cdecl;
+  SDL_GetWindowFlags: function(window: PSDL_Window): LongWord; cdecl;
+  SDL_ShowSimpleMessageBox: function(flags: LongWord; title, message: PChar; window: PSDL_Window): LongInt; cdecl;
 
 { Opens SDL2 and binds the functions above. False, with Error set to the
   reason, when the library or a required function is missing. Safe to call
@@ -176,6 +184,9 @@ function LoadSDL2(out Error: string): Boolean;
 function SDL2Loaded: Boolean;
 { SDL_GetError as a Pascal string. }
 function SDLError: string;
+{ A message in a box of its own (before or without the window); False if
+  SDL2 cannot show one. }
+function ShowMessageBox(const Title, Text: string; IsError: Boolean): Boolean;
 
 implementation
 
@@ -207,12 +218,31 @@ var i: Integer; s: string;
 begin
   s := GetEnvironmentVariable('LISA_SDL2');
   if s <> '' then Exit(LoadLibrary(s));
+  {$if defined(darwin)}
+  { the app's own copy: …/Lisa.app/Contents/MacOS/lisarun -> ../Frameworks }
+  s := ExtractFileDir(ExtractFileDir(ExpandFileName(ParamStr(0)))) +
+    '/Frameworks/SDL2.framework/SDL2';
+  if FileExists(s) then
+  begin
+    Result := LoadLibrary(s);
+    if Result <> NilHandle then Exit;
+  end;
+  {$endif}
   for i := 0 to High(NAMES) do
   begin
     Result := LoadLibrary(NAMES[i]);
     if Result <> NilHandle then Exit;
   end;
   Result := NilHandle;
+end;
+
+function ShowMessageBox(const Title, Text: string; IsError: Boolean): Boolean;
+var err: string; flags: LongWord;
+begin
+  Result := False;
+  if not LoadSDL2(err) or not Assigned(SDL_ShowSimpleMessageBox) then Exit;
+  if IsError then flags := SDL_MESSAGEBOX_ERROR else flags := SDL_MESSAGEBOX_INFORMATION;
+  Result := SDL_ShowSimpleMessageBox(flags, PChar(Title), PChar(Text), nil) = 0;
 end;
 
 function LoadSDL2(out Error: string): Boolean;
@@ -265,6 +295,9 @@ begin
   Bind(SDL_PauseAudioDevice, 'SDL_PauseAudioDevice', False);
   Bind(SDL_QueueAudio, 'SDL_QueueAudio', False);
   Bind(SDL_GetQueuedAudioSize, 'SDL_GetQueuedAudioSize', False);
+  Bind(SDL_GetClipboardText, 'SDL_GetClipboardText', False);
+  Bind(SDL_GetWindowFlags, 'SDL_GetWindowFlags', False);
+  Bind(SDL_ShowSimpleMessageBox, 'SDL_ShowSimpleMessageBox', False);
   if missing <> '' then
   begin
     Error := 'SDL2 library is missing:' + missing;

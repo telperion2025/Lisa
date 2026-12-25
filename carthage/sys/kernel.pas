@@ -22,8 +22,9 @@ const
 procedure meminit;
 var kend, screen, memtop: LongWord;
 begin
-  physmem := peekl(PROM_MEMSIZE);
-  memtop := peekl(PROM_BYTE0) + physmem;
+  rambase := peekl(PROM_BYTE0);
+  physmem := peekl(PROM_MEMSIZE) - rambase;
+  memtop := physmem;          { as the kernel addresses it: from 0 }
   screen := screenbase;
   kend := (LongWord(@kernel_end) + 511) and not LongWord(511);
   kernsize := kend - $30000;

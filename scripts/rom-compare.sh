@@ -7,6 +7,9 @@
 #
 #   scripts/rom-compare.sh [REV] [NAME ...]     (NAME: a file in tests/rom-golden, no .snap)
 #
+# UPDATE=1 with REV H writes each golden file again from this run, for a
+# change to the machine itself (2026-12-20: RAM at $80000). Check the diff.
+#
 # Each run's trace and snapshot go to build/romcompare/REV-NAME.log*, its
 # report to build/romcompare/REV-NAME.txt. STEPS caps each run (default
 # 120000000); the hand-off comes long before. Needs the disk images
@@ -46,6 +49,11 @@ for name in "${NAMES[@]}"; do
   if [ ! -f "$snap" ]; then
     echo "FAIL $name: no hand-off (see $OUT/$rev-$name.out)"
     fails=$((fails + 1)); continue
+  fi
+  if [ "${UPDATE:-}" = 1 ]; then
+    [ "$REV" = H ] || { echo "UPDATE=1 is for the original ROMs (REV H)" >&2; exit 2; }
+    { head -1 "$golden"; cat "$snap"; } > "$golden.new" && mv "$golden.new" "$golden"
+    echo "updated $name"; continue
   fi
   if python3 scripts/rom-compare.py "$golden" "$snap" > "$OUT/$rev-$name.txt"; then
     echo "pass $name"

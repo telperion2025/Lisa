@@ -242,9 +242,9 @@ wrote it [O]. Names from the OS equates where there is one [C].
 
 | Address | Name | Value seen | Read by | Replacement |
 |---|---|---|---|---|
-| $110-$113 | `prom_screen` | $000F8000 with 1 MB, $00078000 with 512K | Lisa OS, Carthage, Xenix | must: the screen's address |
-| $294-$297 | `prom_memsize` | $00100000 / $00080000 | Lisa OS, MacWorks, Carthage | must: last physical byte + 1 |
-| $2A4-$2A7 | `prom_byte0` | 0 | Lisa OS, MacWorks, Carthage | must |
+| $110-$113 | `prom_screen` | $000F8000 with 1 MB, $00078000 with 512K (logical: logical 0 is the first byte of RAM) | Lisa OS, Carthage, Xenix | must: the screen's address |
+| $294-$297 | `prom_memsize` | $00180000 with 1 MB, $00100000 with 512K (RAM starts at $80000; $00200000 with 1.5 and 2 MB) | Lisa OS, MacWorks, Carthage | must: last physical byte + 1 |
+| $2A4-$2A7 | `prom_byte0` | $00080000; 0 with 2 MB | Lisa OS, MacWorks, Carthage | must |
 | $2A8-$2AB | `prom_realsize` | $00100000 / $00080000 | Lisa OS loaders, MacWorks XL and Plus | must |
 | $2AF | | $03 on the 2/10 and Mac XL, $01 on the 2/5 | MacWorks XL and MacWorks Plus boot code | must: check-models.sh reads it as the system type (0 Lisa 1, 1 Lisa 2/5, 3 Lisa 2/10 and Mac XL) |
 | $1B3 | `prom_bootdev` | 0, 1 or 2 | Lisa OS, MacWorks, Xenix | must: the start-up device code, below |
@@ -260,6 +260,14 @@ wrote it [O]. Names from the OS equates where there is one [C].
 | $428-$42F | | $00FE221A, $00000001 | card code (its return address on the stack) | ours (section 8) |
 | $40E-$4DF, $542-$555 | | mostly $FF | the Office System's Environments window | not changed in T6 (section 9) |
 | $006, $008-$00F, $06C, $074-$077, $07C-$07F, $098-$09B | exception vectors (section 7.3) | ROM addresses | MacWorks, Xenix, the Office System, the boot blocks | must point at working ROM handlers |
+
+**RAM starts at $80000** [O, 2026-12-20]. Until then lisarun put all RAM
+at physical 0, which no Lisa under 2 MB does. With it at $80000, ROMs C, H
+and 3A map logical 0 onto $80000, put the screen in the last 32 KB (video
+latch $2F with 1 MB) and report the values above. The golden files were
+made again that day; nothing else in them changed but the MMU origins and
+the controller's clock bytes. Apple's burn-in disk and LisaTest 1.0, 2.2 and
+3.0 read no ROM variable beyond this table, and of the jump table only $BC.
 
 **Memory the ROM did not use reads as ones** [O, 2026-12-16]. At ROM H's
 hand-off, RAM above the low-memory area is all $FF (checked at $800,
