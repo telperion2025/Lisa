@@ -82,6 +82,7 @@ Any model can also have a second ProFile on Apple's Dual Parallel Port card in a
 | Document | Contents |
 |---|---|
 | [docs/design-spec.md](docs/design-spec.md) | emulator design spec, milestones M0-M10 |
+| [docs/gioconda.md](docs/gioconda.md) | lisarun on Gioconda, the Pascal Unix with a Lisa-like desktop: building, running, what is different |
 | [docs/settings.md](docs/settings.md) | the window's menu (disks, settings), the settings file and its keys |
 | [docs/roadmap-1024.md](docs/roadmap-1024.md) | the M0-M10 milestones divided into exactly 1024 checkable steps, with progress |
 | [docs/carthage.md](docs/carthage.md) | M9 draft design for Carthage, our own Unix for the Lisa written entirely in Pascal: swapping kernel for the 68000 and segment MMU, runtime library, shell and commands |

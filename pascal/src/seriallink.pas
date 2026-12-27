@@ -144,16 +144,41 @@ procedure SplitHostPort(const S: string; Default: Word; out Host: string; out Po
 
 implementation
 
-uses BaseUnix, Unix, Sockets, ssockets, ctypes, TermIO;
+uses {$ifdef gioconda}cunix, {$endif}BaseUnix, Unix, Sockets, ssockets, ctypes, TermIO;
 
+{$ifdef gioconda}
+{ Gioconda has no C library: a pseudo-terminal's master side is /dev/ptmx,
+  and an ioctl says the number of its slave side, /dev/ttyp<n>. }
+var SlaveName: string;
+
+function posix_openpt(flags: cint): cint;
+begin
+  Result := FpOpen('/dev/ptmx', flags and not O_NOCTTY);
+end;
+
+function grantpt(fd: cint): cint; begin Result := 0; end;
+function unlockpt(fd: cint): cint; begin Result := 0; end;
+
+function ptsname(fd: cint): PChar;
+var num: LongInt;
+begin
+  if FpIOCtl(fd, PTIO_NUM, @num) < 0 then Exit(nil);
+  SlaveName := '/dev/ttyp' + IntToStr(num);
+  Result := PChar(SlaveName);
+end;
+{$else}
 {$linklib c}
 function posix_openpt(flags: cint): cint; cdecl; external 'c';
 function grantpt(fd: cint): cint; cdecl; external 'c';
 function unlockpt(fd: cint): cint; cdecl; external 'c';
 function ptsname(fd: cint): PChar; cdecl; external 'c';
+{$endif}
 
 const
-{$ifdef darwin}
+{$if defined(gioconda)}
+  TIOCSWINSZ_ = cunix.TIOCSWINSZ;
+  TIOCSCTTY_ = cunix.TIOCSCTTY;
+{$elseif defined(darwin)}
   TIOCSWINSZ_ = $80087467;
   TIOCSCTTY_ = $20007461;
 {$else}

@@ -11,6 +11,10 @@
   (macOS: Homebrew's /opt/homebrew/lib and /usr/local/lib, the framework,
   then the plain name; Linux: libSDL2-2.0.so.0; Windows: SDL2.dll).
 
+  On Gioconda, the Pascal Unix, there is no SDL2 and no shared libraries:
+  sdl2gioconda.inc has the same functions, made with Gioconda's own windows
+  and sound.
+
   Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
 unit sdl2lib;
 
@@ -18,7 +22,7 @@ unit sdl2lib;
 
 interface
 
-uses SysUtils, dynlibs;
+uses SysUtils{$ifndef gioconda}, dynlibs{$endif};
 
 const
   SDL_INIT_TIMER = $00000001;
@@ -190,6 +194,10 @@ function ShowMessageBox(const Title, Text: string; IsError: Boolean): Boolean;
 
 implementation
 
+{$ifdef gioconda}
+{$I sdl2gioconda.inc}
+{$else}
+
 var
   Lib: TLibHandle = NilHandle;
 
@@ -307,5 +315,7 @@ begin
   end;
   Result := True;
 end;
+
+{$endif gioconda}
 
 end.
