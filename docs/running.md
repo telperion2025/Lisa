@@ -51,6 +51,7 @@ put the TOSEC Apple Lisa set's zip, `Apple_Lisa_TOSEC_2012_04_23.zip`, in
 fetch them where the network allows). Then:
 
 ```
+python3 -I scripts/unpack-tosec.py                        # the TOSEC zip's diskettes, to build/disks/tosec
 build/lisarun --hd build/office-hd.img --install office   # the Office System 3.0, about a minute
 build/lisarun --window --hd build/office-hd.img           # start it up
 ```

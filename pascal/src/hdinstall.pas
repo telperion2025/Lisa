@@ -23,9 +23,15 @@
 
   The diskette images are looked for in a folder (and the folders in it):
   the TOSEC names ("LisaOffice (1984)(Apple)(Disk 3 of 5).image", "Lisa
-  WorkShop (1984)(Apple)(Disk 3 of 9).image"), the bitsavers names
+  WorkShop (1984)(Apple)(Disk 3 of 9).image"), the same as
+  scripts/unpack-tosec.py shortens them ("LisaOffice-Disk3of5.image",
+  "LisaWorkShop-Disk3of9.image"), the bitsavers names
   ("688-0038_Pascal_Workshop_3.0_3.dc42") or office-3.image and
   workshop-3.image, as the install scripts unpack them into build/disks.
+
+  The TOSEC set has two Office Systems: "LisaOffice" is release 3.0 and
+  "Lisa Office System" is release 3.1. Their diskettes are never mixed: the
+  3.1 is used only when the 3.0 is not all there and the 3.1 is.
 
   Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
 unit hdinstall;
@@ -118,22 +124,26 @@ begin
   end;
 end;
 
-{ Which diskette of Sys the file name is, 0 if none. }
-function DiskNumber(const Sys, FileName: string): Integer;
-var n, ext: string; d, k: Integer;
+{ Which diskette of Sys the file name is, 0 if none. Office31 asks for the
+  TOSEC set's Office System 3.1 instead of the 3.0. }
+function DiskNumber(const Sys, FileName: string; Office31: Boolean): Integer;
+var n, ext, t: string; d, k: Integer;
 begin
   Result := 0;
   n := LowerCase(FileName);
   ext := ExtractFileExt(n);
   { .img is lisarun's hard disk images, not diskettes }
   if (ext <> '.image') and (ext <> '.dc42') and (ext <> '.dsk') then Exit;
+  { the TOSEC names with or without their spaces }
+  t := StringReplace(n, ' ', '', [rfReplaceAll]);
   if Sys = 'office' then
   begin
+    if (Pos('lisaofficesystem', t) > 0) <> Office31 then Exit;
     if (Pos('office', n) = 0) or (Pos('workshop', n) > 0) then Exit;
     { not the Lisa 1's Office System 1.0 or the 2.0 }
     if (Pos('1.0', n) > 0) or (Pos('2.0', n) > 0) or (Pos('twiggy', n) > 0) then Exit;
     for d := 1 to 5 do
-      if (Pos(Format('disk %d of 5', [d]), n) > 0) or
+      if (Pos(Format('disk%dof5', [d]), t) > 0) or
          (n = Format('office-%d', [d]) + ext) or (n = Format('office_%d', [d]) + ext) then
         Exit(d);
   end
@@ -143,7 +153,7 @@ begin
     if (Pos('supplement', n) > 0) or (Pos('upd', n) > 0) then Exit;
     for d := 1 to 9 do
     begin
-      if (Pos(Format('disk %d of 9', [d]), n) > 0) or
+      if (Pos(Format('disk%dof9', [d]), t) > 0) or
          (n = Format('workshop-%d', [d]) + ext) or (n = Format('workshop_%d', [d]) + ext) then
         Exit(d);
       { bitsavers: 688-0036_Pascal_Workshop_3.0_1.dc42 }
@@ -153,7 +163,7 @@ begin
   end;
 end;
 
-procedure Search(const Sys, Dir: string; Depth: Integer; var Disks: TDiskList);
+procedure Search(const Sys, Dir: string; Depth: Integer; Office31: Boolean; var Disks: TDiskList);
 var sr: TSearchRec; d: Integer; path: string;
 begin
   if FindFirst(IncludeTrailingPathDelimiter(Dir) + '*', faAnyFile or faDirectory, sr) = 0 then
@@ -163,11 +173,11 @@ begin
       path := IncludeTrailingPathDelimiter(Dir) + sr.Name;
       if (sr.Attr and faDirectory) <> 0 then
       begin
-        if Depth > 0 then Search(Sys, path, Depth - 1, Disks);
+        if Depth > 0 then Search(Sys, path, Depth - 1, Office31, Disks);
       end
       else
       begin
-        d := DiskNumber(Sys, sr.Name);
+        d := DiskNumber(Sys, sr.Name, Office31);
         if (d >= 1) and (d <= Length(Disks)) and (Disks[d - 1] = '') then Disks[d - 1] := path;
       end;
     until FindNext(sr) <> 0;
@@ -176,13 +186,31 @@ begin
   end;
 end;
 
-function FindInstallDisks(const Sys, Dir: string; out Disks: TDiskList; out Missing: string): Boolean;
+function AllThere(const Disks: TDiskList): Boolean;
 var i: Integer;
+begin
+  for i := 0 to High(Disks) do
+    if Disks[i] = '' then Exit(False);
+  Result := True;
+end;
+
+function FindInstallDisks(const Sys, Dir: string; out Disks: TDiskList; out Missing: string): Boolean;
+var i: Integer; office31: TDiskList;
 begin
   Disks := nil;
   SetLength(Disks, DiskCountFor(Sys));
   Missing := '';
-  if (Dir <> '') and DirectoryExists(Dir) then Search(Sys, Dir, 2, Disks);
+  if (Dir <> '') and DirectoryExists(Dir) then
+  begin
+    Search(Sys, Dir, 2, False, Disks);
+    if (Sys = 'office') and not AllThere(Disks) then
+    begin
+      office31 := nil;
+      SetLength(office31, Length(Disks));
+      Search(Sys, Dir, 2, True, office31);
+      if AllThere(office31) then Disks := office31;
+    end;
+  end;
   for i := 0 to High(Disks) do
     if Disks[i] = '' then
     begin
