@@ -6,15 +6,19 @@
   dots have changed since the last time and shows only those: a Lisa that
   waits for a key costs next to nothing.
 
-  Gioconda tells a program that a key was pressed (again and again while it
-  is held), not that it was let go. Each press is passed on as the key going
-  down and up, between the modifiers that were held. The Lisa takes them one
-  at a time from its keyboard's queue, so none is lost; but no key can be
-  held down, and Shift alone is never seen.
+  A Gioconda later than 0.32 tells a program of each key that goes down and
+  up, and can hide the pointer; it has WP_NONE, which came with both. 0.32
+  only tells it that a key was pressed (again and again while it is held).
+  There each press is passed on as the key going down and up, between the
+  modifiers that were held: the Lisa takes them one at a time from its
+  keyboard's queue, so none is lost, but no key can be held down, and Shift
+  alone is never seen.
 
   Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
 
 uses cunix, gfx, appwin;
+
+{$if declared(WP_NONE)}{$define GIOCONDA_KEYS}{$endif}
 
 type
   TGioTexture = class
@@ -48,6 +52,9 @@ var
   QueueHead: Integer = 0;
   PtrX: LongInt = 0;
   PtrY: LongInt = 0;
+  {$ifdef GIOCONDA_KEYS}
+  Cursor: LongInt = SDL_ENABLE;
+  {$endif}
   Dsp: LongInt = -1;
   Unheard: array of Byte;             { what /dev/dsp had no room for }
 
@@ -115,6 +122,9 @@ begin
   { it ends the program with a message when there is no desktop }
   Win := TAppWindow.create(StrPas(title), w, h);
   Win.smallest(240, 180);
+  {$ifdef GIOCONDA_KEYS}
+  Win.allkeys;
+  {$endif}
   Menus;
   NShown := -1;
   Result := Win;
@@ -143,7 +153,17 @@ end;
 
 function gShowCursor(toggle: LongInt): LongInt; cdecl;
 begin
-  Result := SDL_ENABLE;               { Gioconda's pointer cannot be hidden }
+  {$ifdef GIOCONDA_KEYS}
+  { the emulator says it with every frame }
+  if (Win <> nil) and (toggle <> Cursor) then
+  begin
+    Cursor := toggle;
+    if toggle = SDL_DISABLE then Win.pointer(WP_NONE) else Win.pointer(WP_ARROW);
+  end;
+  Result := Cursor;
+  {$else}
+  Result := SDL_ENABLE;               { Gioconda 0.32 cannot hide its pointer }
+  {$endif}
 end;
 
 { ---- drawing ---- }
@@ -327,12 +347,13 @@ begin
   Queue[High(Queue)] := E;
 end;
 
-procedure PostKey(Scancode, Mods: LongInt; Down: Boolean);
+procedure PostKey(Scancode, Mods: LongInt; Down: Boolean; Again: Boolean = False);
 var e: TSDL_Event;
 begin
   FillChar(e, SizeOf(e), 0);
   if Down then e.type_ := SDL_KEYDOWN else e.type_ := SDL_KEYUP;
   e.key.state := Ord(Down);
+  e.key.repeat_ := Ord(Again);
   e.key.keysym.scancode := Scancode;
   e.key.keysym.modifiers := Mods;
   Post(e);
@@ -356,6 +377,18 @@ begin
   for i := 3 downto 0 do
     if Mods and WHICH[i] <> 0 then PostKey(KEYS[i], sdl, False);
 end;
+
+{$ifdef GIOCONDA_KEYS}
+procedure KeyMoved(Code, Mods: LongInt; Down, Again: Boolean);
+{ a key goes down or up, by itself; Caps Lock too, as SDL2 has it }
+var sdl: LongInt;
+begin
+  if Mods and MOD_SHIFT <> 0 then sdl := KMOD_SHIFT else sdl := 0;
+  { the left Alt is where the Apple key was }
+  if Code = 226 then Code := 227;
+  PostKey(Code, sdl, Down, Again);
+end;
+{$endif}
 
 procedure PostMotion(X, Y: LongInt);
 var e: TSDL_Event;
@@ -415,7 +448,12 @@ begin
         e.wheel.y := G.a;
         Post(e);
       end;
+    {$ifdef GIOCONDA_KEYS}
+    WE_KEYDOWN: KeyMoved(G.code, G.mods, True, G.a = 1);
+    WE_KEYUP: KeyMoved(G.code, G.mods, False, False);
+    {$else}
     WE_KEY: PressKey(G.code, G.mods);
+    {$endif}
     WE_MENU:
       if G.a = GM_CLOSE then PostQuit
       else PressKey(G.a, 0);

@@ -29,7 +29,9 @@ does with Alt. The Machine menu, or F10, has the disks and settings.
 
 ## What is different
 
-- Gioconda tells programs that a key was pressed, not that it was let go. So
-  no key can be held down on the Lisa, and Shift with a click does nothing.
-- Its pointer cannot be hidden: it lies over the Lisa's own.
+- Gioconda 0.32 tells programs that a key was pressed, not that it was let
+  go. So no key can be held down on the Lisa, and Shift with a click does
+  nothing. Its pointer cannot be hidden either: it lies over the Lisa's own.
+  Compiled on a later Gioconda (one whose `man appwin` has `WP_NONE`),
+  lisarun has neither fault, but that copy of it takes no keys on 0.32.
 - No full screen, and no dropping of disk images on the window.
