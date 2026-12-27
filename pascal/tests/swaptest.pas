@@ -375,6 +375,15 @@ begin
   f.Free;
 end;
 
+{ Are the diskettes named Pattern, with 1, 2, ... in turn? }
+function AllNamed(const Disks: TDiskList; const Pattern: string): Boolean;
+var i: Integer;
+begin
+  Result := Length(Disks) > 0;
+  for i := 0 to High(Disks) do
+    if ExtractFileName(Disks[i]) <> Format(Pattern, [i + 1]) then Exit(False);
+end;
+
 procedure InstallTests;
 var first, rest, err, miss, d, d2: string; disks: TDiskList; L: TStringList; i, n: Integer;
     sc: TInputScript; dontErase, erase, share: Boolean;
@@ -405,6 +414,31 @@ begin
   Check(not FindInstallDisks('workshop', d, disks, miss) and (Pos('disk 4 not found', miss) > 0),
     'a missing disk is named: ' + miss);
   Check(not FindInstallDisks('office', d + 'nowhere', disks, miss), 'no folder: nothing found');
+
+  Section := 'M8 installs: diskettes from unpack-tosec.py';
+  d2 := Tmp + 'unpacked' + PathDelim;
+  for i := 1 to 5 do Touch(d2 + Format('LisaOffice-Disk%dof5.image', [i]));
+  for i := 1 to 5 do Touch(d2 + Format('LisaOfficeSystem-Disk%dof5.image', [i]));
+  for i := 1 to 9 do Touch(d2 + Format('LisaWorkShop-Disk%dof9.image', [i]));
+  Check(FindInstallDisks('office', d2, disks, miss) and AllNamed(disks, 'LisaOffice-Disk%dof5.image'),
+    'the Office System 3.0''s five, in order');
+  Check(FindInstallDisks('workshop', d2, disks, miss) and AllNamed(disks, 'LisaWorkShop-Disk%dof9.image'),
+    'Workshop disks 1-6, in order');
+  DeleteFile(d2 + 'LisaOffice-Disk2of5.image');
+  Check(FindInstallDisks('office', d2, disks, miss) and AllNamed(disks, 'LisaOfficeSystem-Disk%dof5.image'),
+    'the 3.0 without disk 2: all five of the 3.1');
+  DeleteFile(d2 + 'LisaOfficeSystem-Disk4of5.image');
+  Check(not FindInstallDisks('office', d2, disks, miss) and (Pos('disk 2 not found', miss) > 0),
+    'neither release complete: not mixed, ' + miss);
+
+  Section := 'M8 installs: the two TOSEC Office Systems';
+  d2 := Tmp + 'both' + PathDelim;
+  for i := 1 to 5 do Touch(d2 + Format('Lisa Office System (1984)(Apple)(Disk %d of 5).image', [i]));
+  Check(FindInstallDisks('office', d2, disks, miss)
+    and AllNamed(disks, 'Lisa Office System (1984)(Apple)(Disk %d of 5).image'), 'the 3.1 alone');
+  for i := 1 to 5 do Touch(d2 + Format('LisaOffice (1984)(Apple)(Disk %d of 5).image', [i]));
+  Check(FindInstallDisks('office', d2, disks, miss)
+    and AllNamed(disks, 'LisaOffice (1984)(Apple)(Disk %d of 5).image'), 'both: all five are the 3.0''s');
 
   Section := 'M8 installs: hard disk';
   Check(HardDiskBlank(d + 'none.img'), 'a missing image is blank');

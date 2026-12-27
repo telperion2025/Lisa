@@ -13,7 +13,8 @@ On a Mac (`brew install fpc sdl2`) or Linux (`sudo apt install fpc libsdl2-2.0-0
 ```
 make build/lisarun
 build/lisarun --window --model 2/5                        # the boot ROM's start-up screen
-build/lisarun --hd build/office-hd.img --install office   # install the Office System 3.0 (TOSEC zip in images/disks)
+python3 -I scripts/unpack-tosec.py                        # unpack the diskettes (TOSEC zip in images/disks) to build/disks/tosec
+build/lisarun --hd build/office-hd.img --install office   # install the Office System 3.0
 build/lisarun --window --hd build/office-hd.img           # and start it up
 ```
 

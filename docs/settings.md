@@ -84,8 +84,9 @@ running Apple's installers, as a person would at the Lisa:
 
 The diskettes are looked for in the disk folder (`disk-folder`), and
 the folders in it, else in `build/disks`: the Office System 3.0's five
-and the Workshop 3.0's disks 1-6, by their TOSEC or bitsavers names or as
-`office-N.image` and `workshop-N.image`. If any is missing the menu says
+and the Workshop 3.0's disks 1-6, by their TOSEC or bitsavers names, the names
+`scripts/unpack-tosec.py` gives them, or as `office-N.image` and
+`workshop-N.image`. If any is missing the menu says
 which. lisarun then starts again, the installers run in the window at
 turbo speed (about a minute each), and the Lisa starts up from the new
 disk. `lisarun --install office+workshop --hd FILE [--install-disks DIR]`
