@@ -13,8 +13,11 @@ interface
 uses kern, sysent;
 
 type
+  { The arguments as they were on the user's stack. }
   TSysArgs = array[0..5] of LongWord;
 
+{ Every call has the same form: the arguments, the value to return, and as its
+  result 0 or an errno. }
 function sc_read(var a: TSysArgs; var rv: LongInt): LongInt;
 function sc_write(var a: TSysArgs; var rv: LongInt): LongInt;
 function sc_open(var a: TSysArgs; var rv: LongInt): LongInt;
@@ -52,12 +55,14 @@ implementation
 
 uses machdep, cons, ffs, file_, dev, bio;
 
+{ Takes a path from the user; an empty one is no file. }
 function getpath(ua: LongWord; var s: ShortString): LongInt;
 begin
   Result := copyinstr(ua, s);
   if (Result = 0) and (Length(s) = 0) then Result := ENOENT;
 end;
 
+{ Is it the caller's file, or is the caller root? }
 function owner(ip: PInode): Boolean;
 begin
   Result := (curproc^.euid = 0) or (LongWord(curproc^.euid) = ip^.din.di_uid);
@@ -81,6 +86,7 @@ begin
   fp := getf(a[0]);
   if fp = nil then Exit(EBADF);
   Result := fileread(fp, a[1], a[2], rv);
+  { A signal after part was read does not lose that part. }
   if (Result = EINTR) and (rv > 0) then Result := 0;
 end;
 
@@ -93,6 +99,7 @@ begin
   if (Result = EINTR) and (rv > 0) then Result := 0;
 end;
 
+{ open(path, flags, mode). }
 function sc_open(var a: TSysArgs; var rv: LongInt): LongInt;
 var
   path: ShortString;
@@ -109,10 +116,12 @@ begin
   flags := a[1];
   mode := a[2];
   created := False;
+  { With O_CREAT the directory is wanted too, in case the file has to be made. }
   if (flags and O_CREAT) <> 0 then
   begin
     Result := namei(path, NCREATE, (flags and O_EXCL) = 0, nd);
     if Result <> 0 then Exit;
+    { It is not there: make it. }
     if nd.ip = nil then
     begin
       Result := iaccess(nd.dp, W_OK);
@@ -131,6 +140,7 @@ begin
       iupdat(ip);
       Result := direnter(nd.dp, nd.name, ip^.ino, DT_REG);
       if Result <> 0 then
+      { With no links, iput deletes the inode again. }
       begin
         ip^.din.di_nlink := 0;
         iput(ip);
@@ -139,10 +149,12 @@ begin
       end;
       iput(nd.dp);
       created := True;
+      { It is empty already. }
       flags := flags and not O_TRUNC;
     end
     else
     begin
+      { It is there. }
       ip := nd.ip;
       iput(nd.dp);
       if (flags and O_EXCL) <> 0 then
@@ -195,6 +207,7 @@ begin
       Exit;
     end;
   end;
+  { The descriptor comes last, once nothing else can fail. }
   Result := falloc(fd, fp);
   if Result <> 0 then
   begin
@@ -204,6 +217,7 @@ begin
   fp^.ftype := DTYPE_INODE;
   fp^.ip := ip;
   fp^.offset := 0;
+  { O_RDONLY is 0, so the flags are turned into two bits here. }
   case flags and O_ACCMODE of
     O_RDONLY: fp^.flag := FREAD;
     O_WRONLY: fp^.flag := FWRITE;
@@ -214,6 +228,7 @@ begin
   rv := fd;
 end;
 
+{ The slot is free first, then the file is closed. }
 function sc_close(var a: TSysArgs; var rv: LongInt): LongInt;
 var fp: PFile;
 begin
@@ -224,6 +239,7 @@ begin
   Result := 0;
 end;
 
+{ lseek(fd, offset, whence). }
 function sc_lseek(var a: TSysArgs; var rv: LongInt): LongInt;
 var fp: PFile; off: LongInt;
 begin
@@ -244,6 +260,7 @@ begin
   Result := 0;
 end;
 
+{ stat and lstat differ only in whether a link at the end is followed. }
 function dostat(ua: LongWord; follow: Boolean; sta: LongWord): LongInt;
 var path: ShortString; nd: TNamei; st: TStat;
 begin
@@ -266,6 +283,7 @@ begin
   Result := dostat(a[0], False, a[1]);
 end;
 
+{ A pipe has no inode, so its values are made up. }
 function sc_fstat(var a: TSysArgs; var rv: LongInt): LongInt;
 var fp: PFile; st: TStat;
 begin
@@ -282,6 +300,8 @@ begin
   Result := copyout(@st, a[1], SizeOf(st));
 end;
 
+{ link(old, new): a second name for a file. Only root may do it to a
+  directory. }
 function sc_link(var a: TSysArgs; var rv: LongInt): LongInt;
 var p1, p2: ShortString; nd, nd2: TNamei; ip: PInode;
 begin
@@ -320,6 +340,8 @@ begin
   iput(ip);
 end;
 
+{ Takes a name away. The file goes when its last name and its last user have
+  gone. }
 function sc_unlink(var a: TSysArgs; var rv: LongInt): LongInt;
 var path: ShortString; nd: TNamei;
 begin
@@ -342,6 +364,7 @@ begin
   ndrelease(nd);
 end;
 
+{ Makes a directory with its two first entries. }
 function makedir(dp: PInode; const name: ShortString; mode: LongInt): LongInt;
 var ip: PInode; err, done: LongInt; blk: array[0..DIRBLKSIZ - 1] of Byte; de: PDirect;
 begin
@@ -354,6 +377,7 @@ begin
   de := PDirect(@blk[12]);
   de^.d_ino := dp^.ino; de^.d_reclen := DIRBLKSIZ - 12; de^.d_type := DT_DIR; de^.d_namlen := 2;
   de^.d_name[0] := '.'; de^.d_name[1] := '.';
+  { Its own "." and the name in its parent. }
   ip^.din.di_nlink := 2;
   Result := writei(ip, LongWord(@blk), 0, DIRBLKSIZ, False, done);
   if Result = 0 then Result := direnter(dp, name, ip^.ino, DT_DIR);
@@ -363,6 +387,7 @@ begin
     iput(ip);
     Exit;
   end;
+  { Its ".." is a link to the parent. }
   Inc(dp^.din.di_nlink);
   itouch(dp, ICHG);
   iput(ip);
@@ -385,6 +410,8 @@ begin
   iput(nd.dp);
 end;
 
+{ Only an empty directory, and not one that is in use as root or current
+  directory. }
 function sc_rmdir(var a: TSysArgs; var rv: LongInt): LongInt;
 var path: ShortString; nd: TNamei;
 begin
@@ -408,6 +435,7 @@ begin
 end;
 
 { is ino an ancestor of (or the same as) directory dp? }
+{ Climbs up through ".." until it finds ino or the root. }
 function ancestor(ino: LongInt; dp: PInode): Boolean;
 var ip, np: PInode; parent: LongInt;
 begin
@@ -431,6 +459,8 @@ begin
   iput(ip);
 end;
 
+{ rename(old, new). The new name is made before the old one goes, so that the
+  file always has one. }
 function sc_rename(var a: TSysArgs; var rv: LongInt): LongInt;
 var
   p1, p2: ShortString;
@@ -441,6 +471,7 @@ begin
   Result := getpath(a[0], p1);
   if Result = 0 then Result := getpath(a[1], p2);
   if Result <> 0 then Exit;
+  { Look up both names. }
   Result := namei(p1, NDELETE, False, fnd);
   if Result <> 0 then Exit;
   ip := fnd.ip;
@@ -457,16 +488,19 @@ begin
   if (Result = 0) and (tnd.dp <> fnd.dp) then Result := iaccess(tnd.dp, W_OK);
   if (Result = 0) and (tnd.ip <> nil) and (tnd.ip <> ip) then Result := canremove(tnd.dp, tnd.ip);
   if (Result = 0) and dirmove and (tnd.dp <> fnd.dp) then Result := iaccess(ip, W_OK);
+  { A directory cannot go into itself. }
   if (Result = 0) and dirmove and (tnd.dp <> fnd.dp) and ancestor(ip^.ino, tnd.dp) then
     Result := EINVAL;
   if (Result = 0) and (tnd.ip <> nil) then
   begin
+    { Both names are the same file already. }
     if tnd.ip = ip then
     begin
       ndrelease(tnd);
       ndrelease(fnd);
       Exit(0);
     end;
+    { Something is there: it must be of the same kind, and an empty directory. }
     if isdir(tnd.ip) then
     begin
       if not dirmove then Result := EISDIR
@@ -490,11 +524,13 @@ begin
   end
   else if Result = 0 then
     Result := direnter(tnd.dp, tnd.name, ip^.ino, dtypeof(ip^.din.di_mode));
+  { Now the old name. }
   if Result = 0 then
   begin
     Result := dirremove(fnd.dp, fnd.name);
     if dirmove and (tnd.dp <> fnd.dp) then
     begin
+      { A moved directory gets a new parent. }
       dirrewrite(ip, '..', tnd.dp^.ino);
       Dec(fnd.dp^.din.di_nlink);
       Inc(tnd.dp^.din.di_nlink);
@@ -506,6 +542,8 @@ begin
   ndrelease(fnd);
 end;
 
+{ symlink(target, path): the target is kept as the file's contents, and need
+  not exist. }
 function sc_symlink(var a: TSysArgs; var rv: LongInt): LongInt;
 var target, path: ShortString; nd: TNamei; ip: PInode; err, done: LongInt;
 begin
@@ -539,6 +577,7 @@ begin
   iput(nd.dp);
 end;
 
+{ readlink(path, buf, size). }
 function sc_readlink(var a: TSysArgs; var rv: LongInt): LongInt;
 var path: ShortString; nd: TNamei; n: LongInt;
 begin
@@ -556,6 +595,7 @@ begin
   iput(nd.ip);
 end;
 
+{ mknod(path, mode, device): root only. }
 function sc_mknod(var a: TSysArgs; var rv: LongInt): LongInt;
 var path: ShortString; nd: TNamei; ip: PInode; err: LongInt;
 begin
@@ -576,6 +616,7 @@ begin
     Exit(err);
   end;
   ip^.din.di_nlink := 1;
+  { The device number is kept in the first block pointer. }
   ip^.din.di_db[0] := a[2];
   Result := direnter(nd.dp, nd.name, ip^.ino, dtypeof(ip^.din.di_mode));
   if Result <> 0 then ip^.din.di_nlink := 0;
@@ -583,6 +624,7 @@ begin
   iput(nd.dp);
 end;
 
+{ The kind of file stays; only the permissions change. }
 function sc_chmod(var a: TSysArgs; var rv: LongInt): LongInt;
 var path: ShortString; nd: TNamei;
 begin
@@ -599,6 +641,7 @@ begin
   iput(nd.ip);
 end;
 
+{ An owner or group of -1 stays as it is. }
 function sc_chown(var a: TSysArgs; var rv: LongInt): LongInt;
 var path: ShortString; nd: TNamei;
 begin
@@ -616,6 +659,8 @@ begin
   iput(nd.ip);
 end;
 
+{ access asks for the real user, not the effective one, so the two are
+  exchanged for a moment. }
 function sc_access(var a: TSysArgs; var rv: LongInt): LongInt;
 var path: ShortString; nd: TNamei; svuid, svgid: LongInt;
 begin
@@ -635,6 +680,8 @@ begin
   curproc^.egid := svgid;
 end;
 
+{ For chdir and chroot. The old directory is given back only when the new one
+  is sure. }
 function setdir(ua: LongWord; root: Boolean): LongInt;
 var path: ShortString; nd: TNamei;
 begin
@@ -686,6 +733,7 @@ begin
   Result := setdir(a[0], True);
 end;
 
+{ Sets the mask and returns the old one. }
 function sc_umask(var a: TSysArgs; var rv: LongInt): LongInt;
 begin
   rv := curproc^.cmask;
@@ -693,6 +741,7 @@ begin
   Result := 0;
 end;
 
+{ Everything is written; there is no way to write just one file. }
 function sc_sync(var a: TSysArgs; var rv: LongInt): LongInt;
 begin
   fssync(False);
@@ -706,6 +755,7 @@ begin
   Result := 0;
 end;
 
+{ Another descriptor for the same open file. }
 function sc_dup(var a: TSysArgs; var rv: LongInt): LongInt;
 var fp: PFile; fd: LongInt;
 begin
@@ -726,6 +776,7 @@ begin
   fd := a[1];
   if (fd < 0) or (fd >= NOFILE) then Exit(EBADF);
   rv := fd;
+  { Nothing to do, and closing it would be wrong. }
   if fd = LongInt(a[0]) then Exit(0);
   if curproc^.ofile[fd] <> nil then closef(curproc^.ofile[fd]);
   curproc^.ofile[fd] := fp;
@@ -734,6 +785,7 @@ begin
   Result := 0;
 end;
 
+{ Two descriptors: the reading end, then the writing end. }
 function sc_pipe(var a: TSysArgs; var rv: LongInt): LongInt;
 var rf, wf: PFile; fds: array[0..1] of LongInt;
 begin
@@ -756,6 +808,7 @@ begin
   Result := copyout(@fds, a[0], 8);
 end;
 
+{ fcntl(fd, command, argument). }
 function sc_fcntl(var a: TSysArgs; var rv: LongInt): LongInt;
 var fp: PFile; fd: LongInt;
 begin
@@ -793,6 +846,7 @@ begin
   end;
 end;
 
+{ Only pipes (FIONREAD) and devices have ioctls. }
 function sc_ioctl(var a: TSysArgs; var rv: LongInt): LongInt;
 var fp: PFile; v: LongInt;
 begin
@@ -811,6 +865,7 @@ begin
   Result := devioctl(fp^.ip^.din.di_db[0], a[1], a[2]);
 end;
 
+{ Gives out whole chunks of the directory as they are on the disk. }
 function sc_getdirentries(var a: TSysArgs; var rv: LongInt): LongInt;
 var fp: PFile; n, base: LongInt;
 begin

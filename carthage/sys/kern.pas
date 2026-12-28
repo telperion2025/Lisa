@@ -31,6 +31,7 @@ uses machdep, sysent;
 {$I fs.inc}
 
 const
+  { The sizes of the kernel's tables, all fixed. }
   NPROC = 20;
   NOFILE = 20;
   NFILE = 64;
@@ -66,30 +67,42 @@ type
   PPipe = ^TPipe;
 
   TProc = record
+    { One of the states above. }
     stat: Byte;
     flag: LongInt;
     pid, ppid, pgrp, session: LongInt;
+    { The real and effective user and group. }
     uid, euid, gid, egid: LongInt;
+    { What a sleeping process waits for: any address, with nil for nothing. }
     wchan: Pointer;
+    { May a signal end the sleep? }
     slpintr: Boolean;
     timo: LongInt;            { ticks left of a timed sleep, 0 none }
     timedout: Boolean;
     slptime: LongInt;         { seconds asleep or stopped }
+    { Signals as bits: pending, blocked, ignored and caught. }
     siglist, sigmask, sigignore, sigcatch: LongWord;
+    { Each signal's handler, the mask while it runs, and its flags. }
     sighand: array[1..NSIG] of LongWord;
     sigsamask: array[1..NSIG] of LongWord;
     sigflags: array[1..NSIG] of LongInt;
+    { The user's code that calls a handler and then sigreturn (crt0.s). }
     sigtramp: LongWord;
     oldmask: LongWord;
     havemask: Boolean;        { sigsuspend: restore oldmask after the handler }
+    { The exit status, or the signal that stopped or killed it. }
     xstat: LongInt;
     alarm: LongInt;           { ticks to SIGALRM, 0 none }
     { memory: bytes, multiples of 512 }
+    { The image's address in memory, then the size of its text, data and
+      stack. }
     paddr: LongWord;
     tsize, dsize, ssize: LongWord;
     swaddr: LongInt;          { swap sector when swapped out }
+    { The MMU context it was last given, 0 none. }
     mmuctx: LongInt;
     { files }
+    { Open files, the current and the root directory, and the creation mask. }
     ofile: array[0..NOFILE - 1] of PFile;
     ofileflags: array[0..NOFILE - 1] of Byte;
     cdir, rdir: PInode;
@@ -97,12 +110,16 @@ type
     ttyp: PTty;
     logname: string[15];
     comm: string[15];
+    { Clock ticks: its own, and those of children it has waited for. }
     utime, stime, cutime, cstime: LongInt;
+    { The registers of its user mode, on the kernel stack below. }
     tf: PTrapFrame;
+    { The kernel's registers while it does not run. }
     ctx: TCtx;
     kstk: array[0..KSTACK - 1] of Byte;
   end;
 
+  { An open file: what it is, how it was opened, and how far it has got. }
   TFile = record
     ftype: Byte;
     flag: LongInt;            { FREAD, FWRITE, O_APPEND, O_NONBLOCK }
@@ -112,6 +129,7 @@ type
     pipe: PPipe;
   end;
 
+  { An inode in memory, with the copy of what the disk has. }
   TInode = record
     count: LongInt;
     ino: LongInt;
@@ -120,6 +138,7 @@ type
     din: TDinode;
   end;
 
+  { A ring: rpos and wpos are where reading and writing go on. }
   TPipe = record
     used: Boolean;
     readers, writers: LongInt;
@@ -127,6 +146,7 @@ type
     buf: array[0..PIPESIZE - 1] of Byte;
   end;
 
+  { How a terminal puts out a character. }
   TTtyOutput = procedure(tp: PTty; c: Char);
 
   TTty = record
@@ -151,6 +171,7 @@ type
     busy: Boolean;            { the transmitter is sending }
   end;
 
+  { A free piece of memory or swap; the map keeps them in order of address. }
   TRmapEnt = record size, addr: LongWord; end;
   TRmap = record
     n: LongInt;
@@ -159,8 +180,10 @@ type
 
 var
   proc: array[0..NPROC - 1] of TProc;
+  { The running process, and whether another should get a turn. }
   curproc: PProc;
   runrun: Boolean;
+  { The ticks left of its turn, and the slot that ran last. }
   slice: LongInt;
   lastrun: LongInt;
   inswtch: Boolean;     { swtch is swapping in: curproc may go out }
@@ -173,6 +196,7 @@ var
   rambase: LongWord;          { the first physical byte of RAM }
   swaptotal: LongInt;
   nswapout, nswapin: LongInt;
+  { Which process has contexts 1-3. }
   ctxowner: array[1..3] of PProc;
   ctxnext: LongInt;
   hostname: string[31];
@@ -238,6 +262,7 @@ end;
 
 { ---- scheduling ---- }
 
+{ Makes a process able to run. }
 procedure setrun(p: PProc);
 begin
   p^.stat := SRUN;
@@ -245,6 +270,8 @@ begin
   p^.slptime := 0;
 end;
 
+{ Gives the processor to another process. The caller has already set its own
+  state; it comes back from here when it is chosen again. }
 procedure swtch;
 var
   i, j: LongInt;
@@ -252,12 +279,14 @@ var
   s: Word;
   failed: LongWord;     { by slot: runnable but no room to swap in }
 begin
+  { savectx returns a second time, with 1, when this process is resumed. }
   if savectx(@curproc^.ctx) <> 0 then Exit;
   s := splhigh;
   failed := 0;
   while True do
   begin
     np := nil;
+    { Round robin, beginning after the one that ran last. }
     for j := 1 to NPROC do
     begin
       i := (lastrun + j) mod NPROC;
@@ -285,6 +314,7 @@ begin
       if not swapin(np) then failed := failed or (LongWord(1) shl i);
       inswtch := False;
       splhigh;
+      { Things may have changed while the disk was busy, so look again. }
       if (np^.flag and SLOAD) = 0 then Continue;
       if np^.stat <> SRUN then Continue;
     end;
@@ -294,14 +324,18 @@ begin
   curproc := np;
   runrun := False;
   slice := QUANTUM;
+  { Does not return here. }
   resume(@np^.ctx);
 end;
 
+{ Waits for wakeup(chan). With intr a signal ends the wait (EINTR); with timo
+  so many ticks do (EAGAIN). }
 function tsleep(chan: Pointer; intr: Boolean; timo: LongInt): LongInt;
 var p: PProc; s: Word;
 begin
   p := curproc;
   if intr and sigpending(p) then Exit(EINTR);
+  { No interrupt may call wakeup between here and swtch. }
   s := splhigh;
   p^.wchan := chan;
   p^.slpintr := intr;
@@ -316,6 +350,8 @@ begin
   Result := 0;
 end;
 
+{ Everyone who waits for chan may run again, and has to check for itself
+  whether it got what it wanted. }
 procedure wakeup(chan: Pointer);
 var i: LongInt; s: Word;
 begin
@@ -326,6 +362,7 @@ begin
   splx(s);
 end;
 
+{ The process with this number, or nil. }
 function pfind(pid: LongInt): PProc;
 var i: LongInt;
 begin
@@ -334,6 +371,7 @@ begin
   Result := nil;
 end;
 
+{ A free slot with a number that no process, group or session is using. }
 function allocproc: PProc;
 var i: LongInt; p: PProc;
 begin
@@ -356,6 +394,7 @@ begin
           p := @proc[i];
     end;
   until p = nil;
+  { Everything but the kernel stack. }
   bzero(Result, SizeOf(TProc) - KSTACK);
   Result^.pid := nextpid;
   Result^.stat := SIDL;
@@ -364,6 +403,8 @@ end;
 { ---- signals ---- }
 
 const
+  { The signals that stop a process, those whose default is to do nothing, and
+    those that cannot be blocked. }
   STOPSIGS = (1 shl (SIGSTOP - 1)) or (1 shl (SIGTSTP - 1)) or
              (1 shl (SIGTTIN - 1)) or (1 shl (SIGTTOU - 1));
   IGNSIGS = (1 shl (SIGCONT - 1)) or (1 shl (SIGCHLD - 1)) or
@@ -371,17 +412,22 @@ const
             (1 shl (SIGINFO - 1)) or (1 shl (SIGIO - 1));
   CANTMASK = (1 shl (SIGKILL - 1)) or (1 shl (SIGSTOP - 1));
 
+{ Is there a signal it does not block? }
 function sigpending(p: PProc): Boolean;
 begin
   Result := (p^.siglist and not (p^.sigmask and not CANTMASK)) <> 0;
 end;
 
+{ Sends a signal: marks it pending, and wakes the process if need be. The
+  process acts on it itself, on its way back to user mode. }
 procedure psignal(p: PProc; sig: LongInt);
 var mask: LongWord; s: Word;
 begin
   if (sig <= 0) or (sig >= NSIG) or (p^.stat = SZOMB) or (p^.stat = SNONE) then Exit;
   mask := sigbit(sig);
   s := splhigh;
+  { SIGCONT takes back pending stops, and starts a stopped process whatever it
+    does with the signal. }
   if sig = SIGCONT then
   begin
     p^.siglist := p^.siglist and not STOPSIGS;
@@ -395,9 +441,11 @@ begin
     splx(s);
     Exit;
   end;
+  { A stop takes back a pending SIGCONT. }
   if (mask and STOPSIGS) <> 0 then
     p^.siglist := p^.siglist and not sigbit(SIGCONT);
   p^.siglist := p^.siglist or mask;
+  { SIGKILL works even on a stopped process. }
   if (sig = SIGKILL) and (p^.stat = SSTOP) then
     p^.stat := SRUN;
   if (p^.stat = SSLEEP) and p^.slpintr and ((mask and p^.sigmask and not CANTMASK) = 0) then
@@ -405,6 +453,7 @@ begin
   splx(s);
 end;
 
+{ A signal for a whole process group. }
 procedure gsignal(pgrp, sig: LongInt);
 var i: LongInt;
 begin
@@ -414,6 +463,7 @@ begin
       psignal(@proc[i], sig);
 end;
 
+{ The next signal the process must act on, or 0. Stops happen in here. }
 function issig(p: PProc): LongInt;
 var pend, mask: LongWord; sig: LongInt; pp: PProc;
 begin
@@ -421,6 +471,7 @@ begin
   begin
     pend := p^.siglist and not (p^.sigmask and not CANTMASK);
     if pend = 0 then Exit(0);
+    { The lowest number first. }
     sig := 1;
     while (pend and sigbit(sig)) = 0 do Inc(sig);
     mask := sigbit(sig);
@@ -431,6 +482,7 @@ begin
     end;
     if ((p^.sigcatch and mask) = 0) or (sig = SIGKILL) or (sig = SIGSTOP) then
     begin
+      { Stop: tell the parent, and let others run until SIGCONT. }
       if (mask and STOPSIGS) <> 0 then
       begin
         p^.siglist := p^.siglist and not mask;
@@ -458,6 +510,8 @@ begin
   end;
 end;
 
+{ Makes the process run its handler: the registers go on the user's stack in a
+  TSigcontext, and the frame is changed to begin at sigtramp. }
 procedure sendsig(p: PProc; sig: LongInt);
 var
   tf: PTrapFrame;
@@ -467,6 +521,7 @@ var
   hdr: array[0..1] of LongWord;
 begin
   tf := p^.tf;
+  { From sigsuspend: the mask to go back to is the one before it. }
   if p^.havemask then
   begin
     sc.sc_mask := p^.oldmask;
@@ -479,8 +534,11 @@ begin
   for i := 0 to 6 do sc.sc_a[i] := tf^.a[i];
   sc.sc_usp := tf^.usp;
   sp := tf^.usp - SizeOf(TSigcontext);
+  { The trampoline finds the signal's number and the context's address on the
+    stack. }
   hdr[0] := LongWord(sig);
   hdr[1] := sp;
+  { No stack to put it on: nothing can be done but end the process. }
   if (copyout(@sc, sp, SizeOf(sc)) <> 0) or (copyout(@hdr, sp - 8, 8) <> 0) then
   begin
     exit1(p, SIGSEGV);
@@ -488,11 +546,14 @@ begin
   end;
   tf^.usp := sp - 8;
   tf^.a[0] := p^.sighand[sig];
+  { a0 is the handler. }
   tf^.pc := p^.sigtramp;
   tf^.sr := tf^.sr and $00FF;
+  { Blocked while the handler runs. }
   p^.sigmask := p^.sigmask or p^.sigsamask[sig] or sigbit(sig);
 end;
 
+{ Acts on a signal: the handler, or the end of the process. }
 procedure postsig(sig: LongInt);
 var p: PProc;
 begin
@@ -504,6 +565,8 @@ begin
     exit1(p, sig);
 end;
 
+{ Ends a process, for exit and for a signal. What stays is a zombie, until its
+  parent waits for it. }
 procedure exit1(p: PProc; status: LongInt);
 var i: LongInt; q, init: PProc; tp: PTty;
 begin
@@ -513,6 +576,7 @@ begin
     kputdec(status);
     panic('no init');
   end;
+  { Give back files and directories. }
   for i := 0 to NOFILE - 1 do
     if p^.ofile[i] <> nil then
     begin
@@ -522,6 +586,8 @@ begin
   if p^.cdir <> nil then iput(p^.cdir);
   if p^.rdir <> nil then iput(p^.rdir);
   p^.cdir := nil; p^.rdir := nil;
+  { The end of a session leader: its terminal is free again, and its
+    foreground group hears of it. }
   tp := p^.ttyp;
   if (tp <> nil) and (p^.session = p^.pid) and (tp^.session = p^.pid) then
   begin
@@ -535,6 +601,7 @@ begin
         proc[i].ttyp := nil;
   procfree(p);
   p^.alarm := 0;
+  { The children become init's. }
   init := pfind(1);
   for i := 0 to NPROC - 1 do
   begin
@@ -543,6 +610,7 @@ begin
     begin
       q^.ppid := 1;
       if (q^.stat = SZOMB) and (init <> nil) then wakeup(init);
+      { A stopped orphan would stay stopped for ever. }
       if q^.stat = SSTOP then
       begin
         psignal(q, SIGHUP);
@@ -550,6 +618,7 @@ begin
       end;
     end;
   end;
+  { Tell the parent. }
   p^.xstat := status;
   p^.stat := SZOMB;
   q := pfind(p^.ppid);
@@ -564,12 +633,16 @@ end;
 
 { ---- user memory ---- }
 
+{ The kernel address of the user's bytes a to a + len, or nil if they are not
+  all in one of its three pieces. This is the check that every system call
+  relies on. }
 function uaddr(p: PProc; a, len: LongWord; write: Boolean): Pointer;
 var base, e: LongWord;
 begin
   Result := nil;
   if (p^.flag and SLOAD) = 0 then Exit;
   e := a + len;
+  { The sum wrapped round. }
   if e < a then Exit;
   if e <= p^.tsize then
   begin
@@ -592,6 +665,8 @@ begin
   Result := LongWord(uaddr(p, a, 1, False));
 end;
 
+{ Copying between the user's memory and the kernel's; EFAULT if the address is
+  not the user's. }
 function copyin(ua: LongWord; k: Pointer; len: LongWord): LongInt;
 var src: Pointer;
 begin
@@ -612,6 +687,7 @@ begin
   Result := 0;
 end;
 
+{ A string that ends with a zero, of at most 255 characters. }
 function copyinstr(ua: LongWord; var s: ShortString): LongInt;
 var n: LongInt; p: PChar;
 begin
@@ -630,6 +706,7 @@ begin
   Result := 0;
 end;
 
+{ One long word in and out. }
 function fuword(ua: LongWord; var v: LongWord): LongInt;
 begin
   Result := copyin(ua, @v, 4);
@@ -647,6 +724,7 @@ begin
   m.n := 0;
 end;
 
+{ The first piece that is large enough; its beginning is given away. }
 function rmalloc(var m: TRmap; size: LongWord): LongWord;
 var i: LongInt;
 begin
@@ -658,6 +736,7 @@ begin
       Result := m.e[i].addr;
       Inc(m.e[i].addr, size);
       Dec(m.e[i].size, size);
+      { Used up entirely: close the gap in the table. }
       if m.e[i].size = 0 then
       begin
         if i < m.n - 1 then
@@ -668,6 +747,7 @@ begin
     end;
 end;
 
+{ Gives a piece back, joining it to its neighbours. }
 procedure rmfree(var m: TRmap; size, addr: LongWord);
 var i: LongInt;
 begin
@@ -678,6 +758,7 @@ begin
   if (i > 0) and (m.e[i - 1].addr + m.e[i - 1].size = addr) then
   begin
     Inc(m.e[i - 1].size, size);
+    { It may have filled the gap between two. }
     if (i < m.n) and (addr + size = m.e[i].addr) then
     begin
       Inc(m.e[i - 1].size, m.e[i].size);
@@ -701,6 +782,7 @@ begin
     kputs(#10);
     Exit;
   end;
+  { A new entry in its place. }
   if i < m.n then
     Move(m.e[i], m.e[i + 1], (m.n - i) * SizeOf(TRmapEnt));
   m.e[i].addr := addr;
@@ -728,6 +810,7 @@ begin
     end;
 end;
 
+{ The sum of all free pieces. }
 function rmtotal(var m: TRmap): LongWord;
 var i: LongInt;
 begin
@@ -742,6 +825,7 @@ begin
   Result := p^.tsize + p^.dsize + p^.ssize;
 end;
 
+{ Forgets the context of p, after its memory has changed. }
 procedure invalctx(p: PProc);
 begin
   if (p^.mmuctx >= 1) and (p^.mmuctx <= 3) and (ctxowner[p^.mmuctx] = p) then
@@ -756,6 +840,7 @@ var
   i, s, pages, n: LongInt;
   base: LongWord;
 begin
+  { Everything invalid at first. }
   t := PSegTab(Pointer(MMUTAB));
   for i := 0 to 127 do
   begin
@@ -768,6 +853,8 @@ begin
   s := 0;
   while pages > 0 do
   begin
+    { A segment has 256 pages of 512 bytes; the limit is the negative of their
+      number. }
     if pages > 256 then n := 256 else n := pages;
     t^[s].sorg := Word((base shr 9) and $FFF);
     t^[s].slim := $500 or Word((-n) and $FF);
@@ -800,15 +887,18 @@ begin
   end;
 end;
 
+{ Makes p's memory what user mode sees. }
 procedure usermmu(p: PProc);
 var c: LongInt;
 begin
   c := p^.mmuctx;
+  { It still has its context: only choose it. }
   if (c >= 1) and (c <= 3) and (ctxowner[c] = p) then
   begin
     setctx(c);
     Exit;
   end;
+  { A free one, if there is any. }
   c := 0;
   for ctxnext := 1 to 3 do
     if ctxowner[ctxnext] = nil then
@@ -821,6 +911,7 @@ begin
     { the context of the one that ran longest ago: round robin }
     Inc(ctxnext);
     c := (ctxnext mod 3) + 1;
+    { Its old owner gets a new one when it runs again. }
     ctxowner[c]^.mmuctx := 0;
   end;
   buildsegs(p);
@@ -830,6 +921,7 @@ begin
   setctx(c);
 end;
 
+{ Gives back the memory or the swap space of p. }
 procedure procfree(p: PProc);
 var sz: LongWord;
 begin
@@ -857,6 +949,7 @@ begin
   if sz = 0 then Exit;
   daddr := rmalloc(swapmap, sz shr 9);
   if daddr = 0 then Exit;
+  { Sector by sector; the drive's routine waits for the disk. }
   for i := 0 to (sz shr 9) - 1 do
     if hdwrite(LongInt(daddr + i), Pointer(p^.paddr + i * 512)) <> 0 then
       panic('swapout: write error');
@@ -869,6 +962,7 @@ begin
   Result := True;
 end;
 
+{ Brings p back. False if there is no room for it. }
 function swapin(p: PProc): Boolean;
 var sz, a, i: LongWord;
 begin
@@ -897,6 +991,9 @@ begin
     Result := rmalloc(coremap, size);
     if Result <> 0 then Exit;
     best := -1;
+    { The choice of whom to swap out: a stopped process, then a sleeping one,
+      then one that could run; and among those the one that has been idle
+      longest. }
     for pass := 0 to 2 do
     begin
       for i := 0 to NPROC - 1 do

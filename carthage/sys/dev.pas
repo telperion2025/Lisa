@@ -31,6 +31,7 @@ uses machdep, tty, bio;
 var
   zeros: array[0..255] of Byte;
 
+{ The terminal a device number stands for, or nil. }
 function devtty(rdev: LongInt): PTty;
 begin
   case rdev shr 8 of
@@ -42,6 +43,7 @@ begin
   end;
 end;
 
+{ Checks that the device exists; only terminals have anything to open. }
 function devopen(rdev: LongInt; flag: LongInt): LongInt;
 var tp: PTty;
 begin
@@ -66,6 +68,8 @@ procedure devclose(rdev: LongInt; flag: LongInt);
 begin
 end;
 
+{ Reads or writes the file system's part of the disk through the buffer cache,
+  a block at a time. This is how fsck sees it. }
 function hdrw(ua: LongWord; n, off: LongInt; write: Boolean; var done: LongInt): LongInt;
 var blk, o, cnt: LongInt; bp: PBuf;
 begin
@@ -76,6 +80,7 @@ begin
     blk := off shr BSHIFT;
     if blk * SECPERBLK >= dlabel.dl_fssize then Exit;
     o := off and (BSIZE - 1);
+    { At most to the end of this block. }
     cnt := BSIZE - o;
     if cnt > n then cnt := n;
     bp := bread(blk);
@@ -97,6 +102,7 @@ begin
   end;
 end;
 
+{ Reading by the major number. }
 function devread(rdev: LongInt; ua: LongWord; n, off, flag: LongInt; var done: LongInt): LongInt;
 var tp: PTty; cnt: LongInt;
 begin
@@ -113,10 +119,12 @@ begin
       case rdev and $FF of
         0, 1:
           begin
+            { Kernel addresses start at 0, so off is the address itself. }
             if (off < 0) or (LongWord(off) + LongWord(n) > physmem) then Exit(EFAULT);
             Result := copyout(Pointer(off), ua, n);
             if Result = 0 then done := n;
           end;
+        { /dev/null is always at its end. }
         2: ;
         3:
           while done < n do
@@ -146,8 +154,11 @@ begin
         if tp = nil then Exit(ENXIO);
         Result := ttwrite(tp, ua, n, done);
       end;
+    { Writes to the memory devices are thrown away. }
     2: done := n;
     3: Result := hdrw(ua, n, off, True, done);
+    { The printer gets its bytes just as they are, through a buffer on the
+      kernel's stack. }
     5:
       while done < n do
       begin
@@ -164,6 +175,7 @@ begin
   end;
 end;
 
+{ Only terminals have ioctls. }
 function devioctl(rdev: LongInt; cmd: LongWord; ua: LongWord): LongInt;
 var tp: PTty;
 begin

@@ -13,6 +13,7 @@
 
   Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
 
+{ The system calls' numbers. }
 const
   SYS_exit = 1;        SYS_fork = 2;         SYS_read = 3;
   SYS_write = 4;       SYS_open = 5;         SYS_close = 6;
@@ -204,6 +205,7 @@ type
   end;
 
 const
+  { Where a program's three pieces are in its own address space. }
   { the a.out header Carthage's exec reads (carthage/tools/mkroot.pas
     writes it): text at 0, data at DATABASE, stack below USRSTACK }
   AOUT_MAGIC = $43415254;   { 'CART' }

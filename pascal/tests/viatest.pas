@@ -13,6 +13,7 @@ program viatest;
 uses SysUtils, lisaio;
 
 const
+  { The sixteen registers, and the flags of IFR and IER. }
   ORB = 0; ORA = 1; DDRB = 2; DDRA = 3; T1CL = 4; T1CH = 5; T1LL = 6;
   T1LH = 7; T2CL = 8; T2CH = 9; SR = 10; ACR = 11; PCR = 12; IFR = 13;
   IER = 14; ORA_NH = 15;
@@ -25,6 +26,7 @@ var
   Checks: Integer = 0;
   Section: string;
 
+{ Counts a check and reports it if it failed. }
 procedure Check(Cond: Boolean; const What: string);
 begin
   Inc(Checks);
@@ -35,6 +37,7 @@ begin
   end;
 end;
 
+{ A new VIA for each section, so that no state is left over. }
 procedure Fresh(const Name: string);
 begin
   V.Free;
@@ -60,6 +63,8 @@ begin
   Result := -1;
 end;
 
+{ The two ports differ: port A always reads the pins or ORA by DDRA, and has a
+  second address, 15, without the handshake. }
 procedure PortAReads;
 begin
   Fresh('port A reads');
@@ -142,6 +147,7 @@ begin
   end;
 end;
 
+{ Timer 1 with ACR bit 6 set: it starts again by itself. }
 procedure Timer1FreeRun;
 var a, b, c: Integer;
 begin
@@ -168,6 +174,7 @@ begin
   Check(c = 52, Format('new latch at the next reload (got %d)', [c]));
 end;
 
+{ Timer 1 without that bit: one flag for each load. }
 procedure Timer1OneShot;
 var a: Integer;
 begin
@@ -223,6 +230,7 @@ begin
   Check((V.Ifr and F_T2 = 0) and (V.T2Counter = $FFFF), 'counts on, flag only once');
 end;
 
+{ IRQ is a flag and its enable bit together. }
 procedure TimerInterrupts;
 begin
   Fresh('timer interrupts');
@@ -245,6 +253,7 @@ begin
   Check(V.Irq, 'enabling a pending flag raises IRQ');
 end;
 
+{ Two control lines a port: CA1 only listens, CA2 can also answer. }
 procedure CA1CA2Handshake;
 begin
   Fresh('CA1/CA2 handshake');
@@ -300,6 +309,7 @@ begin
   Check(V.Ca2, 'PCR 111: CA2 held high');
 end;
 
+{ Port B's lines do the same, but the handshake is for writes only. }
 procedure CB1CB2Handshake;
 begin
   Fresh('CB1/CB2 handshake');
@@ -342,6 +352,8 @@ begin
   Check(V.Cb2, 'PCR 111: CB2 held high');
 end;
 
+{ The seven shift modes, ACR bits 4-2; each is set up and clocked for one
+  byte. }
 procedure ShiftRegister;
 var i, n: Integer; bits: string;
 begin
@@ -413,6 +425,7 @@ begin
         'mode 100: SR recirculates');
 end;
 
+{ Which accesses clear which flags. }
 procedure IfrFlags;
 begin
   Fresh('IFR flag set/clear');
@@ -437,6 +450,7 @@ begin
   Check(V.Ifr = 0, 'T1C-H write clears the T1 flag');
 end;
 
+{ Bit 7 of the byte written says whether the other bits are set or cleared. }
 procedure IerEnable;
 var i: Integer;
 begin
@@ -460,6 +474,7 @@ begin
   end;
 end;
 
+{ PCR bit 0 is CA1's edge, bit 4 CB1's. }
 procedure PcrRegister;
 begin
   Fresh('peripheral control register');
@@ -483,6 +498,7 @@ begin
   Check(V.Ifr = 0, 'no flag without a change of level');
 end;
 
+{ The bits of ACR one by one. }
 procedure AcrRegister;
 begin
   Fresh('aux control register');

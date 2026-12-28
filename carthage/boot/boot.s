@@ -20,21 +20,26 @@
         .globl  _start
 _start:
         move.w  #0x2700,%sr
+        | a5 finds this block wherever it was loaded.
         lea     _start(%pc),%a5
+        | Without the label this is not a Carthage disk.
         cmp.l   #0x43525447,0x1E0(%a5)  | 'CRTG'
         bne.s   fail
         move.l  0x1E4(%a5),%d1          | first kernel block
         move.l  0x1E8(%a5),%d5          | blocks to read
         movea.l 0x1EC(%a5),%a2          | where
+        | a4 keeps the address to jump to.
         movea.l %a2,%a4
 1:      movea.l #0x1FF00,%a1            | the header goes here and is not kept
         move.l  #0x1200000,%d2          | the ROM's start-up timeout
         moveq   #10,%d3
         moveq   #3,%d4
+        | PROREAD uses these registers, so they are saved round each call.
         movem.l %d1/%d5/%a2/%a4/%a5,-(%sp)
         jsr     0xFE0090                | PROREAD
         movem.l (%sp)+,%d1/%d5/%a2/%a4/%a5   | (MOVEM leaves the carry alone)
         bcs.s   fail
+        | The next block, 512 bytes on.
         lea     512(%a2),%a2
         addq.l  #1,%d1
         subq.l  #1,%d5
@@ -43,6 +48,7 @@ _start:
         jmp     (%a4)
 
 | No label or a read error: a black bar across the top of the screen.
+| 20 lines of 90 bytes, all ones.
 fail:   movea.l 0x110.w,%a0             | prom_screen
         move.w  #90*20/4-1,%d0
 2:      move.l  #-1,(%a0)+
