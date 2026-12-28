@@ -8,6 +8,7 @@ UNIT UQuill;
 
 INTERFACE
 
+{ Where the compiler writes its errors, and that it does so. }
 {$E ERRORS}
 {$E+}
 
@@ -17,6 +18,8 @@ USES
     {$U UDraw}              UDraw,
     {$U UABC}               UABC;
 
+{ All pages lie below each other in one long view. The limits are fixed,
+  because the data is one block of a fixed size. }
 CONST
     numPages    = 6;
     pageW       = 765;      {8.5 by 11 inches at the screen's 90 by 60 dots an inch}
@@ -31,6 +34,8 @@ CONST
     maxChars    = 8000;
     maxScrap    = 2000;
 
+    { The numbers of the menu commands, as in the phrase file PQUILL. The
+      order within a menu is used for computing with them. }
     {Font menu}
     quModern    = 4001;
     quClassic   = 4002;
@@ -64,10 +69,14 @@ CONST
 
     quTyping    = 4090;     {the command made by a run of typing}
 
+    { The numbers of the alerts in the phrase file. }
     phFull      = 1001;
     phNotFound  = 1002;
     phScrap     = 1003;
 
+{ The document: its characters, and for each of them a byte for its style
+  and a byte for its paragraph's format. All characters of a paragraph
+  have the same format. }
 TYPE
     TQuiData = RECORD
         len:        INTEGER;
@@ -77,24 +86,33 @@ TYPE
         pa:         PACKED ARRAY [1..maxChars] OF 0..255;   {paragraph format}
         END;
 
+    { Points into a document, and is only good while its heap does not
+      change. }
     TQuiPtr = ^TQuiData;
 
+    { The application itself. The ToolKit runs its main loop and calls the
+      methods below. A method in braces is one that replaces the ToolKit's
+      own. }
     TQuiProcess = SUBCLASS OF TProcess
         FUNCTION  {TQuiProcess.}CREATE: TQuiProcess;
        {FUNCTION   TQuiProcess. NewDocManager(volumePrefix: TFilePath; openAsTool: BOOLEAN): TDocManager;}
         END;
 
+    { Makes a window for every document that is opened. }
     TQuiDocManager = SUBCLASS OF TDocManager
         FUNCTION  {TQuiDocManager.}CREATE(object: TObject; heap: THeap; itsPathPrefix: TFilePath)
                                       : TQuiDocManager;
        {FUNCTION   TQuiDocManager. NewWindow(heap: THeap; wmgrID: TWindowID): TWindow;}
         END;
 
+    { Holds the data as an object, so that it is saved and copied with the
+      document. }
     TQuiDoc = SUBCLASS OF TObject
         data:       TQuiData;
         FUNCTION  {TQuiDoc.}CREATE(object: TObject; heap: THeap): TQuiDoc;
         END;
 
+    { Shows the pages and takes the presses of the mouse. }
     TQuiView = SUBCLASS OF TView
         qDoc:       TQuiDoc;
         FUNCTION  {TQuiView.}CREATE(object: TObject; heap: THeap; itsPanel: TPanel;
@@ -104,6 +122,7 @@ TYPE
        {PROCEDURE  TQuiView. MousePress(mouseLPt: LPoint);}
         END;
 
+    { One window: the document, and where the selection is. }
     TQuiWindow = SUBCLASS OF TWindow
         qDoc:       TQuiDoc;
         qView:      TQuiView;
@@ -115,8 +134,8 @@ TYPE
        {PROCEDURE  TQuiWindow. BlankStationery;}
        {FUNCTION   TQuiWindow. CanDoCommand(cmdNumber: TCmdNumber; VAR checkIt: BOOLEAN): BOOLEAN;}
        {FUNCTION   TQuiWindow. NewCommand(cmdNumber: TCmdNumber): TCommand;}
-        PROCEDURE {TQuiWindow.}InvalAll;
-        PROCEDURE {TQuiWindow.}Reveal;
+        PROCEDURE {TQuiWindow.}InvalAll;  { have everything drawn again }
+        PROCEDURE {TQuiWindow.}Reveal;  { scroll to the selection }
         END;
 
     {The selection: it takes the mouse drags and the typing}
@@ -133,14 +152,14 @@ TYPE
        {PROCEDURE  TQuiSel. KeyReturn;}
        {PROCEDURE  TQuiSel. KeyTab(fBackward: BOOLEAN);}
        {PROCEDURE  TQuiSel. KeyEnter(dh, dv: INTEGER);}
-        PROCEDURE {TQuiSel.}BeginEdit;
-        PROCEDURE {TQuiSel.}InsertCh(ch: CHAR);
+        PROCEDURE {TQuiSel.}BeginEdit;  { get ready to undo typing }
+        PROCEDURE {TQuiSel.}InsertCh(ch: CHAR);  { put a character in }
         END;
 
     {Every change to the document, so that Undo works}
     TQuiCmd = SUBCLASS OF TCommand
         qView:      TQuiView;
-        before:     TQuiDoc;
+        before:     TQuiDoc;            { the document before the change }
         FUNCTION  {TQuiCmd.}CREATE(object: TObject; heap: THeap; itsCmdNumber: TCmdNumber;
                                    itsView: TQuiView; itsBefore: TQuiDoc): TQuiCmd;
        {PROCEDURE  TQuiCmd. Free;}
