@@ -2210,7 +2210,7 @@ BEGIN
         IF Accept('effect') THEN ;
         TokStr(F^.tp, p);
         F^.tp := F^.tp + 1;
-        { The numbers of the effects are for DoEffect in UStacks4. }
+        { The numbers of the effects are for DrawEffect in UStacks4. }
         k := 0;
         IF SEqLit(p, 'wipe') THEN
             BEGIN
