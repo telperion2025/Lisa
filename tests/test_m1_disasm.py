@@ -12,6 +12,9 @@ from lisa_emu import Asm68k, disassemble_68k
 
 
 def roundtrip(lines, start=0x1000):
+    """Assembles the lines, disassembles the bytes and assembles that text
+    again. Gives both sets of bytes, the text, and the bytes of the
+    disassembler's rows."""
     asm = Asm68k()
     code, _, _ = asm.assemble(lines, start)
     mem = bytearray(max(0x20000, start + len(code) + 16))
@@ -26,11 +29,13 @@ def roundtrip(lines, start=0x1000):
 
 class TestDisasmRoundTrip(unittest.TestCase):
     def assertRoundTrip(self, lines, start=0x1000):
+        """Both sets of bytes must be those of the first pass."""
         code, dis_bytes, dis_texts, code2 = roundtrip(lines, start)
         self.assertEqual(code, dis_bytes, f"disasm bytes mismatch: {dis_texts}")
         self.assertEqual(code, code2, f"reasm mismatch: {dis_texts}")
 
     def test_move_and_alu(self):
+        # Moves, and arithmetic with registers and with numbers in the code.
         self.assertRoundTrip([
             "MOVE.L #$12345678,D0",
             "MOVE.W D0,D1",
@@ -44,6 +49,8 @@ class TestDisasmRoundTrip(unittest.TestCase):
         ])
 
     def test_control_flow(self):
+        # The targets are absolute, so that they do not depend on where the
+        # text stands.
         self.assertRoundTrip([
             "BRA $1010",
             "BEQ $1010",
@@ -54,6 +61,7 @@ class TestDisasmRoundTrip(unittest.TestCase):
         ])
 
     def test_addr_modes(self):
+        # One line for each way to address memory.
         self.assertRoundTrip([
             "MOVE.L (A0),D0",
             "MOVE.L (A0)+,D0",
@@ -64,6 +72,8 @@ class TestDisasmRoundTrip(unittest.TestCase):
         ])
 
     def test_shift_mul_div(self):
+        # Shifts by a number, and the instructions that change the size of a
+        # value.
         self.assertRoundTrip([
             "LSL.L #4,D0",
             "LSR.L #1,D1",
@@ -79,6 +89,7 @@ class TestDisasmRoundTrip(unittest.TestCase):
 
 class TestDisasm24Bit(unittest.TestCase):
     def test_disasm_above_64k(self):
+        # The address of a row must keep more than 16 bits.
         asm = Asm68k()
         code, _, _ = asm.assemble(["MOVE.L #1,D0", "RTS"], 0x20000)
         mem = bytearray(0x20010)

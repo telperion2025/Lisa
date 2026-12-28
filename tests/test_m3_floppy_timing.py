@@ -14,14 +14,18 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LISARUN = os.path.join(ROOT, 'build', 'lisarun')
+# Where the disk images are. They are not in the repository.
 BITS = os.environ.get('LISA_BITS', os.path.expanduser('~/mirrors/bitsavers-lisa/bits'))
 WORKSHOP1 = os.path.join(BITS, 'workshop_3.0', '688-0036_Pascal_Workshop_3.0_1.dc42')
 
 
 def boot(disk, timing, steps=40000000):
+    """Starts from a copy of the disk with either timing, and gives everything
+    that lisarun wrote."""
     with tempfile.TemporaryDirectory() as d:
         copy = os.path.join(d, 'disk.dc42')
         shutil.copyfile(disk, copy)
+        # The original may be read only.
         os.chmod(copy, 0o644)
         r = subprocess.run([LISARUN, '--model', '2/5', '--disk', copy, '--fixed-clock',
                             '--floppy-timing', timing, '--steps', str(steps)],
@@ -33,6 +37,7 @@ class TestFloppyTiming(unittest.TestCase):
     def test_no_disk(self):
         r = subprocess.run([LISARUN, '--model', '2/5', '--disk', '', '--floppy-timing', 'drive',
                             '--steps', '1000000'], capture_output=True, text=True, cwd=ROOT)
+        # Without a disk the drive has nothing to do.
         self.assertIn('floppy drive time: 0 ms', r.stderr)
 
     @unittest.skipUnless(os.path.exists(WORKSHOP1), 'Workshop 3.0 disk 1 not found (LISA_BITS)')

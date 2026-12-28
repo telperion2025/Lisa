@@ -21,6 +21,7 @@ TOOL = os.path.join(ROOT, 'scripts', 'golden-session.py')
 
 
 def golden(*args):
+    """Runs the script and gives its result."""
     return subprocess.run([sys.executable, TOOL] + list(args), cwd=ROOT,
                           capture_output=True, text=True, timeout=600)
 
@@ -32,6 +33,7 @@ class TestGoldenSessions(unittest.TestCase):
         self.assertGreaterEqual(len(sessions), 3)
         r = golden('check', *sessions)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        # Nine screens in all.
         self.assertEqual(r.stdout.count('ok    '), 9, r.stdout)
 
     def test_changed_screen_is_reported_with_a_diff(self):
@@ -47,6 +49,8 @@ class TestGoldenSessions(unittest.TestCase):
             shutil.copyfile(os.path.join(ROOT, 'tests', 'golden', 'rom-h-2-5-selftest.pbm'),
                             os.path.join(d, 'rom-h-2-5-startup-menu.pbm'))
             r = golden('check', sess)
+            # The script fails, names the screen, and says how much is
+            # different.
             self.assertEqual(r.returncode, 1, r.stdout)
             self.assertIn('FAIL  rom-h-2-5: startup-menu differs', r.stdout)
             self.assertRegex(r.stdout, r'[1-9]\d* dots differ')
@@ -55,8 +59,10 @@ class TestGoldenSessions(unittest.TestCase):
     def test_missing_disk_skips(self):
         with tempfile.TemporaryDirectory() as d:
             sess = os.path.join(d, 'x.session')
+            # A session whose disk is not there.
             open(sess, 'w').write('args --model 2/5\nhd no/such/disk.img\nsteps 10\n')
             r = golden('check', sess)
+            # That is not an error.
             self.assertEqual(r.returncode, 0)
             self.assertIn('skip  x: needs no/such/disk.img', r.stdout)
 

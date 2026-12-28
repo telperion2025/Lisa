@@ -10,6 +10,7 @@ class TwiggyScaffoldTests(unittest.TestCase):
             f.write(b'abc')
             path = f.name
         try:
+            # Only the drive that got the disk has one.
             c.drive(0).insert(path)
             self.assertTrue(c.drive(0).present)
             self.assertFalse(c.drive(1).present)

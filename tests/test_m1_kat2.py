@@ -9,6 +9,7 @@ from lisa_emu import Asm68k, Emu68k
 
 
 def run(code, mem_size=0x10000, start=0x1000):
+    """Assembles and runs a program. Gives the emulator, the memory and D0."""
     asm = Asm68k()
     obj, _, _ = asm.assemble(code, start)
     mem = bytearray(mem_size)
@@ -20,6 +21,7 @@ def run(code, mem_size=0x10000, start=0x1000):
 
 class TestShiftRotate(unittest.TestCase):
     def test_lsl_l(self):
+        # Shift 4 places to the left: times 16.
         _, _, d0 = run(["MOVE.L #1, D0", "LSL.L #4, D0", "STOP #$2700"])
         self.assertEqual(d0, 16)
 
@@ -28,10 +30,12 @@ class TestShiftRotate(unittest.TestCase):
         self.assertEqual(d0, 8)
 
     def test_asr_l_negative(self):
+        # The sign bit is copied into the places that become free.
         _, _, d0 = run(["MOVE.L #$80000000, D0", "ASR.L #4, D0", "STOP #$2700"])
         self.assertEqual(d0, 0xF8000000)
 
     def test_rol_l(self):
+        # Rotated: the bit that falls out comes in at the other end.
         _, _, d0 = run(["MOVE.L #$80000001, D0", "ROL.L #1, D0", "STOP #$2700"])
         self.assertEqual(d0, 0x00000003)
 
@@ -46,6 +50,7 @@ class TestMulDiv(unittest.TestCase):
         self.assertEqual(d0, 42)
 
     def test_muls(self):
+        # Signed: -3 times 6.
         _, _, d0 = run([
             "MOVEQ #-3, D0",
             "MULS #6, D0",
@@ -60,6 +65,7 @@ class TestMulDiv(unittest.TestCase):
         self.assertEqual((d0 >> 16) & 0xFFFF, 0)
 
     def test_divs(self):
+        # 42 divided by -6 is -7. The divisor is written as an unsigned word.
         _, _, d0 = run([
             "MOVE.L #42, D0",
             "DIVS #$FFFA, D0",  # -6
@@ -85,6 +91,7 @@ class TestBitOps(unittest.TestCase):
         self.assertEqual(d0, 1)
 
     def test_bset(self):
+        # On a register BSET takes bit numbers up to 31.
         _, _, d0 = run([
             "MOVEQ #0, D0",
             "BSET #5, D0",
@@ -93,6 +100,7 @@ class TestBitOps(unittest.TestCase):
         self.assertEqual(d0, 0x20)
 
     def test_bclr(self):
+        # Only the lowest bit is cleared.
         _, _, d0 = run([
             "MOVEQ #-1, D0",
             "BCLR #0, D0",
@@ -117,6 +125,7 @@ class TestDBcc(unittest.TestCase):
 
 class TestSwapExt(unittest.TestCase):
     def test_swap(self):
+        # The two halves change places.
         _, _, d0 = run(["MOVE.L #$12345678, D0", "SWAP D0", "STOP #$2700"])
         self.assertEqual(d0, 0x56781234)
 
@@ -125,6 +134,7 @@ class TestSwapExt(unittest.TestCase):
         self.assertEqual(d0, 0x0000FFFF)  # EXT.W keeps the high word
 
     def test_ext_l(self):
+        # Here bit 15 is the sign, and it fills the upper half.
         _, _, d0 = run(["MOVE.L #$00008000, D0", "EXT.L D0", "STOP #$2700"])
         self.assertEqual(d0, 0xFFFF8000)
 

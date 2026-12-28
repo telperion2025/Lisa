@@ -1,6 +1,8 @@
 from lisa_emu.core.via import LisaIO
 
 # VIA2 IFR bit 1 = CA1. ROM H polls reg13 (IFR) then reads reg1 (IRA).
+# Where the keyboard's VIA lies, its registers used here, and the distance
+# between two registers.
 VIA2_BASE = 0x00FCDD81
 REG_ORA_IRA = 1
 REG_IFR = 13
@@ -9,6 +11,7 @@ STRIDE = 2
 
 def test_cops_byte_queue_delivers_via_ifr_and_ira():
     io = LisaIO()
+    # Two bytes from the COPS are waiting.
     io.push_cops_bytes([0xF4, 0x00])
 
     # No byte visible until IFR/IRA path refreshes (queue -> latch happens on read)
@@ -32,5 +35,6 @@ def test_cops_byte_queue_delivers_via_ifr_and_ira():
 
 
 if __name__ == "__main__":
+    # Can also be run without a test program.
     test_cops_byte_queue_delivers_via_ifr_and_ira()
     print("ok")

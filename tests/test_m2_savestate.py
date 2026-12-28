@@ -19,6 +19,8 @@ LISARUN = os.path.join(ROOT, 'build', 'lisarun')
 
 
 def run(args, **kw):
+    """Runs lisarun without a floppy and with a clock that always starts the
+    same. Any error fails the test."""
     r = subprocess.run([LISARUN, '--disk', '', '--fixed-clock'] + args, cwd=ROOT,
                        capture_output=True, text=True, timeout=300, **kw)
     if r.returncode != 0:
@@ -28,6 +30,7 @@ def run(args, **kw):
 
 def end_state(stderr):
     """The registers line lisarun prints at the end, without the timing."""
+    # Only the parts that must be the same in both runs.
     m = re.search(r'PC=\S+ SR=\S+ setup=\d ctx=\d', stderr)
     return m.group(0)
 
@@ -35,6 +38,8 @@ def end_state(stderr):
 @unittest.skipUnless(os.path.exists(LISARUN), 'make build/lisarun first')
 class TestSaveState(unittest.TestCase):
     def round_trip(self, model, split, total):
+        # Run up to the split and save. Then run once without a break, and
+        # once from the saved state, up to the same step.
         with tempfile.TemporaryDirectory() as d:
             st = os.path.join(d, 's.state')
             ref = os.path.join(d, 'ref.pbm')
@@ -46,6 +51,7 @@ class TestSaveState(unittest.TestCase):
                       '--steps', str(total - split), '--screen', got])
             self.assertIn('state loaded from', r2.stderr)
             self.assertEqual(end_state(r1.stderr), end_state(r2.stderr))
+            # The screens are the same to the dot.
             self.assertEqual(open(ref, 'rb').read(), open(got, 'rb').read())
 
     def test_lisa_2_5(self):
@@ -72,6 +78,7 @@ class TestSaveState(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             st = os.path.join(d, 's.state')
             hd = os.path.join(d, 'hd.img')
+            # Save with a hard disk, and load without.
             run(['--model', '2/5', '--hd', hd, '--steps', '1000', '--save-state', st])
             r = subprocess.run([LISARUN, '--disk', '', '--model', '2/5', '--load-state', st,
                                 '--steps', '10'], cwd=ROOT, capture_output=True, text=True, timeout=60)
@@ -81,6 +88,7 @@ class TestSaveState(unittest.TestCase):
     def test_debugger_save_and_load(self):
         with tempfile.TemporaryDirectory() as d:
             st = os.path.join(d, 's.state')
+            # x shows the registers. Run on after saving, and then go back.
             cmds = 'r 300000\nsave %s\nx\nr 500000\nload %s\nx\nq\n' % (st, st)
             r = subprocess.run([LISARUN, '--debug', '--model', '2/5', '--disk', ''], cwd=ROOT,
                                input=cmds, capture_output=True, text=True, timeout=120)

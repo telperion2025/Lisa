@@ -24,7 +24,9 @@ class TestMultiSegmentCPU(unittest.TestCase):
         # seg5 invalid
         mmu.set_regs(0, 5, sorg=0x000, slim=0x0C00)
         mem = bytearray(0x20000)
+        # Vector 2 is the bus error.
         mem[2*4:2*4+4]=(0x2000).to_bytes(4,'big')
+        # $0A0000 is the start of segment 5.
         code,_,_=Asm68k().assemble(["MOVE.L $0A0000,D0","STOP #$2700"],0x1000)
         mem[0x1000:0x1000+len(code)]=code
         handler,_,_=Asm68k().assemble(["MOVEQ #9,D0","STOP #$2700"],0x2000)
@@ -35,6 +37,8 @@ class TestMultiSegmentCPU(unittest.TestCase):
         mmu = LisaMMU(setup=True, context=2)
         for seg in range(128):
             # write SLIM and SORG via register interface
+            # The registers of a segment lie in the segment itself, at $8000
+            # and $8008.
             base = (seg << 17) + 0x8000
             mmu.write_reg(base, 0x0700 | (seg & 0xFF))  # SLIM
             mmu.write_reg(base + 8, seg & 0xFFF)         # SORG

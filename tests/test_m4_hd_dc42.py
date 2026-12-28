@@ -16,6 +16,7 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LISARUN = os.path.join(ROOT, 'build', 'lisarun')
 sys.path.insert(0, os.path.join(ROOT, 'scripts'))
+# The name of the script has a dash in it, so a plain import does not work.
 import importlib.util
 _spec = importlib.util.spec_from_file_location('hd_image', os.path.join(ROOT, 'scripts', 'hd-image.py'))
 hd_image = importlib.util.module_from_spec(_spec)
@@ -24,10 +25,12 @@ _spec.loader.exec_module(hd_image)
 
 class TestHdImage(unittest.TestCase):
     def test_round_trip(self):
+        # Random contents, so that every mistake in the order shows.
         rnd = random.Random(587)
         raw = bytes(rnd.getrandbits(8) for _ in range(9728 * 532))
         img = hd_image.to_dc42(raw)
         self.assertEqual(len(img), 84 + 9728 * 532)
+        # The mark at the end of a DC42 header.
         self.assertEqual(img[82:84], b'\x01\x00')
         # block 1 lies at sector 13: its data and its tag
         self.assertEqual(img[84 + 13 * 512:84 + 14 * 512], raw[532 + 20:2 * 532])
@@ -36,6 +39,7 @@ class TestHdImage(unittest.TestCase):
         self.assertEqual(hd_image.to_raw(img), raw)
 
     def test_deinterleave_is_a_permutation(self):
+        # Every number once: no sector is used twice or left out.
         self.assertEqual(sorted(hd_image.deinterleave5(b) for b in range(64)), list(range(64)))
 
 
@@ -44,6 +48,7 @@ class TestLisarunDC42(unittest.TestCase):
     def test_wrong_size_refused(self):
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, 'small.dc42')
+            # An image with too few blocks.
             open(p, 'wb').write(hd_image.to_dc42(bytes(128 * 532)))
             r = subprocess.run([LISARUN, '--model', '2/5', '--disk', '', '--hd', p, '--steps', '10'],
                                cwd=ROOT, capture_output=True, text=True, timeout=60)
@@ -52,6 +57,7 @@ class TestLisarunDC42(unittest.TestCase):
 
     def test_boots_rom_with_a_blank_dc42(self):
         with tempfile.TemporaryDirectory() as d:
+            # The file is not there yet, and lisarun makes it.
             p = os.path.join(d, 'blank.dc42')
             r = subprocess.run([LISARUN, '--model', '2/5', '--disk', '', '--hd', p, '--steps', '20000000'],
                                cwd=ROOT, capture_output=True, text=True, timeout=120)

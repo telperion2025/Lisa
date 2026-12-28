@@ -35,6 +35,7 @@ class TestMMUContextCPU(unittest.TestCase):
         mem[0x5400:0x5400 + len(stop)] = stop
         mem[0x80:0x84] = (0x5400).to_bytes(4, 'big')  # TRAP #0 vector
         emu = Emu68k(mem, lisa_mmu=mmu)
+        # The sum of both values shows that each mode used its own map.
         self.assertEqual(emu.run(0x5000), 0x33333333)
 
 class TestIOSegment(unittest.TestCase):

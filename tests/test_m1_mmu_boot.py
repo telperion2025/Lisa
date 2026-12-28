@@ -14,6 +14,7 @@ class TestBootPattern(unittest.TestCase):
         mmu.set_regs(0, 0, sorg=0x000, slim=0x0700)
         mmu.set_regs(0, 126, sorg=0x000, slim=0x0900)
         mem = bytearray(0x10000)
+        # The value that the program reads at the end.
         mem[0x0500] = 0x00
         mem[0x0501] = 0x00
         mem[0x0502] = 0x00
@@ -28,6 +29,7 @@ class TestBootPattern(unittest.TestCase):
         ], 0x5000)
         mem[0x5000:0x5000+len(code)] = code
         emu = Emu68k(mem, lisa_mmu=mmu)
+        # It came through the map the program made itself.
         self.assertEqual(emu.run(0x5000), 0x2A)
 
     def test_context_switch_via_ports(self):
@@ -49,6 +51,7 @@ class TestBootPattern(unittest.TestCase):
         emu = Emu68k(mem, lisa_mmu=mmu)
         result = emu.run(0x5000)
         self.assertEqual(result, 1)
+        # Reading the port alone made the change.
         self.assertEqual(mmu.context, 1)
 
 if __name__ == "__main__":

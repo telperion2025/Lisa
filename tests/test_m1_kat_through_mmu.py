@@ -49,14 +49,17 @@ class FlatEmu(Emu68k):
     finals: list = []
 
     def run(self, *args, **kw):
+        # Counted, so that the test can tell that this class was really used.
         type(self).runs += 1
         try:
             return super().run(*args, **kw)
         finally:
+            # A copy of the memory, even when the run ended with an error.
             type(self).finals.append(bytes(self.mem))
 
 
 def identity_mmu() -> LisaMMU:
+    # All 128 segments, each to its own address, in all four contexts.
     mmu = LisaMMU(setup=False, context=0)
     for ctx in range(4):
         for seg in range(128):
@@ -70,6 +73,7 @@ class IdentityEmu(Emu68k):
     runs = 0
 
     def __init__(self, mem, *args, lisa_mmu=None, **kw):
+        # A test that brings its own MMU keeps it.
         super().__init__(mem, *args, lisa_mmu=lisa_mmu or identity_mmu(),
                          **kw)
 
@@ -83,10 +87,11 @@ class ScrambledEmu(Emu68k):
 
     runs = 0
     finals: list = []
-    rng = random.Random(0x11CA)
+    rng = random.Random(0x11CA)  # fixed start value: the same places in every run
 
     def __init__(self, mem, *args, lisa_mmu=None, **kw):
         self.logical = mem
+        # How many segments the memory takes, rounded up.
         nseg = max(1, -(-len(mem) // SEG))
         # Distinct, non-overlapping windows: pick nseg of the 2 MB's
         # eight 256 KB slots in random order, then start each window a
@@ -99,6 +104,7 @@ class ScrambledEmu(Emu68k):
                 mmu.set_regs(ctx, seg, 0, INVALID)
         for seg, slot in enumerate(slots):
             base = slot * 2 * SEG + self.rng.randrange(1, SEG >> 9) * 512
+            # A segment that stayed at its place would test nothing.
             assert base != seg * SEG
             self.windows.append(base)
             for ctx in range(4):
@@ -107,6 +113,8 @@ class ScrambledEmu(Emu68k):
         super().__init__(self.phys, *args, lisa_mmu=mmu, **kw)
 
     def _spans(self):
+        # The parts of the memory: where each begins in the test's view, where
+        # it really lies, and how long it is.
         for seg, base in enumerate(self.windows):
             lo = seg * SEG
             n = min(SEG, len(self.logical) - lo)
@@ -115,10 +123,13 @@ class ScrambledEmu(Emu68k):
     def run(self, *args, **kw):
         type(self).runs += 1
         for lo, base, n in self._spans():
+            # Put the test's memory at its real places.
             self.phys[base:base + n] = self.logical[lo:lo + n]
         try:
             return super().run(*args, **kw)
         finally:
+            # Read it back, and paint over these places in a copy. Then only
+            # poison may be left.
             inside = bytearray(self.phys)
             for lo, base, n in self._spans():
                 self.logical[lo:lo + n] = self.phys[base:base + n]
@@ -136,6 +147,7 @@ def run_suite(emu_class):
     """Run every KAT module with Emu68k replaced; return the result."""
     suite = unittest.TestSuite()
     patched = []
+    # Put the other class in place of Emu68k in every test module.
     for name in KAT_MODULES:
         mod = importlib.import_module(name)
         if hasattr(mod, "Emu68k"):
@@ -146,12 +158,14 @@ def run_suite(emu_class):
         result = unittest.TestResult()
         suite.run(result)
     finally:
+        # And the right one back, whatever happened.
         for mod, orig in patched:
             mod.Emu68k = orig
     return suite.countTestCases(), result
 
 
 def describe(result):
+    # One line about each failed test.
     lines = []
     for test, tb in result.failures + result.errors:
         lines.append("%s\n%s" % (test.id(), tb.strip().splitlines()[-1]))
@@ -162,6 +176,8 @@ class TestKATSuiteThroughMMU(unittest.TestCase):
     def check(self, emu_class):
         emu_class.runs = 0
         count, result = run_suite(emu_class)
+        # If the tests were not found, this would pass without having tested
+        # anything.
         self.assertGreaterEqual(count, 130)
         self.assertGreater(emu_class.runs, 100,
                            "too few CPU runs went through the MMU")
@@ -190,6 +206,8 @@ class TestKATSuiteThroughMMU(unittest.TestCase):
 
     def test_scrambled_windows_really_move(self):
         emu = ScrambledEmu(bytearray(0x10000))
+        # No window begins on a segment's boundary, and with three segments
+        # each has a slot of its own.
         self.assertTrue(all(base % SEG for base in emu.windows))
         emu = ScrambledEmu(bytearray(3 * SEG))
         self.assertEqual(len(set(b // (2 * SEG) for b in emu.windows)), 3)

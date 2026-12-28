@@ -49,6 +49,8 @@ class TestModels(unittest.TestCase):
         self.assertTrue(m.hard_disk.internal)
 
     def test_aliases_resolve(self):
+        # The short names lead to the same machine, and an unknown name is an
+        # error.
         self.assertEqual(get_model("lisa-1").name, "lisa1")
         self.assertEqual(get_model("mac-xl").name, "macxl")
         with self.assertRaises(KeyError):
@@ -68,6 +70,7 @@ class TestModelsAgainstLisaFAQ(unittest.TestCase):
         # 3.3.2: two 860KB Twiggies; 3.8.2/3.14.5: I/O ROM 40
         m = get_model("lisa1")
         self.assertEqual((m.floppy.kind, m.floppy.count), ("twiggy", 2))
+        # The number of the I/O ROM tells the software which board this is.
         self.assertEqual(m.io_rom_id, 0x40)
         self.assertFalse(m.io_rom_id & 0x80)      # positive id: a Lisa 1 board
         self.assertFalse(m.fast_vias)
@@ -124,6 +127,7 @@ class TestMachine(unittest.TestCase):
             self.assertLessEqual(m.ram_bytes, RAM_MAX_BYTES)
 
     def test_ram_validation(self):
+        # Memory outside the limits is refused.
         with self.assertRaises(ValueError):
             Machine("lisa2", ram_bytes=256 * 1024)   # below minimum
         with self.assertRaises(ValueError):
@@ -144,6 +148,7 @@ class TestMachine(unittest.TestCase):
         with self.assertRaises(AsmError):
             m.cpu.run(0x1000, max_steps=50)
         self.assertEqual(m.cpu.d[0], 0xDEADBEEF)
+        # $1006 is the address after the STOP: the program ended there.
         self.assertEqual(m.cpu.pc, 0x1006)
 
 
