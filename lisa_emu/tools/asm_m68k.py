@@ -13,6 +13,8 @@ from .asm_common import Assembler, _AnyLabels, _int_value
 # 68000 family
 # ---------------------------------------------------------------------------
 
+# Names and their codes: the registers, the sizes, and the conditions of
+# branches, loops and traps. Several conditions have two names.
 _D68 = {"D%d" % i: i for i in range(8)}
 _A68 = {"A%d" % i: i for i in range(8)}
 _A68["SP"] = 7
@@ -34,6 +36,7 @@ _TRAPCC = {
     "TRAPVC": 8, "TRAPVS": 9, "TRAPPL": 10, "TRAPMI": 11,
     "TRAPGE": 12, "TRAPLT": 13, "TRAPGT": 14, "TRAPLE": 15,
 }
+# The control registers that MOVEC reaches, by the names Motorola gives them.
 _M68K_CR = {
     "SFC": 0x000, "DFC": 0x001, "CACR": 0x002,
     "TC": 0x003, "ITT0": 0x004, "ITT1": 0x005,
@@ -42,8 +45,12 @@ _M68K_CR = {
     "MSP": 0x803, "ISP": 0x804, "URP": 0x805,
     "SRP": 0x806, "MMUSR": 0x807, "PCR": 0x808,
 }
+# The FPU's control registers as bits of FMOVEM's list, and the caches of the
+# 68040.
 _M68K_FP_CTRL = {"FPIAR": 1, "FPSR": 2, "FPCR": 4}
 _M68K_CACHE = {"DC": 1, "IC": 2, "BC": 3}
+# The conditions of the 68851, and the instructions that can be made with
+# each.
 _M68K_PMMU_CC = {
     "BS": 0, "BC": 1, "LS": 2, "LC": 3, "SS": 4, "SC": 5,
     "AS": 6, "AC": 7, "WS": 8, "WC": 9, "IS": 10, "IC": 11,
@@ -53,6 +60,7 @@ _M68K_PBCC = {"PB" + k: v for k, v in _M68K_PMMU_CC.items()}
 _M68K_PDBCC = {"PDB" + k: v for k, v in _M68K_PMMU_CC.items()}
 _M68K_PSCC = {"PS" + k: v for k, v in _M68K_PMMU_CC.items()}
 _M68K_PTRAPCC = {"PTRAP" + k: v for k, v in _M68K_PMMU_CC.items()}
+# The models that can be chosen, and their place in the family.
 _M68K_MODELS = {"68000", "68008", "68010", "68020", "68030",
                 "68040", "68060"}
 _M68K_LEVEL = {"68000": 0, "68008": 0, "68010": 1, "68020": 2,
@@ -72,6 +80,7 @@ _M68K_MIN_LEVEL = {
     "PSAVE": 3, "PRESTORE": 3, "PVALID": 3,
     "LPSTOP": 5, "PLPAR": 5, "PLPAW": 5, "HALT": 5, "PULSE": 5,
 }
+# what only the separate MMU chip has
 _M68K_68851_ONLY = ({"PB" + k for k in _M68K_PMMU_CC} |
                     {"PDB" + k for k in _M68K_PMMU_CC} |
                     {"PS" + k for k in _M68K_PMMU_CC} |
@@ -84,6 +93,9 @@ _M68K_68851_ONLY = ({"PB" + k for k in _M68K_PMMU_CC} |
 
 
 def m68k_variant(name: str) -> tuple[str, str]:
+    """Splits a processor's name into the model and what sits behind the
+    F-line: "68020+68851" and "68020P" both mean the MMU chip. A name that is
+    not known counts as a 68000."""
     key = name.strip().upper()
     copro = "fpu"
     model = key
@@ -97,6 +109,7 @@ def m68k_variant(name: str) -> tuple[str, str]:
         model = "68000"
     return model, copro
 
+# The FPU's operations: the number that goes into the second word.
 _M68K_FP_OP = {
     "FMOVE": 0x00, "FINT": 0x01, "FINTRZ": 0x03, "FSQRT": 0x04,
     "FLOGNP1": 0x06, "FETOXM1": 0x08, "FTANH": 0x09, "FATAN": 0x0A,
@@ -109,13 +122,15 @@ _M68K_FP_OP = {
     "FSCALE": 0x26, "FSGLMUL": 0x27, "FSUB": 0x28, "FCMP": 0x38,
     "FTST": 0x3A,
 }
-_M68K_FP_UNARY = {
+_M68K_FP_UNARY = {                      # those with a single operand
     "FINT", "FINTRZ", "FSQRT", "FLOGNP1", "FETOXM1", "FTANH",
     "FATAN", "FSINH", "FASIN", "FATANH", "FSIN", "FTAN", "FETOX",
     "FTWOTOX", "FTENTOX", "FLOGN", "FLOG10", "FLOG2", "FABS",
     "FCOSH", "FNEG", "FACOS", "FCOS", "FGETEXP", "FGETMAN", "FTST",
 }
 _M68K_FP_NAME = {v: k for k, v in _M68K_FP_OP.items()}
+# The FPU's conditions. The second half are those that raise an exception for
+# "not a number".
 _M68K_FP_CC = {
     "F": 0x00, "EQ": 0x01, "OGT": 0x02, "OGE": 0x03, "OLT": 0x04,
     "OLE": 0x05, "OGL": 0x06, "OR": 0x07, "UN": 0x08, "UEQ": 0x09,
@@ -132,6 +147,9 @@ _M68K_FP_EXTRA = ({"FMOVEM", "FMOVECR", "FSINCOS"} |
                   set(_M68K_FBCC) | set(_M68K_FSCC) | set(_M68K_FDBCC))
 
 
+# The backend for the whole family. _size works out how long an instruction is
+# and _encode its bytes. Both take the operands through the same helpers, so
+# that the two passes cannot disagree about an addressing mode.
 class Asm68k(Assembler):
     @staticmethod
     def _fp_cond(cc, fpcc):
@@ -160,6 +178,9 @@ class Asm68k(Assembler):
     endian = "big"
 
     def __init__(self, model: str | None = None, copro: str = "fpu") -> None:
+        """Without a model everything is accepted. With one, only what that
+        processor knows, and copro says whether the F-line belongs to the FPU
+        or to the 68851."""
         # No model: the whole 68000 family is accepted, as the KAT files
         # and tools have always assumed.  Any named model, "68000"
         # included, is strict and rejects what that CPU cannot run.
@@ -168,6 +189,8 @@ class Asm68k(Assembler):
         self.copro = copro
 
     def _split(self, mn: str) -> tuple[str, int]:
+        """Cuts "MOVE.L" into the name and the code of the size. Word is the
+        size when none is given."""
         if "." in mn:
             base, suf = mn.split(".", 1)
             if suf not in _S68:
@@ -186,6 +209,8 @@ class Asm68k(Assembler):
         if not self.strict:
             return
         level = _M68K_LEVEL.get(self.model, 0)
+        # Start from the table, then look at the cases that depend on more
+        # than the name.
         need = _M68K_MIN_LEVEL.get(base)
         if base in _B68 and size == 2:
             need = 2          # Bcc.L / BSR.L: 32-bit displacement
@@ -200,11 +225,13 @@ class Asm68k(Assembler):
         if base in ("DIVUL", "DIVSL"):
             need = 2
         if base in _M68K_68851_ONLY or base in (
+                # Only the separate MMU chip has these.
                 "PSAVE", "PRESTORE", "PFLUSHR", "PFLUSHS", "PVALID"):
             if self.copro != "68851":
                 raise AsmError("%s needs a 68851 PMMU" % base)
             need = 2
         if base in ("PMOVE", "PMOVEFD", "PLOADR", "PLOADW",
+                    # The MMU instructions that a 68030 shares with the 68851.
                     "PFLUSH", "PFLUSHA", "PFLUSHN", "PFLUSHAN",
                     "PTESTR", "PTESTW"):
             need = 2 if self.copro == "68851" else 3
@@ -222,13 +249,17 @@ class Asm68k(Assembler):
             raise AsmError("%s needs a %s or later" % (what, names[need]))
 
     def _is_dn(self, op: str) -> bool:
+        """Whether an operand is a data register."""
         return op.strip().upper() in _D68
 
     def _is_reg(self, op: str) -> bool:
+        """Whether an operand is a data or an address register."""
         u = op.strip().upper()
         return u in _D68 or u in _A68
 
     def _bfield(self, spec: str, labels: dict) -> tuple[str, int, int]:
+        """Cuts "ea{offset:width}" apart. A register in one of the two fields
+        sets bit 5 of its code, and a width of 32 is written as 0."""
         m = re.fullmatch(
             r"(.+)\{\s*([^:}]+?)\s*:\s*([^}]+?)\s*\}", spec.strip())
         if not m:
@@ -250,6 +281,8 @@ class Asm68k(Assembler):
         return target, codes[0], codes[1]
 
     def _regmask(self, spec: str, reverse: bool = False) -> int:
+        """The register list of MOVEM, such as "D0-D3/A6", as 16 bits with D0
+        in bit 0. For -(An) the list is the other way round."""
         mask = 0
         for item in spec.split("/"):
             part = item.strip().upper()
@@ -277,6 +310,9 @@ class Asm68k(Assembler):
 
     def _disp_parts(self, text: str, labels: dict,
                     default_long: bool = False) -> tuple[int, bytes]:
+        """A base or outer displacement of the 68020's long form. Returns the
+        code for its size (1 none, 2 word, 3 long) and its bytes. Without a
+        suffix the size follows from the value."""
         t = text.strip()
         if not t:
             return 1, b""
@@ -295,6 +331,8 @@ class Asm68k(Assembler):
         return 2, (v & 0xFFFF).to_bytes(2, "big")
 
     def _index_bits(self, text: str) -> int:
+        """The part of an extension word that describes the index register:
+        its kind, its number, word or long, and the factor."""
         t = text.strip().upper()
         scale = 1
         if "*" in t:
@@ -324,6 +362,9 @@ class Asm68k(Assembler):
 
     def _full_ea(self, spec: str,
                  labels: dict) -> tuple[int, bytes] | None:
+        """The 68020's memory indirect forms, ([bd,An,Xn],od) and
+        ([bd,An],Xn,od), also with PC. Returns the mode bits and the
+        extension, or None when the operand is something else."""
         s = spec.strip()
         if "[" not in s:
             return None
@@ -334,6 +375,7 @@ class Asm68k(Assembler):
         if "[" not in content:
             return None
         self._need(2, "memory indirect addressing")
+        # What is inside the square brackets and what comes after them.
         close = content.index("]")
         left = content[1:close].strip()
         right = content[close + 1:].strip()
@@ -345,6 +387,8 @@ class Asm68k(Assembler):
         idx_s = parts[2] if len(parts) > 2 else ""
         if base_s not in _A68 and base_s != "PC":
             return None
+        # An index inside the brackets is added before the address is fetched
+        # from memory, one behind them after.
         right_parts = [p.strip() for p in right.lstrip(",").split(",")] \
             if right else []
         post = False
@@ -368,32 +412,40 @@ class Asm68k(Assembler):
         bd_code, bd_bytes = self._disp_parts(bd_s, labels)
         od_code, od_bytes = self._disp_parts(od_s, labels, True)
         idxbits = self._index_bits(index) if index else 0
+        # The low three bits say how the indirection is done and how long the
+        # outer displacement is.
         if index:
             is_sup = 0
             i_is = (4 + od_code) if post else od_code
         else:
             is_sup = 1
             i_is = od_code
+        # Bit 8 marks the long form of the extension word.
         ext = idxbits | 0x0100 | (is_sup << 6) | (bd_code << 4) | i_is
         mode = 0x3B if base_s == "PC" else (0x30 | _A68[base_s])
         return mode, ext.to_bytes(2, "big") + bd_bytes + od_bytes
 
     def _ea(self, spec: str, size: int,
             labels: dict) -> tuple[int, bytes]:
+        """Any operand. Returns the six bits of mode and register, and the
+        extension words. The forms are tried one after the other."""
         full = self._full_ea(spec, labels)
         if full is not None:
             return full
         s = spec.strip()
+        # An immediate value. A byte takes a whole word too.
         if s.startswith("#"):
             v = _int_value(s[1:], labels)
             if size == 2:
                 return 0x3C, (v & 0xFFFFFFFF).to_bytes(4, "big")
             return 0x3C, (v & 0xFFFF).to_bytes(2, "big")
+        # A register by itself.
         u = s.upper()
         if u in _D68:
             return _D68[u], b""
         if u in _A68:
             return 0x08 | _A68[u], b""
+        # An absolute address in brackets with its size.
         m = re.fullmatch(r"\(\s*(\$[0-9A-Fa-f]+|0x[0-9A-Fa-f]+)\s*\)"
                          r"\.([WL])", s, re.I)
         if m:
@@ -401,6 +453,7 @@ class Asm68k(Assembler):
             if m.group(2).upper() == "W":
                 return 0x38, (value & 0xFFFF).to_bytes(2, "big")
             return 0x39, (value & 0xFFFFFFFF).to_bytes(4, "big")
+        # Before and after counting, and plain indirect.
         m = re.fullmatch(r"-\(\s*(A[0-7]|SP)\s*\)", s, re.I)
         if m:
             return 0x20 | _A68[m.group(1).upper()], b""
@@ -410,6 +463,7 @@ class Asm68k(Assembler):
         m = re.fullmatch(r"\(\s*(A[0-7]|SP)\s*\)", s, re.I)
         if m:
             return 0x10 | _A68[m.group(1).upper()], b""
+        # With a displacement, in the old and the new notation.
         m = (re.fullmatch(r"([^,()]+)\(\s*(A[0-7]|SP|PC)\s*\)", s, re.I) or
              re.fullmatch(r"\(\s*([^,]+)\s*,\s*(A[0-7]|SP|PC)\s*\)", s, re.I))
         if m:
@@ -420,6 +474,7 @@ class Asm68k(Assembler):
             base = m.group(2).upper()
             mode = 0x3A if base == "PC" else 0x28 | _A68[base]
             return mode, d.to_bytes(2, "big")
+        # With a displacement and an index, in both notations.
         m = re.fullmatch(
             r"(?:\(\s*([^,]+)\s*,\s*(A[0-7]|SP|PC)\s*,\s*"
             r"(D[0-7]|A[0-7])(?:\.([WL]))?\s*\)|"
@@ -431,6 +486,8 @@ class Asm68k(Assembler):
             base_s = m.group(2) if m.group(2) is not None else m.group(6)
             idx_s = m.group(3) if m.group(3) is not None else m.group(7)
             sz_s = m.group(4) if m.group(4) is not None else m.group(8)
+            # The short form of the extension word has only a byte for the
+            # displacement.
             d = _int_value(disp_s, labels)
             if not -128 <= d <= 127:
                 raise AsmError("68000 index displacement out of range")
@@ -444,10 +501,13 @@ class Asm68k(Assembler):
             if base == "PC":
                 return 0x3B, ext.to_bytes(2, "big")
             return 0x30 | _A68[base], ext.to_bytes(2, "big")
+        # Whatever is left is an absolute address, always written as a long.
         v = _int_value(s, labels)
         return 0x39, (v & 0xFFFFFFFF).to_bytes(4, "big")
 
     def _mmu_fc(self, text: str, labels: dict) -> int:
+        """The function code of an MMU instruction: SFC, DFC, a number or a
+        data register."""
         u = text.strip().upper()
         if u in ("SFC", "DFC"):
             return 0 if u == "SFC" else 1
@@ -459,6 +519,8 @@ class Asm68k(Assembler):
 
     def _mmu_ea(self, spec: str, size: int,
                 labels: dict) -> tuple[int, bytes]:
+        """An operand of an MMU instruction. Only those that name a place in
+        memory that can be written are allowed."""
         ea, ext = self._ea(spec, 2 if size >= 4 else 1, labels)
         mode = (ea >> 3) & 7
         reg = ea & 7
@@ -468,12 +530,15 @@ class Asm68k(Assembler):
 
     @staticmethod
     def _fp_reg(name: str) -> int:
+        """The number of a floating point register."""
         m = re.fullmatch(r"FP([0-7])", name.strip(), re.I)
         if not m:
             raise AsmError("68000 FPU register expected")
         return int(m.group(1))
 
     def _fp_split(self, mn: str) -> tuple[str, str | None]:
+        """Cuts an FPU instruction into its name and the letter of its format,
+        if there is one."""
         parts = mn.upper().split(".", 1)
         base = parts[0]
         suffix = parts[1] if len(parts) > 1 else None
@@ -482,6 +547,8 @@ class Asm68k(Assembler):
         return base, suffix
 
     def _fp_regmask(self, spec: str, pre: bool = False) -> int:
+        """The list of floating point registers for FMOVEM, as eight bits. The
+        order depends on the direction, as with MOVEM."""
         mask = 0
         for item in spec.split("/"):
             part = item.strip().upper()
@@ -500,6 +567,8 @@ class Asm68k(Assembler):
 
     @staticmethod
     def _fp_ctrl_list(spec: str) -> int:
+        """The control registers FPCR, FPSR and FPIAR as the three bits of the
+        instruction."""
         mask = 0
         for item in spec.split("/"):
             part = item.strip().upper()
@@ -510,16 +579,22 @@ class Asm68k(Assembler):
 
     @staticmethod
     def _fp_is_ctrl(spec: str) -> bool:
+        """Whether an operand names one or more control registers."""
         return any(x.strip().upper() in _M68K_FP_CTRL
                    for x in spec.split("/"))
 
     @staticmethod
     def _fp_is_list(spec: str) -> bool:
+        """Whether an operand can be the register list of FMOVEM: FP
+        registers, or a data register that holds the list."""
         u = spec.strip().upper()
         return u.startswith("FP") or re.fullmatch(r"D[0-7]", u) is not None
 
     def _fp_encode_movem(self, mn: str, ops: list[str], pc: int,
                          labels: dict) -> bytes:
+        """FMOVEM, for the control registers or the data registers. Every FPU
+        instruction starts with a word that holds F2 and the operand, and a
+        second word that says what to do."""
         base, suffix = self._fp_split(mn)
         if len(ops) != 2:
             raise AsmError("68000 FMOVEM needs two operands")
@@ -527,6 +602,7 @@ class Asm68k(Assembler):
         control = (self._fp_is_ctrl(src) or self._fp_is_ctrl(dst))
         if suffix is None:
             suffix = "L" if control else "X"
+        # First the control registers.
         if control:
             if suffix != "L":
                 raise AsmError("68000 FMOVEM control registers need .L")
@@ -540,6 +616,7 @@ class Asm68k(Assembler):
             cmd = (0xA000 if store else 0x8000) | (list_bits << 10)
             return (0xF200 | ea).to_bytes(2, "big") + \
                 cmd.to_bytes(2, "big") + ext
+        # Then the data registers, always in the extended format.
         if suffix != "X":
             raise AsmError("68000 FMOVEM data registers need .X")
         if self._fp_is_list(src):
@@ -556,6 +633,8 @@ class Asm68k(Assembler):
             raise AsmError("68000 FMOVEM predecrement must store")
         if post and store:
             raise AsmError("68000 FMOVEM postincrement must load")
+        # Two bits of mode: the first says whether the list runs backwards for
+        # -(An), the second whether it is in a data register.
         mode = 0 if pre else 2
         dynamic = False
         dreg = _D68.get(list_spec.strip().upper())
@@ -573,6 +652,7 @@ class Asm68k(Assembler):
 
     def _fp_encode_movecr(self, mn: str, ops: list[str], pc: int,
                           labels: dict) -> bytes:
+        """FMOVECR loads one of the constants in the FPU's ROM."""
         if len(ops) != 2:
             raise AsmError("68000 FMOVECR needs two operands")
         offset = _int_value(ops[0].lstrip("#"), labels)
@@ -584,6 +664,8 @@ class Asm68k(Assembler):
 
     def _fp_encode_bcc(self, mn: str, ops: list[str], pc: int,
                        labels: dict) -> bytes:
+        """The branches on an FPU condition, with a word or a long as the
+        distance, which counts from the word after the instruction."""
         base, suffix = self._fp_split(mn)
         cc = _M68K_FBCC[base]
         if len(ops) != 1:
@@ -599,6 +681,7 @@ class Asm68k(Assembler):
 
     def _fp_encode_scc(self, mn: str, ops: list[str], pc: int,
                        labels: dict) -> bytes:
+        """Sets a byte to all ones or to zero after an FPU condition."""
         base, _ = self._fp_split(mn)
         cc = _M68K_FSCC[base]
         if len(ops) != 1:
@@ -611,6 +694,8 @@ class Asm68k(Assembler):
 
     def _fp_encode_dbcc(self, mn: str, ops: list[str], pc: int,
                         labels: dict) -> bytes:
+        """The loop instruction with an FPU condition: the condition, then the
+        distance from the condition word."""
         base, _ = self._fp_split(mn)
         cc = _M68K_FDBCC[base]
         if len(ops) != 2:
@@ -626,6 +711,8 @@ class Asm68k(Assembler):
 
     def _fp_encode_sincos(self, mn: str, ops: list[str], pc: int,
                           labels: dict) -> bytes:
+        """FSINCOS gives two results at once, so that its second word has two
+        registers."""
         base, suffix = self._fp_split(mn)
         if len(ops) != 2:
             raise AsmError("68000 FSINCOS needs source and FPc:FPs")
@@ -634,6 +721,7 @@ class Asm68k(Assembler):
         if not m:
             raise AsmError("68000 FSINCOS destination must be FPc:FPs")
         cosine, sine = int(m.group(1)), int(m.group(2))
+        # The source is a register, a value in the instruction, or memory.
         src = ops[0]
         field = (cosine << 7) | 0x30 | sine
         if src.strip().upper().startswith("FP") and not src.startswith("#"):
@@ -660,6 +748,9 @@ class Asm68k(Assembler):
 
 
     def _fp_imm(self, raw: str, fmt: str, labels: dict) -> bytes:
+        """The bytes of a value that is part of the instruction. A hexadecimal
+        number gives the bits themselves; otherwise it is converted to the
+        format."""
         text = raw.lstrip("#").strip()
         if fmt in ("B", "W", "L"):
             value = _int_value(text, labels)
@@ -678,6 +769,8 @@ class Asm68k(Assembler):
         raise AsmError("68000 FPU extended immediates are not modelled")
 
     def _fp_size(self, mn: str, ops: list[str]) -> int:
+        """The length of an FPU instruction: the two words, and whatever the
+        operand needs. The cases are in the same order as in _fp_encode."""
         base, suffix = self._fp_split(mn)
         if base == "FMOVEM":
             if self._fp_is_ctrl(ops[0]) or self._fp_is_ctrl(ops[1]):
@@ -728,12 +821,16 @@ class Asm68k(Assembler):
             _, ext = self._ea(src, 2, _AnyLabels())
             return 4 + len(ext)
         if src.upper().startswith("FP"):
+            # The factor in braces belongs to packed decimal and is not part
+            # of the address.
             dst_text = re.sub(r"\s*\{\s*#?\s*-?\d+\s*\}\s*$", "", dst)
             _, ext = self._ea(dst_text, 2, _AnyLabels())
             return 4 + len(ext)
         raise AsmError("bad 68000 FPU operands")
 
     def _fp_encode_ctrl(self, ops: list[str], labels: dict) -> bytes:
+        """FMOVE to or from a control register, encoded like an FMOVEM of
+        one."""
         if self._fp_is_ctrl(ops[0]):
             list_bits = self._fp_ctrl_list(ops[0])
             ea_text, store = ops[1], True
@@ -747,6 +844,9 @@ class Asm68k(Assembler):
 
     def _fp_encode(self, mn: str, ops: list[str], pc: int,
                    labels: dict) -> bytes:
+        """The bytes of an FPU instruction. The special ones first, then the
+        common form: register to register, memory to register, and FMOVE to
+        memory."""
         base, suffix = self._fp_split(mn)
         if base == "FMOVEM":
             return self._fp_encode_movem(mn, ops, pc, labels)
@@ -764,6 +864,7 @@ class Asm68k(Assembler):
                                 self._fp_is_ctrl(ops[1])):
             return self._fp_encode_ctrl(ops, labels)
         extcode = _M68K_FP_OP[base]
+        # With one operand it is both source and result.
         if base in _M68K_FP_UNARY:
             if len(ops) == 1:
                 n = self._fp_reg(ops[0])
@@ -772,6 +873,7 @@ class Asm68k(Assembler):
         if len(ops) != 2:
             raise AsmError("68000 FPU instruction needs two operands")
         src, dst = ops
+        # From register to register.
         if src.upper().startswith("FP") and dst.upper().startswith("FP"):
             m = self._fp_reg(src)
             n = self._fp_reg(dst)
@@ -780,6 +882,7 @@ class Asm68k(Assembler):
         if suffix is None:
             raise AsmError("68000 FPU memory operand needs a format suffix")
         fmt = _M68K_FP_FMT[suffix]
+        # From memory or a value.
         if dst.upper().startswith("FP"):
             n = self._fp_reg(dst)
             if src.startswith("#"):
@@ -790,6 +893,7 @@ class Asm68k(Assembler):
             cmd = 0x4000 | (fmt << 10) | (n << 7) | extcode
             return (0xF200 | ea).to_bytes(2, "big") + \
                 cmd.to_bytes(2, "big") + ext
+        # To memory. The packed format takes a number of digits, the k factor.
         if src.upper().startswith("FP"):
             if base != "FMOVE":
                 raise AsmError("only FMOVE writes an FP register to memory")
@@ -810,12 +914,16 @@ class Asm68k(Assembler):
         raise AsmError("bad 68000 FPU operands")
 
     def _size(self, mn: str, ops: list[str]) -> int:
+        """The length of an instruction. The operands are encoded with labels
+        that all count as known, and the extension words are counted."""
         rawbase = mn.upper().split(".", 1)[0]
+        # The FPU's instructions have their own function.
         if rawbase in _M68K_FP_OP or rawbase in _M68K_FP_EXTRA:
             self._need(2, "%s (68881/68882 coprocessor)" % rawbase)
             return self._fp_size(mn, ops)
         base, size = self._split(mn)
         self._gate(base, size, ops)
+        # Always one word.
         if base in ("NOP", "RTS", "RTR", "TRAP", "MOVEQ",
                     "HALT", "PULSE", "PLPAR", "PLPAW"):
             return 2
@@ -833,6 +941,8 @@ class Asm68k(Assembler):
             return 4
         if base in _TRAPCC:
             return 2 if not ops else (4 if size == 1 else 6)
+        # From here on an instruction word, often a second word, and what the
+        # operand needs.
         if base in ("CHK2", "CMP2"):
             _, es = self._ea(ops[0], size, _AnyLabels())
             return 4 + len(es)
@@ -854,9 +964,11 @@ class Asm68k(Assembler):
             target, _, _ = self._bfield(spec, _AnyLabels())
             _, es = self._ea(target, 2, _AnyLabels())
             return 4 + len(es)
+        # CHK reads a word operand.
         if base == "CHK":
             _, es = self._ea(ops[0], 1, _AnyLabels())
             return 2 + len(es)
+        # MOVE to and from the status register and the user stack pointer.
         if base == "MOVE" and any(
                 o.strip().upper() in ("SR", "CCR", "USP") for o in ops):
             if "USP" in (o.strip().upper() for o in ops):
@@ -869,6 +981,7 @@ class Asm68k(Assembler):
         if base in ("ANDI", "ORI", "EORI") and \
                 ops[1].strip().upper() in ("CCR", "SR"):
             return 4
+        # MOVE is the only one with two full operands.
         if base in ("MOVE", "MOVEA"):
             _, es = self._ea(ops[0], size, _AnyLabels())
             _, ed = self._ea(ops[1], size, _AnyLabels())
@@ -881,18 +994,21 @@ class Asm68k(Assembler):
         if base == "CALLM":
             _, es = self._ea(ops[1], 2, _AnyLabels())
             return 4 + len(es)
+        # One operand is a register; only the other one counts.
         if base in ("ADD", "SUB", "CMP", "AND", "OR", "EOR"):
             if self._is_dn(ops[1]) or base == "CMP":
                 _, es = self._ea(ops[0], size, _AnyLabels())
                 return 2 + len(es)
             _, ed = self._ea(ops[1], size, _AnyLabels())
             return 2 + len(ed)
+        # One operand.
         if base in ("CLR", "INC", "DEC", "TST"):
             _, es = self._ea(ops[0], size, _AnyLabels())
             return 2 + len(es)
         if base in ("LEA", "JMP", "JSR"):
             _, es = self._ea(ops[0], size, _AnyLabels())
             return 2 + len(es)
+        # The branches: the size says how long the distance is.
         if base in _B68:
             if mn.upper().endswith(".W"):
                 return 4
@@ -901,6 +1017,7 @@ class Asm68k(Assembler):
             return 2
         if base in _DB68:
             return 4
+        # The immediate value and then the operand.
         if base in ("ADDI", "SUBI", "CMPI", "ANDI", "ORI", "EORI"):
             _, es = self._ea(ops[1], size, _AnyLabels())
             return 2 + (4 if size == 2 else 2) + len(es)
@@ -913,6 +1030,7 @@ class Asm68k(Assembler):
         if base in ("SWAP", "EXT", "EXG", "UNLK", "TRAPV", "RESET",
                     "RTE", "ILLEGAL", "ABCD", "SBCD", "NBCD", "CMPM"):
             return 2
+        # The long forms have a second word that names the registers.
         if base in ("MULU", "MULS", "DIVU", "DIVS", "DIVUL", "DIVSL"):
             if size == 2:
                 _, es = self._ea(ops[0], 2, _AnyLabels())
@@ -926,24 +1044,30 @@ class Asm68k(Assembler):
         if base == "PEA":
             _, es = self._ea(ops[0], 2, _AnyLabels())
             return 2 + len(es)
+        # The shifts: with one operand they work on memory.
         if base in ("ASL", "ASR", "LSL", "LSR", "ROL", "ROR",
                     "ROXL", "ROXR"):
             if len(ops) == 1:
                 _, es = self._ea(ops[0], 1, _AnyLabels())
                 return 2 + len(es)
             return 2
+        # The bit number can be a register or a value in a second word.
         if base in ("BTST", "BCHG", "BCLR", "BSET"):
             _, es = self._ea(ops[1], 0, _AnyLabels())
             return (4 if ops[0].startswith("#") else 2) + len(es)
+        # Set by a condition, and TAS.
         if base in ("ST", "SF", "SHI", "SLS", "SCC", "SCS", "SNE",
                     "SEQ", "SVC", "SVS", "SPL", "SMI", "SGE", "SLT",
                     "SGT", "SLE", "TAS"):
             _, es = self._ea(ops[0], 0, _AnyLabels())
             return 2 + len(es)
+        # The register list is on the side that starts with a register name.
         if base == "MOVEM":
             ea = ops[1] if ops[0].upper().startswith(("D", "A")) else ops[0]
             _, es = self._ea(ea, size, _AnyLabels())
             return 4 + len(es)
+        # The form with two (An)+ has a second word; the others have a long
+        # address.
         if base == "MOVE16":
             if ops[0].strip().startswith("(") and \
                     ops[1].strip().startswith("(") and \
@@ -951,6 +1075,7 @@ class Asm68k(Assembler):
                     ops[1].strip().endswith("+"):
                 return 4
             return 6
+        # The 68851's own branches, loops, sets and traps.
         if self.copro == "68851":
             if base in _M68K_PBCC:
                 return 6 if size == 2 else 4
@@ -961,6 +1086,7 @@ class Asm68k(Assembler):
                 return 4 + len(es)
             if base in _M68K_PTRAPCC:
                 return 4 if not ops else (6 if size == 1 else 8)
+        # The MMU instructions: the operand that is in memory counts.
         if base in ("PSAVE", "PRESTORE"):
             _, es = self._mmu_ea(ops[0], 4, _AnyLabels())
             return 2 + len(es)
@@ -981,10 +1107,13 @@ class Asm68k(Assembler):
         if base in ("PTESTR", "PTESTW") and len(ops) >= 3:
             _, es = self._mmu_ea(ops[1], 4, _AnyLabels())
             return 4 + len(es)
+        # The 68040 encodes its cache and MMU instructions in one word.
         if base in ("CINVA", "CINVL", "CINVP", "CPUSHA", "CPUSHL",
                     "CPUSHP", "PFLUSHA", "PFLUSHAN", "PFLUSH",
                     "PFLUSHN", "PTESTR", "PTESTW"):
             return 2
+        # PMOVE moves between one of the MMU's registers and memory. The
+        # register gives the size.
         if base in ("PMOVE", "PMOVEFD"):
             op0 = ops[0].strip().upper()
             op1 = ops[1].strip().upper()
@@ -1002,12 +1131,16 @@ class Asm68k(Assembler):
 
     def _encode(self, mn: str, ops: list[str], pc: int,
                 labels: dict) -> bytes:
+        """The bytes of an instruction, one case after another. A word is put
+        together from the opcode with the numbers of the registers and the
+        operand's six bits. pc is the address of the instruction."""
         rawbase = mn.upper().split(".", 1)[0]
         if rawbase in _M68K_FP_OP or rawbase in _M68K_FP_EXTRA:
             self._need(2, "%s (68881/68882 coprocessor)" % rawbase)
             return self._fp_encode(mn, ops, pc, labels)
         base, size = self._split(mn)
         self._gate(base, size, ops)
+        # Those without operands have a fixed code.
         if base == "NOP":
             return b"\x4E\x71"
         if base == "HALT":
@@ -1017,6 +1150,7 @@ class Asm68k(Assembler):
         if base == "LPSTOP":
             value = _int_value(ops[0].lstrip("#"), labels) & 0xFFFF
             return b"\xF8\x00\x01\xC0" + value.to_bytes(2, "big")
+        # PLPA: only the address in a register.
         if base in ("PLPAR", "PLPAW"):
             m = re.fullmatch(r"\(\s*(A[0-7]|SP)\s*\)",
                              ops[0].strip(), re.I)
@@ -1029,11 +1163,13 @@ class Asm68k(Assembler):
             return b"\x4E\x75"
         if base == "RTR":
             return b"\x4E\x77"
+        # The number of the trap is in the low four bits.
         if base == "TRAP":
             v = _int_value(ops[0], labels)
             if not 0 <= v <= 15:
                 raise AsmError("68000 TRAP vector out of range")
             return (0x4E40 | v).to_bytes(2, "big")
+        # MOVEQ has its value in the low byte.
         if base == "MOVEQ":
             dn = _D68.get(ops[1].strip().upper())
             if dn is None:
@@ -1042,6 +1178,7 @@ class Asm68k(Assembler):
             if not -128 <= v <= 127:
                 raise AsmError("68000 MOVEQ immediate out of range")
             return (0x7000 | (dn << 9) | (v & 0xFF)).to_bytes(2, "big")
+        # MOVEP: every second byte of memory, for 8-bit chips on a 16-bit bus.
         if base == "MOVEP":
             if size not in (1, 2):
                 raise AsmError("68000 MOVEP needs .W or .L")
@@ -1060,6 +1197,7 @@ class Asm68k(Assembler):
                 to_reg = False
             else:
                 raise AsmError("68000 MOVEP needs d16(An),Dn or Dn,d16(An)")
+            # The code depends on the size and on the direction.
             opbits = {(1, True): 0x0108, (2, True): 0x0148,
                       (1, False): 0x0188, (2, False): 0x01C8}[(size, to_reg)]
             word = opbits | (dn_reg << 9) | an_reg
@@ -1071,6 +1209,8 @@ class Asm68k(Assembler):
             if dn_extb is None:
                 raise AsmError("68000 EXTB needs a data register")
             return (0x49C0 | dn_extb).to_bytes(2, "big")
+        # PACK and UNPK: two registers or two addresses that count down, and
+        # the number to add.
         if base in ("PACK", "UNPK"):
             m0 = re.fullmatch(r"-\(\s*(A[0-7]|SP)\s*\)", ops[0].strip(), re.I)
             m1 = re.fullmatch(r"-\(\s*(A[0-7]|SP)\s*\)", ops[1].strip(), re.I)
@@ -1088,6 +1228,8 @@ class Asm68k(Assembler):
                 baseop = 0x8140 if base == "PACK" else 0x8180
                 word = baseop | (dy << 9) | dx
             return word.to_bytes(2, "big") + adj.to_bytes(2, "big")
+        # TRAPcc has no operand, or a word or long that is only there for the
+        # handler to read.
         if base in _TRAPCC:
             cc = _TRAPCC[base]
             if not ops:
@@ -1101,6 +1243,8 @@ class Asm68k(Assembler):
                 return (0x50FB | (cc << 8)).to_bytes(2, "big") + \
                     value.to_bytes(4, "big")
             raise AsmError("68000 TRAPcc needs .W or .L")
+        # CHK2 and CMP2 compare a register with a pair of bounds in memory. A
+        # bit in the second word tells them apart.
         if base in ("CHK2", "CMP2"):
             rname = ops[1].strip().upper()
             if rname in _D68:
@@ -1115,6 +1259,7 @@ class Asm68k(Assembler):
             extword = (regcode << 12) | (0x0800 if base == "CHK2" else 0)
             return word.to_bytes(2, "big") + ext + \
                 extword.to_bytes(2, "big")
+        # CAS: compare and swap, with both data registers in the second word.
         if base == "CAS":
             dc = _D68.get(ops[0].strip().upper())
             du = _D68.get(ops[1].strip().upper())
@@ -1125,6 +1270,8 @@ class Asm68k(Assembler):
             extword = (du << 6) | dc
             return (baseop | ea).to_bytes(2, "big") + ext + \
                 extword.to_bytes(2, "big")
+        # CAS2 does it with two places in memory at once, so that there are
+        # two such words.
         if base == "CAS2":
             if size not in (1, 2):
                 raise AsmError("68000 CAS2 needs .W or .L")
@@ -1137,6 +1284,8 @@ class Asm68k(Assembler):
                 raise AsmError(
                     "68000 CAS2 needs Dc1:Dc2,Du1:Du2,(Rn1):(Rn2)")
             def rc(name: str) -> int:
+                """The four bits that name any register: 0 to 7 data, 8 to 15
+                address."""
                 return _D68[name] if name.startswith("D") else 8 + _A68[name]
             dc1, dc2, du1, du2, rn1, rn2 = (rc(m.group(i))
                                               for i in range(1, 7))
@@ -1145,6 +1294,7 @@ class Asm68k(Assembler):
             opcode = 0x0CFC if size == 1 else 0x0EFC
             return opcode.to_bytes(2, "big") + ext1.to_bytes(2, "big") + \
                 ext2.to_bytes(2, "big")
+        # MOVEC: one side is a control register, the other a normal one.
         if base == "MOVEC":
             a = ops[0].strip().upper()
             b = ops[1].strip().upper()
@@ -1163,6 +1313,7 @@ class Asm68k(Assembler):
             ext_mc = (regcode << 12) | _M68K_CR[a if a in _M68K_CR else b]
             opcode = 0x4E7A if to_reg else 0x4E7B
             return opcode.to_bytes(2, "big") + ext_mc.to_bytes(2, "big")
+        # MOVES reaches memory with the function code from SFC or DFC.
         if base == "MOVES":
             if self._is_reg(ops[0]):
                 rname = ops[0].strip().upper()
@@ -1191,6 +1342,8 @@ class Asm68k(Assembler):
         if base == "RTD":
             disp = _int_value(ops[0].lstrip("#"), labels) & 0xFFFF
             return b"\x4E\x74" + disp.to_bytes(2, "big")
+        # The bit fields. Most have one operand; the others a data register as
+        # well, on the left or on the right.
         if base in _BF68:
             if base == "BFINS":
                 dn_bf = _D68.get(ops[0].strip().upper())
@@ -1205,9 +1358,11 @@ class Asm68k(Assembler):
                     if dn_bf is None:
                         raise AsmError("68000 bit field needs a data register")
             ea, ext = self._ea(target, 2, labels)
+            # Register, offset and width share the second word.
             extword = (dn_bf << 12) | (off << 6) | wid
             return (_BF68[base] | ea).to_bytes(2, "big") + ext + \
                 extword.to_bytes(2, "big")
+        # CHK stops the program when a register is outside 0 to a limit.
         if base == "CHK":
             if size not in (1, 2):
                 raise AsmError("68000 CHK needs .W or .L")
@@ -1217,6 +1372,7 @@ class Asm68k(Assembler):
             ea, ext = self._ea(ops[0], size, labels)
             baseop = 0x4180 if size == 1 else 0x4100
             return (baseop | (dn_chk << 9) | ea).to_bytes(2, "big") + ext
+        # MOVE with the status register or the user stack pointer.
         if base == "MOVE" and any(
                 o.strip().upper() in ("SR", "CCR", "USP") for o in ops):
             src = ops[0].strip().upper()
@@ -1238,6 +1394,7 @@ class Asm68k(Assembler):
             else:
                 raise AsmError("68000 MOVE SR/CCR/USP operand error")
             return (word | ea).to_bytes(2, "big") + ext
+        # Logic on the status register or its low byte.
         if base in ("ANDI", "ORI", "EORI") and \
                 ops[1].strip().upper() in ("CCR", "SR"):
             status_ops = {
@@ -1247,16 +1404,20 @@ class Asm68k(Assembler):
             word = status_ops[base][0 if ops[1].strip().upper() == "CCR" else 1]
             value = _int_value(ops[0], labels)
             return word.to_bytes(2, "big") + (value & 0xFFFF).to_bytes(2, "big")
+        # MOVE has the destination first, and there the register comes before
+        # the mode, the other way round from the source.
         if base in ("MOVE", "MOVEA"):
             src_ea, src_ext = self._ea(ops[0], size, labels)
             dst_ea, dst_ext = self._ea(ops[1], size, labels)
             if base == "MOVEA" and (dst_ea >> 3) != 1:
                 raise AsmError("68000 MOVEA needs an address register")
+            # MOVE's own size codes, unlike all others
             size_bits = {0: 1, 1: 3, 2: 2}[size]
             word = (size_bits << 12) | ((dst_ea & 7) << 9) | \
                 (((dst_ea >> 3) & 7) << 6) | (((src_ea >> 3) & 7) << 3) | \
                 (src_ea & 7)
             return word.to_bytes(2, "big") + src_ext + dst_ext
+        # ADDQ and SUBQ: 1 to 8, with 8 stored as 0.
         if base in ("ADDQ", "SUBQ"):
             v = _int_value(ops[0], labels)
             if not 1 <= v <= 8:
@@ -1265,6 +1426,7 @@ class Asm68k(Assembler):
             word = (0x5000 if base == "ADDQ" else 0x5100) | \
                 ((v & 7) << 9) | (size << 6) | ea
             return word.to_bytes(2, "big") + ext
+        # CALLM and RTM exist on the 68020 only.
         if base == "RTM":
             reg = ops[0].strip().upper()
             if reg in _D68:
@@ -1277,6 +1439,7 @@ class Asm68k(Assembler):
             ea, ext = self._ea(ops[1], 2, labels)
             return (0x06C0 | ea).to_bytes(2, "big") + ext + \
                 count.to_bytes(2, "big")
+        # ADDX and SUBX: two registers, or two addresses that count down.
         if base in ("ADDX", "SUBX"):
             baseop = 0xD100 if base == "ADDX" else 0x9100
             if size == 3:
@@ -1293,9 +1456,12 @@ class Asm68k(Assembler):
             if dy is None or dx is None:
                 raise AsmError("68000 ADDX/SUBX needs Dn,Dn or -(Ay),-(Ax)")
             return (baseop | (size << 6) | (dx << 9) | dy).to_bytes(2, "big")
+        # The arithmetic and logic with one data register. Bit 8 says that the
+        # result goes to the other operand.
         if base in ("ADD", "SUB", "CMP", "AND", "OR", "EOR"):
             baseop = {"OR": 0x8000, "SUB": 0x9000, "CMP": 0xB000,
                       "EOR": 0xB100, "AND": 0xC000, "ADD": 0xD000}[base]
+            # EOR has only the form that writes to the operand.
             if base == "EOR":
                 dn = _D68[ops[0].strip().upper()]
                 ea, ext = self._ea(ops[1], size, labels)
@@ -1310,11 +1476,13 @@ class Asm68k(Assembler):
                 ea, ext = self._ea(ops[1], size, labels)
                 word = baseop | 0x0100 | (dn << 9) | (size << 6) | ea
             return word.to_bytes(2, "big") + ext
+        # INC and DEC are not Motorola's; they stand for ADDQ and SUBQ with 1.
         if base in ("CLR", "INC", "DEC", "TST"):
             baseop = {"CLR": 0x4200, "INC": 0x5200,
                       "DEC": 0x5300, "TST": 0x4A00}[base]
             ea, ext = self._ea(ops[0], size, labels)
             return (baseop | (size << 6) | ea).to_bytes(2, "big") + ext
+        # LEA puts the address itself into a register.
         if base == "LEA":
             an = _A68.get(ops[1].strip().upper())
             if an is None:
@@ -1325,6 +1493,7 @@ class Asm68k(Assembler):
             ea, ext = self._ea(ops[0], size, labels)
             word = (0x4EC0 if base == "JMP" else 0x4E80) | ea
             return word.to_bytes(2, "big") + ext
+        # The immediate value comes before the operand's extension words.
         if base in ("ADDI", "SUBI", "CMPI", "ANDI", "ORI", "EORI"):
             opmap = {"ORI": 0x0000, "ANDI": 0x0200, "SUBI": 0x0400,
                      "ADDI": 0x0600, "EORI": 0x0A00, "CMPI": 0x0C00}
@@ -1334,6 +1503,7 @@ class Asm68k(Assembler):
                 else (value & 0xFFFF).to_bytes(2, "big")
             return (opmap[base] | (size << 6) | ea).to_bytes(2, "big") + \
                 imm + ext
+        # To an address register, always all 32 bits of it.
         if base in ("ADDA", "SUBA", "CMPA"):
             if size == 0:
                 raise AsmError("68000 ADDA/SUBA/CMPA need .W or .L")
@@ -1344,17 +1514,21 @@ class Asm68k(Assembler):
             ea, ext = self._ea(ops[0], size, labels)
             word = opmap[base] | (an << 9) | ((size - 1) << 8) | 0xC0 | ea
             return word.to_bytes(2, "big") + ext
+        # One operand, which is changed in place.
         if base in ("NEG", "NEGX", "NOT"):
             opmap = {"NEGX": 0x4000, "NEG": 0x4400, "NOT": 0x4600}
             ea, ext = self._ea(ops[0], size, labels)
             return (opmap[base] | (size << 6) | ea).to_bytes(2, "big") + ext
+        # Exchange the halves of a register.
         if base == "SWAP":
             return (0x4840 | _D68[ops[0].strip().upper()]).to_bytes(2, "big")
+        # Extend the sign from byte to word or from word to long.
         if base == "EXT":
             dn = _D68.get(ops[0].strip().upper())
             if dn is None:
                 raise AsmError("68000 EXT needs a data register")
             return ((0x4880 if size == 1 else 0x48C0) | dn).to_bytes(2, "big")
+        # Exchange two registers. The mode bits say of which kinds.
         if base == "EXG":
             x = ops[0].strip().upper()
             y = ops[1].strip().upper()
@@ -1369,6 +1543,7 @@ class Asm68k(Assembler):
             else:
                 raise AsmError("bad 68000 EXG operands")
             return word.to_bytes(2, "big")
+        # The long divisions of the 68020 with a remainder of its own.
         if base in ("DIVUL", "DIVSL"):
             if size != 2:
                 raise AsmError("68000 DIVUL/DIVSL need .L")
@@ -1385,6 +1560,8 @@ class Asm68k(Assembler):
             extword = (dq << 12) | signed | dr
             return (0x4C40 | ea).to_bytes(2, "big") + ext + \
                 extword.to_bytes(2, "big")
+        # The long multiplications and divisions. With two registers the
+        # product or the dividend has 64 bits, which is what 0400 says.
         if base in ("MULU", "MULS", "DIVU", "DIVS") and size == 2:
             signed = 0x0800 if base in ("MULS", "DIVS") else 0
             ea, ext = self._ea(ops[0], 2, labels)
@@ -1404,6 +1581,7 @@ class Asm68k(Assembler):
                     extword = (lo << 12) | signed
                 return (0x4C00 | ea).to_bytes(2, "big") + ext + \
                     extword.to_bytes(2, "big")
+            # Division: remainder and quotient.
             spec = ops[1].strip().upper()
             if ":" in spec:
                 dr_s, dq_s = spec.split(":", 1)
@@ -1419,6 +1597,7 @@ class Asm68k(Assembler):
                 extword = (dq << 12) | signed
             return (0x4C40 | ea).to_bytes(2, "big") + ext + \
                 extword.to_bytes(2, "big")
+        # The short forms that every model has.
         if base in ("MULU", "MULS", "DIVU", "DIVS"):
             dn = _D68.get(ops[1].strip().upper())
             if dn is None:
@@ -1427,6 +1606,7 @@ class Asm68k(Assembler):
                      "MULU": 0xC0C0, "MULS": 0xC1C0}
             ea, ext = self._ea(ops[0], 1, labels)
             return (opmap[base] | (dn << 9) | ea).to_bytes(2, "big") + ext
+        # LINK makes a stack frame.
         if base == "LINK":
             an_link = _A68.get(ops[0].strip().upper())
             if an_link is None:
@@ -1445,6 +1625,7 @@ class Asm68k(Assembler):
         if base == "PEA":
             ea, ext = self._ea(ops[0], 2, labels)
             return (0x4840 | ea).to_bytes(2, "big") + ext
+        # Shifts and rotations. In memory always a word and by one place.
         if base in ("ASL", "ASR", "LSL", "LSR", "ROL", "ROR",
                     "ROXL", "ROXR"):
             if len(ops) == 1:
@@ -1456,6 +1637,7 @@ class Asm68k(Assembler):
             dn = _D68.get(ops[1].strip().upper())
             if dn is None:
                 raise AsmError("68000 shift needs a data register")
+            # The count is a number from 1 to 8 or a data register.
             if src.startswith("#"):
                 count = _int_value(src[1:], labels)
                 if not 1 <= count <= 8:
@@ -1468,6 +1650,7 @@ class Asm68k(Assembler):
                     raise AsmError("bad 68000 shift count")
                 field = reg_shift
                 ir = 1
+            # The kind: arithmetic, logical, through X, or a plain rotation.
             if base.startswith("ROX"):
                 typ = 2
             elif base.startswith("RO"):
@@ -1480,6 +1663,8 @@ class Asm68k(Assembler):
             word = (0xE000 | (field << 9) | (direction << 8) |
                     (size << 6) | (ir << 5) | (typ << 3) | dn)
             return word.to_bytes(2, "big")
+        # One bit. A fixed bit number is in a second word, otherwise it is in
+        # a data register.
         if base in ("BTST", "BCHG", "BCLR", "BSET"):
             opmap = {"BTST": 0x0100, "BCHG": 0x0140,
                      "BCLR": 0x0180, "BSET": 0x01C0}
@@ -1495,6 +1680,7 @@ class Asm68k(Assembler):
                 raise AsmError("68000 bit op needs Dn or #n")
             ea, ext = self._ea(ops[1], 0, labels)
             return (opmap[base] | (dn << 9) | ea).to_bytes(2, "big") + ext
+        # Sets a byte to all ones or to zero, from a condition.
         if base in ("ST", "SF", "SHI", "SLS", "SCC", "SCS", "SNE",
                     "SEQ", "SVC", "SVS", "SPL", "SMI", "SGE", "SLT",
                     "SGT", "SLE"):
@@ -1515,9 +1701,11 @@ class Asm68k(Assembler):
             return b"\x4E\x73"
         if base == "ILLEGAL":
             return b"\x4A\xFC"
+        # STOP loads the status register and waits for an interrupt.
         if base == "STOP":
             return b"\x4E\x72" + \
                 (_int_value(ops[0].lstrip("#"), labels) & 0xFFFF).to_bytes(2, "big")
+        # Decimal arithmetic on registers or on addresses that count down.
         if base in ("ABCD", "SBCD"):
             bcdop = 0xC100 if base == "ABCD" else 0x8100
             if ops[0].upper().startswith("-("):
@@ -1530,10 +1718,12 @@ class Asm68k(Assembler):
         if base == "NBCD":
             ea, ext = self._ea(ops[0], 0, labels)
             return (0x4800 | ea).to_bytes(2, "big") + ext
+        # Compare two places in memory and count both addresses up.
         if base == "CMPM":
             ay = _A68[ops[0].strip().upper()[1:-2]]
             ax = _A68[ops[1].strip().upper()[1:-2]]
             return (0xB108 | (size << 6) | (ax << 9) | ay).to_bytes(2, "big")
+        # MOVEM: work out on which side the register list is.
         if base == "MOVEM":
             if ops[0].upper().startswith(("D", "A")) and \
                     not ops[0].startswith("(") and not ops[0].startswith("-"):
@@ -1550,10 +1740,13 @@ class Asm68k(Assembler):
             word = ((0x4C80 if direction else 0x4880) |
                     (1 if size == 2 else 0) << 6 | ea)
             return word.to_bytes(2, "big") + mask.to_bytes(2, "big") + ext
+        # MOVE16 copies a line of sixteen bytes. There are five forms.
         if base == "MOVE16":
             src, dst = ops[0].strip(), ops[1].strip()
 
             def move16_abs(text: str) -> int:
+                """The value of an absolute address, with or without
+                brackets."""
                 m = re.fullmatch(
                     r"\(\s*(\$[0-9A-Fa-f]+|0x[0-9A-Fa-f]+)\s*\)\.L",
                     text.strip(), re.I)
@@ -1589,6 +1782,8 @@ class Asm68k(Assembler):
                 return (0xF618 | ay).to_bytes(2, "big") + \
                     (addr & 0xFFFFFFFF).to_bytes(4, "big")
             raise AsmError("bad 68000 MOVE16 operands")
+        # The caches of the 68040: which one, and whether a line, a page or
+        # all.
         if base in ("CINVA", "CINVL", "CINVP",
                     "CPUSHA", "CPUSHL", "CPUSHP"):
             if base.endswith("A"):
@@ -1614,7 +1809,9 @@ class Asm68k(Assembler):
             cache_opb = 0xF400 if base.startswith("CINV") else 0xF420
             return (cache_opb | (cache_sel << 6) |
                     (scope_bits << 3) | cache_reg).to_bytes(2, "big")
+        # The 68851's own instructions with a condition.
         if self.copro == "68851":
+            # A branch.
             if base in _M68K_PBCC:
                 if len(ops) != 1:
                     raise AsmError("68000 PBcc needs one target")
@@ -1627,6 +1824,7 @@ class Asm68k(Assembler):
                     raise AsmError("68000 PBcc out of range")
                 return (0xF080 | cond).to_bytes(2, "big") + \
                     (off & 0xFFFF).to_bytes(2, "big")
+            # A loop.
             if base in _M68K_PDBCC:
                 if len(ops) != 2:
                     raise AsmError("68000 PDBcc needs Dn,label")
@@ -1639,6 +1837,7 @@ class Asm68k(Assembler):
                 return (0xF048 | dn).to_bytes(2, "big") + \
                     _M68K_PDBCC[base].to_bytes(2, "big") + \
                     (off & 0xFFFF).to_bytes(2, "big")
+            # Setting a byte.
             if base in _M68K_PSCC:
                 if len(ops) != 1:
                     raise AsmError("68000 PScc needs one EA")
@@ -1647,6 +1846,7 @@ class Asm68k(Assembler):
                     raise AsmError("68000 PScc cannot write an Aregister")
                 return (0xF040 | ea).to_bytes(2, "big") + \
                     _M68K_PSCC[base].to_bytes(2, "big") + ext
+            # A trap, with an operand of no, two or four bytes.
             if base in _M68K_PTRAPCC:
                 cond = _M68K_PTRAPCC[base]
                 if not ops:
@@ -1661,18 +1861,22 @@ class Asm68k(Assembler):
                     return b"\xF0\x7B" + cond.to_bytes(2, "big") + \
                         value.to_bytes(4, "big")
                 raise AsmError("68000 PTRAPcc needs .W or .L")
+        # Save or restore the state of the MMU chip.
         if base in ("PSAVE", "PRESTORE"):
             if len(ops) != 1:
                 raise AsmError("68000 PSAVE/PRESTORE needs one EA")
             ea, ext = self._mmu_ea(ops[0], 4, labels)
             opb = 0xF100 if base == "PSAVE" else 0xF140
             return (opb | ea).to_bytes(2, "big") + ext
+        # PFLUSHR takes a root pointer from memory and clears what belongs to
+        # it.
         if base == "PFLUSHR":
             if len(ops) != 1:
                 raise AsmError("68000 PFLUSHR needs one EA")
             ea, ext = self._mmu_ea(ops[0], 4, labels)
             return (0xF000 | ea).to_bytes(2, "big") + \
                 b"\xA0\x00" + ext
+        # PFLUSHS clears shared entries as well.
         if base == "PFLUSHS" and len(ops) in (2, 3):
             fc = self._mmu_fc(ops[0], labels)
             mask = _int_value(ops[1].lstrip("#"), labels)
@@ -1685,6 +1889,8 @@ class Asm68k(Assembler):
                     cmd.to_bytes(2, "big") + ext
             return b"\xF0\x00" + (0x3400 | (mask << 5) | fc).to_bytes(
                 2, "big")
+        # PVALID checks the access level of a pointer against VAL or a
+        # register.
         if base == "PVALID":
             if len(ops) != 2:
                 raise AsmError("68000 PVALID needs VAL/An,<ea>")
@@ -1698,6 +1904,8 @@ class Asm68k(Assembler):
             ea, ext = self._mmu_ea(ops[1], 4, labels)
             return (0xF000 | ea).to_bytes(2, "big") + \
                 cmd.to_bytes(2, "big") + ext
+        # PFLUSH as the 68851 and the 68030 have it, with a function code, a
+        # mask and perhaps an address.
         if base == "PFLUSH" and len(ops) in (2, 3):
             fc = self._mmu_fc(ops[0], labels)
             mask = _int_value(ops[1].lstrip("#"), labels)
@@ -1710,6 +1918,7 @@ class Asm68k(Assembler):
                     cmd.to_bytes(2, "big") + ext
             cmd = 0x3000 | (mask << 5) | fc
             return b"\xF0\x00" + cmd.to_bytes(2, "big")
+        # PFLUSH as the 68040 has it.
         if base in ("PFLUSHA", "PFLUSHAN", "PFLUSH", "PFLUSHN"):
             if base in ("PFLUSHA", "PFLUSHAN"):
                 if ops:
@@ -1726,6 +1935,8 @@ class Asm68k(Assembler):
             flush_word = (0xF508 if base == "PFLUSH" else 0xF500) | \
                 cache_reg
             return flush_word.to_bytes(2, "big")
+        # PTEST: with a level it is the 68030's form, which looks up the
+        # tables, and otherwise the 68040's.
         if base in ("PTESTR", "PTESTW"):
             if len(ops) >= 3:
                 fc = self._mmu_fc(ops[0], labels)
@@ -1756,6 +1967,8 @@ class Asm68k(Assembler):
             ptest_word = (0xF568 if base == "PTESTR" else 0xF548) | \
                 cache_reg
             return ptest_word.to_bytes(2, "big")
+        # PMOVE between a register of the MMU and memory. The FD form does not
+        # clear the translation cache.
         if base in ("PMOVE", "PMOVEFD"):
             if len(ops) != 2:
                 raise AsmError("68000 PMOVE needs two operands")
@@ -1780,6 +1993,7 @@ class Asm68k(Assembler):
             cmd = (mmu << 10) | ((1 if read else 0) << 9) | (fd << 8)
             return (0xF000 | ea).to_bytes(2, "big") + \
                 cmd.to_bytes(2, "big") + ext
+        # PLOAD fills an entry of the translation cache in advance.
         if base in ("PLOADR", "PLOADW"):
             if len(ops) != 2:
                 raise AsmError("68000 PLOAD needs fc,<ea>")
@@ -1796,6 +2010,9 @@ class Asm68k(Assembler):
             cmd = 0x2000 | ((1 if base == "PLOADR" else 0) << 9) | fc
             return (0xF000 | ea).to_bytes(2, "big") + \
                 cmd.to_bytes(2, "big") + ext
+        # The branches. The distance counts from the word after the opcode. A
+        # byte is part of the opcode; FF there announces a long, and 00 a
+        # word.
         if base in _B68:
             cc = _B68[base]
             off = _int_value(ops[0], labels) - (pc + 2)
@@ -1811,6 +2028,7 @@ class Asm68k(Assembler):
             if not -128 <= off <= 127:
                 raise AsmError("68000 branch out of range")
             return ((0x6000 | (cc << 8) | (off & 0xFF))).to_bytes(2, "big")
+        # The loop instruction: count a register down and branch.
         if base in _DB68:
             dn = _D68.get(ops[0].strip().upper())
             if dn is None:

@@ -510,6 +510,8 @@ class Machine:
             return ret
 
         def _rts(cpu):
+            """What an RTS does: takes the return address off the stack and
+            gives it back, for a hook to return."""
             sp = cpu.a[7] & 0xFFFFFF
             ret = cpu._read(sp, 4) & 0xFFFFFFFF
             cpu.a[7] = (cpu.a[7] + 4) & 0xFFFFFFFF
@@ -531,6 +533,8 @@ class Machine:
             return _rts(cpu)
 
         def _floppy_disk():
+            """Whatever can give blocks: the disk in the floppy drive, or else
+            the hard disk image. None when there is neither."""
             floppy = getattr(self, "floppy", None)
             disk = getattr(floppy, "disk", None) or floppy
             if disk is None or not hasattr(disk, "read_block"):
@@ -541,6 +545,8 @@ class Machine:
             return disk
 
         def _read_floppy_block0(disk):
+            """The tag and the data of the first block, filled up to 12 and
+            512 bytes, or None when it cannot be read."""
             try:
                 from .io.sony_disk import address_to_block
                 src = getattr(disk, "image", disk)
@@ -564,6 +570,8 @@ class Machine:
             return tag[:12], data[:512]
 
         def _write_buf(cpu, buf, payload):
+            """Copies bytes into memory as the processor would, through the
+            MMU, and marks them as written for the ROM overlay."""
             for i,b in enumerate(payload):
                 phys = cpu._translate((buf+i)&0xFFFFFF, True, False); cpu.mem[phys]=b
                 for start,bm in cpu.rom_overlay_dirty.items():
@@ -652,6 +660,8 @@ class Machine:
             # own relocation base from 0x2A8. [TBD]
             return 0x00FE1C96
 
+        # Now put all of them in place. setdefault leaves a hook alone that
+        # somebody else set earlier.
         if not hasattr(self.cpu, "pc_hooks") or self.cpu.pc_hooks is None:
             self.cpu.pc_hooks = {}
         self.cpu.pc_hooks[0xFE1D70] = hook_fe1d70
@@ -792,6 +802,8 @@ class Machine:
                 return _rts(cpu)
             # ensure FE1C82 one-shot exists
             self.install_floppy_boot_stub() if 0xFE1C82 not in cpu.pc_hooks else None
+            # Take the ROM on by itself: count the device, drop the return
+            # address and jump into the code that boots.
             d[6] = (d[6] + 1) & 0xFFFFFFFF
             cpu.a[7] = (cpu.a[7] + 4) & 0xFFFFFFFF
             f[0]=0; f[1]=1; f[2]=0; f[3]=0
@@ -799,6 +811,8 @@ class Machine:
         self.cpu.pc_hooks[0xFE1B9A] = hook
 
     def dump_mem(self, addr: int, length: int = 64) -> bytes:
+        """A copy of physical memory for looking at. Stops at the end of the
+        bus."""
         a = addr & 0xFFFFFF
         end = min(len(self.bus), a + max(0, length))
         return bytes(self.bus[a:end])

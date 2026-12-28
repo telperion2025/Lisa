@@ -16,8 +16,8 @@ codes): 175 groups, 699 codes, then 4 codes of checksum.
 """
 from __future__ import annotations
 
-# The 64 codes: every byte that has its top bit set and never two zeros next
-# to each other that the drive could not follow. Six bits of data become one
+# The 64 codes. All have their top bit set and never more than two 0 bits in a
+# row, which is as much as the drive can follow. Six bits of data become one
 # of them.
 NIBL = (
     0x96, 0x97, 0x9A, 0x9B, 0x9D, 0x9E, 0x9F, 0xA6, 0xA7, 0xAB, 0xAC, 0xAD,

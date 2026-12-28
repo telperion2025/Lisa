@@ -28,9 +28,14 @@ from .asm_m68k import m68k_variant
 # Effective-address classes (68000 PRM table 2-4), as sets of mode keys:
 # 0-6 the register modes, 7-11 abs.W, abs.L, d16(PC), d8(PC,Xn), #imm.
 def _ea_key(mode: int, reg: int) -> int:
+    """One number for each addressing mode. -1 for the codes that do not
+    exist."""
     return mode if mode < 7 else 7 + reg if reg <= 4 else -1
 
 
+# The classes: everything; not an address register; memory; an address without
+# counting; and the same for operands that can be changed, which leaves out
+# PC-relative ones and immediate values.
 _EA_ALL = frozenset(range(12))
 _EA_DATA = _EA_ALL - {1}
 _EA_MEM = _EA_ALL - {0, 1}
@@ -51,15 +56,19 @@ def _ea_ok(op: int) -> bool:
     line = op >> 12
 
     def ok(allowed: frozenset, byte_an: bool = True) -> bool:
+        """Whether the source is in the class. A byte from an address register
+        does not exist."""
         if src not in allowed:
             return False
         return not (src == 1 and not byte_an)
 
+    # MOVE has two operands to check.
     if line in (1, 2, 3):                             # MOVE / MOVEA
         dst = _ea_key((op >> 6) & 7, (op >> 9) & 7)
         if line == 1:
             return ok(_EA_DATA) and dst in _EA_DATA_ALT
         return ok(_EA_ALL) and (dst in _EA_DATA_ALT or dst == 1)
+    # The immediate instructions and those on single bits.
     if line == 0:
         if (op & 0xF138) == 0x0108:                   # MOVEP
             return True
@@ -77,6 +86,7 @@ def _ea_ok(op: int) -> bool:
                 return ok(_EA_DATA - {11})
             return ok(_EA_DATA_ALT)
         return True
+    # The mixed instructions that start with 4.
     if line == 4:
         if (op & 0xF1C0) == 0x41C0:                   # LEA
             return ok(_EA_CTRL)
@@ -105,6 +115,7 @@ def _ea_ok(op: int) -> bool:
         if (op & 0xFF80) == 0x4E80:                   # JSR / JMP
             return ok(_EA_CTRL)
         return True
+    # ADDQ, Scc and DBcc.
     if line == 5:
         if size == 3:
             if (op & 0x38) in (0x08,):                # DBcc
@@ -143,8 +154,12 @@ def _ea_ok(op: int) -> bool:
 
 def _dis68k(mem: bytearray, start: int, count: int,
             copro: str = "fpu") -> list[tuple[int, bytes, str]]:
+    """Disassembles count bytes from start. Returns a list with the address,
+    the bytes and the text of each instruction. copro says whose instructions
+    the F-line holds."""
     out = []
     pc = start & 0xFFFFFF
+    # The assembler's tables, turned round: from the code to the name.
     bnames = {v: k for k, v in _B68.items()}
     ccnames = ["T", "F", "HI", "LS", "CC", "CS", "NE", "EQ",
                "VC", "VS", "PL", "MI", "GE", "LT", "GT", "LE"]
@@ -154,20 +169,28 @@ def _dis68k(mem: bytearray, start: int, count: int,
     mem_len = len(mem)
 
     def get(addr: int) -> int:
+        """One byte."""
         addr &= 0xFFFFFF
         return mem[addr] if addr < mem_len else 0   # past the buffer: zeros
 
     def word(addr: int) -> int:
+        """A word, high byte first."""
         return (get(addr) << 8) | get(addr + 1)
 
     def long(addr: int) -> int:
+        """A long."""
         return (word(addr) << 16) | word(addr + 2)
 
     def full_ea(base_name: str, at: int) -> tuple[str, int]:
+        """The text of the 68020's long form of an indexed operand, with its
+        optional displacements and the fetch from memory. Also returns the
+        address after it."""
         ext = word(at)
         p = at + 2
+        # These two bits leave out the base register and the index.
         bs = bool(ext & 0x0080)
         is_sup = bool(ext & 0x0040)
+        # The base displacement, with its sign.
         bd_code = (ext >> 4) & 3
         bd = 0
         if bd_code == 2:
@@ -178,6 +201,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
             bd = long(p)
             bd = bd - 0x100000000 if bd & 0x80000000 else bd
             p += 4
+        # The outer displacement.
         od_code = ext & 3
         od = 0
         od_suffix = ""
@@ -191,6 +215,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
             od = od - 0x100000000 if od & 0x80000000 else od
             od_suffix = ".L"
             p += 4
+        # The index register with its size and factor.
         index = ""
         if not is_sup:
             ireg = (ext >> 12) & 7
@@ -201,10 +226,12 @@ def _dis68k(mem: bytearray, start: int, count: int,
                 index += "*%d" % scale
         base = "" if bs else base_name
         bdtext = "" if bd_code == 1 else str(bd)
+        # Without a fetch from memory it is just a sum.
         i_is = ext & 7
         if i_is == 0:
             parts = [x for x in (bdtext, base, index) if x]
             return "(" + ",".join(parts) + ")", p
+        # Index after the fetch, and then index before it.
         if i_is & 4:
             inner = [x for x in (bdtext, base) if x]
             tail = [x for x in (index,
@@ -221,6 +248,8 @@ def _dis68k(mem: bytearray, start: int, count: int,
         return text + ")", p
 
     def ea(mode: int, reg: int, at: int, size: int) -> tuple[str, int]:
+        """The text of any operand, and the address after its extension words.
+        size is needed for the length of an immediate value."""
         if mode == 0:
             return "D%d" % reg, at
         if mode == 1:
@@ -235,6 +264,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
             d = word(at)
             d = d - 0x10000 if d & 0x8000 else d
             return "%d(A%d)" % (d, reg), at + 2
+        # With an index. Bit 8 of the extension word marks the long form.
         if mode == 6:
             ext = word(at)
             if ext & 0x0100:
@@ -245,6 +275,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
             name = ("A" if ext & 0x8000 else "D") + str(idx)
             sz = "L" if ext & 0x0800 else "W"
             return "(%d,A%d,%s.%s)" % (d, reg, name, sz), at + 2
+        # The modes without a register.
         if mode == 7:
             if reg == 0:
                 v = word(at)
@@ -265,6 +296,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
                 name = ("A" if ext & 0x8000 else "D") + str(idx)
                 sz = "L" if ext & 0x0800 else "W"
                 return "(%d,PC,%s.%s)" % (d, name, sz), at + 2
+            # An immediate value: a byte sits in the low half of a word.
             if reg == 4:
                 if size == 0:
                     return "#$%02X" % (word(at) & 0xFF), at + 2
@@ -274,6 +306,8 @@ def _dis68k(mem: bytearray, start: int, count: int,
         return "?", at
 
     def masktext(mask: int, reverse: bool = False) -> str:
+        """The register list of MOVEM. For -(An) the bits are the other way
+        round."""
         parts = []
         for reg in range(16):
             bit = 15 - reg if reverse else reg
@@ -281,12 +315,17 @@ def _dis68k(mem: bytearray, start: int, count: int,
                 parts.append("D%d" % reg if reg < 8 else "A%d" % (reg - 8))
         return "/".join(parts)
 
+    # One instruction in each round. p moves on over the extension words, and
+    # at the end it is the address of the next one. The order of the tests
+    # matters, because some opcodes are special cases of others.
     for _ in range(count):
         op = word(pc)
         p = (pc + 2) & 0xFFFFFF
         text = None
+        # Two instructions of later or embedded processors.
         if op in (0x4AC8, 0x4ACC):
             text = "HALT" if op == 0x4AC8 else "PULSE"
+        # First everything that starts with F: MMU, caches and FPU.
         elif (op & 0xFFC0) in (0xF100, 0xF140):
             ea_text, p = ea((op >> 3) & 7, op & 7, p, 2)
             text = "%s %s" % (
@@ -300,6 +339,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
         elif (op & 0xFFF8) in (0xF5C8, 0xF588):
             text = "%s (A%d)" % (
                 "PLPAR" if (op & 0xFFF8) == 0xF5C8 else "PLPAW", op & 7)
+        # The caches of the 68040.
         elif (op & 0xFF00) == 0xF400:
             cache = (op >> 6) & 3
             scope = (op >> 3) & 3
@@ -310,6 +350,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
                 text = "%s%s #%d" % (mn, suffix, cache)
             else:
                 text = "%s%s #%d,(A%d)" % (mn, suffix, cache, reg)
+        # The 68040's PFLUSH in its four forms.
         elif (op & 0xFFF8) in (0xF500, 0xF508, 0xF510, 0xF518):
             kind = op & 0xFFF8
             if kind == 0xF500:
@@ -320,10 +361,13 @@ def _dis68k(mem: bytearray, start: int, count: int,
                 text = "PFLUSHAN"
             else:
                 text = "PFLUSHA"
+        # The 68040's PTEST.
         elif (op & 0xFFF8) in (0xF548, 0xF568):
             text = "%s (A%d)" % (
                 "PTESTW" if (op & 0xFFF8) == 0xF548 else "PTESTR",
                 op & 7)
+        # The MMU instructions of the 68030 and the 68851 share one opcode,
+        # and the second word tells them apart.
         elif (op & 0xFF00) == 0xF000 and \
                     (op & 0xFFC0) not in (0xF040, 0xF080, 0xF0C0) and (
                         op == 0xF000 or ((op >> 3) & 7) in (2, 5, 6) or
@@ -333,6 +377,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
             if cmd == 0xA000:
                 ea_text, p = ea((op >> 3) & 7, op & 7, p, 2)
                 text = "PFLUSHR %s" % ea_text
+            # PVALID.
             elif (cmd & 0xFFC0) == 0x2800 or \
                     (cmd & 0xFFF8) == 0x2C00:
                 if (cmd & 0xFFC0) == 0x2800:
@@ -341,6 +386,8 @@ def _dis68k(mem: bytearray, start: int, count: int,
                     source = "A%d" % (cmd & 7)
                 ea_text, p = ea((op >> 3) & 7, op & 7, p, 2)
                 text = "PVALID %s,%s" % (source, ea_text)
+            # PFLUSHS, with the function code in one of its four ways of
+            # writing.
             elif (cmd & 0xFC00) in (0x3400, 0x3C00):
                 fc = cmd & 0x1F
                 mask = (cmd >> 5) & 7
@@ -359,8 +406,10 @@ def _dis68k(mem: bytearray, start: int, count: int,
                     text = "PFLUSHS %s,#%d,%s" % (fc_text, mask, ea_text)
                 else:
                     text = "PFLUSHS %s,#%d" % (fc_text, mask)
+            # PLOAD and PFLUSH.
             elif (cmd & 0xE000) == 0x2000:
                 def fc_text_of(value: int) -> str:
+                    """The function code as text."""
                     if value & 0x10:
                         return "#%d" % (value & 7)
                     if (value & 0x18) == 0x08:
@@ -390,6 +439,8 @@ def _dis68k(mem: bytearray, start: int, count: int,
                             fc_text_of(fc), mask, ea_text)
                 elif mode == 1:
                     text = "PFLUSHA"
+            # PTEST with a level, which can put the address of the entry in a
+            # register.
             elif (cmd & 0xC000) == 0x8000:
                 level = (cmd >> 10) & 7
                 rw = (cmd >> 9) & 1
@@ -411,6 +462,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
                     "PTESTR" if rw else "PTESTW", fc_text,
                     ea_text, level,
                     ",A%d" % areg if have_areg else "")
+            # Otherwise it is PMOVE.
             else:
                 preg = (cmd >> 10) & 0x1F
                 rw = (cmd >> 9) & 1
@@ -427,6 +479,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
                         text = "%s %s,%s" % (mn, name, ea_text)
                     else:
                         text = "%s %s,%s" % (mn, ea_text, name)
+        # MOVE16, with two registers or with an address.
         if (op & 0xFFF8) == 0xF620:
             ay = (word(p) >> 12) & 7
             p += 2
@@ -444,6 +497,8 @@ def _dis68k(mem: bytearray, start: int, count: int,
                 text = "MOVE16 (A%d),($%08X).L" % (ax, addr)
             else:
                 text = "MOVE16 ($%08X).L,(A%d)" % (addr, ax)
+        # The branches, loops, traps and sets of the 68851, whose codes would
+        # belong to the FPU otherwise.
         if copro == "68851" and (op & 0xFFC0) in (0xF080, 0xF0C0):
             cond = op & 0xF
             d = long(p) if op & 0x40 else word(p)
@@ -462,6 +517,8 @@ def _dis68k(mem: bytearray, start: int, count: int,
             p += 2
             text = "PDB%s D%d,$%04X" % (
                 pmmu_cc.get(cond, "??"), dn, (pc + 2 + d) & 0xFFFFFF)
+        # The trap can carry a word or a long that means nothing to the
+        # processor.
         elif copro == "68851" and op in (0xF07A, 0xF07B, 0xF07C):
             cond = word(p) & 0xF
             p += 2
@@ -480,6 +537,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
             p += 2
             dst, p = ea((op >> 3) & 7, op & 7, p, 0)
             text = "PS%s %s" % (pmmu_cc.get(cond, "??"), dst)
+        # The FPU's loop.
         elif (op & 0xFFF8) == 0xF048:
             cc = word(p) & 0x1F
             p += 2
@@ -488,12 +546,14 @@ def _dis68k(mem: bytearray, start: int, count: int,
             p += 2
             mn = {v: k for k, v in _M68K_FDBCC.items()}.get(cc, "FDB??")
             text = "%s D%d,$%04X" % (mn, op & 7, (pc + 4 + d) & 0xFFFFFF)
+        # The FPU's set.
         elif (op & 0xFFC0) == 0xF040:
             cc = word(p) & 0x1F
             p += 2
             dst, p = ea((op >> 3) & 7, op & 7, p, 0)
             mn = {v: k for k, v in _M68K_FSCC.items()}.get(cc, "FS??")
             text = "%s %s" % (mn, dst)
+        # The FPU's branch, with a word or a long.
         elif (op & 0xFFC0) in (0xF080, 0xF0C0):
             cc = op & 0x1F
             mn = {v: k for k, v in _M68K_FBCC.items()}.get(cc, "FB??")
@@ -507,6 +567,9 @@ def _dis68k(mem: bytearray, start: int, count: int,
                 d = d - 0x10000 if d & 0x8000 else d
                 p += 2
                 text = "%s $%04X" % (mn, (pc + 2 + d) & 0xFFFFFF)
+        # All other FPU instructions. The upper three bits of the second word
+        # say which class it is: 0 between registers, 2 from memory, 3 to
+        # memory, 4 and 5 the control registers, 6 and 7 a register list.
         elif (op & 0xFFC0) == 0xF200:
             cmd = word(p)
             p = (p + 2) & 0xFFFFFF
@@ -516,6 +579,8 @@ def _dis68k(mem: bytearray, start: int, count: int,
             ext = cmd & 0x7F
             invfmt = {v: k for k, v in _M68K_FP_FMT.items()}
             suffix = invfmt.get(rx, "X")
+            # FMOVEM of the data registers, whose list can be fixed or in a
+            # data register.
             if opclass in (6, 7):
                 store = opclass == 7
                 mode_bits = (cmd >> 11) & 3
@@ -536,6 +601,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
                     text = "FMOVEM.X %s,%s" % (listtext, target)
                 else:
                     text = "FMOVEM.X %s,%s" % (target, listtext)
+            # FMOVEM of the control registers.
             elif opclass in (4, 5):
                 store = opclass == 5
                 list_bits = (cmd >> 10) & 7
@@ -549,8 +615,10 @@ def _dis68k(mem: bytearray, start: int, count: int,
                     text = "%s.L %s,%s" % (opname, listtext, target)
                 else:
                     text = "%s.L %s,%s" % (opname, target, listtext)
+            # A constant from the FPU's ROM.
             elif (cmd & 0xFC00) == 0x5C00:
                 text = "FMOVECR #$%02X,FP%d" % (ext, ry)
+            # FSINCOS has two registers for its results.
             elif opclass in (0, 2) and (cmd & 0x78) == 0x30:
                 cosine = ry
                 sine = ext & 7
@@ -559,6 +627,8 @@ def _dis68k(mem: bytearray, start: int, count: int,
                     suffix_txt = ""
                 else:
                     fmt_name = suffix
+                    # The operand is a value inside the instruction, as long
+                    # as the format says.
                     if (op & 0x3F) == 0x3C:
                         isize = _M68K_FP_IMM.get(fmt_name, 4)
                         raw = 0
@@ -573,6 +643,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
                     suffix_txt = "." + fmt_name
                 text = "FSINCOS%s %s,FP%d:FP%d" % (
                     suffix_txt, src, cosine, sine)
+            # Arithmetic and moves.
             else:
                 fmn = "FMOVE" if opclass == 3 else _M68K_FP_NAME.get(ext)
                 if fmn is None:
@@ -582,6 +653,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
                         text = "%s FP%d" % (fmn, ry)
                     else:
                         text = "%s FP%d,FP%d" % (fmn, rx, ry)
+                # With an operand from memory or in the instruction.
                 elif opclass == 2:
                     fmt_name = suffix
                     if (op & 0x3F) == 0x3C:
@@ -608,6 +680,8 @@ def _dis68k(mem: bytearray, start: int, count: int,
                             1 if fmt_name == "W" else 2)
                         src, p = ea((op >> 3) & 7, op & 7, p, size)
                         text = "%s.%s %s,FP%d" % (fmn, suffix, src, ry)
+                # To memory. Packed decimal has the number of digits in the
+                # braces.
                 elif opclass == 3:
                     fmt_name = suffix
                     size = 0 if fmt_name == "B" else (
@@ -621,6 +695,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
                         suffix, ry, dst, extra)
                 else:
                     text = ".word $%04X" % op
+        # Now the processor's own instructions, first those with a fixed code.
         elif op == 0x4E71:
             text = "NOP"
         elif op == 0x4E75:
@@ -635,6 +710,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
             text = "TRAPV"
         elif op == 0x4AFC:
             text = "ILLEGAL"
+        # TRAPcc of the 68020.
         elif (op & 0xF0FF) in (0x50FA, 0x50FB, 0x50FC):
             kind = op & 0xFF
             cc = (op >> 8) & 0xF
@@ -647,6 +723,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
                 p += 4
             else:
                 text = name
+        # CHK2 and CMP2, which only the second word tells apart.
         elif (op & 0xFFC0) in (0x00C0, 0x02C0, 0x04C0):
             size = 2 if op & 0x0400 else (1 if op & 0x0200 else 0)
             src, p = ea((op >> 3) & 7, op & 7, p, size)
@@ -656,6 +733,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
             rname = "D%d" % regcode if regcode < 8 else "A%d" % (regcode - 8)
             name = "CHK2" if ext_chk & 0x0800 else "CMP2"
             text = "%s.%s %s,%s" % (name, sizename[size], src, rname)
+        # The long multiplications and divisions.
         elif (op & 0xFFC0) in (0x4C00, 0x4C40):
             is_div = bool(op & 0x0040)
             src, p = ea((op >> 3) & 7, op & 7, p, 2)
@@ -674,6 +752,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
             else:
                 dest = "D%d" % dl
             text = "%s %s,%s" % (name, src, dest)
+        # MOVEC, to or from a control register.
         elif op in (0x4E7A, 0x4E7B):
             ext_mc = word(p)
             p += 2
@@ -685,6 +764,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
                 text = "MOVEC %s,%s" % (crname, rname)
             else:
                 text = "MOVEC %s,%s" % (rname, crname)
+        # CAS2 has two second words, one for each place in memory.
         elif op in (0x0CFC, 0x0EFC):
             size = 1 if op == 0x0CFC else 2
             ext1 = word(p)
@@ -694,11 +774,13 @@ def _dis68k(mem: bytearray, start: int, count: int,
             rn2, du2, dc2 = (ext2 >> 12) & 0xF, (ext2 >> 6) & 7, ext2 & 7
 
             def rnname(code: int) -> str:
+                """The name of a register from its four bits."""
                 return "D%d" % code if code < 8 else "A%d" % (code - 8)
 
             text = "CAS2.%s D%d:D%d,D%d:D%d,(%s):(%s)" % (
                 sizename[size], dc1, dc2, du1, du2,
                 rnname(rn1), rnname(rn2))
+        # CAS.
         elif (op & 0xFFC0) in (0x0AC0, 0x0CC0, 0x0EC0):
             size = 0 if (op & 0x0E00) == 0x0A00 else (
                 1 if (op & 0x0E00) == 0x0C00 else 2)
@@ -709,6 +791,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
             dc = ext_cas & 7
             text = "CAS.%s D%d,D%d,%s" % (sizename[size], dc, du, src)
         # MOVES (68010+) removed: mask incorrectly matched 68000 MOVE.B (0x1600).
+        # CALLM and RTM of the 68020.
         elif (op & 0xFFC0) == 0x06C0:
             low = op & 0x003F
             if low <= 0x0F:
@@ -719,6 +802,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
                 count = word(p)
                 p += 2
                 text = "CALLM #%d,%s" % (count & 0xFF, src)
+        # ADDX and SUBX.
         elif (op & 0xF130) in (0xD100, 0x9100) and ((op >> 6) & 3) != 3:
             size = (op >> 6) & 3
             addx = (op & 0xF000) == 0xD000
@@ -730,11 +814,13 @@ def _dis68k(mem: bytearray, start: int, count: int,
                     name, sizename[size], ry, rx)
             else:
                 text = "%s.%s D%d,D%d" % (name, sizename[size], ry, rx)
+        # LINK with a long.
         elif (op & 0xFFF8) == 0x4808:
             disp = long(p)
             disp = disp - 0x100000000 if disp & 0x80000000 else disp
             p += 4
             text = "LINK.L A%d,#%d" % (op & 7, disp)
+        # PACK and UNPK.
         elif (op & 0xF1F8) in (0x8140, 0x8148, 0x8180, 0x8188):
             dy = (op >> 9) & 7
             dx = op & 7
@@ -750,6 +836,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
         elif op == 0x4E72:
             text = "STOP #$%04X" % word(p)
             p += 2
+        # TRAP has its number in the opcode.
         elif (op & 0xFFF0) == 0x4E40:
             text = "TRAP #%d" % (op & 0xF)
         elif (op & 0xFFF8) == 0x4E50:
@@ -762,6 +849,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
         elif (op & 0xFFF8) in (0x4E60, 0x4E68):
             text = ("MOVE A%d,USP" if (op & 0xFFF8) == 0x4E60
                     else "MOVE USP,A%d") % (op & 7)
+        # MOVE from and to the status register.
         elif (op & 0xFFC0) in (0x40C0, 0x42C0, 0x44C0, 0x46C0):
             kind = op & 0xFFC0
             dst, p = ea((op >> 3) & 7, op & 7, p, 1)
@@ -773,12 +861,14 @@ def _dis68k(mem: bytearray, start: int, count: int,
                 text = "MOVE %s,CCR" % dst
             else:
                 text = "MOVE %s,SR" % dst
+        # Logic with the status register.
         elif op in (0x003C, 0x007C, 0x023C, 0x027C, 0x0A3C, 0x0A7C):
             value = word(p)
             p += 2
             mn = {0x00: "ORI", 0x02: "ANDI", 0x0A: "EORI"}[(op >> 8) & 0xFF]
             target = "SR" if op & 0x0040 else "CCR"
             text = "%s #$%04X,%s" % (mn, value, target)
+        # MOVEP.
         elif (op & 0xF138) == 0x0108:
             dn = (op >> 9) & 7
             an = op & 7
@@ -791,6 +881,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
                 text = "MOVEP.%s %d(A%d),D%d" % (movesz, disp, an, dn)
             else:
                 text = "MOVEP.%s D%d,%d(A%d)" % (movesz, dn, disp, an)
+        # CHK.
         elif (op & 0xF1C0) in (0x4100, 0x4180):
             chk_long = (op & 0xF1C0) == 0x4100
             dn = (op >> 9) & 7
@@ -803,6 +894,8 @@ def _dis68k(mem: bytearray, start: int, count: int,
             disp = disp - 0x10000 if disp & 0x8000 else disp
             p += 2
             text = "RTD #%d" % disp
+        # The bit fields. The second word has the offset, the width and
+        # perhaps a register.
         elif (op & 0xFFC0) in _BF68.values():
             kind = op & 0xFFC0
             src, p = ea((op >> 3) & 7, op & 7, p, 2)
@@ -813,6 +906,8 @@ def _dis68k(mem: bytearray, start: int, count: int,
             dn = (ext >> 12) & 7
 
             def bfarg(code: int, is_width: bool) -> str:
+                """The offset or the width: a register when bit 5 is set, and
+                a width of 0 means 32."""
                 if code & 0x20:
                     return "D%d" % (code & 7)
                 value = code & 0x1F
@@ -828,12 +923,15 @@ def _dis68k(mem: bytearray, start: int, count: int,
                 text = "BFINS D%d,%s%s" % (dn, src, pair)
             else:
                 text = "%s %s%s" % (name, src, pair)
+        # MOVEQ has its value in the low byte, with a sign.
         elif (op & 0xF100) == 0x7000:
             dn = (op >> 9) & 7
             v = op & 0xFF
             if v & 0x80:
                 v -= 256
             text = "MOVEQ #%d,D%d" % (v, dn)
+        # MOVE. The destination has the register before the mode, and the
+        # sizes have their own codes.
         elif (op & 0xF000) in (0x1000, 0x2000, 0x3000):
             size = {1: 0, 2: 2, 3: 1}[(op >> 12) & 3]
             smode, sreg = (op >> 3) & 7, op & 7
@@ -842,6 +940,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
             dst, p = ea(dmode, dreg, p, size)
             text = "%s.%s %s,%s" % ("MOVEA" if dmode == 1 else "MOVE",
                                     sizename[size], src, dst)
+        # The instructions with an immediate value.
         elif (op & 0xFF00) in (0x0000, 0x0200, 0x0400, 0x0600,
                                0x0A00, 0x0C00):
             opn = op & 0xFF00
@@ -859,6 +958,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
                 p += 2
             dst, p = ea((op >> 3) & 7, op & 7, p, size)
             text = "%s.%s %s,%s" % (mn, sizename[size], imm, dst)
+        # Arithmetic with an address register.
         elif (op & 0xF1C0) in (0xD0C0, 0xD1C0, 0x90C0, 0x91C0,
                                0xB0C0, 0xB1C0):
             opn = op & 0xF1C0
@@ -873,6 +973,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
             size = (op >> 6) & 3
             dst, p = ea((op >> 3) & 7, op & 7, p, size)
             text = "%s.%s %s" % (mn, sizename[size], dst)
+        # EXG, which has to come before AND.
         elif (op & 0xF1F8) in (0xC140, 0xC148, 0xC188):
             opn = op & 0xF1F8
             rx = (op >> 9) & 7
@@ -883,6 +984,8 @@ def _dis68k(mem: bytearray, start: int, count: int,
                 text = "EXG A%d,A%d" % (rx, ry)
             else:
                 text = "EXG D%d,A%d" % (rx, ry)
+        # The short multiplications and divisions, which have to come before
+        # AND and OR as well.
         elif (op & 0xF1C0) in (0x80C0, 0x81C0, 0xC0C0, 0xC1C0):
             opn = op & 0xF1C0
             mn = {0x80C0: "DIVU", 0x81C0: "DIVS",
@@ -890,6 +993,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
             dn = (op >> 9) & 7
             src, p = ea((op >> 3) & 7, op & 7, p, 1)
             text = "%s %s,D%d" % (mn, src, dn)
+        # Decimal arithmetic, with registers and then with memory.
         elif (op & 0xF1F0) in (0xC100, 0x8100) and not (op & 0x08):
             mn = "ABCD" if (op & 0xF000) == 0xC000 else "SBCD"
             text = "%s D%d,D%d" % (mn, op & 7, (op >> 9) & 7)
@@ -899,11 +1003,14 @@ def _dis68k(mem: bytearray, start: int, count: int,
         elif (op & 0xFFC0) == 0x4800:
             dst, p = ea((op >> 3) & 7, op & 7, p, 0)
             text = "NBCD %s" % dst
+        # CMPM, before EOR.
         elif (op & 0xF138) == 0xB108:
             size = (op >> 6) & 3
             ax = (op >> 9) & 7
             ay = op & 7
             text = "CMPM.%s (A%d)+,(A%d)+" % (sizename[size], ay, ax)
+        # The rest of the arithmetic and logic. Bit 8 says that the result
+        # goes to the operand and not to the register.
         elif (op & 0xF000) in (0x8000, 0x9000, 0xB000, 0xC000, 0xD000):
             size = (op >> 6) & 3
             if size == 3:
@@ -927,6 +1034,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
                     text = "%s.%s %s,D%d" % (
                         {0x8000: "OR", 0x9000: "SUB", 0xC000: "AND",
                          0xD000: "ADD"}[op & 0xF000], sizename[size], src, dn)
+        # The byte and word instructions with one operand.
         elif op in (0x4AC8, 0x4ACC):
             text = "HALT" if op == 0x4AC8 else "PULSE"
         elif (op & 0xFFC0) == 0x4AC0:
@@ -937,6 +1045,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
             size = (op >> 6) & 3
             dst, p = ea((op >> 3) & 7, op & 7, p, size)
             text = "%s.%s %s" % (mn, sizename[size], dst)
+        # SWAP and PEA share an opcode; the mode decides.
         elif (op & 0xFFC0) == 0x4840:
             mode = (op >> 3) & 7
             if mode == 0:
@@ -947,6 +1056,8 @@ def _dis68k(mem: bytearray, start: int, count: int,
         elif (op & 0xFFF8) in (0x4880, 0x48C0):
             text = ("EXT.W" if (op & 0xFFF8) == 0x4880 else "EXT.L") + \
                 " D%d" % (op & 7)
+        # The tests from here to the shifts repeat cases that were handled
+        # above and have no effect.
         elif (op & 0xF1F8) in (0xC140, 0xC148, 0xC188):
             opn = op & 0xF1F8
             rx = (op >> 9) & 7
@@ -966,6 +1077,8 @@ def _dis68k(mem: bytearray, start: int, count: int,
             text = "%s %s,D%d" % (mn, src, dn)
         elif (op & 0xFFF8) in (0x4E50, 0x4E58):
             pass
+        # Shifts and rotations: in memory by one place, or in a register by a
+        # number or a register.
         elif (op & 0xF000) == 0xE000:
             if (op & 0x00C0) == 0x00C0:
                 index = (op >> 8) & 7
@@ -990,11 +1103,13 @@ def _dis68k(mem: bytearray, start: int, count: int,
                         src = "#%d" % (count if count else 8)
                     text = "%s.%s %s,D%d" % (mn, sizename[size], src,
                                               op & 7)
+        # A single bit, whose number is in a register.
         elif (op & 0xF1C0) in (0x0100, 0x0140, 0x0180, 0x01C0):
             mn = {0x0100: "BTST", 0x0140: "BCHG",
                   0x0180: "BCLR", 0x01C0: "BSET"}[op & 0xF1C0]
             dst, p = ea((op >> 3) & 7, op & 7, p, 0)
             text = "%s D%d,%s" % (mn, (op >> 9) & 7, dst)
+        # A single bit with a fixed number.
         elif (op & 0xFFC0) in (0x0800, 0x0840, 0x0880, 0x08C0):
             mn = {0x0800: "BTST", 0x0840: "BCHG",
                   0x0880: "BCLR", 0x08C0: "BSET"}[op & 0xFFC0]
@@ -1002,10 +1117,12 @@ def _dis68k(mem: bytearray, start: int, count: int,
             p += 2
             dst, p = ea((op >> 3) & 7, op & 7, p, 0)
             text = "%s #%d,%s" % (mn, bit, dst)
+        # Setting a byte from a condition.
         elif (op & 0xF0C0) == 0x50C0 and (op & 0xF0F8) != 0x50C8:
             cc = (op >> 8) & 0xF
             dst, p = ea((op >> 3) & 7, op & 7, p, 0)
             text = "S%s %s" % (ccnames[cc], dst)
+        # The following also repeat earlier cases, down to MOVEM.
         elif op in (0x4AC8, 0x4ACC):
             text = "HALT" if op == 0x4AC8 else "PULSE"
         elif (op & 0xFFC0) == 0x4AC0:
@@ -1025,6 +1142,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
             ax = (op >> 9) & 7
             ay = op & 7
             text = "CMPM.%s (A%d)+,(A%d)+" % (sizename[size], ay, ax)
+        # MOVEM.
         elif (op & 0xFB80) == 0x4880:
             direction = bool(op & 0x0400)
             size = 2 if op & 0x40 else 1
@@ -1039,6 +1157,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
                 text = "MOVEM.%s %s,%s" % (sizename[size], regs, "?")
                 dst, p = ea((op >> 3) & 7, op & 7, p, size)
                 text = "MOVEM.%s %s,%s" % (sizename[size], regs, dst)
+        # LEA, and then the jumps.
         elif (op & 0xF1C0) == 0x41C0:
             an = (op >> 9) & 7
             src, p = ea((op >> 3) & 7, op & 7, p, 2)
@@ -1046,6 +1165,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
         elif (op & 0xFFC0) in (0x4EC0, 0x4E80):
             src, p = ea((op >> 3) & 7, op & 7, p, 2)
             text = ("JMP " if (op & 0xFFC0) == 0x4EC0 else "JSR ") + src
+        # The branches. 0 and FF in the low byte announce a longer distance.
         elif (op & 0xF000) == 0x6000:
             cc = (op >> 8) & 0xF
             mn = bnames.get(cc, "B??")
@@ -1064,6 +1184,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
             else:
                 d = disp - 0x100 if disp & 0x80 else disp
                 text = "%s $%04X" % (mn, (pc + 2 + d) & 0xFFFFFF)
+        # DBcc.
         elif (op & 0xF0F8) == 0x50C8:
             cc = (op >> 8) & 0xF
             mn = {v: k for k, v in _DB68.items()}.get(cc, "DB??")
@@ -1072,6 +1193,7 @@ def _dis68k(mem: bytearray, start: int, count: int,
             d = d - 0x10000 if d & 0x8000 else d
             p += 2
             text = "%s D%d,$%04X" % (mn, dn, (pc + 2 + d) & 0xFFFFFF)
+        # ADDQ and SUBQ, where 0 stands for 8.
         elif (op & 0xF000) == 0x5000:
             size = (op >> 6) & 3
             if size == 3:
@@ -1086,6 +1208,8 @@ def _dis68k(mem: bytearray, start: int, count: int,
                     text = "SUBQ.%s #%d,%s" % (sizename[size], data, dst)
                 else:
                     text = "ADDQ.%s #%d,%s" % (sizename[size], data, dst)
+        # Nothing fits, or the operand is not one that this instruction can
+        # have: show the word as data and go on after it.
         if text is None or (not text.startswith(".word") and not _ea_ok(op)):
             text = ".word $%04X" % op
             p = (pc + 2) & 0xFFFFFF

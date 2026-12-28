@@ -15,12 +15,17 @@ import json
 from pathlib import Path
 from typing import Any
 
+# This is a tool for finding out how the Workshop's loader starts a program.
+# It boots the disk with hooks at interesting addresses, each of which writes
+# down what the processor's registers and memory look like there, and saves it
+# all as JSON.
 from ..io.sony_disk import address_to_block, load_sony_image, SonyDisk
 from ..machine import Machine
 
 ROM_DIR = Path("images/roms/lisa")
 DEFAULT_DISK = Path.home() / "mirrors/bitsavers-lisa/bits/workshop_3.0/688-0036_Pascal_Workshop_3.0_1.dc42"
 
+# Places in the loader's code on this disk.
 CLOAD_LLD = 0x8088C
 FINDSPAR = 0x7FE26
 FINDSPAR_RET = 0x808FA
@@ -32,10 +37,13 @@ CALLED_ADDRESS_RET = 0x80906
 
 
 def m24(v: int) -> int:
+    """Keeps the 24 bits of a 68000 address."""
     return v & 0xFFFFFF
 
 
 def r8(cpu, addr: int) -> int:
+    """Reads a byte through the MMU, or gives 0 when the address is not
+    mapped. Nothing here may disturb the program that is being watched."""
     try:
         return cpu._read(m24(addr), 1) & 0xFF
     except Exception:
@@ -43,6 +51,7 @@ def r8(cpu, addr: int) -> int:
 
 
 def r16(cpu, addr: int) -> int:
+    """The same for a word."""
     try:
         return cpu._read(m24(addr), 2) & 0xFFFF
     except Exception:
@@ -50,6 +59,7 @@ def r16(cpu, addr: int) -> int:
 
 
 def r32(cpu, addr: int) -> int:
+    """The same for a long."""
     try:
         return cpu._read(m24(addr), 4) & 0xFFFFFFFF
     except Exception:
@@ -57,6 +67,8 @@ def r32(cpu, addr: int) -> int:
 
 
 def translate(cpu, addr: int, write: bool = False, fetch: bool = False) -> int:
+    """The physical address behind a logical one, or the logical one itself
+    when there is none."""
     try:
         return m24(cpu._translate(m24(addr), write, fetch))
     except Exception:
@@ -64,16 +76,19 @@ def translate(cpu, addr: int, write: bool = False, fetch: bool = False) -> int:
 
 
 def mem_phys(m: Machine, phys: int, n: int) -> list[int]:
+    """Bytes straight from physical memory."""
     p = m24(phys)
     return [m.cpu.mem[(p + i) & 0xFFFFFF] for i in range(n)]
 
 
 def hx(v: int, bits: int = 32) -> str:
+    """A number as hexadecimal text of fixed width."""
     width = bits // 4
     return f"0x{v & ((1 << bits) - 1):0{width}X}"
 
 
 def regs(cpu) -> dict[str, Any]:
+    """All the registers, as text for the report."""
     d = [x & 0xFFFFFFFF for x in getattr(cpu, "d", [0] * 8)]
     a = [x & 0xFFFFFFFF for x in getattr(cpu, "a", [0] * 8)]
     return {
@@ -86,6 +101,9 @@ def regs(cpu) -> dict[str, Any]:
 
 
 def frame(cpu) -> dict[str, Any]:
+    """The local variables and parameters of the current Pascal procedure:
+    what is stored around the frame pointer A6, read in all three sizes
+    because their types are not known."""
     a6 = m24(cpu.a[6])
     out: dict[str, Any] = {"A6": hx(a6, 24)}
     for off in (-48, -40, -34, -32, -28, -26, -24, -22, -20, -18, -16, -14, -12, -10, -8, -7, -6, -4, -2, 8, 12, 14, 16, 18, 20, 22, 24, 28, 32, 34):
@@ -100,14 +118,18 @@ def frame(cpu) -> dict[str, Any]:
 
 
 def globals_snapshot(cpu) -> dict[str, Any]:
+    """The loader's global variables that matter, which are at fixed distances
+    from A5."""
     a5 = m24(cpu.a[5])
     a4 = r32(cpu, a5 - 626) & 0xFFFFFF
     out: dict[str, Any] = {"A5": hx(a5, 24)}
 
     def word(name: str, addr: int) -> None:
+        """Adds one variable of 16 bits to the report."""
         out[name] = {"addr": hx(addr & 0xFFFFFF, 24), "value": hx(r16(cpu, addr), 16)}
 
     def long(name: str, addr: int) -> None:
+        """Adds one variable of 32 bits to the report."""
         out[name] = {"addr": hx(addr & 0xFFFFFF, 24), "value": hx(r32(cpu, addr))}
 
     long("*0x7EC6E", 0x7EC6E)
@@ -130,6 +152,7 @@ def globals_snapshot(cpu) -> dict[str, Any]:
 
 
 def mmu_tuple(mmu) -> tuple[bool, int, list[list[tuple[int, int]]]] | None:
+    """A copy of all segment registers, to compare with later."""
     if mmu is None:
         return None
     return (
@@ -140,10 +163,13 @@ def mmu_tuple(mmu) -> tuple[bool, int, list[list[tuple[int, int]]]] | None:
 
 
 def mmu_diff(snap_before, snap_after) -> list[dict[str, Any]]:
+    """Lists the segment registers that differ between two such copies."""
     if not snap_before or not snap_after:
         return []
     out = []
     for ci, (old_ctx, new_ctx) in enumerate(zip(snap_before[2], snap_after[2])):
+        # Every segment covers 128 KB, so that its number is the address
+        # divided by 2 to the 17th.
         for segno, (old, new) in enumerate(zip(old_ctx, new_ctx)):
             if old != new:
                 out.append({
@@ -160,17 +186,23 @@ def mmu_diff(snap_before, snap_after) -> list[dict[str, Any]]:
 
 
 def called_address_snapshot(m: Machine, cpu, called_address: int) -> dict[str, Any]:
+    """Describes the address that the loader is about to call: where it is in
+    physical memory, which bytes are there, how the segment is mapped, and
+    whether it agrees with the values that the loader worked with."""
     logical = m24(called_address)
     physical = translate(cpu, logical, False, True)
     called_bytes = mem_phys(m, physical, 32)
     pre_bytes = mem_phys(m, physical - 32, 32)
     segno = (logical >> 17) & 0x7F
+    # The address inside the segment, and the start of the segment in physical
+    # memory, which the MMU counts in units of 512 bytes.
     offset_in_seg = logical & 0x1FFFF
     mmu = m.mmu
     sreg = mmu.contexts[mmu.current_context()][segno] if mmu else None
     sorg = sreg.sorg if sreg else 0
     slim = sreg.slim if sreg else None
     scratch_base = (sorg * 512) & 0xFFFFFF
+    # The variable from which the loader works out the address.
     a6 = m24(cpu.a[6])
     minus14 = r32(cpu, a6 - 14)
     d5 = cpu.d[5] & 0xFFFFFFFF
@@ -216,7 +248,10 @@ def run_cloader_trace(
     max_steps: int = 8_000_000,
     include_events: bool = True,
 ) -> dict[str, Any]:
+    """Boots the disk, watches the loader until it is about to call the given
+    address, and returns the report."""
     called_address &= 0xFFFFFF
+    # A Lisa 2 with its boot ROM, the way the other tools set it up.
     m = Machine("lisa2", use_mmu=True)
     m.mmu.setup = True
     img = m.load_boot_rom_pair(
@@ -228,6 +263,7 @@ def run_cloader_trace(
     ssp, pc = m.reset_vectors()
     m.floppy = SonyDisk(load_sony_image(disk_path))
 
+    # Short cuts for the hardware that is not modelled completely.
     m.install_profile_boot_stub()
     m.install_floppy_boot_stub()
     m.install_loader_iwm_poll_stub()
@@ -235,10 +271,13 @@ def run_cloader_trace(
 
     hooks = m.cpu.pc_hooks if m.cpu.pc_hooks is not None else {}
     m.cpu.pc_hooks = hooks
+    # Skip a test in the ROM by giving the answer 1.
     hooks[0xFE0AE2] = lambda cpu, pc_, op, d, a, f: d.__setitem__(0, 1)
     forced = {"done": False}
 
     def force_boot(cpu, pc_, op, d, a, f):
+        """Once: go straight to the ROM's boot code instead of the startup
+        menu."""
         if forced["done"]:
             return None
         forced["done"] = True
@@ -247,12 +286,14 @@ def run_cloader_trace(
     hooks[0xFE2DC6] = force_boot
 
     def force_floppy_sel(cpu, pc_, op, d, a, f):
+        """Choose the floppy drive as the startup device."""
         cpu.d[0] = (cpu.d[0] & 0xFFFFFF00) | 1
         cpu.mem[0x01B3] = 1
         return None
 
     hooks[0xFE1754] = force_floppy_sel
 
+    # The lists that the hooks fill.
     events: list[dict[str, Any]] = []
     findspar_calls: list[dict[str, Any]] = []
     findspar_diffs: list[dict[str, Any]] = []
@@ -261,10 +302,13 @@ def run_cloader_trace(
     called_address_events: list[dict[str, Any]] = []
 
     def emit(kind: str, **data: Any) -> None:
+        """Adds an entry to the list of all events, if it is wanted."""
         if include_events:
             events.append({"kind": kind, **data})
 
     def h_checkpoint(name: str):
+        """Makes a hook that writes down registers, frame and globals under a
+        name."""
         def h(cpu, pc_, op, d, a, f):
             emit(name, regs=regs(cpu), frame=frame(cpu), globals=globals_snapshot(cpu))
             return None
@@ -277,6 +321,7 @@ def run_cloader_trace(
     hooks[CALLED_ADDRESS_PUSH] = h_checkpoint("CLOAD_LLD.before_push_called_address")
 
     def h_called_address_call(cpu, pc_, op, d, a, f):
+        """Just before the call: the address is on top of the stack."""
         sp = m24(cpu.a[7])
         called_on_stack = r32(cpu, sp) & 0xFFFFFFFF
         rec = {
@@ -292,10 +337,13 @@ def run_cloader_trace(
     hooks[CALLED_ADDRESS_CALL] = h_called_address_call
     hooks[CALLED_ADDRESS_RET] = h_checkpoint("CLOAD_LLD.return")
 
+    # FINDSPAR maps a free segment. Remember who called it and how the MMU
+    # looked, to see afterwards what it changed.
     fsp = {"for_cload_llD": False, "snap_before": None}
     existing_findspar_hook = hooks.get(FINDSPAR)
 
     def h_findspar(cpu, pc_, op, d, a, f):
+        """On entry to FINDSPAR. A hook that was there before still runs."""
         sp = m24(cpu.a[7])
         ret = r32(cpu, sp) & 0xFFFFFFFF
         fsp["for_cload_llD"] = ret == FINDSPAR_RET
@@ -316,9 +364,13 @@ def run_cloader_trace(
     hooks[TRAMPOLINE + 2] = h_checkpoint("trampoline.before_A1_load")  # actual `0x7F76A`
     hooks[TRAMPOLINE_CALLED] = h_checkpoint("trampoline.before_JSR_A1")
 
+    # The operating system's return from an exception, at which the new
+    # mapping is in place.
     existing_rte = hooks.get(0xA840DA)
 
     def h_rte(cpu, pc_, op, d, a, f):
+        """After FINDSPAR for this loader: write down which segments
+        changed."""
         result = existing_rte(cpu, pc_, op, d, a, f) if existing_rte else None
         if fsp.get("for_cload_llD"):
             diffs = mmu_diff(fsp.get("snap_before"), mmu_tuple(m.mmu))
@@ -329,17 +381,22 @@ def run_cloader_trace(
 
     hooks[0xA840DA] = h_rte
 
+    # The ROM's routine for reading a block, and whether the loader is looking
+    # for a position in the file at the time.
     old_fe1d76 = hooks.get(0xFE1D76)
     find_pos = {"active": False, "arg": None}
     hooks[0x8152A] = lambda cpu, pc_, op, d, a, f: find_pos.update(active=True, arg=r32(cpu, m24(cpu.a[6]) + 8)) or None
     hooks[0x815A6] = lambda cpu, pc_, op, d, a, f: find_pos.update(active=False) or None
 
     def h_fe1d76(cpu, pc_, op, d, a, f):
+        """Every block that is read: from where on the disk and to where in
+        memory."""
         a1 = m24(cpu.a[1])
         a2 = m24(cpu.a[2])
         d1 = cpu.d[1] & 0xFFFFFFFF
         sector = (d1 >> 8) & 0xFF
         track = d1 & 0xFF
+        # The number of the block follows from the track and the sector.
         try:
             src = getattr(m.floppy, "image", m.floppy)
             sides = getattr(src, "sides", 1)
@@ -368,6 +425,8 @@ def run_cloader_trace(
     hooks[0xFE1D70] = h_fe1d76
 
     def h_memcpy(cpu, pc_, op, d, a, f):
+        """Every copy in memory, and whether it touches the address that will
+        be called."""
         a0 = m24(a[0])
         a1 = m24(a[1])
         ln = d[4] & 0xFFFFFFFF
@@ -385,10 +444,13 @@ def run_cloader_trace(
 
     hooks[0x7F78A] = h_memcpy
 
+    # Why the run ended. This is changed when the address comes up.
     stop: dict[str, Any] = {"reason": "step_limit"}
     last_pc = [0]
 
     def trace_cb(pc_, op, cpu):
+        """Runs before each instruction, and stops at the call that was looked
+        for."""
         p = m24(pc_)
         last_pc[0] = p
         if p == TRAMPOLINE_CALLED:
@@ -405,6 +467,7 @@ def run_cloader_trace(
                 emit("called_address_match", regs=regs(cpu))
                 raise StopIteration
 
+    # StopIteration is how the callback above ends the run.
     try:
         m.cpu.run(pc & 0xFFFFFF, max_steps=max_steps, trace_cb=trace_cb, ssp=ssp)
     except StopIteration:
@@ -413,6 +476,7 @@ def run_cloader_trace(
         stop["reason"] = "error"
         stop["error"] = str(e)
 
+    # Put the report together. The lists are cut to their last entries.
     called_snapshot = called_address_snapshot(m, m.cpu, called_address)
     stop["last_pc"] = hx(last_pc[0], 24)
     return {
@@ -443,6 +507,7 @@ def run_cloader_trace(
 
 
 def main(argv: list[str] | None = None) -> int:
+    """The command line."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--disk", type=Path, default=DEFAULT_DISK)
     ap.add_argument("--called-address", type=lambda s: int(s, 0), default=0x520408)
