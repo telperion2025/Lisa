@@ -25,8 +25,14 @@ type
     Log: Boolean;
     { Looks for MouseLocation; True once MousX has been found. }
     function Find(M: TLisaMachine): Boolean;
+    { True while the MMU is in setup mode: the OS is changing the memory map
+      (it does so at each process switch, a double-click's among them), and
+      a logical address with A14 clear, as MousX's has, is a physical one.
+      The location can't be read then; wait and look again. }
+    function MapOff(M: TLisaMachine): Boolean;
     { The OS's mouse location in screen pixels (0-719, 0-363); False while
-      the OS has not been found in memory (the boot ROM, for one). }
+      the OS has not been found in memory (the boot ROM, for one), and
+      while MapOff. }
     function XY(M: TLisaMachine; out X, Y: Integer): Boolean;
     { The boot ROM's cursor location, while the ROM is running (PC in
       $FE0000-$FE3FFF): words at $486 (x) and $488 (y) from the start of RAM, copied at
@@ -115,12 +121,18 @@ begin
   Result := (X >= 0) and (Y >= 0) and (X < M.Bus.IO.ScreenW) and (Y < M.Bus.IO.ScreenH);
 end;
 
+function TOsMouse.MapOff(M: TLisaMachine): Boolean;
+begin
+  Result := M.Bus.Mmu.Setup;
+end;
+
 { The mouse location to steer by: the Mac's under MacWorks, else the OS's. }
 function TOsMouse.XY(M: TLisaMachine; out X, Y: Integer): Boolean;
 var v: LongWord;
 begin
   if MacXY(M, X, Y) then Exit(True);
   X := 0; Y := 0;
+  if MapOff(M) then Exit(False);
   { Look for the OS's variable only until it has been found once. }
   if (Addr = 0) and not Find(M) then Exit(False);
   { MousX and MousY lie next to each other, so one long read gets both. The
