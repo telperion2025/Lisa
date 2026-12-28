@@ -114,6 +114,7 @@ const
   MOVE_INTERVAL = 8000;   { steps between mouseto moves (about 16 ms) }
   MOVE_STEP = 16;         { largest mouseto move, in mouse units }
   MOUSETO_LIMIT = 400;
+  MAP_OFF_WAIT = 100;     { steps to wait while the location can't be read }
   INSERT_POLL = 100000;   { steps between checks for an empty drive }
   INSERT_SETTLE = 5000000; { steps after the eject before the insert, so the
                              OS has put up its prompt first }    { moves before mouseto gives up }
@@ -325,6 +326,14 @@ begin
         begin
           if not MouseXY(M, x, y) then
           begin
+            { the OS is changing the memory map: a moment later it is back }
+            if Mouse.MapOff(M) then
+            begin
+              Inc(Result, RunSteps(M, Min(QWord(MAP_OFF_WAIT), N - Result)));
+              Inc(tries);
+              if Stopped(M) then Break;
+              Continue;
+            end;
             WriteLn(StdErr, 'input: mouseto: mouse location not found');
             Break;
           end;

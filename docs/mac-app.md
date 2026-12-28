@@ -140,6 +140,20 @@ files away and turns itself off; closing it again while that goes on asks
 before cutting the power. Disk images dropped on the window or on the
 app's Dock icon go in the floppy drive.
 
+## The Office System's desktop
+
+The Office System predates the Macintosh, and works a little differently:
+
+- **Close a window** by double-clicking the small icon at the left end of
+  its title bar, or with File/Print, Set Aside (or Save & Put Away for a
+  document). There is no close box.
+- **A blank white icon** is an open one: its window is on the screen. The
+  picture comes back when the window is closed.
+- **Start an application** from its stationery: double-click LisaWrite
+  Paper, say, to tear off a new document, then double-click the document.
+  Double-clicking LisaWrite itself only shows a note that says so. The
+  Calculator and the Clock open directly.
+
 ## The keyboard and mouse
 
 | Mac | Lisa |

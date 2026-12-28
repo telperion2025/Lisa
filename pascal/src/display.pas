@@ -22,6 +22,7 @@
   location as the OS (or the boot ROM, or the Mac under MacWorks) keeps it (osmouse.pas) is compared
   with the pointer and a small relative move is sent, the way the input
   script's mouseto works, so the software's mouse scaling does not matter.
+  A click waits until the cursor has reached the place clicked.
   While neither location is known (the OS loading), the pointer's own
   motion is passed on, scaled to Lisa dots.
   Any host button is the Lisa's one button. The host pointer is hidden over
@@ -72,6 +73,7 @@ const
   FRAME_MS = 16;            { host time between screen updates }
   SLICE_STEPS = 5000;       { steps run between checks of the host clock }
   MOUSE_STEP = 24;          { largest tracking move per frame, mouse units }
+  BUTTON_WAIT_MS = 1000;    { longest a click waits for the cursor to get there }
   MOUSE_FIFO_MAX = 6;       { COPS bytes waiting before another move is held }
 
 type
@@ -121,6 +123,9 @@ type
     FCloseCount: Integer;
     FMouse: TOsMouse;
     FMouseFound: Boolean;
+    { Button events the Lisa has not been given yet: the cursor trails the
+      host pointer, and a click must land where the pointer was. }
+    FButtons: array of record Down: Boolean; X, Y: Integer; At: QWord; end;
     FTracking: Boolean;             { the cursor's location is known }
     FLastFind: QWord;
     FInside: Boolean;
@@ -137,6 +142,8 @@ type
     procedure KeyEvent(M: TLisaMachine; Scancode: Integer; Down: Boolean);
     procedure ReleaseKeys(M: TLisaMachine);
     procedure TrackMouse(M: TLisaMachine);
+    procedure QueueButton(ADown: Boolean; X, Y: Integer);
+    procedure SendButtons(M: TLisaMachine);
     procedure Close(M: TLisaMachine);
   public
     { Scale of the window at start (1 = 720x546). }
@@ -462,11 +469,45 @@ begin
   else Result := V;
 end;
 
+procedure TLisaWindow.QueueButton(ADown: Boolean; X, Y: Integer);
+var n: Integer;
+begin
+  n := Length(FButtons);
+  SetLength(FButtons, n + 1);
+  FButtons[n].Down := ADown;
+  FButtons[n].X := X;
+  FButtons[n].Y := Y;
+  FButtons[n].At := GetTickCount64;
+end;
+
+procedure TLisaWindow.SendButtons(M: TLisaMachine);
+{ Gives the Lisa every button event still waiting. }
+var i: Integer;
+begin
+  for i := 0 to High(FButtons) do M.Bus.IO.Cops.MouseButton(FButtons[i].Down);
+  SetLength(FButtons, 0);
+end;
+
 procedure TLisaWindow.TrackMouse(M: TLisaMachine);
 { Steers the Lisa's cursor towards the host pointer, from where the OS (or
-  the boot ROM) says the cursor is. }
+  the boot ROM) says the cursor is. While a button event waits, the cursor
+  goes to where the pointer was then, and the Lisa gets the event when it
+  is there. }
 var w, h, tx, ty, x, y: Integer; r: TSDL_Rect;
+
+  procedure Target(PX, PY: Integer);
+  begin
+    tx := EnsureRange((PX - r.x) * FScrW div r.w, 0, FScrW - 1);
+    ty := EnsureRange((PY - r.y) * FScrH div r.h, 0, FScrH - 1);
+  end;
+
 begin
+  if (Length(FButtons) > 0) and (GetTickCount64 - FButtons[0].At > BUTTON_WAIT_MS) then
+    SendButtons(M);
+  { The OS is in the middle of changing the memory map: what is read now is
+    not the cursor's location, and steering by it would throw the cursor
+    off, in the middle of a double-click, say. Look again next frame. }
+  if FTracking and FMouse.MapOff(M) and not (RomMouse and FMouse.RomXY(M, x, y)) then Exit;
   FTracking := False;
   if not FMouseFound and (GetTickCount64 - FLastFind >= 500) then
   begin
@@ -477,6 +518,7 @@ begin
   FTracking := RomMouse and FMouse.RomXY(M, x, y);
   if not FTracking then FTracking := FMouse.MacXY(M, x, y);
   if not FTracking and FMouseFound then FTracking := FMouse.XY(M, x, y);
+  if not FTracking or not FInside then SendButtons(M);
   if not FTracking then Exit;
   FRelX := 0; FRelY := 0;
   if not FInside or ScriptActive then Exit;
@@ -484,8 +526,14 @@ begin
   SDL_GetWindowSize(FWin, @w, @h);
   Dest(r, w, h);
   if (r.w <= 0) or (r.h <= 0) then Exit;
-  tx := EnsureRange((FPtrX - r.x) * FScrW div r.w, 0, FScrW - 1);
-  ty := EnsureRange((FPtrY - r.y) * FScrH div r.h, 0, FScrH - 1);
+  while Length(FButtons) > 0 do
+  begin
+    Target(FButtons[0].X, FButtons[0].Y);
+    if (tx <> x) or (ty <> y) then Break;
+    M.Bus.IO.Cops.MouseButton(FButtons[0].Down);
+    Delete(FButtons, 0, 1);
+  end;
+  if Length(FButtons) = 0 then Target(FPtrX, FPtrY);
   if (tx <> x) or (ty <> y) then
     M.Bus.IO.Cops.MouseMove(Clamp(tx - x, MOUSE_STEP), Clamp(ty - y, MOUSE_STEP));
 end;
@@ -597,7 +645,7 @@ begin
           if ev.type_ = SDL_MOUSEBUTTONDOWN then MenuKey(M, SC_F10, 0);
         end
         else if not ScriptActive then
-          M.Bus.IO.Cops.MouseButton(ev.type_ = SDL_MOUSEBUTTONDOWN);
+          QueueButton(ev.type_ = SDL_MOUSEBUTTONDOWN, ev.button.x, ev.button.y);
       SDL_DROPFILE:
         if ev.drop.filename <> nil then
         begin
@@ -609,7 +657,7 @@ begin
   UpdateMenuState(M);
   if Length(FPaste) > 0 then TypePasted(M);
   if not Menu.IsOpen then SDL_ShowCursor(SDL_DISABLE);
-  if not Menu.IsOpen then TrackMouse(M);
+  if not Menu.IsOpen then TrackMouse(M) else SendButtons(M);
   if Frames = 0 then StartTip(M);
   PlaySound(M);
   UpdateTitle(M);
