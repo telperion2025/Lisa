@@ -26,12 +26,14 @@ begin
   end;
 end;
 
+{ Sets a segment's registers directly. }
 procedure SetSeg(Ctx, Seg: Integer; Sorg, Slim: Word);
 begin
   M.Regs[Ctx, Seg].Sorg := Sorg;
   M.Regs[Ctx, Seg].Slim := Slim;
 end;
 
+{ True if the access gives a bus error. }
 function Faults(Addr: LongWord; IsWrite, Sup: Boolean): Boolean;
 begin
   Result := False;
@@ -42,6 +44,7 @@ begin
   end;
 end;
 
+{ The physical address, or $FFFFFFFF for a bus error. }
 function Tr(Addr: LongWord; IsWrite, Sup: Boolean): LongWord;
 begin
   try
@@ -51,6 +54,7 @@ begin
   end;
 end;
 
+{ The access codes in SLIM's bits 8-11. }
 procedure AccessControl;
 var code: Integer;
 begin
@@ -76,6 +80,7 @@ begin
   end;
 end;
 
+{ A segment of context 0 only: other contexts must not reach it. }
 procedure SupervisorOnly;
 begin
   M.Setup := False;
@@ -88,6 +93,7 @@ begin
   M.Context := 0;
 end;
 
+{ Segment 0 holds the exception vectors, so its corner cases matter. }
 procedure SegmentZero;
 begin
   M.Setup := False;
@@ -101,6 +107,7 @@ begin
   Check(Faults($200, False, True), 'segment 0 past limit');
 end;
 
+{ Setup mode's own addresses. }
 procedure SetupDecode;
 begin
   M.Setup := True;
@@ -113,6 +120,7 @@ begin
   M.Setup := False;
 end;
 
+{ The cost of a translation, over addresses that jump about. }
 procedure Bench;
 const N = 20000000;
 var i: Integer; t0: TDateTime; ms: Int64; sum: LongWord;

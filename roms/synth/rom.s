@@ -23,6 +23,7 @@ romstart:
         .long   HANDOFF_SP              | 0: SSP at reset (no RAM until mapped)
         .long   reset                   | 1: PC at reset
         | 2-31 while the ROM still answers at 0 (setup mode): a fault
+        | (Setup mode: the vectors are then read from this ROM, not from RAM.)
         | this early has no stack, so it lights the LED and stops
         .rept   30
         .long   early_fault
@@ -58,6 +59,8 @@ jumptab_end:
 | this ROM, A15 set with A14 clear the MMU registers, and the rest goes
 | through context 0's map, which is not set yet.
 reset:
+        | Interrupts masked, supervisor mode; the MMU comes first, because
+        | without it there is neither RAM nor I/O.
         move.w  #0x2700,%sr
         suba.l  %a5,%a5                 | a5: 0 cold, WARM from $84
 reset_setup:                            | setup mode on, context 0
@@ -80,9 +83,12 @@ reset_setup:                            | setup mode on, context 0
         | every possible RAM segment one to one, 2 MB; the rest invalid
         lea     1f,%a6
         bra     map_all
+| From here logical addresses go through the map just made.
 1:      tst.b   SETUPOFF
         | --- RAM sizing, in registers: a signature in each 128 KB, written
         | top down so an alias shows as the lower segment's value
+        | d0 counts segments down from 15; each gets SIGNATURE + its number at
+        | its first long word.
         moveq   #15,%d0
 8:      move.l  %d0,%d1
         swap    %d1
@@ -93,6 +99,7 @@ reset_setup:                            | setup mode on, context 0
         move.l  %d2,(%a0)
         dbra    %d0,8b
         moveq   #0,%d4                  | d4: bit per segment that answered
+        | Read them back: a segment is there if it still holds its own number.
         moveq   #0,%d0
 2:      move.l  %d0,%d1
         swap    %d1
@@ -121,9 +128,12 @@ reset_setup:                            | setup mode on, context 0
         btst    %d6,%d4
         bne.s   6b
 7:      | from $84: the message (physical address a4, mapped one to one
+        | Without the RAM test a warm start keeps what the message needs.
         | still) to MONBUF in the first RAM, where the start-up keeps it
         cmpa.l  #WARM,%a5
         bne.s   2f
+        | MONBUF's physical address: the first RAM segment's start (d5 << 17)
+        | and the offset.
         move.l  %d5,%d0
         swap    %d0
         clr.w   %d0
@@ -132,6 +142,7 @@ reset_setup:                            | setup mode on, context 0
         movea.l %d0,%a0
         move.l  %a4,%d0
         beq.s   3f
+        | Copy up to the zero, at most MONBUF_LEN - 1 characters.
         moveq   #MONBUF_LEN-2,%d1
 4:      move.b  (%a4)+,(%a0)+
         dbeq    %d1,4b
@@ -153,11 +164,13 @@ reset_setup:                            | setup mode on, context 0
         moveq   #0,%d7
         cmpa.l  #WARM,%a5               | from $84: RAM as the OS left it
         beq     19f
+        | First pass: each long word gets its own address.
         suba.l  %a0,%a0
 10:     move.l  %a0,%d1
         move.l  %d1,(%a0)+
         cmpa.l  %d3,%a0
         bne.s   10b
+        | Second pass: check it, and write the complement.
         suba.l  %a0,%a0
 11:     move.l  %a0,%d1
         cmp.l   (%a0),%d1
@@ -167,11 +180,13 @@ reset_setup:                            | setup mode on, context 0
         cmpa.l  %d3,%a0
         bne.s   11b
         bra.s   14f
+| A bad long word: remember only the first one, then go on.
 13:     tst.l   %d7
         bne.s   12b
         move.l  %a0,%d7
         addq.l  #1,%d7
         bra.s   12b
+| Third pass: check the complement, and leave ones behind.
 14:     suba.l  %a0,%a0
         moveq   #-1,%d2
 15:     move.l  %a0,%d1
@@ -204,6 +219,7 @@ reset_setup:                            | setup mode on, context 0
         move.l  %d5,%d0
         swap    %d0
         clr.w   %d0
+        | d5 and d6 are segment numbers; << 17 makes bytes of them.
         add.l   %d0,%d0
         move.l  %d0,PROM_BYTE0.w
         move.l  %d6,%d1
@@ -216,6 +232,7 @@ reset_setup:                            | setup mode on, context 0
         move.l  %d7,V_RAMERR.w
         cmpa.l  #WARM,%a5
         beq.s   20f
+        | a4 held the MMU test's result until now.
         move.w  %a4,V_TESTS.w
 20:
         | the screen: the top 32 KB of RAM
@@ -224,6 +241,7 @@ reset_setup:                            | setup mode on, context 0
         move.l  %d0,PROM_SCREEN.w
         move.l  PROM_MEMSIZE.w,%d1
         sub.l   #0x8000,%d1
+        | The video latch takes the screen's 32 KB page number.
         moveq   #15,%d2
         lsr.l   %d2,%d1
         and.b   #0x3F,%d1
@@ -245,6 +263,8 @@ map_all:
         movea.l #0x8000,%a0
         moveq   #0,%d0                  | origin
         moveq   #0,%d1                  | segment
+| a0 steps through the segments' registers, 128 KB apart: the limit at +0, the
+| origin at +8.
 1:      cmp.w   #16,%d1
         bcc.s   2f
         move.w  #SLIM_RAM,(%a0)
@@ -288,6 +308,8 @@ no_ram:
 early_fault:
         move.b  #0x80,VIDLATCH
         .globl  halt
+| STOP waits for ever: every interrupt is masked, and the branch is for the
+| NMI.
 halt:
 1:      stop    #0x2700
         bra.s   1b
@@ -300,11 +322,13 @@ set_vectors:
         suba.l  %a0,%a0
         lea     vecstubs,%a1
         moveq   #0,%d0
+| Vector n points at stub n; the stubs are 4 bytes each.
 1:      move.l  %a1,(%a0)+
         addq.l  #4,%a1
         addq.w  #1,%d0
         cmp.w   #64,%d0
         bne.s   1b
+        | The seven interrupt autovectors, at $60-$78.
         lea     int_any,%a1
         lea     0x60.w,%a0
         moveq   #6,%d0
@@ -327,8 +351,10 @@ exc_any:
         move.w  #0x2700,%sr
         movem.l %d0-%d7/%a0-%a6,V_REGS.w
         move.l  (%sp)+,%d0
+        | From the stub's return address back to its number.
         sub.l   #vecstubs+4,%d0
         lsr.l   #2,%d0                  | the vector number
+        | Only bus and address errors (2 and 3) have an address to show.
         moveq   #0,%d1
         cmp.w   #3,%d0
         bhi.s   1f
@@ -336,6 +362,7 @@ exc_any:
         bcs.s   1f
         move.l  2(%sp),%d1              | bus/address error: the address
         addq.l  #8,%sp
+| The status word is first in the frame, then the PC.
 1:      move.l  2(%sp),%a0              | the PC
         lea     ROM_STACK,%sp
         jsr     rom_exception           | boot.pas: d0 vector, d1 address, a0 PC
@@ -392,6 +419,7 @@ j_beep:
         move.b  %d2,%d1
         andi.b  #0xF1,%d1
         ori.b   #0x08,%d1
+        | The volume bits are PB1-PB3.
         move.b  %d1,VIA_ORB*2(%a0)
         move.b  #0x60,VIA_T2CL*2(%a0)   | the bit rate
         move.l  %d2,%d1
@@ -399,10 +427,13 @@ j_beep:
         andi.b  #0xE3,%d1               | shift out free-running at the T2 rate
         ori.b   #0x10,%d1
         move.b  %d1,VIA_ACR*2(%a0)
+        | Alternate ones and zeros: a square wave at half the bit rate.
         move.b  #0x55,VIA_SR*2(%a0)
+        | A counted loop is the length of the beep.
         move.l  #BEEP_LOOPS,%d0
 1:      subq.l  #1,%d0
         bne.s   1b
+        | Everything back as it was found.
         move.l  %d2,%d1
         swap    %d1
         move.b  %d1,VIA_ACR*2(%a0)      | the shift register stopped
@@ -450,6 +481,7 @@ j_monitor:
 cksum:
         moveq   #0,%d2
         moveq   #0,%d3
+| d2 gets the word in either layout.
 1:      tst.w   %d1
         bne.s   3f
         move.w  (%a0)+,%d2
@@ -471,6 +503,8 @@ cksum:
 j_wrtsum:
         movem.l %d0-%d2/%a0,-(%sp)
         lea     PARAMMEM,%a0
+        | Sum the first 31 words as cksum does; the last must bring the sum to
+        | 0, so it is the sum's negative.
         clr.w   %d1
         moveq   #30,%d0
 1:      movep.w 0(%a0),%d2
@@ -492,6 +526,7 @@ j_wrtsum:
 | text, D5 the row's first line (row x 10). Nothing else changes.
 j_message:
         movem.l %d0/%a0,-(%sp)
+        | From the text row to its first line on the screen.
         mulu    #CELL_H,%d5
 1:      move.b  (%a3)+,%d0
         beq.s   2f
@@ -506,17 +541,21 @@ j_message:
         .globl  put_char
 put_char:
         movem.l %d0-%d2/%a0-%a1,-(%sp)
+        | Nothing is drawn outside the screen.
         cmp.w   #ROWBYTES,%d6
         bcc.s   9f
         cmp.w   #SCREEN_H-CELL_H,%d5
         bhi.s   9f
         and.w   #0xFF,%d0
+        | The font starts at the space, $20; anything it does not have is
+        | shown as a question mark.
         sub.w   #0x20,%d0
         bcc.s   2f
         moveq   #0x3F-0x20,%d0          | a control character: '?'
 2:      cmp.w   #FONT_COUNT,%d0
         bcs.s   3f
         moveq   #0x3F-0x20,%d0
+| 8 bytes a glyph; then the cell's address on the screen.
 3:      lsl.w   #3,%d0
         lea     font,%a1
         adda.w  %d0,%a1
@@ -527,6 +566,7 @@ put_char:
         adda.w  %d6,%a0
         clr.b   (%a0)                   | a blank line above the glyph
         lea     ROWBYTES(%a0),%a0
+        | The eight lines of the glyph.
         moveq   #7,%d2
 4:      move.b  (%a1)+,(%a0)
         lea     ROWBYTES(%a0),%a0
@@ -540,6 +580,7 @@ put_char:
 | past the digits). Nothing else changes.
 j_value:
         movem.l %d0-%d2/%a3,-(%sp)
+        | 12 bytes on the stack hold the digits.
         lea     -12(%sp),%sp
         movea.l %sp,%a3
         bsr     fmt_dec
@@ -552,6 +593,8 @@ j_value:
 | fmt_dec: d0 (unsigned) as decimal digits and a zero at a3. Uses d0-d2.
 fmt_dec:
         move.l  %a3,-(%sp)
+        | The digits come out last first, so they are written backwards from
+        | the end of the buffer.
         lea     11(%a3),%a3
         clr.b   (%a3)
 1:      move.l  %d0,%d2                 | d0 / 10 in two 16-bit divisions
@@ -578,6 +621,7 @@ fmt_dec:
         .globl  text_at
 text_at:
         movem.l %d5-%d6/%a3,-(%sp)
+        | From Pascal's registers to $FE0088's.
         move.w  %d0,%d5
         move.w  %d1,%d6
         movea.l %a0,%a3
@@ -589,6 +633,7 @@ text_at:
         .globl  clear_screen
 clear_screen:
         movea.l PROM_SCREEN.w,%a0
+        | The whole 32 KB page, four bytes at a time.
         move.w  #0x8000/4-1,%d0
 1:      clr.l   (%a0)+
         dbra    %d0,1b
@@ -601,16 +646,19 @@ clear_screen:
         .globl  handoff
 handoff:
         move.w  #0x2700,%sr
+        | Low memory tells the boot block which device it came from.
         move.b  %d0,PROM_BOOTDEV.w
         lea     HDR_HD,%a1
         tst.l   %d1
         beq.s   1f
         lea     HDR_FD,%a1
 1:      move.l  %a1,-(%sp)
+        | The boot block gets the RAM vectors as this ROM sets them.
         bsr     set_vectors
         movea.l (%sp)+,%a1
         lea     BOOTBLOCK,%a2
         move.l  #BOOT_ID,%d0
+        | The other registers are zero, so that every start is the same.
         moveq   #0,%d1
         moveq   #0,%d2
         moveq   #0,%d3

@@ -2,6 +2,7 @@
 program cpubench;
 {$mode objfpc}{$H+}{$R-}{$Q-}
 uses SysUtils, DateUtils, m68k;
+{ The simplest possible bus, so that the time is the CPU's and not the MMU's. }
 type
   TFlatBus = class(TM68kBus)
     Mem: array of Byte;
@@ -34,11 +35,14 @@ const
 var bus: TFlatBus; cpu: TM68000; i: Integer; t0: TDateTime; n: QWord; ms: Int64;
 begin
   bus := TFlatBus.Create;
+  { 16 MB of RAM with the program at $1000. }
   SetLength(bus.Mem, $1000000);
   for i := 0 to High(Prog) do begin bus.Mem[$1000 + 2*i] := Prog[i] shr 8; bus.Mem[$1001 + 2*i] := Byte(Prog[i]); end;
   cpu := TM68000.Create(bus);
+  { Supervisor mode, a stack, and the addresses the loop works on. }
   cpu.SetSR($2700); cpu.A[7] := $80000; cpu.A[0] := $20000; cpu.A[1] := $40000; cpu.A[2] := $60000;
   cpu.D[5] := $FFFF; cpu.D[1] := 3; cpu.PC := $1000;
+  { Enough instructions to take a second or so. }
   n := 20000000;
   t0 := Now;
   cpu.Run(n);

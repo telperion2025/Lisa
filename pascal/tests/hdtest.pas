@@ -40,6 +40,8 @@ begin
   end;
 end;
 
+{ The VIA's registers are 8 bytes apart; Base moves to a card's VIA for one
+  test. }
 function Rd(Reg: Integer): Byte;
 begin
   Result := Byte(IO.Read(Base + LongWord(Reg) * 8));
@@ -50,6 +52,7 @@ begin
   IO.Write(Base + LongWord(Reg) * 8, V);
 end;
 
+{ BSY is PB1, low when the drive is busy. }
 function WaitBsy(Busy: Boolean; Limit: Integer = 100000): Boolean;
 var i: Integer;
 begin
@@ -61,6 +64,7 @@ begin
   Result := False;
 end;
 
+{ The port as the OS sets it up: CMD and DIR out, enabled. }
 procedure PortInit;
 begin
   Wr(ORB, Rd(ORB) or $18);
@@ -87,6 +91,7 @@ begin
   Wr(ORB, Rd(ORB) or $18);
 end;
 
+{ Turns the bus round and sends bytes to the drive. }
 procedure SendBytes(const B: array of Byte);
 var i: Integer;
 begin
@@ -97,12 +102,15 @@ begin
   Wr(DDRA, 0);
 end;
 
+{ Opens with a handshake, then the six command bytes: retries 10 and sparing
+  threshold 3 are the OS's own. }
 function SendCommand(Cmd: Byte; Block: LongWord): Boolean;
 begin
   Result := Shake = $01;
   SendBytes([Cmd, Block shr 16, (Block shr 8) and $FF, Block and $FF, 10, 3]);
 end;
 
+{ The four status bytes after a read or a write. }
 procedure TakeStatus;
 var i: Integer;
 begin
@@ -115,6 +123,7 @@ begin
   for i := 0 to PROFILE_BLOCK - 1 do B[i] := Rd(IRA);
 end;
 
+{ A whole block read, as the driver does it. }
 function ReadBlk(Block: LongWord; out B: TBlock): Boolean;
 begin
   Result := SendCommand(0, Block) and (Shake = $02);
@@ -122,6 +131,7 @@ begin
   TakeBlock(B);
 end;
 
+{ A whole block written. }
 function WriteBlk(Block: LongWord; const B: TBlock; Cmd: Byte = 1): Boolean;
 begin
   Result := SendCommand(Cmd, Block) and (Shake = Cmd + 2);
@@ -130,12 +140,14 @@ begin
   TakeStatus;
 end;
 
+{ Fills a block with bytes that depend on its number. }
 procedure Pattern(var B: TBlock; Seed: LongWord);
 var i: Integer;
 begin
   for i := 0 to PROFILE_BLOCK - 1 do B[i] := Byte(Seed * 31 + LongWord(i) * 7 + (Seed shr 8));
 end;
 
+{ A new machine with a new, blank drive. }
 function NewDrive(const Name: string; Widget: Boolean = False): string;
 begin
   Result := Tmp + Name;
@@ -156,6 +168,7 @@ end;
 
 { ---- ProFile commands 5-12 ---- }
 
+{ The ProFile's commands beyond plain reads and writes. }
 procedure ProFileCommands;
 var a, b: TBlock; ok: Boolean; i, n: Integer;
 begin
@@ -247,6 +260,7 @@ end;
 
 { ---- Widget commands 1-12 ---- }
 
+{ A Widget command in its own form. }
 procedure Native(const B: array of Byte);
 var s, i: Integer; c: array of Byte;
 begin
@@ -258,6 +272,7 @@ begin
   SendBytes(c);
 end;
 
+{ The Widget answers the ProFile's commands and its own longer ones. }
 procedure WidgetCommands;
 var a, b: TBlock; buf: array[0..515] of Byte; i, n, r: Integer; ok: Boolean;
 begin
@@ -397,6 +412,7 @@ end;
 
 { ---- image integrity 3-12 ---- }
 
+{ What is written must be in the file, whole, and nothing else changed. }
 procedure ImageIntegrity;
 var p: TProFile; path, p2: string; a, b: TBlock; i: Integer; ok: Boolean; age: LongInt;
     f, src: TFileStream; card: TParallelCard;

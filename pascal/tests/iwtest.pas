@@ -20,6 +20,7 @@ begin
     WriteLn(StdErr, 'usage: iwtest IN PREFIX');
     Halt(2);
   end;
+  { Read the whole stream, draw it, and save it both ways. }
   f := TFileStream.Create(ParamStr(1), fmOpenRead);
   data := nil;
   SetLength(data, f.Size);

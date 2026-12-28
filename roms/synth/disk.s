@@ -48,10 +48,14 @@
         .globl  hd_read
 hd_read:
         movem.l %d1-%d7/%a1-%a3,-(%sp)
+        | The registers the caller wants back are on the stack; d6 counts the
+        | tries.
         lea     PVIA,%a0
         moveq   #2,%d6
 1:      bsr     hd_once
         beq.s   2f
+        | The results go through low memory, since the registers are about to
+        | be restored.
         move.l  %d0,V_FDERR+4.w
         dbra    %d6,1b
         move.l  %d7,V_HDSTAT.w
@@ -67,6 +71,8 @@ hd_read:
 | One read: d1 block, a1/a2 buffers, d2 timeout, d3/d4 the drive's
 | parameters, a0 the VIA. Out: d0 0 (Z) or an error; d7 the status.
 | Uses d0, d5, d7, a3.
+| The state of the port: the lines ENBL, DIR and CMD, then whether a drive
+| answers.
 hd_once:
         or.b    #0x1C,VIA_DDRB*8(%a0)   | PB2 ENBL, PB3 DIR, PB4 CMD out
         bclr    #2,(%a0)                | enabled
@@ -80,6 +86,7 @@ hd_once:
         moveq   #1,%d5                  | the drive answers $01 to CMD
         bsr     hd_shake
         bne     9f
+        | Send the six command bytes on port A.
         move.b  #0xFF,VIA_DDRA*8(%a0)
         clr.b   VIA_ORA*8(%a0)          | command 0: read
         move.l  %d1,%d0
@@ -99,10 +106,12 @@ hd_once:
         clr.b   VIA_DDRA*8(%a0)
         bset    #3,(%a0)                | the drive drives port A
         moveq   #3,%d5
+| Four status bytes, gathered into d7.
 1:      lsl.l   #8,%d7
         move.b  VIA_ORA*8(%a0),%d7
         dbra    %d5,1b
         movea.l %a1,%a3
+        | 20 bytes of header, then 512 of data.
         moveq   #19,%d5
 2:      move.b  VIA_ORA*8(%a0),(%a3)+
         dbra    %d5,2b
@@ -110,6 +119,7 @@ hd_once:
         move.w  #511,%d5
 3:      move.b  VIA_ORA*8(%a0),(%a3)+
         dbra    %d5,3b
+        | The bus back to the host, and look at the status.
         bclr    #3,(%a0)
         move.l  %d7,%d0
         rol.l   #8,%d0
@@ -129,6 +139,7 @@ hd_shake:
         clr.b   VIA_DDRA*8(%a0)
         bset    #3,(%a0)                | the drive drives port A
         bclr    #4,(%a0)                | CMD
+        | Wait at most d2 polls for the answer.
         move.l  %d2,%d0
 1:      btst    #1,(%a0)                | BSY: 0 when the drive has answered
         beq.s   2f
@@ -138,11 +149,13 @@ hd_shake:
         bclr    #3,(%a0)
         moveq   #ERR_TIMEOUT,%d0
         rts
+| Take the answer, turn the bus round, and compare.
 2:      move.b  VIA_ORANH*8(%a0),%d0
         bclr    #3,(%a0)
         move.b  #0xFF,VIA_DDRA*8(%a0)
         cmp.b   %d5,%d0
         bne.s   3f
+        | The right answer is acknowledged with $55.
         move.b  #0x55,VIA_ORANH*8(%a0)
         bset    #4,(%a0)
         moveq   #0,%d0
@@ -174,6 +187,8 @@ hd_ready:
 fd_read:
         movem.l %d0-%d7/%a0-%a3,-(%sp)
         lea     FDC,%a0
+        | d6 the drive, d4 the bit that enables its interrupts, d5 the bit
+        | that shows its command is done.
         move.l  %d1,%d6
         rol.l   #8,%d6                  | d6.b the drive byte
         moveq   #0x08,%d4               | the upper drive's interrupt bit
@@ -190,6 +205,7 @@ fd_read:
         move.b  #0x85,%d0               | its status cleared
         bsr     fd_go
         bne.s   8f
+        | The command block: drive, side, sector and track from d1.
         move.b  %d6,FD_DRIVE(%a0)
         move.l  %d1,%d0
         swap    %d0
@@ -198,11 +214,13 @@ fd_read:
         lsr.w   #8,%d0
         move.b  %d0,FD_SECTOR(%a0)
         move.b  %d1,FD_TRACK(%a0)
+        | Go byte $81 starts a disk command.
         clr.b   %d3                     | command 0: read
         move.b  #0x81,%d0
         bsr     fd_go
         bne.s   8f
         move.l  %d2,%d7
+| Wait for the done bit.
 2:      move.b  FD_IST(%a0),%d0
         and.b   %d5,%d0
         bne.s   3f
@@ -210,6 +228,7 @@ fd_read:
         bne.s   2b
         moveq   #FDERR_TIMEOUT,%d0
         bra.s   8f
+| The error code first, because clearing the interrupt is another command.
 3:      moveq   #0,%d6
         move.b  FD_ERR(%a0),%d6
         st      %d3
@@ -217,6 +236,8 @@ fd_read:
         bsr     fd_go
         move.l  %d6,%d0
         bne.s   8f
+        | The shared RAM answers on odd addresses only, so the pointer moves
+        | two bytes a step.
         lea     FD_TAG(%a0),%a3
         moveq   #11,%d0
 4:      move.b  (%a3),(%a1)+
@@ -239,6 +260,7 @@ fd_read:
 | fd_go: give the controller go byte d0.b with d3.b in its command byte,
 | once it is idle, and wait for it to take it. Out: d0 0 (Z) or a timeout.
 fd_go:
+        | d7 counts polls; the caller's is kept.
         move.l  %d7,-(%sp)
         move.l  %d2,%d7
 1:      tst.b   FD_GO(%a0)
@@ -285,6 +307,7 @@ fd_inserted:
         moveq   #0,%d1
         move.b  IOROMID,%d1
         bmi.s   2f                      | a Lisa 2 controller: one drive
+        | On a Lisa 1 the drive chooses the byte to look at.
         tst.l   %d0
         bne.s   1f
         move.b  FD_TW1IN(%a0),%d1
@@ -309,6 +332,7 @@ io_rom_id:
         .globl  read_hd
 read_hd:
         movem.l %d2-%d4/%a2,-(%sp)
+        | From Pascal's registers to $FE0090's, with a generous timeout.
         move.l  %d0,%d1
         movea.l %a1,%a2
         movea.l %a0,%a1
@@ -325,12 +349,14 @@ read_hd:
 read_fd:
         movem.l %d2/%a2,-(%sp)
         move.l  %d0,%d1
+        | The same for $FE0094.
         movea.l %a1,%a2
         movea.l %a0,%a1
         move.l  #0x300000,%d2
         moveq   #0,%d0
         bsr     fd_read
         bcc.s   1f
+        | An error code of 0 with the carry set is still an error: -1.
         tst.l   %d0
         bne.s   1f
         moveq   #-1,%d0
@@ -342,6 +368,7 @@ read_fd:
         .globl  pram_sum
 pram_sum:
         move.l  %d2,-(%sp)
+        | As cksum, on all 32 words of parameter memory.
         lea     PARAMMEM,%a0
         moveq   #0,%d0
         moveq   #31,%d1
@@ -362,6 +389,7 @@ cops_byte:
         lea     KVIA,%a0
         clr.b   VIA_DDRA*2(%a0)         | port A in
         moveq   #-1,%d0
+        | Is a byte latched?
         btst    #1,VIA_IFR*2(%a0)
         beq.s   1f
         moveq   #0,%d0
@@ -376,11 +404,13 @@ cops_byte:
 | pointer to go back to is kept in V_REGS, unused at that time.
         .globl  slot_id
 slot_id:
+        | Put our own bus error handler in its place for a moment.
         move.l  8.w,-(%sp)
         lea     slot_berr(%pc),%a0
         move.l  %a0,8.w
         move.l  %sp,V_REGS.w
         movea.l #0xFC0001,%a0
+        | The slot's base address, then its two id bytes.
         mulu    #0x4000,%d0
         adda.l  %d0,%a0
         moveq   #0,%d0
@@ -391,6 +421,7 @@ slot_out:
         move.l  (%sp)+,8.w
         rts
 slot_berr:
+        | The exception's frame goes when the stack pointer is put back.
         movea.l V_REGS.w,%sp
         moveq   #0,%d0
         bra.s   slot_out
@@ -401,6 +432,7 @@ slot_berr:
         .globl  card_start
 card_start:
         movem.l %d2-%d7/%a2-%a6,-(%sp)
+        | The slot's base + 1.
         movea.l #0xFC0001,%a1
         mulu    #0x4000,%d0
         adda.l  %d0,%a1
@@ -409,6 +441,7 @@ card_start:
         move.b  6(%a1),%d2
         lea     8(%a1),%a0              | the code, from ROM byte 4
         movea.l #BOOTBLOCK,%a2
+        | The loop starts at its test, so a length of 0 copies nothing.
         bra.s   2f
 1:      move.b  (%a0),(%a2)+
         addq.l  #2,%a0

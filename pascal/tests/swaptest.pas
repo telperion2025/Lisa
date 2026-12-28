@@ -39,6 +39,7 @@ var
   Tmp: string;
   M: TLisaMachine;
 
+{ Counts a check and reports it if it failed. }
 procedure Check(Cond: Boolean; const What: string);
 begin
   Inc(Checks);
@@ -51,6 +52,7 @@ end;
 
 { ---------------- settings ---------------- }
 
+{ The settings file, there and back, and with mistakes in it. }
 procedure SettingsTests;
 var S, T: TLisaSettings; L: TStringList; i: Integer; same: Boolean;
 begin
@@ -119,6 +121,7 @@ end;
 
 { ---------------- disks ---------------- }
 
+{ The controller's shared RAM, as the 68000 sees it. }
 function Peek(N: Integer): Byte;
 begin
   Result := M.Bus.IO.Fdc.Read(1 + 2 * N);
@@ -129,6 +132,7 @@ begin
   M.Bus.IO.Fdc.Write(1 + 2 * N, V);
 end;
 
+{ Gives a go byte and waits until it is taken. }
 function Go(Cmd: Byte): Boolean;
 var i: Integer;
 begin
@@ -141,6 +145,7 @@ begin
   Result := False;
 end;
 
+{ One disk command; returns the error status. }
 function Rwts(Cmd, Drive, Track, Sector: Byte): Integer;
 var i: Integer;
 begin
@@ -179,6 +184,7 @@ begin
   Result := (Length(x) = Length(y)) and CompareMem(@x[0], @y[0], Length(x));
 end;
 
+{ A new machine with empty drives, both able to interrupt. }
 procedure NewMachine(Twiggy: Boolean);
 begin
   M.Free;
@@ -201,6 +207,7 @@ begin
   ClearIst;                   { the OS takes the disk-inserted interrupt }
 end;
 
+{ Writes track 3, sector 2 full of one value. }
 procedure WriteSector(Drive, Value: Byte; out Err: Integer);
 var i: Integer;
 begin
@@ -209,6 +216,7 @@ begin
   Err := Rwts(1, Drive, 3, 2);
 end;
 
+{ Images going in and out while the machine runs. }
 procedure DiskTests;
 var img: TSonyImage; err: Integer; a, b, c, ro: string; x: TBytes; ok: Boolean; i: Integer;
 begin
@@ -365,6 +373,7 @@ begin
   Check(ok, 'a new keyboard sends its reset code and id');
 end;
 
+{ Makes a small file with every byte the same. }
 procedure Touch(const Path: string; Fill: Byte = 0);
 var f: TFileStream; b: array[0..1023] of Byte;
 begin
@@ -384,6 +393,7 @@ begin
     if ExtractFileName(Disks[i]) <> Format(Pattern, [i + 1]) then Exit(False);
 end;
 
+{ Finding the diskettes and making the installer's script. }
 procedure InstallTests;
 var first, rest, err, miss, d, d2: string; disks: TDiskList; L: TStringList; i, n: Integer;
     sc: TInputScript; dontErase, erase, share: Boolean;

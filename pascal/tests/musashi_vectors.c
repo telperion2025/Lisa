@@ -26,16 +26,19 @@
 
 #define MAXW 96
 
+/* The start PC and the instruction's bytes, then every byte written so far. */
 static uint32_t code_pc;
 static uint8_t code_bytes[12];
 static uint32_t w_addr[4096];
 static uint8_t w_val[4096];
 static int nw;
 
+/* The value of a byte nobody has written. */
 static uint8_t mem_hash(uint32_t a) { return (uint8_t)((a * 0x9E3779B1u) >> 24); }
 
 static int find_w(uint32_t a) { for (int i = 0; i < nw; i++) if (w_addr[i] == a) return i; return -1; }
 
+/* The order matters: a written byte, then the code, then the hash. */
 unsigned int m68k_read_memory_8(unsigned int address) {
     uint32_t a = address & 0xFFFFFF;
     int i = find_w(a);
@@ -48,6 +51,7 @@ unsigned int m68k_read_memory_16(unsigned int a) { return (m68k_read_memory_8(a)
 unsigned int m68k_read_memory_32(unsigned int a) { return (m68k_read_memory_16(a) << 16) | m68k_read_memory_16(a + 2); }
 unsigned int m68k_read_disassembler_16(unsigned int a) { return m68k_read_memory_16(a); }
 unsigned int m68k_read_disassembler_32(unsigned int a) { return m68k_read_memory_32(a); }
+/* Writing a byte again replaces its value. */
 void m68k_write_memory_8(unsigned int address, unsigned int value) {
     uint32_t a = address & 0xFFFFFF;
     int i = find_w(a);
@@ -57,12 +61,14 @@ void m68k_write_memory_8(unsigned int address, unsigned int value) {
 void m68k_write_memory_16(unsigned int a, unsigned int v) { m68k_write_memory_8(a, v >> 8); m68k_write_memory_8(a + 1, v); }
 void m68k_write_memory_32(unsigned int a, unsigned int v) { m68k_write_memory_16(a, v >> 16); m68k_write_memory_16(a + 2, v); }
 
+/* xorshift64: fast, and the same numbers for the same seed. */
 static uint64_t rs;
 static uint32_t rnd(void) { rs ^= rs << 13; rs ^= rs >> 7; rs ^= rs << 17; return (uint32_t)(rs >> 16); }
 
 static void put32(FILE *f, uint32_t v) { uint8_t b[4] = {v, v >> 8, v >> 16, v >> 24}; fwrite(b, 1, 4, f); }
 static void put16(FILE *f, uint16_t v) { uint8_t b[2] = {v, v >> 8}; fwrite(b, 1, 2, f); }
 
+/* The registers in the order cpuvec.pas reads them. */
 static void dump_state(FILE *f) {
     for (int i = 0; i < 8; i++) put32(f, m68k_get_reg(NULL, M68K_REG_D0 + i));
     for (int i = 0; i < 7; i++) put32(f, m68k_get_reg(NULL, M68K_REG_A0 + i));
@@ -87,6 +93,7 @@ int main(int argc, char **argv) {
     m68k_init();
     m68k_set_cpu_type(M68K_CPU_TYPE_68000);
     for (int n = 0; n < count; n++) {
+        /* A random state and a random instruction. */
         uint32_t d[8], a[7], usp, ssp, sr, pc;
         uint16_t code[6];
         for (int i = 0; i < 8; i++) d[i] = rnd() ^ (rnd() << 16);
@@ -110,6 +117,7 @@ int main(int argc, char **argv) {
         code_pc = pc;
         for (int i = 0; i < 6; i++) { code_bytes[2 * i] = code[i] >> 8; code_bytes[2 * i + 1] = code[i]; }
 
+        /* Reset first, so that nothing is left of the last vector. */
         m68k_pulse_reset();
         m68k_execute(1);                         /* eats the reset cycles only */
         nw = 0;
@@ -119,6 +127,7 @@ int main(int argc, char **argv) {
         for (int i = 0; i < 8; i++) m68k_set_reg(M68K_REG_D0 + i, d[i]);
         for (int i = 0; i < 7; i++) m68k_set_reg(M68K_REG_A0 + i, a[i]);
         m68k_set_reg(M68K_REG_PC, pc);
+        /* One cycle asked for runs exactly one instruction. */
         int cycles = m68k_execute(1);
 
         for (int i = 0; i < 8; i++) put32(out, d[i]);
@@ -131,6 +140,7 @@ int main(int argc, char **argv) {
         uint32_t pairs[4096][2];
         for (int i = 0; i < nw; i++) { pairs[i][0] = w_addr[i]; pairs[i][1] = w_val[i]; }
         qsort(pairs, nw, sizeof pairs[0], cmp_u32);
+        /* The count is the true one, even if not all writes fit the record. */
         int k = nw > MAXW ? MAXW : nw;
         put32(out, nw);
         for (int i = 0; i < MAXW; i++) { put32(out, i < k ? pairs[i][0] : 0); put32(out, i < k ? pairs[i][1] : 0); }

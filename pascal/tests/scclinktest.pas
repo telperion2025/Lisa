@@ -26,18 +26,22 @@ begin
   end;
 end;
 
+{ Write register R of port B: its number to WR0 first. Registers from 8 on
+  need WR0's "point high" command. }
 procedure WReg(R: Integer; V: Byte);
 begin
   if R > 7 then S.Write(0, $08 or (R and 7)) else S.Write(0, R);
   S.Write(0, V);
 end;
 
+{ Read register R; Idx 0 is port B, 1 port A. }
 function RReg(R: Integer; Idx: Integer = 0): Byte;
 begin
   S.Write(Idx, R);
   Result := S.Read(Idx);
 end;
 
+{ A fresh chip with Link on a port, set up as the driver leaves it. }
 procedure SetUp(Port: Integer; Link: TSerialLink);
 begin
   S.Free;
@@ -68,6 +72,7 @@ begin
   until GetTickCount64 - t0 > QWord(Ms);
 end;
 
+{ Sends text from the Lisa, a character time for each byte. }
 procedure Type_(const Txt: string);
 var i, k: Integer;
 begin
@@ -78,6 +83,7 @@ begin
   end;
 end;
 
+{ The modem on its own, in command mode. }
 procedure TestModemCommands;
 var r: string;
 begin
@@ -109,6 +115,7 @@ begin
   Check(Pos('ERROR', r) > 0, 'modem: a line without AT is an error');
 end;
 
+{ A call to a small server that this test runs itself. }
 procedure TestModemTcp;
 var
   lsock, csock: LongInt;
@@ -166,6 +173,7 @@ begin
   CloseSocket(lsock);
 end;
 
+{ A command at the other end of the line. }
 procedure TestExec;
 var r: string;
 begin
@@ -181,6 +189,7 @@ begin
   Check(Pos('abc'#13#10'abc'#13#10, r) = 1, 'exec: a pseudo-terminal echoes and cat answers, CR to CR LF');
 end;
 
+{ The two links that end in a file of the host. }
 procedure TestPtyFileOff;
 var
   r, link, got: string;
@@ -229,6 +238,7 @@ begin
   Check(OpenSerialLink('off') = nil, 'off: nothing plugged in');
 end;
 
+{ Interrupts, and what holds received bytes back. }
 procedure TestLoopAndInterrupts;
 var r: string; i, k: Integer; ok: Boolean;
 begin

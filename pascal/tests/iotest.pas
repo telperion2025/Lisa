@@ -24,10 +24,12 @@ begin
 end;
 
 const
+  { The addresses that switch each kind of error detection on and off. }
   STATUS = $FCF801; ERR_LATCH = $FCF000;
   DIAG1_OFF = $FCE000; DIAG1_ON = $FCE002; WWP_OFF = $FCE004; WWP_ON = $FCE006;
   SOFT_OFF = $FCE014; SOFT_ON = $FCE016; HARD_OFF = $FCE01C; HARD_ON = $FCE01E;
 
+{ DIAG1 and DIAG2 make the memory report errors on purpose. }
 procedure MemoryErrors;
 var B: TLisaBus; IO: TLisaIO;
 
@@ -74,6 +76,7 @@ end;
 procedure VideoBit;
 var B: TLisaBus; i, ln, want, got, bad, n, line: Integer;
 begin
+  { Alternate lines black and white. }
   B := TLisaBus.Create(1 shl 20);
   for ln := 0 to 363 do
     FillChar(B.Mem[ln * 90], 90, -Ord(Odd(ln)));
@@ -97,12 +100,14 @@ begin
   B.Free;
 end;
 
+{ The COPS clock's countdown timer. }
 procedure Alarm;
 var C: TCops; e: Integer; s: string;
 
   procedure SetAlarm(Seconds: Byte);
   var i: Integer;
   begin
+    { Point at the timer, write its five digits, start the clock. }
     C.Command($2C);
     for i := 1 to 4 do C.Command($10);
     C.Command($10 or Seconds);
@@ -154,6 +159,7 @@ begin
 end;
 
 { 6504 code run by go byte $84. }
+{ Two short programs for the controller's own 6504. }
 procedure Called6504;
 const
   { STA $0419 / LDX #100 / L: DEX / BNE L / STA $0418 / RTS: DIS high for

@@ -23,6 +23,7 @@ BASE = 0xFE0000
 
 
 def rom_sum(img):
+    """The ROM's checksum: add each word, rotate the sum left one bit."""
     s = 0
     for i in range(0, len(img), 2):
         s = (s + (img[i] << 8 | img[i + 1])) & 0xFFFF
@@ -31,16 +32,20 @@ def rom_sum(img):
 
 
 def main():
+    """Read the linked binary, complete it and write the images and the
+    map."""
     binp, nmp, version, outdir, prefix = sys.argv[1:6]
     version = int(version, 0)
     code = open(binp, "rb").read()
     if len(code) > SIZE - 4:
         sys.exit(f"finish.py: the ROM is {len(code)} bytes; at most {SIZE - 4} fit")
+    # nm's lines are ADDRESS TYPE NAME.
     syms = {}
     for line in open(nmp):
         parts = line.split()
         if len(parts) == 3:
             syms[parts[2]] = int(parts[0], 16)
+    # Unused bytes are $FF, as in an erased EPROM.
     img = bytearray(code) + bytes([0xFF]) * (SIZE - len(code))
     img[0x3FFC] = version >> 8
     img[0x3FFD] = version & 0xFF
@@ -52,10 +57,13 @@ def main():
     img[0x3FFF] = w & 0xFF
     assert rom_sum(img) == 0
     os.makedirs(outdir, exist_ok=True)
+    # The whole image, then the even and the odd bytes for the two chips.
     open(os.path.join(outdir, prefix + ".bin"), "wb").write(img)
     open(os.path.join(outdir, prefix + "_hi.bin"), "wb").write(img[0::2])
     open(os.path.join(outdir, prefix + "_lo.bin"), "wb").write(img[1::2])
     jt_end = syms["jumptab_end"] - BASE
+    # Which bytes any Lisa ROM must have in common; the similarity check
+    # leaves those out.
     cmap = {
         "exceptions": [
             [0, jt_end, "the reset and exception vectors and the jump table (spec section 4)"],

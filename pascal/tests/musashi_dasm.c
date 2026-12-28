@@ -13,10 +13,13 @@
 #include <string.h>
 #include "m68k.h"
 
+/* The instruction's bytes, and the address they are at; reads outside them
+   give 0. */
 static unsigned char buf[64];
 static unsigned int base;
 
 static unsigned int rd8(unsigned int a) { a -= base; return a < sizeof buf ? buf[a] : 0; }
+/* Musashi's callbacks: everything is read from the buffer. */
 unsigned int m68k_read_disassembler_16(unsigned int a) { return (rd8(a) << 8) | rd8(a + 1); }
 unsigned int m68k_read_disassembler_32(unsigned int a) { return (m68k_read_disassembler_16(a) << 16) | m68k_read_disassembler_16(a + 2); }
 unsigned int m68k_read_memory_8(unsigned int a) { return rd8(a); }
@@ -28,6 +31,7 @@ void m68k_write_memory_32(unsigned int a, unsigned int v) { (void)a; (void)v; }
 
 int main(int argc, char **argv) {
     unsigned int type = M68K_CPU_TYPE_68000;
+    /* The CPU type changes which instructions are valid. */
     if (argc > 1) {
         if (!strcmp(argv[1], "68010")) type = M68K_CPU_TYPE_68010;
         else if (!strcmp(argv[1], "68020")) type = M68K_CPU_TYPE_68020;
@@ -35,6 +39,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[1], "68040")) type = M68K_CPU_TYPE_68040;
     }
     char line[512], text[256], hex[400];
+    /* One instruction to a line. */
     while (fgets(line, sizeof line, stdin)) {
         memset(buf, 0, sizeof buf);
         if (sscanf(line, "%x %399s", &base, hex) != 2) continue;

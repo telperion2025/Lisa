@@ -25,6 +25,7 @@ var
   Tmp: string;
   F: TFloppyController;
 
+{ Counts a check and reports it if it failed. }
 procedure Check(Cond: Boolean; const What: string);
 begin
   Inc(Checks);
@@ -35,6 +36,7 @@ begin
   end;
 end;
 
+{ Something that could not be checked, or needs saying. }
 procedure Note(const What: string);
 begin
   WriteLn('note [', Section, ']: ', What);
@@ -63,6 +65,7 @@ begin
   end;
 end;
 
+{ Byte for byte the same. }
 function SameFiles(const A, B: string): Boolean;
 var x, y: TBytes;
 begin
@@ -70,6 +73,7 @@ begin
   Result := (Length(x) = Length(y)) and ((Length(x) = 0) or CompareMem(@x[0], @y[0], Length(x)));
 end;
 
+{ The unpacked TOSEC images, sorted by name. }
 function TosecImages: TStringList;
 var sr: TSearchRec;
 begin
@@ -82,6 +86,7 @@ begin
   Result.Sort;
 end;
 
+{ True if loading these bytes as an image is refused. }
 function LoadFails(const B: TBytes): Boolean;
 var img: TSonyImage;
 begin
@@ -97,6 +102,7 @@ end;
 
 { ---- DC42 header fields ---- }
 
+{ Each header field on every real disk, then with that field spoilt. }
 procedure HeaderFields;
 var list: TStringList; i: Integer; img: TSonyImage; raw, b: TBytes;
     allOk, allSize, allTags, allEnc, allName: Boolean; mw, tw: string;
@@ -217,6 +223,7 @@ end;
 
 { ---- sector maps ---- }
 
+{ The 6504's byte N is at offset 1 + 2N. }
 procedure Poke(N: Integer; V: Byte);
 begin
   F.Write(1 + 2 * N, V);
@@ -227,6 +234,7 @@ begin
   Result := F.Read(1 + 2 * N);
 end;
 
+{ Gives a go byte and waits until it is taken. }
 function Go(Cmd: Byte): Boolean;
 var i: Integer;
 begin
@@ -239,6 +247,7 @@ begin
   Result := False;
 end;
 
+{ Waits for the controller's interrupt. }
 function WaitFdir: Boolean;
 var i: Integer;
 begin
@@ -250,6 +259,7 @@ begin
   Result := False;
 end;
 
+{ One disk command from start to end; True if there was no error. }
 function Rwts(Cmd, Side, Sector, Track: Byte): Boolean;
 begin
   Poke(IOB_COMMAND, Cmd);
@@ -277,6 +287,8 @@ begin
   end;
 end;
 
+{ Every address of each format must give a different block, and none may be
+  left over. }
 procedure SectorMaps;
 var seen: array of Boolean; side, tr, sec, b, n, sides, total: Integer; ok: Boolean;
     img: TSonyImage;
@@ -382,6 +394,8 @@ end;
 
 { ---- write-back ---- }
 
+{ Load, save and compare: an image must come back as it was, or with just the
+  change made to it. }
 procedure WriteBack;
 var list: TStringList; i: Integer; img, img2: TSonyImage; ok: Boolean;
     data, tag, back: array of Byte; raw: TBytes; path: string;
@@ -522,6 +536,7 @@ begin
   end;
 end;
 
+{ Where the real images are, and a folder of our own for the files made here. }
 begin
   Bits := GetEnvironmentVariable('BITSAVERS');
   if Bits = '' then Bits := GetEnvironmentVariable('HOME') + '/mirrors/bitsavers-lisa/bits';

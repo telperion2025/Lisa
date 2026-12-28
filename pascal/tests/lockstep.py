@@ -14,11 +14,14 @@ import os
 import subprocess
 import sys
 
+# The names of a trace line's fields, for the report.
 FIELDS = (["pc", "op"] + [f"d{i}" for i in range(8)] + [f"a{i}" for i in range(8)]
           + ["sr", "ctx", "setup"])
 
 
 def main() -> int:
+    """Start both emulators, compare their lines, and report the first that
+    differs. Returns 1 if the traces part."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--steps", type=int, default=8_000_000)
     ap.add_argument("--context", type=int, default=8, help="lines shown before the difference")
@@ -30,6 +33,7 @@ def main() -> int:
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, text=True, bufsize=1 << 20)
     pas = subprocess.Popen([args.lisarun, "--trace", "--no-fdc", "--steps", str(args.steps)],
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1 << 20)
+    # The last lines that agreed, to show how the difference came about.
     recent: collections.deque[str] = collections.deque(maxlen=args.context)
     n = 0
     result = 0
@@ -47,6 +51,7 @@ def main() -> int:
                 print(f"py {lp.rstrip() or '<end of trace>'}")
                 print(f"fp {lq.rstrip() or '<end of trace>'}")
                 if lp and lq:
+                    # Name the registers that differ.
                     diffs = [f"{name}: py {x} fp {y}" for name, x, y in zip(FIELDS, lp.split(), lq.split()) if x != y]
                     print("differs in " + "; ".join(diffs))
                 result = 1
@@ -55,6 +60,7 @@ def main() -> int:
             n += 1
             if n % 500_000 == 0:
                 print(f"... {n} lines match", flush=True)
+    # Stop both, and pass on what they had to say.
     finally:
         for p in (py, pas):
             p.stdout.close()

@@ -30,6 +30,7 @@ end;
 function HalfNibbles(const Bits: array of Byte; Base: Integer;
   var Nib: array of Byte; At: Integer): Boolean;
 var p, n, i, b, steps: Integer; acc: Byte;
+{ A sync is a 0 bit and then eight 1 bits; the half is read as a ring. }
 begin
   Result := False;
   p := 0; steps := 0;
@@ -44,6 +45,7 @@ begin
     if steps > 112 then Exit;
     acc := Byte((acc shl 1) or Bits[Base + p]);
   until acc = $FF;
+  { The 12 nibbles after the sync. }
   for n := 0 to 11 do
   begin
     b := 0;
@@ -78,6 +80,7 @@ begin
   Result := (hi shl 16) or (lo and $FFFF);
 end;
 
+{ Sets a number, reads it as the OS would, and compares. }
 procedure Expect(Number: LongWord; Want: LongInt);
 var err: Integer; got: LongInt;
 begin
