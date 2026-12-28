@@ -23,16 +23,19 @@ class TwiggyDrive:
     media: bytes | None = None
 
     def insert(self, path: str | Path) -> None:
+        """Reads a disk file and puts it into the drive."""
         p = Path(path)
         self.image_path = p
         self.media = p.read_bytes()
 
     def eject(self) -> None:
+        """Takes the disk out. Nothing is written back."""
         self.image_path = None
         self.media = None
 
     @property
     def present(self) -> bool:
+        """Is there a disk in the drive?"""
         return self.media is not None
 
 
@@ -42,6 +45,7 @@ class TwiggyController:
     drives: list[TwiggyDrive] = field(default_factory=lambda: [TwiggyDrive("twiggy1"), TwiggyDrive("twiggy2")])
 
     def drive(self, index: int) -> TwiggyDrive:
+        """One of the two drives, 0 or 1."""
         if index not in (0, 1):
             raise ValueError("Twiggy drive index must be 0 or 1")
         return self.drives[index]

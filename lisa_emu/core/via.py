@@ -8,11 +8,17 @@ from __future__ import annotations
 
 
 class VIA6522:
+    """One 6522: two 8-bit ports, two timers, a shift register and the
+    interrupt flags. read() and write() take the register number, 0 to 15;
+    tick() is one cycle of its clock."""
     def __init__(self, name: str = "VIA"):
         self.name = name
         self.regs = [0] * 16
+        # The data direction registers: a 1 makes that line of the port an
+        # output.
         self.ddr_a = 0
         self.ddr_b = 0
+        # What was written to the ports, and what comes in from outside.
         self.orb = 0
         self.ora = 0
         self.irb_in = 0
@@ -35,6 +41,8 @@ class VIA6522:
         self.t2_counter = 0xFFFF
         self.t2_latch_lo = 0
         self.t2_armed = False
+        # The auxiliary control register (timer and shift modes) and the
+        # peripheral control register (what the lines CA1 to CB2 do).
         self.acr = 0
         self.pcr = 0
         # Shift register, as TVIA6522 in pascal/src/lisaio.pas: a read or
@@ -54,9 +62,12 @@ class VIA6522:
         self.ifr &= ~(0x02 if (self.pcr & 0x0A) == 0x02 else 0x03)
 
     def _port_b_access(self) -> None:
+        """The same for port B, with CB1 and CB2."""
         self.ifr &= ~(0x10 if (self.pcr & 0xA0) == 0x20 else 0x18)
 
     def _start_shift(self) -> None:
+        """An access to the shift register begins eight new shifts, unless it
+        is off (mode 0) or running all the time (mode 4)."""
         mode = (self.acr >> 2) & 7
         if mode in (0, 4):
             return
@@ -65,6 +76,8 @@ class VIA6522:
         self.sr_phase = False
 
     def _shift_bit(self) -> None:
+        """One shift. The modes below 4 shift in, and nothing is connected, so
+        ones come in; the others shift out and round."""
         mode = (self.acr >> 2) & 7
         if mode < 4:
             self.sr = ((self.sr << 1) | 1) & 0xFF
@@ -77,6 +90,8 @@ class VIA6522:
 
     def tick(self) -> None:
         """One E-clock tick."""
+        # What clocks the shift register: timer 2 in modes 1 and 5, the system
+        # clock in modes 2 and 6. A bit takes a high and a low phase.
         if self.sr_running:
             mode = (self.acr >> 2) & 7
             if mode in (1, 5):
@@ -93,6 +108,8 @@ class VIA6522:
                 self.sr_phase = not self.sr_phase
                 if not self.sr_phase:
                     self._shift_bit()
+        # Timer 1 sets its flag when it runs out, and then either starts over
+        # by itself or stays quiet until it is loaded again.
         if self.t1_counter == 0:
             if self.t1_armed:
                 self.ifr |= 0x40
@@ -103,6 +120,7 @@ class VIA6522:
                 self.t1_counter = 0xFFFF
         else:
             self.t1_counter -= 1
+        # Timer 2 counts the clock, unless ACR bit 5 makes it count pulses.
         if not self.acr & 0x20:
             if self.t2_counter == 0:
                 if self.t2_armed:
@@ -113,6 +131,8 @@ class VIA6522:
                 self.t2_counter -= 1
 
     def irq(self) -> bool:
+        """Does it pull its interrupt line? Some flag has to be set and
+        enabled."""
         return bool(self.ifr & self.ier & 0x7F)
 
     def _refresh_input_queue(self) -> None:
@@ -123,6 +143,8 @@ class VIA6522:
             self.ifr |= 0x02  # CA1 pending
 
     def read(self, reg: int) -> int:
+        """A read by the processor. Several registers do something when
+        read."""
         reg &= 0xF
         if reg == 0:  # ORB/IRB
             if self.cops_ready_stub:
@@ -131,6 +153,8 @@ class VIA6522:
                 # low, drive, wait high) completes. Replace with a COPS model.
                 self._cops_polls += 1
                 self.irb_in = (self.irb_in & ~0x40) | (0x40 if (self._cops_polls // 3) % 2 else 0)
+            # Output lines read back what was written, input lines what is
+            # there.
             v = (self.orb & self.ddr_b) | (self.irb_in & (~self.ddr_b & 0xFF))
             self._port_b_access()
             return v
@@ -155,6 +179,8 @@ class VIA6522:
             return self.ddr_b
         if reg == 3:
             return self.ddr_a
+        # Reading the low half of timer 1 clears its flag; the same goes for
+        # timer 2 below.
         if reg == 4:
             self.ifr &= ~0x40
             return self.t1_counter & 0xFF
@@ -169,6 +195,7 @@ class VIA6522:
             return self.t2_counter & 0xFF
         if reg == 9:
             return self.t2_counter >> 8
+        # The shift register: reading it clears its flag and shifts again.
         if reg == 10:
             self.ifr &= ~0x04
             self._start_shift()
@@ -181,15 +208,18 @@ class VIA6522:
             return (self.ora & self.ddr_a) | (self.ira_in & (~self.ddr_a & 0xFF))
         if reg == 13:  # IFR
             self._refresh_input_queue()
+            # Bit 7 of the flags says whether any of them is enabled.
             v = self.ifr & 0x7F
             if v & self.ier & 0x7F:
                 v |= 0x80
             return v
+        # The enable register always reads with bit 7 set.
         if reg == 14:  # IER
             return (self.ier & 0x7F) | 0x80
         return self.regs[reg] & 0xFF
 
     def write(self, reg: int, value: int) -> None:
+        """A write by the processor."""
         reg &= 0xF
         value &= 0xFF
         self.regs[reg] = value
@@ -207,6 +237,8 @@ class VIA6522:
             self.ddr_b = value
         elif reg == 3:
             self.ddr_a = value
+        # The latch can be set without disturbing the timer. Writing the high
+        # half of the counter starts it.
         elif reg in (4, 6):
             self.t1_latch = (self.t1_latch & 0xFF00) | value
         elif reg == 5:
@@ -219,6 +251,8 @@ class VIA6522:
             self.ifr &= ~0x40
         elif reg == 8:
             self.t2_latch_lo = value
+        # The same for timer 2: the low half waits in the latch, and the high
+        # half starts it.
         elif reg == 9:
             self.t2_counter = (value << 8) | self.t2_latch_lo
             self.ifr &= ~0x20
@@ -263,6 +297,8 @@ class LisaIO:
         self.vr_enabled = False
         self.vr_pending = False
         self.frame_ticks = 0
+        # The first accesses are kept, for finding out what a program does
+        # with the hardware: (R or W, address, device, register, value).
         self.log = []
         self.log_limit = 500
 
@@ -290,9 +326,13 @@ class LisaIO:
         """System status register $FCF801, active low [C, manual]: bit 0
         soft error, 1 hard error, 2 vertical retrace, 3 bus timeout; bits
         4-7 read 0 [TBD]."""
+        # 0x0B: no soft error, hard error or bus timeout.
         return 0x0B | (0 if self.vr_pending else 0x04)
 
     def _video_ctrl(self, phys: int) -> bool:
+        """The two switches of the vertical retrace interrupt. Any access
+        works them, whatever is read or written. True when phys was one of
+        them."""
         if phys == 0x00FCE018:
             self.vr_enabled = False
             self.vr_pending = False
@@ -307,15 +347,20 @@ class LisaIO:
         self.via2.input_queue.append(value & 0xFF)
 
     def push_cops_bytes(self, values) -> None:
+        """The same for several bytes, which come out one after the other."""
         for v in values:
             self.push_cops_byte(v)
 
     def _decode_via(self, phys: int):
+        """Which VIA and which of its registers answers at this address, or
+        (None, None)."""
         # I/O space appears at $FC0000+ (setup-mode passthrough, or an I/O
         # segment with SORG=0 on seg $7E; see lisa_mmu.IO_SPACE_BASE).
         # ROM-observed VIA1: $FCD901, stride 8. VIA2: $FCDD81, stride 2
         # (FE2DC6: MOVE.B 26(A0),D0 reads IFR reg13 as base+13*2).
         # OS source names: VIA1=IOSpace+$0DC01, VIA2=$FCD801 (logical). [TBD]
+        # Each VIA's registers lie a fixed step apart (its stride). Each is
+        # seen at two places.
         for base, via, stride in (
             (0x00FCD901, self.via1, 8),
             (0x00FCDD01, self.via1, 8),
@@ -334,12 +379,16 @@ class LisaIO:
         return 0x00FC0000 <= phys <= 0x00FDFFFF
 
     def read(self, phys: int, n: int):
+        """Answers a read by the processor, or gives None when the address is
+        not in I/O space. Devices come first, then the few special addresses,
+        then a default."""
         via, reg = self._decode_via(phys)
         if via is not None:
             v = via.read(reg)
             if len(self.log) < self.log_limit:
                 self.log.append(("R", hex(phys), via.name, reg, hex(v)))
             return v
+        # The size does not matter: all the devices here are 8 bits wide.
         if self._is_io_space(phys):
             if self._video_ctrl(phys):
                 return 0
@@ -377,6 +426,8 @@ class LisaIO:
         return None
 
     def write(self, phys: int, n: int, value: int) -> bool:
+        """The same for a write. True when it was taken care of; that includes
+        everything in I/O space, whether anything is there or not."""
         via, reg = self._decode_via(phys)
         if via is not None:
             via.write(reg, value)

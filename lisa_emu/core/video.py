@@ -13,6 +13,8 @@ FRAME_BYTES_VISIBLE = BYTES_PER_LINE_VISIBLE * HEIGHT  # 32760
 
 
 class Video:
+    """The picture as one bit for each dot, the leftmost dot in a byte's top
+    bit. A 1 is black on the Lisa's screen."""
     def __init__(self) -> None:
         self.width = WIDTH
         self.height = HEIGHT
@@ -20,9 +22,12 @@ class Video:
         self.page = 0  # [TBD] video page register semantics
 
     def clear(self, value: int = 0x00) -> None:
+        """Fills the picture with one byte, 0 for white."""
         self.framebuffer[:] = bytes([value & 0xFF]) * len(self.framebuffer)
 
     def pixel_index(self, x: int, y: int) -> tuple[int, int]:
+        """Which byte and which bit of it a dot is in. Raises IndexError when
+        it is not on the screen."""
         if not (0 <= x < self.width and 0 <= y < self.height):
             raise IndexError((x, y))
         byte = y * BYTES_PER_LINE_VISIBLE + (x // 8)
@@ -30,6 +35,7 @@ class Video:
         return byte, bit
 
     def set_pixel(self, x: int, y: int, on: bool = True) -> None:
+        """Sets a dot, or clears it."""
         byte, bit = self.pixel_index(x, y)
         if on:
             self.framebuffer[byte] |= (1 << bit)
@@ -37,5 +43,6 @@ class Video:
             self.framebuffer[byte] &= ~(1 << bit)
 
     def get_pixel(self, x: int, y: int) -> int:
+        """1 when the dot is set, otherwise 0."""
         byte, bit = self.pixel_index(x, y)
         return (self.framebuffer[byte] >> bit) & 1

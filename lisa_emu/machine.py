@@ -44,11 +44,13 @@ VIDEO_BUFFER_BYTES = 32 * 1024    # [S] ~32 KB frame buffer; exact
 # Lisa physical I/O/ROM window (high physical space). [S/TBD]
 # Boot ROM is commonly mapped in the top of physical space; exact base
 # depends on model/ROM set and MMU setup. We load at an explicit base.
+# Where load_rom puts the ROM unless it is told otherwise.
 DEFAULT_BOOT_ROM_BASE = 0x00FC0000
 
 
 @dataclass(frozen=True)
 class FloppyConfig:
+    """The floppy drives a model came with."""
     kind: str            # "twiggy" | "sony" [C]
     capacity_bytes: int  # [C] 871 KB Twiggy, 400 KB Sony DD
     count: int
@@ -56,6 +58,7 @@ class FloppyConfig:
 
 @dataclass(frozen=True)
 class HardDiskConfig:
+    """The hard disk a model was sold with."""
     kind: str            # "profile" | "widget" | "none" [C]
     capacity_bytes: int
     internal: bool       # Widget internal, Profile external [C]
@@ -63,6 +66,7 @@ class HardDiskConfig:
 
 @dataclass(frozen=True)
 class MachineModel:
+    """Everything that tells one model from another."""
     name: str                       # canonical key: "lisa1", "lisa2", "lisa2/10", "macxl"
     display_name: str
     default_ram_bytes: int
@@ -154,10 +158,11 @@ def get_model(name: str) -> MachineModel:
 def interleave_rom_pairs(lo: bytes, hi: bytes) -> bytes:
     """Interleave lo/hi ROM byte pairs into 16-bit big-endian words."""
     if len(lo) != len(hi):
+        # the two chips have to be of the same size
         raise ValueError("ROM pair size mismatch: %d vs %d" % (len(lo), len(hi)))
     out = bytearray(len(lo) * 2)
     for i, (l, h) in enumerate(zip(lo, hi)):
-        out[i * 2] = h
+        out[i * 2] = h                  # the high byte comes first in memory
         out[i * 2 + 1] = l
     return bytes(out)
 
@@ -176,6 +181,8 @@ class Machine:
     def __init__(self, model: str | MachineModel = "lisa2",
                  ram_bytes: int | None = None,
                  use_mmu: bool = False) -> None:
+        # Defaults, and checks: whole steps of 512 KB, as the memory boards
+        # were.
         self.model = model if isinstance(model, MachineModel) else get_model(model)
         if ram_bytes is None:
             ram_bytes = self.model.default_ram_bytes
@@ -199,6 +206,8 @@ class Machine:
         self.video = Video()
         self.io = LisaIO()
         self.cpu.io = self.io
+        # The CPU asks this before each instruction, which also moves the
+        # devices on.
         self.cpu.irq_source = self.io.tick_irq
         self.scheduler = Scheduler(CPU_HZ)
         self.rom_base: int | None = None
@@ -216,9 +225,11 @@ class Machine:
 
     @property
     def cpu_hz(self) -> int:
+        """The processor's clock, in cycles a second."""
         return CPU_HZ
 
     def attach(self, device) -> None:  # pragma: no cover - placeholder API
+        """Meant for peripherals as separate objects; not used so far."""
         raise NotImplementedError("peripheral attachment lands with M2+")
 
     def load_rom(self, data: bytes, base: int = DEFAULT_BOOT_ROM_BASE) -> None:
@@ -276,6 +287,7 @@ class Machine:
         self.bus[addr:end] = image
 
     def read_long_phys(self, addr: int) -> int:
+        """Four bytes from physical memory, without going through the MMU."""
         a = addr & 0xFFFFFF
         return int.from_bytes(self.bus[a:a+4], "big")
 
@@ -313,6 +325,10 @@ class Machine:
                   breakpoints: set[int] | None = None) -> list[dict]:
         """Execute with trace_cb and return structured per-instruction records."""
         from .tools.disasm import disassemble_68k
+        # The callback runs before each instruction and writes down where the
+        # processor is and what it is about to do. A breakpoint ends the run
+        # by raising StopIteration, but not on the very first instruction, so
+        # that a run can go on from one.
         records: list[dict] = []
         bps = {b & 0xFFFFFF for b in (breakpoints or set())}
         def cb(pc, op, cpu):
@@ -333,6 +349,8 @@ class Machine:
                 rec["mmu_setup"] = cpu.lisa_mmu.setup
                 rec["mmu_ctx"] = cpu.lisa_mmu.context
             records.append(rec)
+        # Whatever ends the run, the records so far are returned, with the
+        # reason as the last one.
         try:
             self.cpu.run(pc & 0xFFFFFF, max_steps=max_steps, trace_cb=cb, ssp=ssp)
         except StopIteration as e:
@@ -342,6 +360,8 @@ class Machine:
         return records
 
     def mmu_dump(self, context: int = 0, limit: int = 16) -> list[dict]:
+        """The segment registers of a context, the first so many of them, as a
+        list for printing."""
         if self.mmu is None:
             return []
         out = []
@@ -355,15 +375,21 @@ class Machine:
         an inserted Profile/Widget block image. Returns success for reads and
         copies 512-byte blocks into A1; real VIA/parallel protocol not modeled."""
         def hook_fe1f70(cpu, pc, op, d, a, f):
+            # The hook runs in place of the ROM's routine. Returning None
+            # would let the ROM go on by itself, which happens when there is
+            # no disk.
             drv = getattr(self, "profile", None)
             img = getattr(drv, "image", None)
             if img is None:
                 return None
+            # The ROM calls with the buffer in a1 and the block number in d1.
             buf = a[1] & 0xFFFFFF
             block = d[1] & 0xFFFFFFFF
             data = img.read_block(block)
             if len(data) < 512:
                 data = data + bytes(512 - len(data))
+            # Through the MMU, byte by byte, and marked as written, so that a
+            # later read gets this and not the ROM lying over the RAM.
             for i, b in enumerate(data[:512]):
                 phys = cpu._translate((buf + i) & 0xFFFFFF, True, False)
                 cpu.mem[phys & 0xFFFFFF] = b
@@ -371,6 +397,8 @@ class Machine:
                     p = phys & 0xFFFFFF
                     if start <= p < start + len(bm):
                         bm[p - start] = 1
+            # Success: d0 is 0 and the carry is clear. Then return to the
+            # caller, as RTS would.
             d[0] = 0
             f[0] = 0; f[1] = 1; f[2] = 0; f[3] = 0  # Z, no C
             sp = a[7] & 0xFFFFFF
@@ -421,10 +449,13 @@ class Machine:
             buf_a2 = a[2] & 0xFFFFFF
             # [TBD] ROM floppy boot read passes sector/track in D1 (e.g. 0x8000ssTT
             # where ss=sector, TT=track/side encoding). D0 not used as block here.
+            # The sector in bits 15 to 8 and the track in the low byte.
             d1 = d[1] & 0xFFFFFFFF
             sector = (d1 >> 8) & 0xFF
             track = d1 & 0xFF
             side = 0
+            # First by track and sector; if there is no such place, by a plain
+            # block number; and if that fails too, report an error to the ROM.
             try:
                 from .io.sony_disk import address_to_block
                 src = getattr(disk, "image", disk)
