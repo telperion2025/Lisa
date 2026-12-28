@@ -25,13 +25,17 @@ Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
 import struct
 import sys
 
+# Where block L of 16 neighbours is on the drive.
 INTER = [0, 5, 10, 15, 4, 9, 14, 3, 8, 13, 2, 7, 12, 1, 6, 11]
 BLOCK = 532
 TAG = 20
 
 
+# One volume in an image. The first block with the MDDF, the volume's
+# descriptor, is page 0 of the file system.
 class Volume:
     def __init__(self, path):
+        """Reads the image and finds the file system in it."""
         self.path = path
         self.d = bytearray(open(path, 'rb').read())
         self.nblocks = len(self.d) // BLOCK
@@ -47,16 +51,20 @@ class Volume:
 
     # raw access ------------------------------------------------------
     def phys(self, L):
+        """The block of the drive that holds logical block L."""
         return (L & ~15) | INTER[L & 15]
 
     def block(self, L):
+        """The tag and the data of a logical block."""
         p = self.phys(L) * BLOCK
         return self.d[p:p + TAG], self.d[p + TAG:p + BLOCK]
 
     def page(self, P):
+        """The same for a page of the file system."""
         return self.block(self.base + P)
 
     def write_page_data(self, P, data):
+        """Puts 512 bytes into a page, and keeps the tag's checksum right."""
         assert len(data) == 512
         p = self.phys(self.base + P) * BLOCK
         self.d[p + TAG:p + BLOCK] = data
@@ -71,20 +79,27 @@ class Volume:
             self.d[p + 11] = x
 
     def save(self):
+        """Writes the whole image back."""
         open(self.path, 'wb').write(self.d)
 
     # MDDF ------------------------------------------------------------
     def parse_mddf(self):
+        """Takes the volume descriptor apart. The three little functions read
+        the next value of their type, in the order of the Pascal record."""
         m = self.page(0)[1]
         o = [0]
 
         def I():
+            """The next integer, 16 bits."""
             v = struct.unpack('>h', m[o[0]:o[0] + 2])[0]; o[0] += 2; return v
 
         def L():
+            """The next longint, 32 bits."""
             v = struct.unpack('>i', m[o[0]:o[0] + 4])[0]; o[0] += 4; return v
 
         def S():
+            """The next string: a length and room for 32 characters, 34 bytes
+            together."""
             n = m[o[0]]; s = bytes(m[o[0] + 1:o[0] + 1 + min(n, 32)]); o[0] += 34; return s
         f = {}
         f['fsversion'] = I(); f['volid'] = (L(), L()); f['volnum'] = I()
@@ -109,6 +124,8 @@ class Volume:
 
     # s-files ---------------------------------------------------------
     def sentry(self, sf):
+        """The entry of an s-file in the list of all files: where its hint and
+        its data are, its size and its version."""
         f = self.mddf
         per = f['slist_packing']
         P = f['slist_addr'] + sf // per
@@ -117,6 +134,7 @@ class Volume:
         return struct.unpack('>iiih', x[off:off + 14])   # hintaddr fileaddr filesize version
 
     def set_filesize(self, sf, size):
+        """Changes the size in that entry."""
         per = self.mddf['slist_packing']
         P = self.mddf['slist_addr'] + sf // per
         off = (sf % per) * 14
@@ -128,6 +146,8 @@ class Volume:
         """The data pages of s-file sf, in order (from its small file map)."""
         hint, faddr, fsize, ver = self.sentry(sf)
         x = self.page(hint)[1]
+        # The map: the number of pages, and pieces that each have a first page
+        # and a length.
         size, maxe, ecount = struct.unpack('>ihh', x[128:136])
         pages = []
         for i in range(ecount):
@@ -139,10 +159,13 @@ class Volume:
         return pages[:size]
 
     def read_sfile(self, sf):
+        """All the bytes of a file, rounded up to whole pages."""
         return b''.join(bytes(self.page(P)[1]) for P in self.filemap(sf))
 
     # catalog ---------------------------------------------------------
     def mddf_tail(self):
+        """The root and the depth of the catalog, at the end of the
+        descriptor."""
         m = self.page(0)[1]
         size = self.mddf['MDDFsize']           # root_page etc. end the record
         root, depth = struct.unpack('>ih', m[size - 12:size - 6])
@@ -155,15 +178,20 @@ class Volume:
             q = int.from_bytes(self.page(q)[0][14:17], 'big')
             n += self.page(q)[1]
         nd = bytes(n)
+        # The end of the node has the number of records, the neighbours and
+        # the kind, and before it the offsets of the records, from back to
+        # front.
         nkeys, prior, nxt, kind, ck = struct.unpack('>hiiBB', nd[-12:])
         offs = struct.unpack('>%dh' % (nkeys + 1), nd[-12 - 2 * (nkeys + 1):-12])[::-1]
         return kind, [nd[offs[k]:offs[k + 1]] for k in range(nkeys)]
 
     def catalog(self):
+        """All entries of the catalog in the order of the tree."""
         root, depth = self.mddf_tail()
         out = []
 
         def walk(P, level):
+            """Goes through a node and everything below it."""
             if level > 16:
                 raise SystemExit('catalog deeper than 16 levels')
             kind, recs = self.node(P)
@@ -173,6 +201,8 @@ class Volume:
                     continue
                 if len(r) < 40:
                     continue
+                # A leaf: the name, the directory it belongs to, and for files
+                # the number, the dates and the sizes.
                 rec = {'name': r[3:35].split(b'\0')[0].decode('latin1'),
                        'parent': struct.unpack('>h', r[1:3])[0], 'type': r[36]}
                 if rec['type'] == 3:
@@ -183,6 +213,7 @@ class Volume:
         return out
 
     def find(self, name):
+        """The entry of a file by name; capitals do not matter."""
         for r in self.catalog():
             if r['type'] == 3 and r['name'].lower() == name.lower():
                 return r
@@ -212,6 +243,7 @@ def text_pages(src):
 
 
 def main(argv):
+    """The command line."""
     if len(argv) < 3:
         print(__doc__); return 2
     cmd, img = argv[1], argv[2]
@@ -232,6 +264,7 @@ def main(argv):
             old = v.read_sfile(r['sfile'])
             hdr = old[:1024]          # keep the editor's header page
             data = hdr + text_pages(data)[1024:]
+        # The file cannot grow, so that the new contents have to fit.
         pages = v.filemap(r['sfile'])
         room = min(len(pages) * 512, r['size'])
         if len(data) > room:

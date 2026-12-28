@@ -22,6 +22,8 @@ make -s build/lisarun
 HD=build/twiggy-swaps-hd.img
 cp "$SRC" "$HD"
 IN=build/twiggy-swaps.input
+# The session: start the Office System, and then the disks, with a picture
+# after each step.
 {
   echo "200000000 mouseto 548 223"
   echo "+500000 click"
@@ -40,6 +42,7 @@ IN=build/twiggy-swaps.input
 LOG=build/twiggy-swaps.log
 build/lisarun --lisa1 --hd "$HD" --boot-hd --input "$IN" --steps 1200000000 \
   --fixed-clock 2>&1 | grep -v '^input:' | tee "$LOG"
+# Each picture has to differ from the one before.
 python3 -I - <<'PY'
 import sys
 def load(p):

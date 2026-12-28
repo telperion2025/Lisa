@@ -28,6 +28,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# What to do, and the files for it.
 MODE=${1:-floppy}
 [ $# -gt 0 ] && shift
 make -s build/lisarun
@@ -38,6 +39,7 @@ OUT=build/macworks
 PRAM=build/macworks-plus.pram
 HD=build/macworks-plus-hd.img
 
+# Find the disks and work with copies.
 mkdir -p "$OUT"
 for dir in "${MACWORKS_DISKS:-}" images/disks/macworks_plus "$HOME/mirrors/bitsavers-lisa/bits/macworksPlus"; do
   if [ -n "$dir" ] && [ -f "$dir/$BOOT" ] && [ -f "$dir/$INST" ]; then
@@ -58,6 +60,7 @@ menu() {                    # menu X Y: pull down the Mac menu at X, choose Y
 }
 png() { python3 -I scripts/pbm-to-png.py "$@"; }
 
+# Each mode in its turn.
 case "$MODE" in
   floppy)
     # MacWorks Plus ejects its boot disk about 11M steps in.
@@ -69,6 +72,7 @@ case "$MODE" in
   install)
     HD=${1:-$HD}
     rm -f "$HD"
+    # The clicks of the installation.
     {
       echo "60000000 insert $OUT/$INST"
       echo "+150000000 mouseto 680 48"    # the MW+ INSTALLER icon
@@ -92,12 +96,14 @@ case "$MODE" in
       echo "+300000000 screen build/macworks-plus-copied.pbm"
       menu 183 123                        # Special > Shut Down
     } > build/macworks-plus-install.input
+    # Run it, and check that it ended with Shut Down.
     rm -f "$PRAM"
     build/lisarun --double-sided --disk "$OUT/$BOOT" --hd "$HD" --pram "$PRAM" \
       --input build/macworks-plus-install.input --steps 2000000000 --fixed-clock 2>&1 \
       | grep -v '^input:' | tee build/macworks-plus-install.log
     grep -q 'powered off by the OS' build/macworks-plus-install.log ||
       { echo "macworks-plus.sh: the install did not end with Shut Down" >&2; exit 1; }
+    # Start once from the new disk to get a picture of the Finder.
     echo "150000000 screen build/macworks-plus-finder.pbm" > build/macworks-plus-boot.input
     cp "$HD" build/macworks-plus-boot-hd.img
     build/lisarun --disk '' --boot-hd --hd build/macworks-plus-boot-hd.img \

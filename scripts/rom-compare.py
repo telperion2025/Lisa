@@ -37,6 +37,8 @@ FREE = [(0x180, 0x300), (0x1B2, 0x1B3), (0x1FC, 0x204), (0x2B0, 0x2B6),
 
 
 def parse(path: str) -> dict:
+    """Reads a snapshot into a dictionary. The first word of a line says what
+    it holds."""
     snap = {"mem": bytearray(0x800), "seg": {}, "fdc": bytearray(256)}
     for line in open(path):
         f = line.split()
@@ -69,17 +71,23 @@ def parse(path: str) -> dict:
 
 
 def long_at(mem: bytes, a: int) -> int:
+    """A long from memory, high byte first."""
     return int.from_bytes(mem[a:a + 4], "big")
 
 
 def compare(g: dict, n: dict, out=sys.stdout) -> bool:
+    """Compares the snapshot n with the golden one g. True when all the MUST
+    lines hold."""
     ok = True
 
     def must(cond: bool, what: str) -> None:
+        """Prints the result of a condition that has to be met."""
         nonlocal ok
         print(("ok   " if cond else "MUST ") + what, file=out)
         ok = ok and cond
 
+    # The registers. A start from an expansion card gives other ones than a
+    # start from a disk.
     gr, nr = g["regs"], n["regs"]
     card = gr["D0"] == 0 and gr["D1"] == 0xE002
     names = ["D0", "D1", "A1"] if card else ["D0", "A1", "A2"]
@@ -94,6 +102,7 @@ def compare(g: dict, n: dict, out=sys.stdout) -> bool:
         must(g["ssp"] == n["ssp"], f"SSP = ${n['ssp']:08X} (golden ${g['ssp']:08X})")
     must(g["sr"] == n["sr"], f"SR = ${n['sr']:04X} (golden ${g['sr']:04X})")
 
+    # The fields of low memory that programs use.
     gm, nm = g["mem"], n["mem"]
     for a, ln, name in LOW_FIELDS:
         must(gm[a:a + ln] == nm[a:a + ln],
@@ -103,6 +112,7 @@ def compare(g: dict, n: dict, out=sys.stdout) -> bool:
     must(not bad, "vectors 2-63 point into the ROM" +
          (f" (not: {', '.join(str(v) for v in bad)})" if bad else ""))
 
+    # The screen has to be where the video latch says.
     screen = long_at(nm, 0x110)
     base = long_at(nm, 0x2A4)       # $110 is logical; logical 0 is the first RAM byte
     must(n.get("latch", -1) * 0x8000 == screen + base,
@@ -117,6 +127,7 @@ def compare(g: dict, n: dict, out=sys.stdout) -> bool:
     print(("ok   " if not block else "NOTE ") +
           f"$100-$17F as seen ({len(block)} bytes differ)", file=out)
 
+    # From here on only information.
     diff = [a for a in range(0x800) if gm[a] != nm[a]
             and not any(s <= a < e for s, e in FREE)
             and not any(fa <= a < fa + fl for fa, fl, _ in LOW_FIELDS)
@@ -136,6 +147,7 @@ def compare(g: dict, n: dict, out=sys.stdout) -> bool:
 
 
 def main(argv: list) -> int:
+    """The command line."""
     if len(argv) != 3:
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 2

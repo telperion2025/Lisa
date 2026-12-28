@@ -37,8 +37,10 @@ OUT=build/tosec-boot
 mkdir -p "$OUT"
 BITS=${BITSAVERS:-$HOME/mirrors/bitsavers-lisa/bits}
 
+# The four disks that a Lisa can start from.
 STARTUP=" LisaOffice-Disk1of5 LisaOfficeSystem-Disk1of5 LisaWorkShop-Disk1of9 LisaTest-Disk1of2 "
 
+# The disks given, or all of them.
 if [ $# -gt 0 ]; then
   NAMES=("$@")
 else
@@ -49,16 +51,20 @@ fi
 fail=0
 : > "$OUT/results.txt"
 printf '%-28s %-10s %8s %8s  %s\n' DISK EXPECT SECTORS PC RESULT | tee -a "$OUT/results.txt"
+# One start for each disk.
 for n in "${NAMES[@]}"; do
   img=build/disks/tosec/$n.image
   [ -f "$img" ] || { echo "no $img" >&2; exit 1; }
   ${LISARUN:-build/lisarun} --model 2/5 --disk "$img" --fixed-clock --steps 60000000 \
     --screen "$OUT/$n.pbm" > "$OUT/$n.log" 2>&1 || true
   python3 scripts/pbm-to-png.py "$OUT/$n.pbm" "$OUT/$n.png" >/dev/null 2>&1 || true
+  # How many sectors were read, and where the processor was at the end.
   sectors=$(sed -n 's/^floppy controller: [0-9]* commands, \([0-9]*\) sectors read.*/\1/p' "$OUT/$n.log")
   pc=$(sed -n 's/.* PC=\([0-9A-F]*\) .*/\1/p' "$OUT/$n.log" | tail -1)
   case "$STARTUP" in *" $n "*) expect=startup ;; *) expect=no-system ;; esac
   inrom=no; [ "${pc:0:2}" = FE ] && inrom=yes
+  # Judge it: a startup disk has to leave the ROM, and the others have to stay
+  # in it.
   if grep -q -i 'halt\|unhandled exception' "$OUT/$n.log"; then
     result="FAIL: halted"
   elif [ "$expect" = startup ]; then

@@ -22,11 +22,14 @@ cd "$(dirname "$0")/.."
 DISK=${1:-build/wf.img}
 SPEED=${SPEED:-lisa}
 T=build/wfvid
+# Work on a copy.
 cp "$DISK" $T.img; cp "${DISK%.img}.pram" $T.pram; chmod u+w $T.img $T.pram
 rm -rf $T-www $T-helper.log; mkdir -p $T-www
+# Make the video.
 ffmpeg -loglevel error -y -f lavfi -i "testsrc=size=320x240:rate=25:duration=10" \
     -f lavfi -i "sine=frequency=440:duration=10" -c:v libx264 -pix_fmt yuv420p -c:a aac \
     -shortest $T-www/clip.mp4
+# Serve it, and start the helper. Both are stopped at the end.
 python3 -I -m http.server 8099 --bind 127.0.0.1 --directory $T-www >/dev/null 2>&1 &
 WWW=$!
 HFLAGS="--cps 0 --no-audio"
@@ -98,12 +101,14 @@ screen $T-play2.pbm
 wait 150000000
 screen $T-play3.pbm
 EOS
+# Run it.
 FLAGS=""
 [ "$SPEED" = turbo ] && FLAGS="--serial-speed turbo"
 build/lisarun --disk '' --no-forcing --hd $T.img --pram $T.pram --port-b modem $FLAGS ${LISAFLAGS:-} \
     --input $T.input --steps ${STEPS:-1800000000} > $T.log 2>&1 || true
 for f in menu page play1 play2 play3; do python3 -I scripts/pbm-to-png.py $T-$f.pbm || true; done
 cat $T-helper.log
+# How many pictures the Lisa has drawn.
 frames=$(sed -n 's/.*video: \([0-9]*\) frames drawn.*/\1/p' $T-helper.log | tail -1)
 fail=0
 for want in '< GET 127.0.0.1:8099/clip.mp4' '< LINK 1' 'video: '; do

@@ -57,6 +57,7 @@ tear_off() {                # select the stationery pad at $1,$2, tear off, open
   echo "+20000000 mouseto 0 0"
   menu 100 82               # the new document is selected: Open
 }
+# The key events for a text.
 type_text() { python3 -I scripts/lisa-type.py "$1"; }
 
 run() {                     # run NAME [lisarun options]: script on stdin
@@ -70,6 +71,7 @@ run() {                     # run NAME [lisarun options]: script on stdin
   fi
 }
 
+# Work on a copy of the installed disk.
 cp "$SRC" "$HD"
 
 echo "== 1: write and save a LisaWrite document and a LisaList list"
@@ -148,6 +150,7 @@ echo "== 3: start up again"
   echo "+1 power"
 } | run 3
 
+# Draw what was sent to the printer.
 python3 -I scripts/imagewriter-to-png.py build/daily-print.prn build/daily-print
 [ -f build/daily-print-1.png ] || { echo "check-office-daily: nothing was printed" >&2; exit 1; }
 echo "check-office-daily: passed; look at build/daily-*.pbm and build/daily-print-1.png"

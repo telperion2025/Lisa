@@ -38,6 +38,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Where the Twiggy images are, the disk to make, and more diskettes to copy.
 TW=${1:?usage: scripts/install-office1-lisa1.sh TWIGGY_DIR [HD_IMAGE [EXTRA ...]]}
 HD=${2:-build/office1-hd.img}
 shift
@@ -51,6 +52,7 @@ for d in t001_Office_System_I t008_Office_System_II; do
   cp -f "$TW/$d.dc42" "build/install-$d.dc42"; chmod u+w "build/install-$d.dc42"
 done
 
+# The clicks of the installation.
 SCRIPT=build/install-office1.input
 {
   echo "250000000 mouseto 600 180"     # Install
@@ -76,9 +78,11 @@ SCRIPT=build/install-office1.input
   echo "+1 mouseto 600 70"             # Off
   echo "+500000 click"
 } > "$SCRIPT"
+# Every further diskette takes time.
 STEPS=$((600000000 + 250000000 * $#))
 
 LOG=build/install-office1.log
+# Install, and make sure that it ended properly.
 rm -f "$HD"
 build/lisarun --lisa1 --disk build/install-t001_Office_System_I.dc42 --hd "$HD" --input "$SCRIPT" \
   --steps "$STEPS" --fixed-clock 2>&1 | grep -v '^input:' | tee "$LOG"
@@ -124,8 +128,10 @@ for y in range(h - 7):
 sys.exit('no ProFile icon on the desktop')
 PY
 )
+# Where the icon is, and the last of the further diskettes.
 read -r ICONX ICONY <<< "$ICON"
 LAST=${!#:-}
+# The second start-up, with the clicks for that place.
 {
   echo "200000000 mouseto 548 223"     # Start
   echo "+500000 click"

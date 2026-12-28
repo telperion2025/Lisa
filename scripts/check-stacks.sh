@@ -26,6 +26,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Work on a copy of the disk and its parameter memory.
 SRC=${1:-build/st.img}
 HD=build/stacks-check.img
 [ -f "$SRC" ] || { echo "no $SRC: build Stacks first (docs/worklog/2026-12-12-stacks.md)" >&2; exit 1; }
@@ -91,6 +92,7 @@ echo "== 1: make a stack, move and resize a button, add and delete cards, save"
   echo "+60000000 screen build/stacks-1-saved.pbm"
   echo "+1 power"
 } | run 1 700000000
+# Without a clean end the second start-up would mean nothing.
 grep -q '^powered off by the OS' build/stacks-1.log ||
   { echo "check-stacks: start-up 1 did not end with the power off" >&2; exit 1; }
 
@@ -109,6 +111,7 @@ echo "== 2: start up again and reopen the stack"
 } | run 2 600000000
 
 python3 -I scripts/pbm-to-png.py build/stacks-*.pbm > /dev/null
+# Look for the button's outline on the last screen.
 python3 -I - <<'PY'
 import re, sys
 data = open('build/stacks-2-reopened.pbm', 'rb').read()

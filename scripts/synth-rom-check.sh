@@ -24,6 +24,7 @@ C=build/synth-check
 mkdir -p $C
 [ -n "${LISARUN:-}" ] || make -s build/lisarun || exit 1
 [ -f build/synth/synth_boot_hi.bin ] || roms/synth/build.sh || exit 1
+# Assemble the test boot blocks and put them on disks.
 for b in bootcheck trap cardprobe restart monitor; do
   "${P}as" -m68000 -o $C/$b.o tests/synth-rom/$b.s || exit 1
   "${P}ld" -e 0x20000 -Ttext=0x20000 --oformat binary -o $C/$b.bin $C/$b.o || exit 1
@@ -33,6 +34,7 @@ python3 -I tests/synth-rom/mkdisks.py $C/trap.bin $C/trap || exit 1
 python3 -I tests/synth-rom/mkdisks.py $C/cardprobe.bin $C/card || exit 1
 for b in restart monitor; do python3 -I tests/synth-rom/mkdisks.py $C/$b.bin $C/$b || exit 1; done
 
+# Count what fails.
 FAILS=0
 ok()   { echo "  ok: $1"; }
 bad()  { echo "  FAIL: $1"; FAILS=$((FAILS + 1)); }
@@ -55,6 +57,7 @@ boot() {
   else bad "$n: \$1000 = '$got', wanted 60 0D 00 $want ($C/$n.out)"; fi
 }
 
+# The device's number is what the ROM leaves for the system: 00, 01 or 02.
 echo "start-up device"
 boot sony 01 --model 2/5 --disk $C/sony.dc42
 boot profile-2_5 00 --model 2/5 --disk '' --hd $C/profile.img
@@ -89,6 +92,8 @@ printf '+300000 key 7F down\n+20000 key 71 down\n+20000 key 71 up\n+20000 key 7F
 boot key-apple3 00 --model 2/5 --disk $C/sony.dc42 --hd $C/profile.img --no-forcing --input $C/apple3.input
 boot key-apple2 01 --model 2/5 --disk $C/sony.dc42 --hd $C/profile.img --boot-hd --input $C/apple2.input
 
+# Low memory after the start: where the screen is, the end of memory, its
+# start and its size.
 echo "memory sizes"
 # size, first byte (RAM starts at $80000 unless 2 MB is fitted), latch
 for m in 2/5:512K:00080000:00080000:1F 2/5:1M:00100000:00080000:2F 2/10:1.5M:00180000:00080000:3F macxl:2M:00200000:00000000:3F; do
@@ -98,6 +103,7 @@ for m in 2/5:512K:00080000:00080000:1F 2/5:1M:00100000:00080000:2F 2/10:1.5M:001
     --dump 2A4:8 --dump 2AC:4 --screen $C/$n.pbm > $C/$n.out 2> $C/$n.err
   scr=$(printf '%08X' $((0x$size - 0x8000)))
   end=$(printf '%08X' $((0x$size + 0x$base)))
+  # Eight digits as four bytes with spaces between them.
   spaced() { echo "$1" | sed 's/../& /g;s/ $//'; }
   got="$(dumpw $C/$n.out 000110:) / $(dumpw $C/$n.out 000294:) / $(dumpw $C/$n.out 0002A4:)"
   want="$(spaced $scr) / $(spaced $end) / $(spaced $base) $(spaced $size)"

@@ -20,11 +20,13 @@ OUT = sys.argv[2] if len(sys.argv) > 2 else 'build/disks/tosec'
 
 
 def short(title):
+    """A short file name from the long title."""
     base = title.split(' (')[0].replace(' ', '')
     m = re.search(r'\(Disk (\d+) of (\d+)\)', title)
     return base + ('-Disk%sof%s' % m.groups() if m else '')
 
 
+# The set is a zip file with a zip file for every disk.
 os.makedirs(OUT, exist_ok=True)
 z = zipfile.ZipFile(ZIP)
 for n in sorted(z.namelist()):

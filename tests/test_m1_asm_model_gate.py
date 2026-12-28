@@ -61,6 +61,8 @@ PLAIN_68000 = [
     "MOVEM.L D0-D7/A0-A6,-(A7)", "EXT.L D0", "LEA $FE0000,A0",
 ]
 
+# All models by name, and how much each can do. A 68008 is a 68000 with a
+# narrow bus.
 MODELS = ["68000", "68008", "68010", "68020", "68030", "68040", "68060"]
 LEVEL = {m: i for i, m in enumerate(
     ["68000", "68010", "68020", "68030", "68040", "68060"])}
@@ -68,6 +70,7 @@ LEVEL["68008"] = 0
 
 
 def assemble(line, model):
+    """Assembles one line. L is a label for the branches to go to."""
     asm = Asm68k() if model is None else Asm68k(model)
     obj, _, _ = asm.assemble([line, "L:", "NOP"], 0x1000)
     return obj
@@ -76,6 +79,7 @@ def assemble(line, model):
 class TestModelGate(unittest.TestCase):
     def test_68000_rejects_every_newer_form(self):
         for line, _ in NEWER:
+            # Neither may take a newer instruction.
             for model in ("68000", "68008"):
                 with self.subTest(line=line, model=model):
                     with self.assertRaises(AsmError):
@@ -85,6 +89,8 @@ class TestModelGate(unittest.TestCase):
         for line, first in NEWER:
             for model in MODELS:
                 with self.subTest(line=line, model=model):
+                    # From the first model on that has it, a line must be
+                    # accepted, and refused before.
                     if LEVEL[model] >= LEVEL[first]:
                         assemble(line, model)
                     else:
@@ -92,18 +98,21 @@ class TestModelGate(unittest.TestCase):
                             assemble(line, model)
 
     def test_default_is_whole_family(self):
+        # Without a name everything is allowed.
         for line, _ in NEWER:
             with self.subTest(line=line):
                 self.assertTrue(assemble(line, None))
 
     def test_68000_program_assembles_on_every_model(self):
         for line in PLAIN_68000:
+            # The bytes must be the same for each model.
             ref = assemble(line, None)
             for model in MODELS:
                 with self.subTest(line=line, model=model):
                     self.assertEqual(assemble(line, model), ref)
 
     def test_message_names_the_cpu(self):
+        # The message says from which processor on the line works.
         with self.assertRaisesRegex(AsmError, "68010"):
             assemble("MOVEC VBR,D0", "68000")
         with self.assertRaisesRegex(AsmError, "68020"):

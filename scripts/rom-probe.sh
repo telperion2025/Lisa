@@ -19,8 +19,11 @@ P=${M68K_PREFIX:-m68k-linux-gnu-}
 OUT=build/rom-probe
 mkdir -p "$OUT"
 make -s build/lisarun
+# Assemble and link the boot block's program.
 "${P}as" -m68000 -o "$OUT/probe.o" tests/rom-probe/probe.s
 "${P}ld" -Ttext=0x20000 --oformat binary -o "$OUT/probe.bin" "$OUT/probe.o"
+# Make a ProFile image with it: the program in blocks 0 to 3 and a pattern in
+# block 10.
 python3 -I - "$OUT/probe.bin" "$OUT/probe.img" <<'PY'
 import sys
 b = open(sys.argv[1], 'rb').read()
@@ -38,6 +41,7 @@ PY
 FLOPPY=${FLOPPY:-build/disks/office-1.image}
 disk=()
 [ -f "$FLOPPY" ] && disk=(--disk "$FLOPPY")
+# Run it and print the memory where the results are, and then compare them.
 build/lisarun --model 2/5 --hd "$OUT/probe.img" "${disk[@]}" --boot-hd --fixed-clock \
   --steps 200000000 --dump 1000:3200 "$@" > "$OUT/run.txt" 2>&1
 python3 scripts/rom-probe-check.py "$OUT/run.txt" "$OUT/probe.bin"

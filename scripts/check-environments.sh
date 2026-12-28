@@ -25,6 +25,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# The hard disk to make, and where the diskettes come from.
 HD=${1:-build/environments-hd.img}
 MODEL_ARGS=()
 [ -n "${MODEL:-}" ] && MODEL_ARGS+=(--model "$MODEL")
@@ -33,6 +34,8 @@ TOSEC=images/disks/Apple_Lisa_TOSEC_2012_04_23.zip
 OUT=build/disks
 PRAM=build/environments.pram
 
+# Helpers: stop with a message, make PNG files, type a text, and read a
+# screen.
 fail() { echo "check-environments: $*" >&2; exit 1; }
 png() { python3 -I scripts/pbm-to-png.py "$@" >/dev/null; }
 type_text() { python3 -I scripts/lisa-type.py "$1"; }
@@ -47,6 +50,7 @@ run() {                     # run NAME [lisarun options]: script on stdin
 
 make -s build/lisarun
 mkdir -p "$OUT"
+# Take the diskettes out of the TOSEC set.
 python3 -I - "$TOSEC" "$OUT" <<'PY'
 import io, os, sys, zipfile
 z = zipfile.ZipFile(sys.argv[1])
@@ -64,6 +68,8 @@ for f in 688-0036_Pascal_Workshop_3.0_1.dc42 688-0037_Pascal_Workshop_3.0_2.dc42
   chmod u+w "$OUT/$f"   # a read-only image is a write-protected diskette, which the installer can't start from
 done
 
+# The installation, which lisarun does by itself. Its messages show how it
+# went.
 echo "== 1. lisarun --install office+workshop onto $HD"
 rm -f "$HD" "$PRAM"
 build/lisarun ${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"} --install office+workshop --install-disks "$OUT" \
@@ -78,6 +84,7 @@ grep -q "the Workshop onto .*Don't Erase" build/environments-install.log ||
 echo "ok: both installed; the Workshop with Don't Erase"
 
 echo "== 2-4. the Environments window, the Workshop and its editor, the Office System"
+# Everything in one start-up. The numbers are steps after the event before.
 {
   echo "70000000 screen build/environments-window.pbm"
   echo "+1 mouseto 147 143"            # Workshop
@@ -111,6 +118,8 @@ echo "== 2-4. the Environments window, the Workshop and its editor, the Office S
 png build/environments-{window,set-default,workshop,editor,editor-exit,back,office}.pbm
 grep -q '^powered off by the OS' build/environments-session.log ||
   fail "the Office System did not turn the power off (build/environments-session.log)"
+# Look at the screens: count the black dots in the places where something
+# should be.
 python3 -I - <<'PY' || fail "a screen is not as expected (build/environments-*.png)"
 import sys
 def pbm(path):
@@ -139,6 +148,7 @@ assert black('build/environments-office.pbm', 0, 0, 720, 15) > 300, 'office: no 
 PY
 echo "ok: the Environments window lists both; Set Default; the Workshop and its editor; back to the window; the Office System desktop"
 
+# Once more with the same disk and parameter memory.
 echo "== 5. start-up again: the default, the Workshop, starts on its own"
 printf '90000000 screen build/environments-default.pbm\n' | run default --steps 90000000
 png build/environments-default.pbm

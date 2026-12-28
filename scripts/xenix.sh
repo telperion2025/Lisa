@@ -72,6 +72,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# What to do, and the machine for it.
 MODE=${1:-start}
 [ $# -gt 0 ] && shift
 make -s build/lisarun
@@ -92,6 +93,7 @@ if [ "${WIDGET:-}" = 1 ]; then
   SIZE=10
 fi
 
+# Find the floppies and work with copies.
 mkdir -p "$OUT"
 for dir in "${XENIX_DISKS:-}" images/disks/xenix_3.0_rel1.0 "$HOME/mirrors/bitsavers-lisa/bits/xenix_3.0_rel1.0"; do
   if [ -n "$dir" ] && [ -f "$dir/$SYS/boot.dc42" ] && [ -f "$dir/$DEV/dev_04.dc42" ]; then
@@ -150,6 +152,7 @@ run() {                     # run INPUT STEPS [hd usr]: a headless run
     ${XARGS[@]+"${XARGS[@]}"} 2>&1 | grep -v '^input:'
 }
 
+# Each mode in its turn.
 case "$MODE" in
   install)
     rm -f "$HD" "$PRAM"
@@ -243,6 +246,8 @@ case "$MODE" in
     [ -f "$HD" ] || { echo "xenix.sh: no $HD: run scripts/xenix.sh install" >&2; exit 1; }
     cp "$HD" build/xenix-check-hd.img
     [ -n "$USR" ] && cp "$USR" build/xenix-check-usr.img
+    # The first start-up: write with two editors, compile a program, and shut
+    # down.
     {
       login build/xenix-check1
       type_text $'ed notes\n'
@@ -267,6 +272,8 @@ case "$MODE" in
     DISK= run build/xenix-check1.input 2000000000 build/xenix-check-hd.img build/xenix-check-usr.img
     expect build/xenix-hello.pbm "hello, world"
     expect build/xenix-haltsys.pbm "Normal System Shutdown"
+    # The second one: is the file still there, and are the file systems in
+    # order?
     {
       login build/xenix-check2
       type_text $'cat notes\n'
@@ -295,6 +302,7 @@ case "$MODE" in
     [ -f "$HD" ] || { echo "xenix.sh: no $HD: run scripts/xenix.sh install" >&2; exit 1; }
     cp "$HD" build/xenix-serial-hd.img
     [ -n "$USR" ] && cp "$USR" build/xenix-serial-usr.img
+    # The first start-up only changes the settings.
     {
       login build/xenix-serial1
       type_text $'ed /etc/ttys\n'
@@ -310,6 +318,7 @@ case "$MODE" in
     DISK= run build/xenix-serial1.input 1500000000 build/xenix-serial-hd.img build/xenix-serial-usr.img
     expect build/xenix-serial-setup.pbm "12tty0b"
     expect build/xenix-serial-halt.pbm "Normal System Shutdown"
+    # The second one prints, while somebody else logs in over the serial port.
     {
       login build/xenix-serial2
       echo "+700000000 wait"

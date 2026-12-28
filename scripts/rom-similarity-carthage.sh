@@ -13,6 +13,7 @@ set -e
 cd "$(dirname "$0")/.."
 K=build/carthage/sys/kernel.bin
 [ -f "$K" ] || { echo "no $K: run make carthage first" >&2; exit 2; }
+# Find the keyboard tables in the kernel and write them down as an exception.
 python3 - "$K" > build/carthage-similarity-map.json <<'PY'
 import json, sys
 k = open(sys.argv[1], "rb").read()

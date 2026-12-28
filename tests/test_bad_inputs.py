@@ -18,10 +18,13 @@ from test_synth_rom_option import LISARUN, ROOT, stand_in, write_pair
 class TestBadInputs(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        # Without the compiled program there is nothing to test.
         if not os.path.exists(LISARUN):
             raise unittest.SkipTest('build/lisarun not built')
         cls.tmp = tempfile.TemporaryDirectory()
         cls.d = cls.tmp.name
+        # The stand-in ROM is a loop at the reset address, so the machine runs
+        # but does nothing.
         write_pair(cls.d, 'synth_boot', stand_in(0xFE0040))
 
     @classmethod
@@ -29,11 +32,13 @@ class TestBadInputs(unittest.TestCase):
         cls.tmp.cleanup()
 
     def run_lisa(self, *args):
+        """Runs lisarun with the stand-in ROM for a short time."""
         return subprocess.run([LISARUN, '--boot-rom', 'S', '--synth-rom-dir', self.d,
                                '--steps', '3000', *args],
                               capture_output=True, text=True, cwd=ROOT)
 
     def path(self, name, data=None):
+        """A path in the test folder. With data the file is written, too."""
         p = os.path.join(self.d, name)
         if data is not None:
             with open(p, 'wb') as f:
@@ -41,18 +46,22 @@ class TestBadInputs(unittest.TestCase):
         return p
 
     def assertClean(self, r, flag, what):
+        """The program ended with one line about the option, and not with a
+        crash."""
         self.assertNotEqual(r.returncode, 0, r.stderr)
         self.assertNotIn('unhandled exception', r.stderr)
         self.assertIn(f'lisarun: {flag}: ', r.stderr)
         self.assertIn(what, r.stderr)
 
     def test_bad_floppy_images(self):
+        # A DC42 header whose name is longer than the format allows.
         dc42 = bytearray(84)
         dc42[0] = 200                       # name longer than 63
         dc42[82] = 1
         cases = {
             'empty.img': (b'', 'unsupported raw Sony image size: 0'),
             'name.dc42': (bytes(dc42) + bytes(409600), 'bad name length'),
+        # One with a size that is not a multiple of 512.
         }
         odd = bytearray(84)
         odd[82] = 1
@@ -67,11 +76,13 @@ class TestBadInputs(unittest.TestCase):
         r = self.run_lisa('--input', os.path.join(self.d, 'missing.txt'))
         self.assertClean(r, '--input', 'missing.txt')
         r = self.run_lisa('--input', self.path('words.txt', b'garbage line\n'))
+        # The message must say in which line the mistake is.
         self.assertClean(r, '--input', 'input line 1')
         r = self.run_lisa('--input', self.path('short.txt', b'# comment\n10 key 1A\n'))
         self.assertClean(r, '--input', 'input line 2: key needs more words')
 
     def test_script_insert_of_a_bad_image_goes_on(self):
+        # A mistake while the script runs only leaves a note.
         img = self.path('empty2.img', b'')
         r = self.run_lisa('--disk', '', '--input', self.path('ins.txt', f'10 insert {img}\n'.encode()))
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -79,13 +90,16 @@ class TestBadInputs(unittest.TestCase):
 
     def test_clock_days_the_month_lacks(self):
         for day in ('1985-02-29', '1984-04-31', '1990-06-31T10:00'):
+            # February 29 in a year without one, and 31 in months of 30 days.
             with self.subTest(day):
                 r = self.run_lisa('--clock', day)
                 self.assertEqual(r.returncode, 2, r.stderr)
                 self.assertNotIn('unhandled exception', r.stderr)
                 self.assertIn('argument --clock', r.stderr)
+        # A leap year is fine.
         r = self.run_lisa('--clock', '1984-02-29')
         self.assertEqual(r.returncode, 0, r.stderr)
+        # The same check for the settings file.
         settings = self.path('leap.settings', b'clock = 1985-02-29\n')
         r = self.run_lisa('--settings', settings)
         self.assertNotIn('unhandled exception', r.stderr)
@@ -106,6 +120,7 @@ class TestBadInputs(unittest.TestCase):
         self.assertEqual(len(r.stdout.splitlines()), 2, r.stdout[:500])
 
     def test_unwritable_outputs(self):
+        # None of these options can write into a folder that does not exist.
         bad = os.path.join(self.d, 'no-such-folder', 'out')
         for flag in ('--sound', '--screen', '--pram', '--save-state', '--printer'):
             with self.subTest(flag):

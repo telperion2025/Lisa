@@ -15,8 +15,11 @@ import sys
 
 
 def read_pbm(path):
+    """Reads a black and white picture and gives its rows as bytes."""
     d = open(path, "rb").read()
     parts, i = [], 0
+    # The header has three words: the kind, the width and the height. Comments
+    # may stand between them.
     while len(parts) < 3:
         while d[i:i + 1].isspace():
             i += 1
@@ -30,21 +33,27 @@ def read_pbm(path):
         parts.append(d[i:j])
         i = j
     w, h = int(parts[1]), int(parts[2])
-    i += 1
-    rb = (w + 7) // 8
+    i += 1                              # one space before the data
+    rb = (w + 7) // 8                   # bytes in a row
     return [d[i + r * rb:i + (r + 1) * rb] for r in range(h)]
 
 
 def main():
+    """Looks for every text, and counts those that are missing."""
     pbm, rom, mapf, texts = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
     rows = read_pbm(pbm)
     img = open(rom, "rb").read()
+    # The map file says where the ROM keeps its font: 8 bytes for each
+    # character, beginning with the space.
     f = json.load(open(mapf))["font"]
     font = {chr(32 + c): img[f["offset"] + 8 * c:f["offset"] + 8 * c + 8] for c in range(f["count"])}
     missing = 0
     for t in texts:
+        # The eight rows of dots that the text would make.
         glyph_rows = [bytes(font.get(ch, font["?"])[r] for ch in t) for r in range(8)]
         found = False
+        # Search every line for the first row, and compare the other seven
+        # below it.
         for y in range(len(rows) - 8):
             k = rows[y].find(glyph_rows[0])
             while k >= 0 and not found:

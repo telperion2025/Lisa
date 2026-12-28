@@ -33,6 +33,8 @@ mkdir -p "$OUT"
 # Office System does not start from one.
 cp "$DISK" "$OUT/twiggy.dc42"; chmod u+w "$OUT/twiggy.dc42"; DISK=$OUT/twiggy.dc42
 
+# One start for each ROM, and one line in the table: how many sectors it read,
+# and where the processor was at the end.
 fail=0
 printf '%-4s %-8s %8s %8s  %s\n' ROM EXPECT SECTORS PC RESULT
 for rom in H B F C D; do
@@ -42,6 +44,7 @@ for rom in H B F C D; do
   sectors=$(sed -n 's/^floppy controller: [0-9]* commands, \([0-9]*\) sectors read.*/\1/p' "$OUT/$rom.log")
   pc=$(sed -n 's/.* PC=\([0-9A-F]*\) .*/\1/p' "$OUT/$rom.log" | tail -1)
   case $rom in
+    # In the ROM at the end means that it did not start anything.
     H|B|F) expect=boots
        if [ "${pc:0:2}" != FE ] && [ "${sectors:-0}" -ge 800 ]; then result=ok; else result=FAIL; fi ;;
     *) expect=bad-dump

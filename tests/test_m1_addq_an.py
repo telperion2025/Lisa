@@ -5,12 +5,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from lisa_emu import Asm68k, Emu68k
 
 def run(code, start=0x1000):
+    """Assembles the lines, runs them and gives D0."""
     asm=Asm68k(); obj,_,_=asm.assemble(code,start)
     mem=bytearray(0x10000); mem[start:start+len(obj)]=obj
     return Emu68k(mem).run(start)
 
 class TestAddqAn(unittest.TestCase):
     def test_addq_an_preserves_ccr(self):
+        # D0 is 1 at the end if BEQ was taken, and 0 if not.
         # Z was set before; ADDQ.L to An must not clear it
         self.assertEqual(run([
             "MOVEQ #0,D0",      # sets Z
@@ -34,6 +36,7 @@ class TestAddqAn(unittest.TestCase):
         ]), 1)
 
     def test_addq_an_result(self):
+        # The value must be right, too.
         self.assertEqual(run(["LEA $1000,A0","ADDQ.L #8,A0","MOVE.L A0,D0","STOP #$2700"]), 0x1008)
 
 if __name__ == "__main__":

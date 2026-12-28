@@ -96,6 +96,8 @@ REF_FONTS = [
 
 
 def interleave(lo: bytes, hi: bytes) -> bytes:
+    """Puts the two chips of a boot ROM together: the hi chip has the even
+    bytes."""
     out = bytearray(len(lo) * 2)
     out[0::2] = hi
     out[1::2] = lo
@@ -103,11 +105,14 @@ def interleave(lo: bytes, hi: bytes) -> bytes:
 
 
 def load_reference(files: tuple) -> bytes:
+    """Reads one reference, from one file or from two."""
     data = [open(os.path.join(ROMDIR, f), "rb").read() for f in files]
     return interleave(*data) if len(data) == 2 else data[0]
 
 
 @dataclass
+# One ROM to compare, with its instructions and sequences, which are worked
+# out only once.
 class Rom:
     name: str
     data: bytes
@@ -129,6 +134,7 @@ class Rom:
         return self._insns
 
 
+# Numbers, and branches with their size.
 _NUM = re.compile(r"-?\$[0-9A-Fa-f]+|-?\b\d+\b")
 _BRANCH = re.compile(r"^(B(?:RA|SR|HI|LS|CC|CS|NE|EQ|VC|VS|PL|MI|GE|LT|GT|LE))"
                      r"\.[SBW]\b")
@@ -168,6 +174,8 @@ def grams(rom: Rom, n: int = GRAM) -> dict:
 
 
 def load_idioms() -> set:
+    """The list of reviewed sequences: blocks of lines with an empty line
+    between them, and comments after #."""
     idioms, cur = set(), []
     if not os.path.exists(IDIOMS):
         return idioms
@@ -192,6 +200,7 @@ def is_padding(w: bytes) -> bool:
 def shared_runs(cand: bytes, ref: bytes, least: int = BYTE_RUN) -> list:
     """Maximal runs (cand_off, ref_off, length) of `least` or more equal
     bytes, skipping padding windows."""
+    # Where every piece of the least length is in the reference.
     index = defaultdict(list)
     for i in range(len(ref) - least + 1):
         w = ref[i:i + least]
@@ -203,6 +212,7 @@ def shared_runs(cand: bytes, ref: bytes, least: int = BYTE_RUN) -> list:
         for r in index.get(w, ()):
             if (c - r) in seen and c > 0 and r > 0 and cand[c - 1] == ref[r - 1]:
                 continue           # inside a run already reported
+            # Make the run as long as it can be.
             ln = least
             while c + ln < len(cand) and r + ln < len(ref) and cand[c + ln] == ref[r + ln]:
                 ln += 1
@@ -212,6 +222,7 @@ def shared_runs(cand: bytes, ref: bytes, least: int = BYTE_RUN) -> list:
 
 
 def printable_strings(data: bytes) -> list:
+    """All the readable texts of a certain length with their offsets."""
     out = []
     for m in re.finditer(rb"[\x20-\x7e]{%d,}" % STRING_MIN, data):
         out.append((m.start(), m.group().decode("ascii")))
@@ -219,6 +230,7 @@ def printable_strings(data: bytes) -> list:
 
 
 def glyph_rows(data: bytes, off: int, height: int, count: int) -> list:
+    """The glyphs of a font as tuples of rows."""
     return [tuple(data[off + i * height: off + (i + 1) * height]) for i in range(count)]
 
 
@@ -240,14 +252,17 @@ def glyph_distance(a: tuple, b: tuple) -> int:
 
 
 def pixels(g: tuple) -> int:
+    """How many dots of a glyph are set."""
     return sum(bin(r).count("1") for r in g)
 
 
 def in_exceptions(start: int, end: int, exc: list) -> bool:
+    """Whether a range lies inside one of the exceptions."""
     return any(s <= start and end <= e for s, e, _ in exc)
 
 
 def check(cand: bytes, cmap: dict, refs: list, out) -> bool:
+    """Runs the four tests and writes the report. True when all pass."""
     exc = [tuple(e) for e in cmap.get("exceptions", [])]
     ok = True
     crom = Rom("candidate", cand, True)
@@ -306,6 +321,7 @@ def check(cand: bytes, cmap: dict, refs: list, out) -> bool:
         ok = False
         # one entry per stretch of the candidate, with its first sequence
         gram_fails.sort(key=lambda f: f[1])
+        # Sequences that overlap belong together. Report each stretch once.
         regions = []
         for n, c, r, g in gram_fails:
             if regions and c <= regions[-1][1]:
@@ -331,6 +347,7 @@ def check(cand: bytes, cmap: dict, refs: list, out) -> bool:
         if in_exceptions(off, off + len(s), exc):
             continue
         low = s.lower().encode()
+        # Slide a window over the text, and stop at the first hit.
         for i in range(len(low) - STRING_MIN + 1):
             piece = low[i:i + STRING_MIN]
             if len(set(piece)) == 1:
@@ -354,6 +371,7 @@ def check(cand: bytes, cmap: dict, refs: list, out) -> bool:
     if not font:
         print("   no font in the map: skipped", file=out)
     else:
+        # All glyphs of all references, each only once.
         byname = {r.name: r for r in refs}
         uniq: dict = {}
         for name, start, end, h in REF_FONTS:
@@ -388,6 +406,7 @@ def check(cand: bytes, cmap: dict, refs: list, out) -> bool:
 
 
 def references(names: list | None = None) -> list:
+    """Loads the references, or only those named."""
     out = []
     for name, files, kind in REFERENCES:
         if names and name not in names:
@@ -397,6 +416,7 @@ def references(names: list | None = None) -> list:
 
 
 def main(argv=None) -> int:
+    """The command line."""
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("candidate", nargs="?", help="linear candidate image")
     ap.add_argument("--lo", help="candidate lo chip (with --hi)")
@@ -416,6 +436,7 @@ def main(argv=None) -> int:
     cmap = json.load(open(a.map)) if a.map else {}
     refs = references(a.only)
 
+    # Writes to the screen and into the report at the same time.
     class Tee:
         def __init__(self, *fs):
             self.fs = fs

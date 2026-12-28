@@ -18,6 +18,7 @@
 # Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
 set -uo pipefail
 cd "$(dirname "$0")/.."
+# The ROM to test, and the runs to do.
 REV=${1:-S}; shift || true
 NAMES=("$@")
 if [ ${#NAMES[@]} -eq 0 ]; then
@@ -27,6 +28,7 @@ make -s build/lisarun || exit 1
 OUT=build/romcompare
 mkdir -p "$OUT"
 fails=0
+# One run after the other.
 for name in "${NAMES[@]}"; do
   golden=tests/rom-golden/$name.snap
   rev=$REV
@@ -41,6 +43,7 @@ for name in "${NAMES[@]}"; do
   done
   log=$OUT/$rev-$name.log
   rm -f "$log" "$log".snap*
+  # The same run with this ROM.
   build/lisarun "${args[@]}" --boot-rom "$rev" --steps "${STEPS:-120000000}" \
       --rom-trace "$log" > "$OUT/$rev-$name.out" 2>&1
   # the card-then-profile file is the second hand-off of its run
@@ -55,6 +58,7 @@ for name in "${NAMES[@]}"; do
     { head -1 "$golden"; cat "$snap"; } > "$golden.new" && mv "$golden.new" "$golden"
     echo "updated $name"; continue
   fi
+  # Compare, and show what has to be the same and is not.
   if python3 scripts/rom-compare.py "$golden" "$snap" > "$OUT/$rev-$name.txt"; then
     echo "pass $name"
   else

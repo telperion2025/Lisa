@@ -47,6 +47,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# The name of the comparison, how many steps, and the options.
 NAME=$1; STEPS=$2; shift 2
 HD=; FLOPPY=; LISA1=0; RAM=1024; MENU=; MENU_AFTER=1; LR_INPUT=
 while [ $# -gt 0 ]; do
@@ -61,6 +62,7 @@ while [ $# -gt 0 ]; do
     *) echo "unknown option $1" >&2; exit 2;;
   esac
 done
+# LisaEm itself, and the folder for the results.
 LISAEM=${LISAEM_LISAEM:-/tmp/ext/lisaem/bin/lisaem}
 [ -x "$LISAEM" ] || { echo "no LisaEm at $LISAEM (set LISAEM_LISAEM)" >&2; exit 2; }
 OUT=build/lisaem-compare/$NAME
@@ -76,8 +78,10 @@ hi = open('images/roms/lisa/lisa2_boot_hi_H.bin', 'rb').read()
 open(sys.argv[1], 'wb').write(bytes(b for pair in zip(hi, lo) for b in pair))
 EOF
 
+# Put lisarun's options together.
 LR_ARGS=(--ram "$((RAM / 1024))M" --no-forcing --floppy-timing drive --steps "$STEPS"
          --screen "$OUT/lisarun.pbm" --trace)
+# Element 1 of the list is the memory size.
 [ "$RAM" = 1536 ] && LR_ARGS[1]=1.5M
 [ "$RAM" = 512 ] && LR_ARGS[1]=512K
 if [ "$LISA1" = 1 ]; then
@@ -116,11 +120,14 @@ elif [ -n "$MENU" ] && [ -z "$HD" ]; then
   LR_ARGS+=(--input "$OUT/lisarun-input.txt")
 fi
 echo "lisarun: ${LR_ARGS[*]}"
+# Run lisarun, and keep only the PC, the status register and the MMU's state
+# of each line.
 build/lisarun "${LR_ARGS[@]}" 2>"$OUT/lisarun.log" | cut -d' ' -f1,19,20,21 > "$OUT/lisarun.pc"
 tail -3 "$OUT/lisarun.log"
 python3 -c "
 import sys; from PIL import Image; Image.open(sys.argv[1]).save(sys.argv[2])" "$OUT/lisarun.pbm" "$OUT/lisarun.png" 2>/dev/null || true
 
+# LisaEm's settings: the same machine.
 cat > "$OUT/lisaem.conf" <<EOF
 throttle=512
 ROMFILE=$OUT/boot.rom
@@ -144,11 +151,13 @@ connecta=NOTHING
 connectb=NOTHING
 EOF
 
+# A display of its own that nobody sees.
 DISP=:$((90 + RANDOM % 100))
 Xvfb "$DISP" -screen 0 1280x1024x24 >/dev/null 2>&1 &
 XPID=$!
 sleep 2
 : > "$OUT/keys.bin"
+# Run LisaEm on it, with its trace.
 (
   export DISPLAY=$DISP LISAEM_NO_DIALOGS=1 LISAEM_SCREEN_DUMP=$OUT/lisaem.png
   export LISAEM_THROTTLE=512 LISAEM_CPU_TRACE=$OUT/lisaem.txt LISAEM_CPU_TRACE_MODE=pc LISAEM_CPU_TRACE_MAX=$STEPS
@@ -174,10 +183,12 @@ while kill -0 $LPID 2>/dev/null; do
   [ $same -ge 3 ] && break
 done
 sleep 2
+# Stop only what was started here.
 kill $LPID 2>/dev/null || true; pkill -P $LPID 2>/dev/null || true
 kill $XPID 2>/dev/null || true
 wait 2>/dev/null || true
 
+# Compare the two traces.
 python3 scripts/lisaem-diff.py "$OUT/lisaem.txt" "$OUT/lisarun.pc" \
   --mmu-context --max-divergences 1000000 --print 400 --anchor-skip 5000 > "$OUT/diff.txt"
 tail -3 "$OUT/diff.txt"

@@ -21,11 +21,13 @@
 # Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# The name of the application, the disks, and the pairs of files.
 NAME=$1; BASE=$2; OUT=$3; shift 3
 if [ $# -gt 0 ]; then PAIRS=("$@"); else
   PAIRS=("UBOXER2:U${NAME}2" "UBOXER:U$NAME" "PBOXER:P$NAME" "MBOXER:M$NAME" "XBOXER:X$NAME"); fi
 cp "$BASE" "$OUT"; cp "${BASE%.img}.pram" "${OUT%.img}.pram"; chmod u+w "$OUT" "${OUT%.img}.pram"
 SPEC=$(mktemp); INPUT=$(mktemp)
+# F(ile-Mgr, and a C(opy for each pair.
 {
   echo ws
   echo "type F"; echo "wait 10000000"
@@ -40,6 +42,7 @@ SPEC=$(mktemp); INPUT=$(mktemp)
   echo "type Q"; echo "wait 10000000"; echo "type Y"; echo "wait 60000000"
   echo "type P"; echo "wait 60000000"
 } > "$SPEC"
+# Run it, and see whether all the files are there.
 python3 -I scripts/lisa-script.py < "$SPEC" > "$INPUT"
 build/lisarun --disk '' --hd "$OUT" --pram "${OUT%.img}.pram" --no-forcing \
     --input "$INPUT" --steps ${STEPS:-900000000} > "${OUT%.img}.log" 2>&1 || true

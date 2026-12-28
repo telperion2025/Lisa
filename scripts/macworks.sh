@@ -57,10 +57,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# What to do.
 MODE=${1:-floppy}
 [ $# -gt 0 ] && shift
 make -s build/lisarun
 
+# The files for the machine, which depend on the model chosen.
 BOOT=MacWorksXL_3.0_May1985.dc42
 SYS=MacWorksXL_Sys_Disk.dc42
 OUT=build/macworks
@@ -79,6 +81,7 @@ elif [ "${WIDGET:-}" = 1 ]; then
   INSTALL_ARGS=(--model 2/10)
   XL_ARGS=(--model macxl)
 fi
+# Find the disks and work with copies.
 mkdir -p "$OUT"
 for dir in "${MACWORKS_DISKS:-}" images/disks/macworks_xl "$HOME/mirrors/bitsavers-lisa/bits/macworks_xl"; do
   if [ -n "$dir" ] && [ -f "$dir/$BOOT" ] && [ -f "$dir/$SYS" ]; then
@@ -97,9 +100,12 @@ menu() {                    # menu X Y: pull down the Mac menu at X, choose Y
   echo "+3000000 mouseto $(($1 + 17)) $2"
   echo "+500000 button up"
 }
+# Types a text, with more time between the keys, because the Mac's keyboard
+# code is slower.
 type_text() { python3 -I scripts/lisa-type.py "$1" 400000; }
 png() { python3 -I scripts/pbm-to-png.py "$@"; }
 
+# Each mode in its turn.
 case "$MODE" in
   floppy)
     # Step counts as --speed lisa (the window's) counts them: the Startup
@@ -118,6 +124,7 @@ EOF
   install)
     HD=${1:-$HD}
     rm -f "$HD"
+    # The clicks of the installation.
     {
       echo "20000000 insert $OUT/$SYS"
       echo "+380000000 mouseto 515 100"   # Hard Disk Install, selected
@@ -158,6 +165,7 @@ EOF
 
   check)
     [ -f "$HD" ] || { echo "no $HD: run scripts/macworks.sh install first" >&2; exit 1; }
+    # Check on copies, so that the disk stays as it is.
     cp "$HD" build/macworks-check-hd.img
     cp -f "$PRAM" build/macworks-check.pram 2>/dev/null || rm -f build/macworks-check.pram
     run() {                 # run NAME STEPS: script on stdin

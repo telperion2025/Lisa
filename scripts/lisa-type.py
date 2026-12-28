@@ -13,15 +13,18 @@ Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
 """
 import sys
 
+# The characters of the keys from 40 (hexadecimal) on, without and with Shift.
+# A zero is a key without a character.
 PRIMARY = ("-=\\\x00p\x08\x03\x00" "\r0\x00\x00/1\x00\x00" "90uijk[]" "ml;' ,.o"
            "e6785rty" "`fghvcbn" "a2341qsw" "\tzxd\x00\x00\x00\x00")
 SHIFTED = ("_+|\x00P\x08\x03\x00" "\r0\x00\x00?1\x00\x00" "()UIJK{}" 'ML:" <>O'
            "E^&*%RTY" "~FGHVCBN" "A@#$!QSW" "\tZXD\x00\x00\x00\x00")
-SHIFT = 0x7E
-HOLD = 30000
+SHIFT = 0x7E                            # the keycode of Shift
+HOLD = 30000                            # steps that a key stays down
 
 
 def events(text, gap):
+    """The input script's lines that type a text."""
     out = []
     for ch in text:
         if ch == "\n":
@@ -32,6 +35,7 @@ def events(text, gap):
             code, shift = 0x40 + SHIFTED.index(ch), True
         else:
             raise SystemExit("no key for %r" % ch)
+        # Shift goes down before the key and up after it.
         if shift:
             out.append("+%d key %02X down" % (gap, SHIFT))
         out.append("+%d key %02X down" % (HOLD if shift else gap, code))

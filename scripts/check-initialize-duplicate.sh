@@ -24,13 +24,17 @@ make -s build/lisarun
 HD=build/initdup-hd.img
 FD=build/initdup-blank.dc42
 cp "$SRC" "$HD"
+# A blank image: DC42's header, and nothing but zeros behind it.
 python3 -I - "$FD" <<'PY'
 import struct, sys
 name = b'blank 400K'
 hdr = bytes([len(name)]) + name.ljust(63, b'\0') + struct.pack('>IIII', 409600, 9600, 0, 0) + bytes([0, 2]) + b'\x01\x00'
 open(sys.argv[1], 'wb').write(hdr + bytes(409600 + 9600))
 PY
+# Pulls down the menu at X and chooses the line at Y.
 menu() { echo "+1 mouseto $1 8"; echo "+1000000 button down"; echo "+300000 mouseto $1 $2"; echo "+3000000 button up"; }
+# The session: each line says how many steps after the last event something
+# happens.
 {
   echo "60000000 mouseto 0 0"
   echo "+1 insert $FD"
@@ -55,8 +59,10 @@ menu() { echo "+1 mouseto $1 8"; echo "+1000000 button down"; echo "+300000 mous
   echo "+150000000 screen build/initdup-diskette.pbm"
   echo "+1 power"
 } > build/initdup.input
+# Run it. The floppy is saved when the Lisa turns itself off.
 build/lisarun --disk '' --hd "$HD" --no-forcing --input build/initdup.input \
   --steps 1500000000 --save-floppies 2>&1 | grep -v '^input:' > build/initdup.log
+# Look for the text of the document on the floppy, and check the sum.
 python3 -I - "$FD" <<'PY'
 import struct, sys
 d = open(sys.argv[1], 'rb').read()

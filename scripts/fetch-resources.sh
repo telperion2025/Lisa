@@ -17,14 +17,17 @@
 #   docs/manuals/pdf/  original PDFs of the manuals excerpted in docs/manuals/
 
 set -euo pipefail
+# Where to put things, and what to get.
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 MODE="${1:---all}"
 
+# The places on the Internet Archive.
 IA="https://archive.org/download"
 DTC="$IA/applelisadocsandmedia_dtc/APPLE%20SYSTEM%20INFO%20-%20LISA"
 
 mkdir -p "$ROOT/images/roms" "$ROOT/images/disks" "$ROOT/docs/manuals/pdf"
 
+# Loads one file, unless it is there already.
 fetch() { # fetch <url> <dest>
     local url="$1" dest="$2"
     if [ -s "$dest" ]; then echo "have  $(basename "$dest")"; return; fi
@@ -32,6 +35,7 @@ fetch() { # fetch <url> <dest>
     curl -fL --retry 3 -o "$dest" "$url"
 }
 
+# The boot ROM's source and papers.
 fetch_roms() {
     # Boot ROM assembly source + info (text and PDF, DTC collection).
     # Verified 2026-12-06: actual IA path includes "Lisa Boot ROM Source/".
@@ -55,6 +59,7 @@ fetch_roms() {
     echo "      is done separately per house policy)."
 }
 
+# The disks of the Lisa's own systems and of MacWorks.
 fetch_os() {
     # Complete Lisa OS / Office System / Workshop disk set (32 disks)
     fetch "$IA/Apple_Lisa_TOSEC_2012_04_23/Apple_Lisa_TOSEC_2012_04_23.zip" \
@@ -117,6 +122,7 @@ fetch_io() {
     echo "IO_ROM_88: also grab IO_ROM_88_Listing_Dec83.pdf from $BS/../firmware/"
 }
 
+# Do what was asked for.
 case "$MODE" in
     --all)     fetch_roms; fetch_os; fetch_manuals; fetch_io ;;
     --roms)    fetch_roms ;;

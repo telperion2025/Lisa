@@ -11,6 +11,7 @@ STEPS = []  # (milestone, text)
 
 
 def add(m, items):
+    """Adds steps to the area m, in the order they are listed."""
     for it in items:
         STEPS.append((m, it))
 
@@ -40,6 +41,7 @@ add("M0-closure", [
 # ---------------------------------------------------------------
 # B. M1 part 1: CPU known-answer suite
 # ---------------------------------------------------------------
+# The families of 68000 instructions. Each becomes one known-answer test step.
 fams = [
     "MOVE (register to register)", "MOVE (immediate to data register)",
     "MOVE (quick forms)", "MOVEA", "MOVE to/from CCR", "MOVE to/from SR",
@@ -62,8 +64,10 @@ fams = [
     "flag rules sweep for logical ops", "byte-order verification (big-endian)",
     "trace-mode (T-bit) exception",
 ]
+# The addressing modes that a MOVE can read from.
 modes = ["Dn", "An", "(An)", "(An)+", "-(An)", "(d16,An)", "(d8,An,Xn)",
          "xxx.W", "xxx.L", "#imm", "(d16,PC)", "(d8,PC,Xn)"]
+# The exceptions and interrupts.
 excs = [
     "Exception: address error", "Exception: illegal instruction",
     "Exception: divide by zero", "Exception: CHK trap", "Exception: TRAPV",
@@ -73,6 +77,8 @@ excs = [
     "Exception stack frame layout", "USP/SSP switching",
     "PC wrap at 16MB for PC-relative", "Reset vector SSP/PC load",
 ]
+# Put the processor's steps together: families, all pairs of source and
+# destination, exceptions, and the work around them.
 m1_cpu = (["KAT: instruction family - %s" % f for f in fams]
           + ["KAT: EA matrix MOVE.W %s -> %s" % (s, d)
              for s in modes for d in ("Dn", "An", "(An)", "(An)+", "-(An)", "(d16,An)", "xxx.W")]
@@ -105,6 +111,8 @@ add("M1-CPU", m1_cpu)
 # ---------------------------------------------------------------
 # C. M1 part 2: the Lisa MMU
 # ---------------------------------------------------------------
+# The parts of the memory management unit, and then one step for each of its
+# 128 segments.
 mmu_impl = [
     "Design lisa_mmu.py interface: install behind Emu68k._translate",
     "Model the 128-segment table (SORG/SLIM arrays)",
@@ -215,6 +223,7 @@ add("M2", [
 # ---------------------------------------------------------------
 # E. M3: Sony floppy boot (144)
 # ---------------------------------------------------------------
+# The disks that should start, one step each.
 tosec = [
     "Lisa Office System (1984) Disk 1 of 5",
     "Lisa Office System (1984) Disk 2 of 5",
@@ -281,6 +290,7 @@ add("M3", [
 # ---------------------------------------------------------------
 # F. M4: Profile/Widget + Office System (144)
 # ---------------------------------------------------------------
+# The applications of the Office System, each started, used and left.
 apps = ["LisaWrite", "LisaCalc", "LisaDraw", "LisaGraph", "LisaProject",
         "LisaList", "LisaTerminal"]
 add("M4", [
@@ -653,6 +663,8 @@ add("M10-wrap", [
 # Pad with honest recurring process steps, then assert exactly 1024
 # ---------------------------------------------------------------
 TARGET = 1024
+# How many real steps there are. The rest up to 1024 are filled up with
+# process steps.
 n = len(STEPS)
 assert n <= TARGET, "too many steps already: %d" % n
 for i in range(1, TARGET - n + 1):
@@ -666,6 +678,7 @@ assert len(STEPS) == TARGET, len(STEPS)
 # texts it covers. Tick a step only when main shows it done; a step that
 # is only partly done stays open and its gap belongs in a worklog.
 # ---------------------------------------------------------------
+# Key to the text that says where the proof can be found.
 EVIDENCE = {
     "rm248": "docs/worklog/2026-12-06-m0-steps-1-3.md (RM248 listing + RM248.E.TEXT, hardware manual)",
     "sources": "images/roms/ (boot, I/O, disk controller ROM dumps), the CHM Lisa OS source (downloaded separately, not in the repo), docs/checksums.md",
@@ -767,6 +780,8 @@ EVIDENCE = {
     "lisaemtwiggy": "scripts/lisaem-compare.sh tw1-2 (Lisa 1, Office System 1.0 from the lower Twiggy, 1 MB and 1.5 MB) and lisaem-diff.py --sync-pc 020000: the ROM's Twiggy reads and the boot block and loader match LisaEm for 2.25M instructions, until LisaEm's OS stops with 10707 (cannot initialize the volume) where lisarun goes on to the installer; docs/worklog/2026-12-14-sixty-loose-ends.md",
     "sonywp": "pascal/tests/swaptest.pas (M8 disks: write protect: a protected Sony disk refuses writes and formats, is not saved; locked files go in write-protected)",
 }
+# Key to the texts of the steps it proves. The texts have to be the same as
+# above.
 DONE = {
     "asmround": [
         "Review: tools/asm_m68k.py encoder tables",
@@ -1232,12 +1247,15 @@ DONE = {
     ],
     "unixreadme": ["Unix: README section on running Xenix and Carthage"],
 }
+# Turn the table around: text to key. A wrong key or a text that is there
+# twice stops the script.
 DONE_BY_TEXT = {}
 for key, texts in DONE.items():
     assert key in EVIDENCE, key
     for t in texts:
         assert t not in DONE_BY_TEXT, "ticked twice: %s" % t
         DONE_BY_TEXT[t] = key
+# Every ticked text must be a step.
 _texts = [t for _, t in STEPS]
 for t in DONE_BY_TEXT:
     assert t in _texts, "no such step: %s" % t
@@ -1251,6 +1269,7 @@ done_count = len(DONE_STEPS)
 # ---------------------------------------------------------------
 # Render
 # ---------------------------------------------------------------
+# The finished document, line by line.
 out = []
 out.append("# Lisa Emulator - 1024-Step Roadmap")
 out.append("")
@@ -1275,6 +1294,8 @@ out.append("  card) are planned after the 1024, in docs/roadmap-cards.md (M11)."
 out.append("")
 out.append("**Progress: %d of %d steps done.**" % (done_count, TARGET))
 out.append("")
+# A heading whenever the area changes, and a line with a check box for every
+# step.
 cur_m = None
 i = 0
 for m, text in STEPS:
@@ -1289,6 +1310,8 @@ for m, text in STEPS:
 
 # fix the section header ranges
 import re
+# The headings were written before it was known where an area ends. Find them
+# again.
 md = "\n".join(out)
 lines = md.split("\n")
 sections = {}
@@ -1297,9 +1320,12 @@ for idx, l in enumerate(lines):
     if m:
         sections[m.group(1)] = idx
 order = list(sections.items())
+# This first loop has no effect: it only computes values that the next one
+# computes again.
 for k, (name, idx) in enumerate(order):
     start = int(re.match(r"^## \S+ \(steps (\d+)-\.\.\.\)$", lines[idx]).group(1))
     end = int(order[k + 1][1]) if False else None
+# An area ends one step before the next begins, and the last one at 1024.
 for k, (name, idx) in enumerate(order):
     start = int(re.search(r"\d+", lines[idx].split("steps")[1]).group(0))
     if k + 1 < len(order):
@@ -1326,7 +1352,9 @@ lines.append("")
 lines.append("## Evidence for ticked steps")
 lines.append("")
 for key, ev in EVIDENCE.items():
+    # The numbers of the steps this evidence proves.
     nums = sorted(i for i, t in DONE_STEPS.items() if DONE_BY_TEXT[t] == key)
+    # Put numbers that follow one another together as a range.
     runs, start, prev = [], None, None
     for n in nums:
         if start is None:
@@ -1335,6 +1363,7 @@ for key, ev in EVIDENCE.items():
             prev = n
         else:
             runs.append((start, prev)); start = prev = n
+    # The last range is still open.
     if start is not None:
         runs.append((start, prev))
     spans = ", ".join(str(a) if a == b else "%d-%d" % (a, b) for a, b in runs)

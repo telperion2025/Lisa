@@ -19,11 +19,14 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 DISK=${1:-build/sw.img}
 T=build/swtest
+# Work on a copy.
 cp "$DISK" $T.img; cp "${DISK%.img}.pram" $T.pram; chmod u+w $T.img $T.pram
+# The server that the Lisa will call. It is stopped at the end.
 python3 -I scripts/vt-test-server.py 2323 --log $T-vt.log 2>/dev/null &
 SERVER=$!
 trap 'kill $SERVER 2>/dev/null || true' EXIT
 sleep 1
+# What happens on the Lisa, written for scripts/lisa-script.py.
 python3 -I scripts/lisa-script.py > $T.input <<EOF
 # the Environments window: Office System is the default; Start
 raw 90000000 mouseto 548 224
@@ -77,6 +80,7 @@ EOF
 build/lisarun --disk '' --no-forcing --hd $T.img --pram $T.pram --port-b modem \
     --input $T.input --steps 1050000000 > $T.log 2>&1 || true
 for f in open page typed; do python3 -I scripts/pbm-to-png.py $T-$f.pbm; done
+# Everything that a good terminal answers has to be in the server's log.
 fail=0
 for want in 'WILL TTYPE' 'WILL NAWS' 'NAWS 80x24' 'DO ECHO' 'DO SGA' 'TTYPE VT100' 'CPR 9;19' 'LINE hello lisa'; do
   if grep -qx "$want" $T-vt.log; then echo "ok   $want"; else echo "FAIL $want"; fail=1; fi

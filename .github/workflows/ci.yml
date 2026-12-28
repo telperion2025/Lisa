@@ -9,26 +9,33 @@ name: CI
 # DMG, make app) as a universal binary with ROM S inside and keeps the DMG
 # as the run's artifact.
 
+# When it runs: on every push to main, on version tags, and on pull requests.
 on:
   push:
     branches: [main]
     tags: ['v*']
   pull_request:
 
+# Two jobs, one after the other: Linux builds and tests everything, and then
+# the Mac builds the app.
 jobs:
   linux:
     runs-on: ubuntu-latest
     steps:
+      # Get the source, the compiler, and what the tests need.
       - uses: actions/checkout@v4
       - name: Install Free Pascal and Python test tools
         run: |
           sudo apt-get update
           sudo apt-get install -y fpc libsdl2-2.0-0 binutils-m68k-linux-gnu
           python3 -m pip install pytest pillow
+      # Build with as many compilers at once as there are processors.
       - name: Build
         run: make -j"$(nproc)" all
       - name: Test
         run: make check
+      # Building the cross compiler takes minutes, so that it is kept between
+      # runs until the script that builds it changes.
       - uses: actions/cache@v4
         with:
           path: build/carthage-tools
@@ -37,11 +44,13 @@ jobs:
         run: make carthage-tools synth-rom
       - name: App start-up
         run: make appcheck
+      # Hand the finished ROM to the job on the Mac.
       - uses: actions/upload-artifact@v4
         with:
           name: synth-rom
           path: build/synth/synth_*.bin
 
+  # The Mac app. It waits for the Linux job because it needs ROM S.
   macos:
     needs: linux
     runs-on: macos-latest
@@ -70,6 +79,7 @@ jobs:
           hdiutil detach /tmp/fpc
           which fpc ppca64 ppcx64
           fpc -iV
+      # The ROM that the Linux job made.
       - uses: actions/download-artifact@v4
         with:
           name: synth-rom
@@ -78,10 +88,13 @@ jobs:
         run: make app
       - name: App start-up
         run: scripts/check-app.sh build/Lisa.app/Contents/MacOS/lisarun
+      # Keep the disk image, so that anybody can download it from the run.
       - uses: actions/upload-artifact@v4
         with:
           name: Lisa-mac
           path: build/Lisa-*.dmg
+      # Only for a version tag: make the release if there is none, and put the
+      # disk image there.
       - name: Attach the DMG to the release
         if: startsWith(github.ref, 'refs/tags/v')
         env:

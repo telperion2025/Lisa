@@ -12,6 +12,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 BIN=$(cd "$(dirname "${1:-build/lisarun}")" && pwd)/$(basename "${1:-build/lisarun}")
+# Everything happens in a temporary folder, which is removed at the end.
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 # LISA_APPLE_ROMS=none: Apple's ROMs only from the app's ROM folder, not
@@ -31,8 +32,11 @@ run_app() {
     set +e; wait $pid; rc=$?; set -e
   fi
 }
+# Without the SDL2 library no window can open; then only the folders are
+# checked.
 nosdl() { grep -q "SDL2 library not found" "$tmp/run.log"; }
 
+# Start, and look at what was made.
 # 1. first start
 run_app
 m="$LISA_APP_DIR/Machines/Lisa 2-5"

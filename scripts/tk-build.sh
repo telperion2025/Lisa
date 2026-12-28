@@ -22,19 +22,24 @@
 # Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# What to build, and the disks.
 DIR=$1; NAME=$2; BASE=$3; OUT=$4
 cp "$BASE" "$OUT"; cp "${BASE%.img}.pram" "${OUT%.img}.pram"; chmod u+w "$OUT" "${OUT%.img}.pram"
 # U<NAME>3.TEXT and on, when the unit includes more files
 EXTRA=""
 for n in 3 4 5 6 7 8 9; do [ -f "$DIR/U${NAME}$n.TEXT" ] && EXTRA="$EXTRA U${NAME}$n"; done
+# Put the sources on the disk, over the files with the same names.
 for f in U$NAME U${NAME}2 $EXTRA P$NAME M$NAME X$NAME; do
     python3 -I scripts/lisafs.py puttext "$OUT" $f.TEXT "$DIR/$f.TEXT"
 done
+# What to type in the Workshop: R(un the exec file that compiles, and
+# afterwards Q(uit and P(ower off.
 SPEC=$(mktemp); INPUT=$(mktemp)
 printf '%s\n' ws "type R" "wait 10000000" "type <TK/MAKE($NAME)\\n" \
     "wait ${BUILDWAIT:-700000000}" "screen ${OUT%.img}-make.pbm" \
     "type Q" "wait 10000000" "type Y" "wait 60000000" "type P" "wait 60000000" > "$SPEC"
 python3 -I scripts/lisa-script.py < "$SPEC" > "$INPUT"
+# Run it.
 build/lisarun --disk '' --hd "$OUT" --pram "${OUT%.img}.pram" --no-forcing \
     --input "$INPUT" --steps ${STEPS:-1100000000} > "${OUT%.img}.log" 2>&1 || true
 python3 scripts/pbm-to-png.py "${OUT%.img}-make.pbm"

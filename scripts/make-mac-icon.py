@@ -10,14 +10,16 @@ bar, a window, two icons). No Apple artwork or logo is used.
 import sys
 from PIL import Image, ImageDraw
 
-S = 1024
+S = 1024                                # the size of the drawing in dots
 
 
 def rr(d, box, r, **kw):
+    """A rectangle with round corners."""
     d.rounded_rectangle(box, r, **kw)
 
 
 def draw():
+    """Draws the computer. Everything is painted from back to front."""
     im = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     # shadow, case, front bezel
@@ -58,6 +60,7 @@ def draw():
 
 
 def main():
+    """Saves the drawing as a PNG and as an icon in all sizes."""
     icns = sys.argv[1] if len(sys.argv) > 1 else "packaging/macos/Lisa.icns"
     png = sys.argv[2] if len(sys.argv) > 2 else "packaging/macos/Lisa-icon.png"
     im = draw()

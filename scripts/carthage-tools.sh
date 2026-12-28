@@ -15,6 +15,7 @@
 # fpc-3.2.2 directory). Everything it builds stays in build/carthage-tools/.
 #
 # Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+# Stop at the first error, also inside a pipe, and when a variable is not set.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TOOLS=$PWD/build/carthage-tools
@@ -24,6 +25,7 @@ FPC_URL=https://downloads.sourceforge.net/project/freepascal/Source/$FPC_VERSION
 FPC_SHA256=d542e349de246843d4f164829953d1f5b864126c5b62fd17c9b45b33e23d2f44
 mkdir -p "$TOOLS"
 
+# Find the binutils, and remember their prefix for the other scripts.
 prefix=${CARTHAGE_BINUTILS:-}
 if [ -z "$prefix" ]; then
   for p in m68k-linux-gnu- m68k-elf- m68k-unknown-elf-; do
@@ -36,12 +38,14 @@ if [ -z "$prefix" ]; then
 fi
 echo "$prefix" > "$TOOLS/binutils-prefix"
 
+# Nothing to do when the compiler is there already.
 PPC=$TOOLS/fpc/lib/fpc/$FPC_VERSION/ppcross68k
 if [ -x "$PPC" ] && [ -f "$TOOLS/fpc/lib/fpc/$FPC_VERSION/units/m68k-embedded/rtl/system.ppu" ]; then
   echo "carthage-tools: $PPC is built (binutils ${prefix})"
   exit 0
 fi
 
+# Get the source, once, and make sure that it is the right one.
 SRC=${CARTHAGE_FPC_SRC:-}
 if [ -z "$SRC" ]; then
   SRC=$TOOLS/fpc-$FPC_VERSION
@@ -56,6 +60,7 @@ if [ -z "$SRC" ]; then
       echo "carthage-tools: $FPC_TGZ has SHA-256 $sum, expected $FPC_SHA256" >&2
       exit 1
     fi
+    # Unpack it.
     tar xzf "$TOOLS/$FPC_TGZ" -C "$TOOLS"
   fi
 fi
@@ -68,6 +73,7 @@ opt=()
 make -C "$SRC" -j"${JOBS:-4}" ${opt[@]+"${opt[@]}"} crossall OS_TARGET=embedded CPU_TARGET=m68k \
   CROSSOPT="-Cp68000 -O2" BINUTILSPREFIX="$prefix" FPC="${FPC:-fpc}" >"$TOOLS/build.log" 2>&1 \
   || { tail -20 "$TOOLS/build.log"; exit 1; }
+# Install what was built into its own folder.
 make -C "$SRC" ${opt[@]+"${opt[@]}"} crossinstall OS_TARGET=embedded CPU_TARGET=m68k \
   CROSSOPT="-Cp68000 -O2" BINUTILSPREFIX="$prefix" INSTALL_PREFIX="$TOOLS/fpc" >>"$TOOLS/build.log" 2>&1 \
   || { tail -20 "$TOOLS/build.log"; exit 1; }
