@@ -4,8 +4,11 @@
 program stty;
 {$mode objfpc}{$H-}
 uses cunix;
+{ t is the terminal's settings: read first, changed option by option, and
+  written back at the end. }
 var t: TTermios; i: LongInt; a: ShortString; rows, cols: LongInt;
 
+{ A control character as people write it: ^C, or ^? for the delete key. }
 function cc(c: Byte): ShortString;
 begin
   if c = 0 then Result := '<undef>'
@@ -14,11 +17,14 @@ begin
   else Result := Chr(c);
 end;
 
+{ "echo " when on and "-echo " when off. }
 function flag(on: Boolean; const name: ShortString): ShortString;
 begin
   if on then Result := name + ' ' else Result := '-' + name + ' ';
 end;
 
+{ The other way round: "^C" is character 3. 64 is the distance from the
+  letters to the control characters. }
 function ccval(const s: ShortString): Byte;
 begin
   if (Length(s) = 2) and (s[1] = '^') then
@@ -29,13 +35,17 @@ begin
   else Result := 0;
 end;
 
+{ Turns bits of the local flags on or off. }
 procedure setl(bits: LongWord; on: Boolean);
 begin
   if on then t.c_lflag := t.c_lflag or bits else t.c_lflag := t.c_lflag and not bits;
 end;
 
 begin
+  { The settings are those of standard input, so "stty < /dev/ttyb" shows
+    another terminal's. }
   if tcgetattr(0, t) < 0 then begin progerr('standard input is not a terminal'); Halt(1); end;
+  { Nothing asked for, or everything: show the settings. }
   if (ParamCount = 0) or (ParamStr(1) = '-a') then
   begin
     winsize(0, rows, cols);
@@ -60,13 +70,17 @@ begin
       '-icanon': setl(ICANON, False);
       'isig': setl(ISIG, True);
       '-isig': setl(ISIG, False);
+      { Raw: every key at once, and none has a meaning. A read returns as soon
+        as there is one character. }
       'raw': begin setl(ICANON or ISIG or ECHO, False); t.c_cc[VMIN] := 1; t.c_cc[VTIME] := 0; end;
+      { Back to a line at a time, with the usual meanings. }
       'cooked', 'sane':
         begin
           setl(ICANON or ISIG or ECHO or ECHOE or ECHOK or IEXTEN, True);
           t.c_iflag := t.c_iflag or ICRNL or IXON;
           t.c_oflag := t.c_oflag or OPOST or ONLCR;
         end;
+      { These take the character from the next argument. }
       'intr', 'erase', 'kill', 'eof', 'quit', 'susp':
         begin
           Inc(i);
@@ -87,5 +101,6 @@ begin
     end;
     Inc(i);
   end;
+  { Change over once what was printed has gone out. }
   if tcsetattr(0, TCSADRAIN, t) < 0 then begin perror('stty'); Halt(1); end;
 end.

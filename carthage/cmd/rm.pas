@@ -6,6 +6,8 @@ program rm;
 uses cunix;
 var recurse, force: Boolean; status, i: LongInt; a: ShortString;
 
+{ Removes one name, and with -r everything under it. lstat, so that of a
+  symbolic link the link goes and not what it points to. }
 procedure remove(const path: ShortString);
 var st: TStat; d: TDir; name: ShortString; ino, typ, n, k: LongInt;
     names: array of ShortString;
@@ -19,6 +21,8 @@ begin
   begin
     if not recurse then begin progerr(path + ': is a directory'); status := 1; Exit; end;
     n := 0;
+    { Read all the names first: removing entries while going through the
+      directory could make readdir miss some. }
     if opendir(path, d) then
     begin
       while readdir(d, name, ino, typ) do
@@ -49,6 +53,7 @@ begin
     if Pos('f', a) > 0 then force := True;
     Inc(i);
   end;
+  { With -f it is fine to have nothing to remove. }
   if (i > ParamCount) and not force then begin errputs('usage: rm [-rf] file ...' + #10); Halt(1); end;
   while i <= ParamCount do
   begin

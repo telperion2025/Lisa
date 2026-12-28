@@ -3,6 +3,7 @@
 program kill_;
 {$mode objfpc}{$H-}
 uses cunix;
+{ The signals from 1 on, without the SIG in front. }
 const names: array[1..31] of string[6] = ('HUP', 'INT', 'QUIT', 'ILL', 'TRAP',
   'ABRT', 'EMT', 'FPE', 'KILL', 'BUS', 'SEGV', 'SYS', 'PIPE', 'ALRM', 'TERM',
   'URG', 'STOP', 'TSTP', 'CONT', 'CHLD', 'TTIN', 'TTOU', 'IO', 'XCPU', 'XFSZ',
@@ -19,6 +20,7 @@ begin
     Halt(0);
   end;
   a := ParamStr(1);
+  { A number or a name after the minus sign. }
   if (a <> '') and (a[1] = '-') then
   begin
     Delete(a, 1, 1);
@@ -33,6 +35,8 @@ begin
   if ParamCount < first then begin errputs('usage: kill [-sig] pid ...' + #10); Halt(1); end;
   for i := first to ParamCount do
   begin
+    { A negative number is a process group (after the first argument, which
+      would be taken for a signal). }
     if not atoi(ParamStr(i), pid) then begin progerr('bad pid ' + ParamStr(i)); status := 1; Continue; end;
     if kill(pid, sig) < 0 then begin progerr(ParamStr(i) + ': ' + strerror(errno)); status := 1; end;
   end;

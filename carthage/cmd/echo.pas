@@ -9,6 +9,7 @@ begin
   if ParamStr(1) = '-n' then first := 2;
   for i := first to ParamCount do
   begin
+    { One blank between two arguments. }
     if i > first then out(' ');
     out(ParamStr(i));
   end;

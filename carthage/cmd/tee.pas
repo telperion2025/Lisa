@@ -3,7 +3,7 @@
 program tee;
 {$mode objfpc}{$H-}
 uses cunix;
-var fds: array[0..15] of LongInt; nf, i, first, n, flags: LongInt;
+var fds: array[0..15] of LongInt; nf, i, first, n, flags: LongInt;  { up to 16 files }
     buf: array[0..1023] of Char;
 begin
   first := 1;
@@ -14,6 +14,7 @@ begin
     if nf < 16 then
     begin
       fds[nf] := fdopen(ParamStr(i), flags, 438);
+      { A file that cannot be opened is reported and left out. }
       if fds[nf] < 0 then progerr(ParamStr(i) + ': ' + strerror(errno)) else Inc(nf);
     end;
   repeat

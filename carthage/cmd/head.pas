@@ -5,6 +5,8 @@ program head;
 uses cunix;
 var ok: Boolean; n, first, i, fd: LongInt; a: ShortString;
 
+{ Copies characters rather than lines, so that lines of any length come
+  through whole. }
 procedure dohead(fd: LongInt);
 var r: TLineReader; c: Char; lines: LongInt;
 begin
@@ -22,6 +24,7 @@ begin
   first := 1;
   a := ParamStr(1);
   ok := True;
+  { Either -n 5 or the old -5. }
   if a = '-n' then begin ok := atoi(ParamStr(2), n); first := 3; end
   else if (a <> '') and (a[1] = '-') then begin ok := atoi(Copy(a, 2, 255), n); first := 2; end;
   { a count that is not a number (head -c 10, head -n -5) used to be
@@ -36,6 +39,7 @@ begin
   begin
     fd := fdopen(ParamStr(i), O_RDONLY);
     if fd < 0 then begin progerr(ParamStr(i) + ': ' + strerror(errno)); Continue; end;
+    { A heading when there are several files. }
     if ParamCount - first > 0 then
     begin
       if i > first then outc(#10);

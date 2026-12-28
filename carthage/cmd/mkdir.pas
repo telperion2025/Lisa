@@ -5,16 +5,19 @@ program mkdir_;
 uses cunix;
 var i, status, first: LongInt; parents: Boolean;
 
+{ Makes d and, with -p, first the directories above it. With -p a directory
+  that is there already is fine. }
 function mk(const d: ShortString): Boolean;
 var st: TStat;
 begin
   if parents then
   begin
     if stat(d, st) >= 0 then Exit(True);
+    { Goes up until there is one, or nothing above. }
     if (dirname(d) <> d) and (dirname(d) <> '.') and (dirname(d) <> '/') then
       if not mk(dirname(d)) then Exit(False);
   end;
-  Result := mkdir(d, 511) >= 0;
+  Result := mkdir(d, 511) >= 0;         { octal 777, less the umask }
   if not Result then progerr(d + ': ' + strerror(errno));
 end;
 

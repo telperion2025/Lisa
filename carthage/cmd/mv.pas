@@ -12,7 +12,9 @@ begin
   if (ParamCount > 2) and not isdir then begin progerr(dest + ': not a directory'); Halt(1); end;
   for i := 1 to ParamCount - 1 do
   begin
+    { Into a directory: the file keeps its own name. }
     if isdir then d := dest + '/' + basename(ParamStr(i)) else d := dest;
+    { The kernel does it all by changing directory entries; no data moves. }
     if rename(ParamStr(i), d) < 0 then
     begin
       progerr(ParamStr(i) + ' to ' + d + ': ' + strerror(errno));

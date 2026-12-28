@@ -8,6 +8,8 @@
 
 {$i sysent.inc}
 
+{ Sets InOutRes from errno. The numbers are the old MS-DOS ones that Pascal
+  programs know from IOResult; what has none of its own keeps its Unix number. }
 procedure Errno2InOutRes;
 begin
   case errno of
@@ -28,6 +30,8 @@ begin
   end;
 end;
 
+{ A device is what answers when asked for its terminal settings. The RTL
+  writes to a device line by line and to a file by the full buffer. }
 function do_isdevice(handle: thandle): boolean;
 var t: TTermios;
 begin

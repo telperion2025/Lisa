@@ -4,8 +4,12 @@
 program cat;
 {$mode objfpc}{$H-}
 uses cunix;
+{ The bytes go straight through, without lines, so any file comes out as it
+  was. }
 var buf: array[0..4095] of Char; status: LongInt;
 
+{ Copies one file to the standard output. When the output fails there is no
+  use going on. }
 procedure copyfd(fd: LongInt; const name: ShortString);
 var n: LongInt;
 begin

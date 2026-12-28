@@ -4,5 +4,6 @@ program pwd;
 {$mode objfpc}{$H-}
 uses cunix;
 begin
+  { getcwd works it out by going up to the root (carthage/rtl/sysdir.inc). }
   outln(getcwd);
 end.

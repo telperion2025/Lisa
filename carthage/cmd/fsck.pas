@@ -24,15 +24,21 @@ uses cunix;
 {$i fs.inc}
 
 const
+  { The limits that this program accepts; the disk decides what the tables
+    really take. }
   MAXINO = 8192;
   MAXBLK = 65536;
 
 type
   TBlock = array[0..BSIZE - 1] of Byte;
+  { What an inode turned out to be: free, a file (or anything that is not a
+    directory), a directory, or one that is to be cleared. }
   TInoState = (IUNUSED, IFILE, IDIR, ICLEAR);
 
 var
+  { The disk, opened as a raw device, past the kernel's file system. }
   fd: LongInt;
+  { The superblock, as read and then corrected. }
   sb: TSuper;
   ninodes, nblocks: LongInt;
   state: array of TInoState;
@@ -40,17 +46,21 @@ var
   dinlink: array of SmallInt;   { as the inodes say }
   parent: array of LongInt;     { a directory's parent, from its .. }
   used: array of Byte;          { block bitmap, as found }
-  optp, opty, optn: Boolean;
+  optp, opty, optn: Boolean;            { the options -p, -y, -n }
+  { Something was written; something is left that only a person can decide. }
   changed, fatal: Boolean;
-  nfiles, ndirs, nused: LongInt;
-  blk: TBlock;
+  nfiles, ndirs, nused: LongInt;        { for the summary at the end }
+  blk: TBlock;                         { the directory block being looked at }
 
+{ Prints at once, so that a crash does not swallow it. }
 procedure say(const s: ShortString);
 begin
   outln(s);
   flushout;
 end;
 
+{ Asks before a change. The options answer for the user. Of what is typed only
+  the first letter counts; the rest of the line is read and dropped. }
 function ask(const q: ShortString): Boolean;
 var c, d: Char;
 begin
@@ -68,6 +78,7 @@ begin
   if Result then changed := True;
 end;
 
+{ Reads one file system block. One that cannot be read counts as zeros. }
 procedure rdblk(b: LongInt; var buf: TBlock);
 begin
   if (fdseek(fd, b * BSIZE, SEEK_SET) < 0) or (fdread(fd, buf, BSIZE) <> BSIZE) then
@@ -83,11 +94,14 @@ begin
     say('cannot write block ' + itoa(b));
 end;
 
+{ The first block of a cylinder group. }
 function cgbase(cg: LongInt): LongInt;
 begin
   Result := CGOFFSET + cg * sb.fs_bpg;
 end;
 
+{ Reads one inode: its group, its block in the table of the group, and its
+  place in the block. }
 procedure getino(ino: LongInt; var di: TDinode);
 var b: TBlock; blkno: LongInt;
 begin
@@ -96,6 +110,7 @@ begin
   Move(b[((ino mod sb.fs_ipg) mod INOPB) * INOSZ], di, INOSZ);
 end;
 
+{ Writes one back, by changing the block it is in. }
 procedure putino(ino: LongInt; const di: TDinode);
 var b: TBlock; blkno: LongInt;
 begin
@@ -105,6 +120,7 @@ begin
   wrblk(blkno, b);
 end;
 
+{ The bitmap of blocks that some file holds. }
 function isused(b: LongInt): Boolean;
 begin
   Result := (used[b shr 3] and (1 shl (b and 7))) <> 0;
@@ -129,8 +145,9 @@ end;
 
 var
   bad: Boolean;     { the inode being checked holds a bad block }
-  nheld: LongInt;
+  nheld: LongInt;        { blocks held by this inode, indirect ones included }
 
+{ Notes that inode ino holds block b. Sets bad when it cannot. }
 procedure claim(ino, b: LongInt);
 begin
   if b = 0 then Exit;
@@ -150,6 +167,8 @@ begin
   setused(b);
 end;
 
+{ The same for an indirect block and everything below it. level is 1 for a
+  block of data block numbers, and one more for each step. }
 procedure claimind(ino, b, level: LongInt);
 var ib: TBlock; i: LongInt; p: PLongInt;
 begin
@@ -165,6 +184,7 @@ begin
   end;
 end;
 
+{ Reads the inode tables of all groups from front to back. }
 procedure phase1;
 var ino, i, j, k: LongInt; di: TDinode; b: TBlock; blkno, cg: LongInt; ft: Word;
 begin
@@ -180,6 +200,8 @@ begin
         if ino < ROOTINO then Continue;
         Move(b[i * INOSZ], di, INOSZ);
         if di.di_mode = 0 then Continue;
+        { The types: file, directory, symbolic link, character and block
+          device, pipe. }
         ft := di.di_mode and $F000;
         if (ft <> $8000) and (ft <> $4000) and (ft <> $A000) and (ft <> $2000) and (ft <> $6000) and (ft <> $1000) then
         begin
@@ -189,7 +211,9 @@ begin
         end;
         if ft = $4000 then begin state[ino] := IDIR; Inc(ndirs); end
         else begin state[ino] := IFILE; Inc(nfiles); end;
+        { To compare with the entries counted in phase 2. }
         dinlink[ino] := di.di_nlink;
+        { A device holds no blocks; it has its numbers in their place. }
         if (ft = $2000) or (ft = $6000) then Continue;
         bad := False;
         nheld := 0;
@@ -201,11 +225,14 @@ begin
         if not bad then claimind(ino, di.di_ib[0], 1);
         if not bad then claimind(ino, di.di_ib[1], 2);
         if not bad and (di.di_ib[2] <> 0) then claimind(ino, di.di_ib[2], 3);
+        { Inodes with a bad block are not repaired, only cleared, or left
+          alone. }
         if bad then
         begin
           if ask('clear inode ' + itoa(ino)) then state[ino] := ICLEAR;
           fatal := fatal or (state[ino] <> ICLEAR);
         end
+        { The count in the inode is in sectors of 512 bytes. }
         else if di.di_blocks <> nheld * SECPERBLK then
         begin
           say('inode ' + itoa(ino) + ': ' + itoa(di.di_blocks) + ' sectors counted, ' +
@@ -222,6 +249,8 @@ end;
 
 { ---- phase 2 ---- }
 
+{ The disk block of block lbn of a directory. 1036 blocks are more than any
+  directory needs, so the double indirect ones are left out. }
 function bmapfile(const di: TDinode; lbn: LongInt): LongInt;
 var ib: TBlock; p: PLongInt;
 begin
@@ -237,6 +266,7 @@ begin
   Result := 0;
 end;
 
+{ Makes an inode free. }
 procedure clearino(ino: LongInt);
 var di: TDinode;
 begin
@@ -245,6 +275,8 @@ begin
   state[ino] := IUNUSED;
 end;
 
+{ Checks one directory and then those in it. from is the directory it was
+  found in. }
 procedure walkdir(dino, from: LongInt);
 var di: TDinode; nb, lbn, b, off, ino, reclen: LongInt; d: PDirect;
     name: ShortString; dirty: Boolean; children: array of LongInt; nch, k: LongInt;
@@ -264,6 +296,9 @@ begin
       if lbn * BSIZE + off >= di.di_size then Break;
       d := PDirect(@blk[off]);
       reclen := d^.d_reclen;
+      { Lengths that cannot be: too short, past the end of the block, or
+        across the end of a 512-byte chunk. What follows cannot be read
+        either. }
       if (reclen < 8) or (off + reclen > BSIZE) or ((off mod DIRBLKSIZ) + reclen > DIRBLKSIZ) then
       begin
         say('directory ' + itoa(dino) + ': bad entry at ' + itoa(lbn * BSIZE + off));
@@ -275,6 +310,7 @@ begin
       begin
         SetLength(name, d^.d_namlen);
         Move(d^.d_name[0], name[1], d^.d_namlen);
+        { The name leads nowhere. }
         if (ino >= ninodes) or (state[ino] in [IUNUSED, ICLEAR]) then
         begin
           if ino >= ninodes then say('directory ' + itoa(dino) + ': ' + name + ' names inode ' + itoa(ino) + ', out of range')
@@ -287,6 +323,7 @@ begin
         end
         else
         begin
+          { Every entry counts as a link, "." and ".." too. }
           Inc(linkcnt[ino]);
           if name = '.' then
           begin
@@ -297,6 +334,8 @@ begin
             end;
           end
           else if name = '..' then
+          { The parent's number also shows that this directory has been
+            walked. }
           begin
             parent[dino] := ino;
             if ino <> from then
@@ -311,6 +350,8 @@ begin
             begin
               { a second name for a directory, or a loop: count it once }
             end;
+            { Only noted for now: blk is a single buffer, and a walk into the
+              next directory would overwrite it. }
             SetLength(children, nch + 1);
             children[nch] := ino;
             Inc(nch);
@@ -322,6 +363,7 @@ begin
     if dirty then wrblk(b, blk);
   end;
   for k := 0 to nch - 1 do
+    { A directory with two names is walked once. }
     if parent[children[k]] = 0 then walkdir(children[k], dino);
 end;
 
@@ -338,12 +380,15 @@ begin
   { the root is its own parent; every directory gets one walk }
   parent[ROOTINO] := 0;
   walkdir(ROOTINO, ROOTINO);
+  { Now that nothing names them any more, clear the inodes that phase 1
+    condemned. }
   for ino := ROOTINO to ninodes - 1 do
     if state[ino] = ICLEAR then clearino(ino);
 end;
 
 { ---- phases 3 and 4 ---- }
 
+{ A file without a name is cleared; there is no lost+found. }
 procedure phase34;
 var ino: LongInt; di: TDinode;
 begin
@@ -375,6 +420,8 @@ end;
 
 { ---- phase 5 ---- }
 
+{ Builds each group's header anew from what was found, and compares it with
+  the one on the disk. }
 procedure phase5;
 var cg, i, b, nbfree, nifree, ndir, tb, ti, td: LongInt; c: TBlock; pc: PCg;
     want: TCg; fix: Boolean; asked: Boolean;
@@ -394,6 +441,7 @@ begin
     for i := 0 to pc^.cg_ndblk - 1 do
     begin
       b := cgbase(cg) + i;
+      { Free blocks have a 1 in the map. }
       if (i >= sb.fs_dblkno) and not isused(b) then
       begin
         want.cg_free[i shr 3] := want.cg_free[i shr 3] or (1 shl (i and 7));
@@ -401,6 +449,7 @@ begin
       end;
     end;
     for i := 0 to sb.fs_ipg - 1 do
+      { Inodes 0 and 1 are never used, but count as taken. }
       if (cg * sb.fs_ipg + i < ROOTINO) or (state[cg * sb.fs_ipg + i] in [IFILE, IDIR]) then
       begin
         want.cg_iused[i shr 3] := want.cg_iused[i shr 3] or (1 shl (i and 7));
@@ -413,6 +462,7 @@ begin
     Inc(tb, nbfree); Inc(ti, nifree); Inc(td, ndir);
     if (CompareByte(want, pc^, SizeOf(TCg)) <> 0) then
     begin
+      { One question is enough for all the groups. }
       if not asked then
       begin
         say('free block or inode maps are wrong');
@@ -426,6 +476,7 @@ begin
       end;
     end;
   end;
+  { The superblock has the totals of all groups. }
   if (sb.fs_nbfree <> tb) or (sb.fs_nifree <> ti) or (sb.fs_ndir <> td) then
   begin
     say('summary counts are wrong');
@@ -458,7 +509,10 @@ begin
       Halt(8);
     end;
   end;
+  { Nobody there to answer: look only. }
   if not (optp or opty or optn) and not isatty(0) then optn := True;
+  { The seventh number from the kernel says whether the disk was clean when it
+    was mounted. }
   if optp and (getfsstat(info) >= 0) and (info[6] = 1) then
   begin
     say('/dev/rhd0: clean');
@@ -482,6 +536,7 @@ begin
   SetLength(used, nblocks div 8 + 1);
   for i := 0 to ninodes - 1 do begin state[i] := IUNUSED; linkcnt[i] := 0; dinlink[i] := 0; parent[i] := 0; end;
   FillChar(used[0], Length(used), 0);
+  { Everything from here on works with the tables in memory. }
   phase1;
   phase2;
   phase34;
@@ -494,6 +549,8 @@ begin
     say('*** /dev/rhd0 needs fsck by hand');
     Halt(8);
   end;
+  { The kernel still has the old state in memory. Restarting without writing
+    it back is the only way to keep it from undoing the repair. }
   if changed then
   begin
     say('***** FILE SYSTEM WAS MODIFIED *****');

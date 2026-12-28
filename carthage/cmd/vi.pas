@@ -19,36 +19,48 @@ program vi;
 uses cunix, cregex;
 
 type
+  { Each line is a piece of heap just as large as its text (see newline). }
   PLine = ^ShortString;
 
 var
+  { The buffer, lines 1 to nlines; 0 is not used. There is always at least one
+    line. }
   lines: array of PLine;
   nlines: LongInt;
   cy, cx: LongInt;          { line 1.., character 1.. (0 on an empty line) }
-  top: LongInt;
-  rows, cols, textrows: LongInt;
+  top: LongInt;                         { the line at the top of the screen }
+  rows, cols, textrows: LongInt;       { textrows is all but the status line }
+  { What each row of the screen shows now, so that only rows that differ have
+    to be sent. At 9600 baud that matters. }
   shown: array[1..64] of ShortString;
-  fname: ShortString;
-  dirty: Boolean;
-  msg: ShortString;
+  fname: ShortString;                   { the file being edited }
+  dirty: Boolean;                       { changed since it was written }
+  msg: ShortString;  { for the status line; empty shows the file and the line }
+  { What was deleted or yanked last: whole lines, or a piece of one line. }
   yank: array of ShortString;
   nyank: LongInt;
   yanklines: Boolean;
+  { The last pattern looked for, whether there is one, and the direction. }
   lastre: TRegex;
   havere, lastfwd: Boolean;
   quitting: Boolean;
-  oldt: TTermios;
+  oldt: TTermios;                     { the terminal's settings, to put back }
   { undo: the buffer before the last change }
   ulines: array of ShortString;
   unlines, ucy, ucx: LongInt;
   { repeat (.) }
+  { The last command that changed something, and the text that was typed with
+    it. }
   lastcmd: ShortString;
   lastins: ShortString;
+  { Keys that have been read and not used yet. An arrow key sends three
+    characters, which usually come together. }
   inbuf: array[0..63] of Char;
   inlen, inpos: LongInt;
 
 { ---- the terminal ---- }
 
+{ The next key. Before it waits, everything drawn so far goes out. }
 function getkey: Char;
 begin
   if inpos >= inlen then
@@ -63,16 +75,21 @@ begin
   Inc(inpos);
 end;
 
+{ Is there more in the buffer? This tells an ESC of its own from the beginning
+  of an arrow key. }
 function keypending: Boolean;
 begin
   Result := inpos < inlen;
 end;
 
+{ Puts the cursor on row r and column c, counted from 1. }
 procedure moveto(r, c: LongInt);
 begin
   out(#27'[' + itoa(r) + ';' + itoa(c) + 'H');
 end;
 
+{ Every key at once, nothing shown and nothing with a special meaning: vi gets
+  ^C, ^Z and return as they are. }
 procedure rawmode;
 var t: TTermios;
 begin
@@ -92,6 +109,7 @@ end;
 
 { ---- the buffer ---- }
 
+{ A copy of s on the heap: the length and the text. }
 function newline(const s: ShortString): PLine;
 begin
   Result := GetMem(Length(s) + 1);
@@ -105,6 +123,8 @@ begin
   dirty := True;
 end;
 
+{ Puts a line in after the given one; 0 is before the first. The table grows
+  to twice its size when it is full. }
 procedure insline(after: LongInt; const s: ShortString);
 var i: LongInt;
 begin
@@ -115,6 +135,7 @@ begin
   dirty := True;
 end;
 
+{ Takes a line out. When it was the only one, an empty one stays. }
 procedure delline(i: LongInt);
 var k: LongInt;
 begin
@@ -129,6 +150,8 @@ begin
   dirty := True;
 end;
 
+{ Copies the whole buffer, and the cursor. Simple, and good for any change; it
+  is done once for each command. }
 procedure saveundo;
 var i: LongInt;
 begin
@@ -139,6 +162,7 @@ begin
   ucx := cx;
 end;
 
+{ Changes places with the copy, so that a second u brings the change back. }
 procedure undo;
 var t: array of ShortString; tn, i, ty, tx: LongInt;
 begin
@@ -155,11 +179,14 @@ begin
   dirty := True;
 end;
 
+{ The line the cursor is on. }
 function cur: ShortString;
 begin
   Result := lines[cy]^;
 end;
 
+{ Reads a file into the buffer in place of what was there. A file that does
+  not exist gives one empty line. }
 function loadfile(const name: ShortString): Boolean;
 var fd: LongInt; r: TLineReader; s: ShortString; i: LongInt;
 begin
@@ -180,6 +207,7 @@ begin
   cy := 1; cx := 1; top := 1;
 end;
 
+{ Writes the buffer to a file, about 1000 characters at a time. }
 function savefile(const name: ShortString): Boolean;
 var fd, i, bytes, n: LongInt; buf: array[0..1023] of Char; s: ShortString;
 begin
@@ -208,6 +236,8 @@ end;
 
 { ---- the screen ---- }
 
+{ A line as the screen shows it: tabs as blanks, and control characters as ^
+  and a letter. }
 function expand(const s: ShortString): ShortString;
 var i: LongInt;
 begin
@@ -222,6 +252,7 @@ begin
   end;
 end;
 
+{ The column that character x of s is shown in, from 0. }
 function dispcol(const s: ShortString; x: LongInt): LongInt;
 var i: LongInt;
 begin
@@ -235,6 +266,8 @@ begin
     end;
 end;
 
+{ Shows s on row r, unless it is there already. The last column is left free,
+  so that the cursor never wraps to the next row. }
 procedure putrow(r: LongInt; const s: ShortString);
 var t: ShortString;
 begin
@@ -242,10 +275,14 @@ begin
   if shown[r] = t then Exit;
   moveto(r, 1);
   out(t);
+  { The old text was longer: erase the rest of the row. }
   if Length(t) < Length(shown[r]) then out(#27'[K');
   shown[r] := t;
 end;
 
+{ Makes newtop the top line. For a short way it lets the terminal move its
+  rows, by deleting or inserting some at the top, and moves shown along with
+  them; for a longer one refresh draws everything. }
 procedure scrollto(newtop: LongInt);
 var d, i: LongInt;
 begin
@@ -266,11 +303,14 @@ begin
     for i := rows downto d + 1 do shown[i] := shown[i - d];
     for i := 1 to d do shown[i] := '';
     { the status line was pushed down off the screen: redraw it }
+    { No text is ever #0, so this row always counts as different. }
     shown[rows] := #0;
   end;
   top := newtop;
 end;
 
+{ Brings the screen up to date: scrolls until the cursor is on it, sends the
+  rows that changed, then the status line, and puts the cursor in its place. }
 procedure refresh;
 var r, l, c: LongInt; st: ShortString;
 begin
@@ -282,6 +322,7 @@ begin
   begin
     l := top + r - 1;
     if l <= nlines then putrow(r, expand(lines[l]^))
+    { Rows after the end have a tilde. }
     else putrow(r, '~');
   end;
   st := msg;
@@ -293,10 +334,12 @@ begin
   end;
   putrow(rows, st);
   c := dispcol(cur, cx) + 1;
+  { The cursor waits at the edge when the line goes on beyond it. }
   if c > cols then c := cols;
   moveto(cy - top + 1, c);
 end;
 
+{ Clears the screen and forgets what was on it, so that refresh draws it all. }
 procedure redrawall;
 var r: LongInt;
 begin
@@ -306,6 +349,8 @@ end;
 
 { ---- the status line ---- }
 
+{ Asks for a line on the status line. ESC, or deleting past the beginning,
+  gives ESC as the answer. }
 function prompt(const p: ShortString): ShortString;
 var c: Char;
 begin
@@ -333,6 +378,7 @@ begin
   end;
 end;
 
+{ Without the blanks and tabs in front. }
 function trimleft(const s: ShortString): ShortString;
 var i: LongInt;
 begin
@@ -343,6 +389,8 @@ end;
 
 { ---- moving ---- }
 
+{ Keeps the cursor on the line. While inserting it may stand after the last
+  character. }
 procedure clampx(insert: Boolean);
 var l: LongInt;
 begin
@@ -355,11 +403,15 @@ begin
   if cx < 1 then cx := 1;
 end;
 
+{ Letters, digits and underscores make a word; other signs in a row make one
+  of their own. }
 function isword(c: Char): Boolean;
 begin
   Result := c in ['A'..'Z', 'a'..'z', '0'..'9', '_'];
 end;
 
+{ w: over the rest of this word and the blanks, and on to the next line when
+  this one is used up. }
 procedure wordfwd;
 var s: ShortString;
 begin
@@ -379,6 +431,7 @@ begin
   end;
 end;
 
+{ b: to the beginning of this word, or of the one before. }
 procedure wordback;
 var s: ShortString;
 begin
@@ -394,6 +447,7 @@ begin
   else while (cx > 1) and not isword(s[cx - 1]) and not (s[cx - 1] in [' ', #9]) do Dec(cx);
 end;
 
+{ e: to the end of this word, or of the next one. Stays on the line. }
 procedure wordend;
 var s: ShortString;
 begin
@@ -405,17 +459,21 @@ begin
   else while (cx < Length(s)) and not isword(s[cx + 1]) and not (s[cx + 1] in [' ', #9]) do Inc(cx);
 end;
 
+{ n and N: the next line that fits, round the end of the file and back to
+  where it began. }
 procedure find(fwd: Boolean);
 var i, k, s, e: LongInt; from: LongInt;
 begin
   if not havere then begin msg := 'No previous pattern'; Exit; end;
   i := cy;
+  { Forward, the rest of this line comes first. }
   if fwd and rexec(lastre, lines[cy]^, cx + 1, s, e) then begin cx := s; Exit; end;
   for k := 1 to nlines do
   begin
     if fwd then begin Inc(i); if i > nlines then i := 1; end
     else begin Dec(i); if i < 1 then i := nlines; end;
     from := 1;
+    { s and e get the place of the match and the end of it. }
     if rexec(lastre, lines[i]^, from, s, e) then
     begin
       if not fwd then
@@ -432,6 +490,7 @@ end;
 { ---- changing ---- }
 
 { insert mode: returns the text typed, for . }
+{ Runs until ESC. The text goes straight into the buffer as it is typed. }
 function insertmode: ShortString;
 var c: Char; s: ShortString;
 begin
@@ -443,6 +502,7 @@ begin
     c := getkey;
     case c of
       #27: Break;
+      { Cuts the line in two at the cursor. }
       #13, #10:
         begin
           s := cur;
@@ -452,6 +512,7 @@ begin
           cx := 1;
           Result := Result + #10;
         end;
+      { Backspace works back to the start of the line. }
       #8, #127:
         if cx > 1 then
         begin
@@ -485,10 +546,12 @@ begin
     end;
   end;
   msg := '';
+  { Leaving insert mode, the cursor goes back onto the last character typed. }
   if cx > 1 then Dec(cx);
   clampx(False);
 end;
 
+{ Puts text in at the cursor as if it were typed, for the . command. }
 procedure typetext(const t: ShortString);
 var i: LongInt; s: ShortString;
 begin
@@ -512,6 +575,7 @@ begin
   if cx > 1 then Dec(cx);
 end;
 
+{ Takes n lines from the cursor on into yank, or as many as there are. }
 procedure yanklinesn(n: LongInt);
 var i: LongInt;
 begin
@@ -522,6 +586,7 @@ begin
   yanklines := True;
 end;
 
+{ Takes them, and deletes them. }
 procedure deletelinesn(n: LongInt);
 var i: LongInt;
 begin
@@ -532,6 +597,8 @@ begin
   if n > 2 then msg := itoa(n) + ' fewer lines';
 end;
 
+{ p and P: puts the yanked lines after or before this one, or the yanked piece
+  after or at the cursor. }
 procedure put(after: Boolean);
 var i: LongInt; s: ShortString;
 begin
@@ -553,10 +620,12 @@ begin
     if after and (Length(s) > 0) then Inc(cx);
     Insert(yank[0], s, cx);
     setline(cy, s);
+    { The cursor ends on the last character put in. }
     Inc(cx, Length(yank[0]) - 1);
   end;
 end;
 
+{ Returns what was cut, which also goes into yank. }
 { delete from cx to (not including) the motion's end on this line }
 function cutto(e: LongInt): ShortString;
 var s: ShortString;
@@ -572,6 +641,8 @@ begin
   yanklines := False;
 end;
 
+{ Where a dw or cw from the cursor ends. dw takes the blanks after the word
+  along, cw does not. }
 function wordendpos(change: Boolean): LongInt;
 var s: ShortString; x: LongInt;
 begin
@@ -587,6 +658,8 @@ end;
 
 { ---- colon commands ---- }
 
+{ The s command on the lines a to b. rest is what follows the letter s: any
+  character to separate, the pattern, the text to put in, and perhaps a g. }
 procedure substitute(a, b: LongInt; const rest: ShortString);
 var d: Char; i, k, s, e, from, count: LongInt; pat, repl, line, res: ShortString; glob, any: Boolean;
 begin
@@ -600,6 +673,7 @@ begin
   while (i <= Length(rest)) and (rest[i] <> d) do begin repl := repl + rest[i]; Inc(i); end;
   Inc(i);
   glob := Pos('g', Copy(rest, i, 255)) > 0;
+  { An empty pattern stands for the last one. }
   if pat <> '' then
   begin
     if not recomp(pat, False, lastre) then begin msg := 'Bad pattern'; Exit; end;
@@ -614,11 +688,15 @@ begin
     res := '';
     from := 1;
     any := False;
+    { Goes along the line and builds the new one in res: what was before the
+      match, then the new text, in which & stands for what matched. }
     while (from <= Length(line) + 1) and rexec(lastre, line, from, s, e) do
     begin
       res := res + Copy(line, from, s - from);
       for k := 1 to Length(repl) do
         if repl[k] = '&' then res := res + Copy(line, s, e - s) else res := res + repl[k];
+      { The match was empty: take one character over, or this would go on for
+        ever at the same place. }
       if e = s then
       begin
         if s <= Length(line) then res := res + line[s];
@@ -631,6 +709,7 @@ begin
     end;
     if any then
     begin
+      { The rest of the line after the last match. }
       if from <= Length(line) then res := res + Copy(line, from, 255);
       setline(i, res);
       cy := i;
@@ -641,6 +720,8 @@ begin
   cx := 1;
 end;
 
+{ Runs a command with the terminal in its usual state, then waits for a key
+  and draws the screen again. }
 procedure shellcmd(const c: ShortString);
 var pid, st: LongInt; av: array[0..3] of PChar; b: array[0..255] of Char;
 begin
@@ -662,6 +743,7 @@ begin
   redrawall;
 end;
 
+{ Reads and carries out one colon command. }
 procedure colon;
 var c, arg, line: ShortString; n, i: LongInt; force: Boolean; rd: TLineReader;
 begin
@@ -670,11 +752,14 @@ begin
   if c = #27 then Exit;
   while (c <> '') and (c[1] = ' ') do Delete(c, 1, 1);
   if c = '' then Exit;
+  { A number goes to that line. }
   if atoi(c, n) then begin cy := n; cx := 1; Exit; end;
   if c = '$' then begin cy := nlines; cx := 1; Exit; end;
+  { s and a character that is not a letter: a substitution. }
   if (c[1] = 's') and (Length(c) > 1) and not (c[2] in ['a'..'z']) then begin substitute(cy, cy, Copy(c, 2, 255)); Exit; end;
   if Copy(c, 1, 2) = '%s' then begin substitute(1, nlines, Copy(c, 3, 255)); Exit; end;
   if c[1] = '!' then begin shellcmd(Copy(c, 2, 255)); Exit; end;
+  { Everything else is a word, perhaps an exclamation mark, and an argument. }
   i := 1;
   while (i <= Length(c)) and (c[i] in ['a'..'z']) do Inc(i);
   force := (i <= Length(c)) and (c[i] = '!');
@@ -687,6 +772,7 @@ begin
       begin
         if arg <> '' then begin if fname = '' then fname := arg; end else arg := fname;
         if arg = '' then begin msg := 'No file name'; Exit; end;
+        { :x writes only when something has changed. }
         if (c = 'x') and not dirty then begin quitting := True; Exit; end;
         if savefile(arg) and (c <> 'w') then quitting := True;
       end;
@@ -696,11 +782,13 @@ begin
     'e':
       begin
         if dirty and not force then begin msg := 'No write since last change (:e! overrides)'; Exit; end;
+        { Without a name, the same file again: this throws the changes away. }
         if arg = '' then arg := fname;
         fname := arg;
         loadfile(arg);
         unlines := 0;
       end;
+    { Reads a file in after the current line. }
     'r':
       begin
         if arg = '' then begin msg := 'No file name'; Exit; end;
@@ -727,11 +815,14 @@ end;
 
 { ---- the command loop ---- }
 
+{ Reads one command and carries it out. A number in front says how often. }
 procedure command;
 var c, c2: Char; count, n, i: LongInt; s: ShortString; pat: ShortString; hadcount: Boolean;
 begin
   count := 0;
   c := getkey;
+  { A 0 belongs to the number only after another digit; by itself it is a
+    command. }
   while (c in ['1'..'9']) or ((c = '0') and (count > 0)) do
   begin
     count := count * 10 + Ord(c) - Ord('0');
@@ -740,6 +831,7 @@ begin
   hadcount := count > 0;
   if count = 0 then count := 1;
   msg := '';
+  { Moving, by characters and lines. }
   case c of
     'h', #8: begin Dec(cx, count); clampx(False); end;
     'l', ' ': begin Inc(cx, count); clampx(False); end;
@@ -748,6 +840,8 @@ begin
     #13, '+': begin Inc(cy, count); if cy > nlines then cy := nlines; cx := 1; end;
     '-': begin Dec(cy, count); if cy < 1 then cy := 1; cx := 1; end;
     #27:
+      { An ESC with more behind it is an arrow key: ESC, [ and a letter. An
+        ESC alone means nothing here. }
       if keypending and (inbuf[inpos] = '[') then
       begin
         getkey;
@@ -759,6 +853,7 @@ begin
           'D': begin Dec(cx, count); clampx(False); end;
         end;
       end;
+    { Within the line. }
     '0': cx := 1;
     '^':
       begin
@@ -766,20 +861,26 @@ begin
         while (cx < Length(s)) and (s[cx] in [' ', #9]) do Inc(cx);
       end;
     '$': begin cx := Length(cur); clampx(False); end;
+    { By words. }
     'w': begin for i := 1 to count do wordfwd; clampx(False); end;
     'b': for i := 1 to count do wordback;
     'e': for i := 1 to count do wordend;
+    { To a line, by its number or its place on the screen. }
     'G': begin if hadcount then cy := count else cy := nlines; cx := 1; end;
     'g': if getkey = 'g' then begin if hadcount then cy := count else cy := 1; cx := 1; end;
     'H': begin cy := top; cx := 1; end;
     'L': begin cy := top + textrows - 1; if cy > nlines then cy := nlines; cx := 1; end;
     'M': begin cy := top + textrows div 2; if cy > nlines then cy := nlines; cx := 1; end;
+    { By the screenful, less two lines; ^D and ^U by half a screen. }
     #6: begin Inc(cy, textrows - 2); if cy > nlines then cy := nlines; scrollto(cy); cx := 1; end;
     #2: begin Dec(cy, textrows - 2); if cy < 1 then cy := 1; n := cy - textrows + 1; if n < 1 then n := 1; scrollto(n); cx := 1; end;
     #4: begin Inc(cy, textrows div 2); if cy > nlines then cy := nlines; cx := 1; end;
     #21: begin Dec(cy, textrows div 2); if cy < 1 then cy := 1; cx := 1; end;
+    { ^L and ^R draw everything again, after a message from elsewhere has
+      spoiled the screen. }
     #12, #18: redrawall;
     #7: msg := '"' + fname + '" line ' + itoa(cy) + ' of ' + itoa(nlines);
+    { An empty pattern looks for the last one once more. }
     '/', '?':
       begin
         pat := prompt(c);
@@ -794,6 +895,7 @@ begin
       end;
     'n': find(lastfwd);
     'N': find(not lastfwd);
+    { The colon commands, ZZ to write and leave, and undo. }
     ':': colon;
     'Z':
       if getkey = 'Z' then
@@ -806,6 +908,7 @@ begin
         quitting := True;
       end;
     'u': undo;
+    { The six ways to begin inserting differ in where the cursor goes first. }
     'i', 'a', 'I', 'A', 'o', 'O':
       begin
         saveundo;
@@ -821,6 +924,7 @@ begin
         lastins := insertmode;
         lastcmd := c;
       end;
+    { Deletes characters, x from the cursor on and X in front of it. }
     'x', 'X':
       begin
         saveundo;
@@ -837,6 +941,7 @@ begin
         clampx(False);
         lastcmd := c;
       end;
+    { One character in place of another. }
     'r':
       begin
         c2 := getkey;
@@ -846,6 +951,7 @@ begin
         s[cx] := c2;
         setline(cy, s);
       end;
+    { Turns the case of the letter round, and goes on to the next one. }
     '~':
       begin
         s := cur;
@@ -856,6 +962,7 @@ begin
         setline(cy, s);
         if cx < Length(s) then Inc(cx);
       end;
+    { Joins this line and the next with one blank between. }
     'J':
       if cy < nlines then
       begin
@@ -867,6 +974,7 @@ begin
         delline(cy + 1);
         if cx < 1 then cx := 1;
       end;
+    { To the end of the line: D deletes, C deletes and inserts. }
     'D':
       begin
         saveundo;
@@ -879,6 +987,8 @@ begin
         cutto(Length(cur) + 1);
         lastins := insertmode;
       end;
+    { These three wait for a second key that says how far. The same key again
+      means whole lines. }
     'd', 'c', 'y':
       begin
         c2 := getkey;
@@ -896,11 +1006,14 @@ begin
           end;
           Exit;
         end;
+        { Otherwise a motion: a word, the end or beginning of the line, or the
+          end of the file. }
         case c2 of
           'w', 'e':
             begin
               if c <> 'y' then saveundo;
               n := cx;
+              { Find the end by moving the cursor, and then put it back. }
               for i := 1 to count do
               begin
                 cx := wordendpos((c = 'c') or (c2 = 'e'));
@@ -946,6 +1059,7 @@ begin
             end;
         end;
       end;
+    { Y is short for yy. }
     'Y': begin yanklinesn(count); msg := itoa(nyank) + ' lines yanked'; end;
     'p', 'P':
       begin
@@ -953,6 +1067,8 @@ begin
         put(c = 'p');
         lastcmd := c;
       end;
+    { The last change once more. Only x, p, P, dd and the inserts are
+      remembered. }
     '.':
       begin
         if lastcmd = '' then Exit;
@@ -979,6 +1095,8 @@ begin
   end;
 end;
 
+{ The size of the screen; one that is too small or not known counts as 24 by
+  80, and shown has 64 rows. }
 begin
   winsize(0, rows, cols);
   if rows < 3 then rows := 24;
@@ -997,11 +1115,13 @@ begin
   unlines := 0;
   nyank := 0;
   lastcmd := '';
+  { Draw, then wait for a command: that is the whole editor. }
   while not quitting do
   begin
     refresh;
     command;
   end;
+  { Leave the cursor on an empty last line. }
   moveto(rows, 1);
   out(#27'[K');
   flushout;
