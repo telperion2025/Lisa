@@ -1918,7 +1918,13 @@ class Emu68k:
                     rem = dividend - quot * divisor
                     # The quotient does not fit: V is set and the registers
                     # stay as they are.
-                    if quot < -0x80000000 or quot > 0x7FFFFFFF:
+                    # A signed quotient has the range of a signed long word,
+                    # an unsigned one all 32 bits.
+                    if md_signed:
+                        md_fits = -0x80000000 <= quot <= 0x7FFFFFFF
+                    else:
+                        md_fits = quot <= 0xFFFFFFFF
+                    if not md_fits:
                         f[2] = 1
                         f[3] = 0
                         continue
@@ -2318,8 +2324,8 @@ class Emu68k:
                     c, pc = self._ea(d, a, (op >> 3) & 7, op & 7, 1, pc)
                     v = self._get(c, 1, d, a)
                     if opn in (0x80C0, 0x81C0):
-                        dividend = d[dn]
                         if opn == 0x81C0:
+                            dividend = self._signed32(d[dn])
                             divisor = self._signed16(v)
                             if divisor == 0:
                                 old_sr = get_sr()  # push the SR from before the exception
@@ -2334,7 +2340,9 @@ class Emu68k:
                             # remainder then has the dividend's sign.
                             quot = int(dividend / divisor)
                             rem = dividend - quot * divisor
+                            fits = -32768 <= quot <= 32767
                         else:
+                            dividend = d[dn]
                             divisor = v
                             if divisor == 0:
                                 old_sr = get_sr()  # push the SR from before the exception
@@ -2347,10 +2355,10 @@ class Emu68k:
                                 continue
                             quot = dividend // divisor
                             rem = dividend % divisor
+                            fits = quot <= 0xFFFF
                         # The quotient does not fit into a word: only V says
-                        # so, and the register stays. The range tested is the
-                        # signed one, for DIVU as well.
-                        if not -32768 <= quot <= 32767:
+                        # so, and the register stays.
+                        if not fits:
                             f[2] = 1
                             f[3] = 0
                             continue
