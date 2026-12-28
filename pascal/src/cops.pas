@@ -29,6 +29,7 @@ interface
 uses savestate;
 
 const
+  { Timing of the command handshake and of the byte stream. }
   CRDY_PERIOD = 40;          { [TBD] E clocks between CRDY low windows }
   CRDY_LOW = 6;              { [TBD] E clocks CRDY stays low }
   { [TBD] E clocks between bytes to the 68000, counted from when the
@@ -45,18 +46,28 @@ const
     European layout, with the extra >< key, keycode $43). }
   KEYBOARD_ID = $BF;
   KEYBOARD_US = $BF; KEYBOARD_UK = $AF; KEYBOARD_GERMAN = $AE; KEYBOARD_FRENCH = $AD;
+  { The key codes that are not keys: the mouse button, and the mouse being
+    plugged in. }
   KEY_MOUSE_BUTTON = $06;
   KEY_MOUSE_PLUG = $05;
 
 type
+  { The keyboard processor's visible behaviour: a queue of bytes for the
+    68000, a command input, and the clock and alarm it keeps. }
   TCops = class
   public
+    { Bytes waiting for the 68000, oldest first. }
     Fifo: array of Byte;
+    { E clocks until the next byte may be sent. }
     Gap: Integer;
+    { The position in the CRDY cycle. }
     CrdyCount: Integer;
+    { Set by the $7x commands: mouse reports on, and how often. }
     MouseEnabled: Boolean;
     MouseInterval: Integer;   { nnn of the last mouse command }
+    { Whether the port is on (commands $00 and $01); off, no bytes are sent. }
     PortOn: Boolean;
+    { Statistics for tests and logs. }
     Commands: LongWord;
     LastCommand: Byte;
     Log: Boolean;
@@ -90,6 +101,8 @@ type
     { Keeps the gap to the next byte full while the last byte is still
       waiting in port A (see BYTE_GAP). }
     procedure HoldGap; inline;
+    { Puts bytes in the queue: a raw one, a key going down or up, the mouse
+      moving, its button, the power button. }
     procedure Send(Value: Byte);
     procedure Key(Code: Byte; Down: Boolean);
     procedure MouseMove(Dx, Dy: Integer);
@@ -107,15 +120,20 @@ type
     { Sets the clock to a date and time (1980-1995). }
     procedure SetClockDate(T: TDateTime);
   private
+    { The clock: year since 1980, day of the year, hours, minutes, seconds,
+      tenths, and E clocks into the current tenth. }
     ClkY, ClkDay, ClkH, ClkM, ClkS, ClkT, ClkTicks: Integer;
     { The clock mode, bits 1-0 of command $2x [C, manual Jul81 p.36]:
       0 clock and timer stopped, 1 clock on, 2 and 3 timer on too. }
     Mode: Byte;
     Alarm: LongWord;        { seconds left, $FFFFF once it has run out }
     AlarmTenths: Integer;   { to the next count }
+    { Setting the clock: whether it is under way, the nibbles entered so far
+      and how many. }
     SetMode: Boolean;
     SetNibbles: array[0..15] of Byte;
     SetCount: Integer;
+    { The clock as the 16 nibbles of the set command's order, and back. }
     procedure ClockNibbles(var N: array of Byte);
     procedure ApplyNibbles(const N: array of Byte);
   end;
@@ -128,6 +146,7 @@ const
   { E clocks per tenth of a second (5.09376 MHz / 10 / 10). }
   TENTH_TICKS = 50938;
 
+{ The clock starts at 1 January 1984 until something sets it. }
 constructor TCops.Create;
 begin
   inherited Create;
@@ -144,12 +163,14 @@ begin
   ClkS := Second; ClkT := 0; ClkTicks := 0;
 end;
 
+{ The host's clock with the year mapped into the Lisa's range. }
 procedure TCops.SetClockFromHost;
 var yy, mm, dd, h, m, sec, ms: Word; t: TDateTime; y, dow: Integer;
 begin
   t := Now;
   DecodeDate(t, yy, mm, dd);
   DecodeTime(t, h, m, sec, ms);
+  { What must match: the weekday of 1 January and the leap status. }
   dow := DayOfWeek(EncodeDate(yy, 1, 1));
   { The latest matching year: the Workshop takes a date before its own
     release (1981 also matches 2026) as invalid. Every leap status and
@@ -157,10 +178,12 @@ begin
   y := yy;
   if (y < 1980) or (y > 1995) then
   begin
+    { Search back from the latest year. }
     y := 1995;
     while (y > 1980) and not ((IsLeapYear(y) = IsLeapYear(yy)) and
           (DayOfWeek(EncodeDate(y, 1, 1)) = dow)) do Dec(y);
   end;
+  { The COPS counts days of the year from 1. }
   SetClock(y - 1980, Trunc(t - EncodeDate(yy, 1, 1)) + 1, h, m, sec);
 end;
 
@@ -172,6 +195,7 @@ begin
   SetClock(yy - 1980, Trunc(T - EncodeDate(yy, 1, 1)) + 1, h, m, sec);
 end;
 
+{ Alarm (5 nibbles), year, day (3), hour (2), minute (2), second (2), tenth. }
 procedure TCops.ClockNibbles(var N: array of Byte);
 var i: Integer;
 begin
@@ -184,6 +208,8 @@ begin
   N[15] := ClkT;
 end;
 
+{ The reverse. If only the first five nibbles were entered, the clock itself
+  is left alone. }
 procedure TCops.ApplyNibbles(const N: array of Byte);
 var i: Integer;
 begin
@@ -200,6 +226,7 @@ begin
   ClkTicks := 0;
 end;
 
+{ A reset drops waiting bytes and any half-finished setting. }
 procedure TCops.ResetReleased;
 begin
   SetLength(Fifo, 0);
@@ -211,22 +238,28 @@ end;
 
 procedure TCops.ChangeKeyboard(Id: Byte);
 begin
+  { Nothing to report if it is the same keyboard. }
   if Id = KeyboardId then Exit;
   KeyboardId := Id;
   Send($80); Send(KeyboardId);
 end;
 
+{ $80 announces a reset code, here the keyboard's id. }
 procedure TCops.PowerOn;
 begin
   Send($80); Send(KeyboardId);
   Key(KEY_MOUSE_PLUG, True);
 end;
 
+{ CRDY is low, meaning ready for a command, for the first CRDY_LOW clocks of
+  each cycle and high for the rest. }
 function TCops.Crdy: Boolean;
 begin
   Result := CrdyCount >= CRDY_LOW;
 end;
 
+{ One E clock: the CRDY cycle, the byte gap and, ten times a second, the alarm
+  and the clock. }
 procedure TCops.Tick;
 begin
   Inc(CrdyCount);
@@ -254,6 +287,7 @@ begin
       if Alarm <> $FFFFF then Dec(Alarm);
     end;
   end;
+  { Carry a tenth through seconds, minutes, hours and days. }
   Inc(ClkT);
   if ClkT < 10 then Exit;
   ClkT := 0; Inc(ClkS);
@@ -263,6 +297,8 @@ begin
   ClkM := 0; Inc(ClkH);
   if ClkH < 24 then Exit;
   ClkH := 0; Inc(ClkDay);
+  { The end of the year: day 367, or 366 in a year that is not a leap one. The
+    4-bit year wraps from 1995 to 1980. }
   if (ClkDay > 366) or ((ClkDay = 366) and ((ClkY mod 4) <> 0)) then
   begin
     ClkDay := 1;
@@ -275,17 +311,20 @@ begin
   if Gap < BYTE_GAP then Gap := BYTE_GAP;
 end;
 
+{ Add to the end of the queue. }
 procedure TCops.Send(Value: Byte);
 begin
   SetLength(Fifo, Length(Fifo) + 1);
   Fifo[High(Fifo)] := Value;
 end;
 
+{ The gap and the port switch both hold bytes back. }
 function TCops.HasByte: Boolean;
 begin
   Result := (Length(Fifo) > 0) and (Gap = 0) and PortOn;
 end;
 
+{ Remove the oldest byte and start the gap to the next. }
 function TCops.Take: Byte;
 begin
   Result := Fifo[0];
@@ -307,13 +346,17 @@ begin
   Inc(Commands);
   LastCommand := Value;
   if Log then WriteLn(StdErr, Format('cops: command %.2x', [Value]));
+  { The high nibble is the command. }
   case Value shr 4 of
     0:
       case Value of
+        { $00 port on, $01 port off, $02 send the clock. }
         $00: PortOn := True;
         $01: PortOn := False;
         $02:
           begin
+            { The reply: a reset code, the year in it, then five bytes of
+              digits. }
             ClockNibbles(n);
             Send($80); Send($E0 or n[5]);
             for i := 0 to 4 do Send((n[6 + 2 * i] shl 4) or n[7 + 2 * i]);
@@ -327,15 +370,19 @@ begin
       end;
     2:
     begin
+      { Mode and power: $20 to $23 turn the Lisa off, which lisarun then does. }
       Mode := Value and 3;
       if (Value and $C) = 0 then PoweredOff := True
       else if (Value and 8) <> 0 then
       begin
+        { The first $2x with the s bit starts the entry. }
         if not SetMode then begin SetMode := True; SetCount := 0; end;
       end
       else if SetMode then
       begin
         SetMode := False;
+        { Read the present clock, replace the nibbles that were entered, and
+          set it. }
         ClockNibbles(n);
         for i := 0 to SetCount - 1 do n[i] := SetNibbles[i];
         ApplyNibbles(n);
@@ -350,11 +397,14 @@ begin
   { 3/4 keyboard LEDs, 5/6 NMI key, 8-F null: no visible effect here. }
 end;
 
+{ Bit 7 is 1 for down. }
 procedure TCops.Key(Code: Byte; Down: Boolean);
 begin
   if Down then Send(Code or $80) else Send(Code and $7F);
 end;
 
+{ A movement report is $00 and two signed bytes; longer movements go out as
+  several reports. }
 procedure TCops.MouseMove(Dx, Dy: Integer);
 begin
   if not MouseEnabled then Exit;
@@ -375,11 +425,13 @@ begin
   Key(KEY_MOUSE_BUTTON, Down);
 end;
 
+{ The power button: reset code $FB. Turning off is up to the software. }
 procedure TCops.SoftPower;
 begin
   Send($80); Send($FB);
 end;
 
+{ The queue, the settings and the clock. }
 procedure TCops.SyncState(S: TStateIO);
 var n: Integer;
 begin
@@ -395,6 +447,7 @@ begin
   { The alarm is packed in with SetCount, which is at most 16: states saved
     before it have 0 there, a running clock and no alarm. }
   n := SetCount or (Mode shl 5) or (AlarmTenths shl 7) or (Integer($FFFFF xor Alarm) shl 11);
+  { The top bit marks a state that has the packed fields. }
   if S.Saving then n := n or (1 shl 31) else n := 0;
   S.I(n);
   SetCount := n and $1F;

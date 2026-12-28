@@ -94,6 +94,7 @@ procedure AddRecentDisk(const Path: string);
 implementation
 
 const
+  { How many disk images the recent list keeps. }
   RECENT_MAX = 10;
 
 function SupportDir: string;
@@ -110,6 +111,7 @@ begin
   if base = '' then base := GetUserDir + '.local/share';
   base := IncludeTrailingPathDelimiter(base) + 'lisa';
   {$endif}
+  { LISA_APP_DIR puts it all somewhere else, for the tests. }
   if GetEnvironmentVariable('LISA_APP_DIR') <> '' then base := GetEnvironmentVariable('LISA_APP_DIR');
   ForceDirectories(base);
   Result := IncludeTrailingPathDelimiter(base);
@@ -135,6 +137,7 @@ end;
 
 function InAppBundle: Boolean;
 begin
+  { Judged by the program's own path. }
   Result := Pos('.app' + PathDelim + 'Contents' + PathDelim + 'MacOS' + PathDelim,
     ExpandFileName(ParamStr(0))) > 0;
 end;
@@ -157,6 +160,7 @@ begin
     if FileExists(UserRomDir + KEY_ROM) then Exit(UserRomDir);
     Exit('');
   end;
+  { The places in order; the first that has the key ROM is taken. }
   dirs[0] := UserRomDir;
   if BundleResources <> '' then dirs[1] := BundleResources + 'roms' + PathDelim else dirs[1] := '';
   { beside a source checkout's build/lisarun }
@@ -190,6 +194,7 @@ function AppRomSet: string;
 var L: TStringList;
 begin
   Result := 'synthetic';
+  { No file, or one that cannot be read, means the default. }
   if not FileExists(SupportDir + 'rom-set') then Exit;
   L := TStringList.Create;
   try
@@ -226,6 +231,7 @@ begin
   if Model = 'macxl' then need := ['macxl_boot_hi_A.bin', 'macxl_boot_lo_A.bin']
   else need := ['lisa2_boot_hi_H.bin', 'lisa2_boot_lo_H.bin'];
   Result := '';
+  { Collect the missing names, with commas between them. }
   for f in need do
     if (Dir = '') or not FileExists(IncludeTrailingPathDelimiter(Dir) + f) then
     begin
@@ -244,6 +250,7 @@ var L: TStringList;
 begin
   Result := '';
   if FileExists(SupportDir + 'current') then
+  { The file holds the name on its first line. }
   begin
     L := TStringList.Create;
     try
@@ -253,6 +260,7 @@ begin
       L.Free;
     end;
   end;
+  { The named machine has gone: take the first there is. }
   if (Result = '') or not DirectoryExists(MachineDir(Result)) then
   begin
     L := TStringList.Create;
@@ -290,12 +298,14 @@ var dir: string; L: TStringList;
 begin
   Result := False;
   Err := '';
+  { The name becomes a folder's name, so it must be a safe one. }
   if (Name = '') or (Pos(PathDelim, Name) > 0) or (Name[1] = '.') then
   begin
     Err := 'a machine''s name cannot be empty, start with a dot or have ' + PathDelim + ' in it';
     Exit;
   end;
   dir := MachineDir(Name);
+  { An existing machine is left as it is. }
   if FileExists(dir + 'settings') then Exit(True);
   if not ForceDirectories(dir) then
   begin
@@ -304,6 +314,7 @@ begin
   end;
   L := TStringList.Create;
   try
+    { The first settings: only what differs from the defaults. }
     L.Add('# ' + ModelTitle(Model) + ', made by the Lisa app. Paths are relative to this folder.');
     L.Add('model = ' + Model);
     L.Add('hd = hd.image');
@@ -331,6 +342,7 @@ begin
   L.Clear;
   if FindFirst(MachinesDir + '*', faDirectory, sr) = 0 then
   begin
+    { A machine is a folder that has a settings file in it. }
     repeat
       if ((sr.Attr and faDirectory) <> 0) and (sr.Name[1] <> '.') and
          FileExists(MachinesDir + sr.Name + PathDelim + 'settings') then
@@ -344,9 +356,11 @@ end;
 function FreeMachineName(const Model: string): string;
 var base: string; n: Integer;
 begin
+  { The slash of "Lisa 2/5" cannot be in a file name. }
   base := StringReplace(ModelTitle(Model), '/', '-', [rfReplaceAll]);
   Result := base;
   n := 2;
+  { Add (2), (3) and so on until the name is free. }
   while DirectoryExists(MachineDir(Result)) do
   begin
     Result := Format('%s (%d)', [base, n]);
@@ -386,6 +400,7 @@ begin
   Result := False;
   Args := nil;
   Note := '';
+  { Open the current machine, making it at the first start. }
   name := CurrentMachine;
   if not MakeMachine(name, '2/5', Err) then Exit;
   dir := MachineDir(name);
@@ -399,6 +414,7 @@ begin
   synth := FindSynthDir;
   rom := FindRomDir;
   if rom = '' then rom := UserRomDir;
+  { Which ROMs: Apple's only if they were chosen and are all there. }
   romSet := AppRomSet;
   if romSet = 'apple' then
   begin
@@ -424,6 +440,7 @@ begin
       'build it with make synth-rom, then make app.';
     Exit;
   end;
+  { The rest is passed to lisarun as if typed on its command line. }
   Args := TStringList.Create;
   Args.Add('--window');
   Args.Add('--settings'); Args.Add(dir + 'settings');
@@ -451,10 +468,12 @@ end;
 procedure AddRecentDisk(const Path: string);
 var L: TStringList; i: Integer; full: string;
 begin
+  { Full paths, so that the list works from any folder. }
   full := ExpandFileName(Path);
   L := TStringList.Create;
   try
     RecentDisks(L);
+    { A disk already in the list moves to the top. }
     i := L.IndexOf(full);
     if i >= 0 then L.Delete(i);
     L.Insert(0, full);

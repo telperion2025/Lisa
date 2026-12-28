@@ -25,6 +25,7 @@ interface
 uses SysUtils{$ifndef gioconda}, dynlibs{$endif};
 
 const
+  { Values from SDL2's own headers; only those used are here. }
   SDL_INIT_TIMER = $00000001;
   SDL_INIT_AUDIO = $00000010;
   SDL_INIT_VIDEO = $00000020;
@@ -64,12 +65,14 @@ const
 
   AUDIO_S16LSB = $8010;
 
+{ SDL2's objects are only passed back to it, so pointers will do. }
 type
   PSDL_Window = Pointer;
   PSDL_Renderer = Pointer;
   PSDL_Texture = Pointer;
   TSDL_AudioDeviceID = LongWord;
 
+  { The records must match the C ones byte for byte. }
   TSDL_Rect = record
     x, y, w, h: LongInt;
   end;
@@ -116,6 +119,8 @@ type
     windowID: LongWord;
   end;
 
+  { SDL2 fills in one of these; type_ says which part counts. The padding is
+    the C union's full size. }
   TSDL_Event = record
     case LongInt of
       0: (type_: LongWord);
@@ -142,6 +147,7 @@ type
     userdata: Pointer;
   end;
 
+{ Each function is a variable that LoadSDL2 fills in. }
 var
   SDL_Init: function(flags: LongWord): LongInt; cdecl;
   SDL_InitSubSystem: function(flags: LongWord): LongInt; cdecl;
@@ -199,6 +205,7 @@ implementation
 {$else}
 
 var
+  { The open library, or NilHandle. }
   Lib: TLibHandle = NilHandle;
 
 function SDL2Loaded: Boolean;
@@ -211,6 +218,7 @@ begin
   if Assigned(SDL_GetError) then Result := StrPas(SDL_GetError()) else Result := '';
 end;
 
+{ Tries each place in turn. }
 function OpenLibrary: TLibHandle;
 const
 {$if defined(darwin)}
@@ -253,9 +261,11 @@ begin
   Result := SDL_ShowSimpleMessageBox(flags, PChar(Title), PChar(Text), nil) = 0;
 end;
 
+{ Every required function must be there, or the library is closed again. }
 function LoadSDL2(out Error: string): Boolean;
 var missing: string;
 
+  { Looks one function up by name. }
   procedure Bind(var P; const Name: string; Required: Boolean = True);
   begin
     Pointer(P) := GetProcedureAddress(Lib, Name);
@@ -264,6 +274,7 @@ var missing: string;
 
 begin
   Error := '';
+  { Already loaded. }
   if Lib <> NilHandle then Exit(True);
   Lib := OpenLibrary;
   if Lib = NilHandle then

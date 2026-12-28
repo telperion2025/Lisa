@@ -50,24 +50,30 @@ implementation
 uses BaseUnix, Math, m68k;
 
 var
+  { Set by Control-C; the run loop looks at it between chunks. }
   Interrupted: Boolean = False;
 
+{ A signal handler may do very little, so it only sets the flag. }
 procedure OnSigInt(Sig: cint); cdecl;
 begin
   Interrupted := True;
 end;
 
+{ The registers as text: the PC with the instruction there, SR with its bits
+  named, the 16 registers, the two stack pointers and the cycle count. }
 function RegisterText(M: TLisaMachine): string;
 var i: Integer; sr: Word; op: string;
 begin
   sr := M.Cpu.GetSR;
   try
+    { Reading the instruction can fail with a bus error. }
     op := IntToHex(M.Bus.Read8(M.Cpu.PC, True), 2) + IntToHex(M.Bus.Read8(M.Cpu.PC + 1, True), 2);
   except
     on EM68kBusError do op := '....';
   end;
   Result := Format('PC=%.6x [%s] SR=%.4x (%s%s I%d %s%s%s%s%s)',
     [M.Cpu.PC and $FFFFFF, op, sr,
+     { Copy with a length of 0 or 1 shows a flag's letter only if it is set. }
      Copy('T', 1, Ord((sr and $8000) <> 0)), Copy('S', 1, Ord((sr and $2000) <> 0)),
      (sr shr 8) and 7,
      Copy('X', 1, Ord((sr and $10) <> 0)), Copy('N', 1, Ord((sr and 8) <> 0)),
@@ -85,6 +91,7 @@ begin
      Copy(' powered-off', 1, 12 * Ord(M.Bus.IO.Cops.PoweredOff))]);
 end;
 
+{ A hex dump, 16 bytes a line; ".." for bytes that give a bus error. }
 procedure ShowMemory(M: TLisaMachine; Addr, Len: LongWord);
 var a, i: LongWord; line: string;
 begin
@@ -106,6 +113,7 @@ begin
   end;
 end;
 
+{ A hex number with or without the $; False if it is not one. }
 function HexArg(const S: string; out V: LongWord): Boolean;
 var t: string; n: Int64;
 begin
@@ -125,6 +133,7 @@ var
   found: Boolean;
   act, old: SigActionRec;
 
+  { True if the PC is at a breakpoint. }
   function AtBreak: Boolean;
   var k: Integer; pc: LongWord;
   begin
@@ -134,6 +143,7 @@ var
     Result := False;
   end;
 
+  { Runs up to Count instructions and says why it stopped. }
   procedure RunFor(Count: QWord; Stepping: Boolean);
   var total: QWord; why: string;
   begin
@@ -161,6 +171,7 @@ var
         if done = 0 then begin why := 'no progress'; Break; end;
       end;
     end;
+    { The last instruction may also have ended at a breakpoint. }
     if (why = '') and (Length(breaks) > 0) and AtBreak then
       why := Format('breakpoint at %.6x', [M.Cpu.PC and $FFFFFF]);
     if why <> '' then WriteLn(Format('%d instructions; %s', [total, why]))
@@ -168,6 +179,8 @@ var
     WriteLn(RegisterText(M));
   end;
 
+{ Control-C is caught for as long as the console runs, and the old handler is
+  put back at the end. }
 begin
   breaks := nil;
   last := '';
@@ -183,11 +196,13 @@ begin
       Flush(Output);
       ReadLn(line);
       line := Trim(line);
+      { A blank line repeats the last run or step. }
       if (line = '') then line := last;
       if line = '' then Continue;
       parts := line.Split([' ', #9], TStringSplitOptions.ExcludeEmpty);
       cmd := LowerCase(parts[0]);
       if Length(parts) > 1 then arg := parts[1] else arg := '';
+      { The commands, as listed at the top of the unit. }
       if (cmd = 'q') or (cmd = 'quit') then Break
       else if cmd = 's' then
       begin
@@ -197,6 +212,7 @@ begin
       end
       else if cmd = 'r' then
       begin
+        { Without a number: go on for as long as it takes. }
         if arg = '' then n := High(LongWord) else n := StrToIntDef(arg, 1);
         RunFor(n, False);
         last := line;
@@ -219,6 +235,7 @@ begin
       else if cmd = 'd' then
       begin
         found := False;
+        { Backwards, because deleting moves the ones after it. }
         if HexArg(arg, a) then
           for i := High(breaks) downto 0 do
             if breaks[i] = a and $FFFFFF then

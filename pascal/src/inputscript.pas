@@ -100,6 +100,7 @@ procedure SaveScreen(M: TLisaMachine; const Path: string);
 
 implementation
 
+{ Without a window the steps just run. }
 function TRunHost.RunSteps(M: TLisaMachine; N: QWord): QWord;
 begin
   Result := M.Run(N);
@@ -118,6 +119,8 @@ const
   INSERT_SETTLE = 5000000; { steps after the eject before the insert, so the
                              OS has put up its prompt first }    { moves before mouseto gives up }
 
+{ P4 is the binary PBM format; the Lisa's frame buffer already has its bit
+  order, so it is written as it is. }
 procedure SaveScreen(M: TLisaMachine; const Path: string);
 var f: File; hdr: string; base: LongWord;
 begin
@@ -151,6 +154,7 @@ end;
 
 procedure TInputScript.LoadFromFile(const Path: string);
 var lines: TStringList;
+{ Read the whole file, then parse it as lines. }
 begin
   lines := TStringList.Create;
   try
@@ -168,6 +172,7 @@ begin
   try
     parts.Delimiter := ' ';
     parts.StrictDelimiter := False;
+    { One event a line: check the words, then fill in e. }
     for i := 0 to lines.Count - 1 do
     begin
       s := Trim(lines[i]);
@@ -181,6 +186,7 @@ begin
         raise Exception.CreateFmt('input line %d: %s needs more words: %s', [i + 1, k, s]);
       e := Default(TInputEvent);
       try
+      { +N is relative to the event before. }
       e.Rel := parts[0][1] = '+';
       if e.Rel then e.Step := StrToQWord(Copy(parts[0], 2, 255))
       else e.Step := StrToQWord(parts[0]);
@@ -196,6 +202,7 @@ begin
         e.B := StrToInt(parts[3]);
       end
       else if e.Kind = 'button' then e.B := Ord(LowerCase(parts[2]) = 'down')
+      { A is the drive: -1 the default one, 0 the upper, 1 the lower. }
       else if (e.Kind = 'screen') or (e.Kind = 'insert') then begin e.Arg := AfterTwoWords(s); e.A := -1; end
       else if (e.Kind = 'insert-upper') or (e.Kind = 'insert-lower') then
       begin
@@ -217,6 +224,7 @@ begin
       end;
       SetLength(Events, Length(Events) + 1);
       Events[High(Events)] := e;
+      { A click becomes two events: button down, and up 100,000 steps on. }
       if e.Kind = 'click' then
       begin
         e.Kind := 'button'; e.B := 0; e.Step := e.Step + 100000;
@@ -231,6 +239,7 @@ begin
   end;
 end;
 
+{ The finder is made at first use, since most scripts have no mouseto. }
 function TInputScript.MouseXY(M: TLisaMachine; out X, Y: Integer): Boolean;
 begin
   if Mouse = nil then
@@ -243,6 +252,7 @@ end;
 
 function TInputScript.RunSteps(M: TLisaMachine; N: QWord): QWord;
 begin
+  { The live window, if there is one, does the running. }
   if Host <> nil then Result := Host.RunSteps(M, N) else Result := M.Run(N);
 end;
 
@@ -257,6 +267,7 @@ begin
   inherited Destroy;
 end;
 
+{ Makes one event happen now. }
 procedure TInputScript.Fire(M: TLisaMachine; const E: TInputEvent);
 var err: string;
 begin
@@ -286,6 +297,7 @@ begin
   else if E.Kind = 'pull' then M.Bus.IO.Fdc.ForceEject(E.A);
 end;
 
+{ Limits V to -Lim..Lim. }
 function Clamp(V, Lim: Integer): Integer;
 begin
   if V > Lim then Result := Lim
@@ -300,6 +312,8 @@ begin
   else Result := M.Bus.IO.Fdc.Drives[Drive];
 end;
 
+{ k is the next event, last the step at which the one before finished, Result
+  the steps run so far. }
 function TInputScript.Run(M: TLisaMachine; N: QWord): QWord;
 var next, target, chunk, last: QWord; k, x, y, tries: Integer; e: TInputEvent;
 begin
@@ -309,10 +323,12 @@ begin
   while not Stopped(M) do
   begin
     if Host <> nil then Host.ScriptActive := k <= High(Events);
+    { When the next event is due; never, if there are none left. }
     if k > High(Events) then next := High(QWord)
     else if Events[k].Rel then next := last + Events[k].Step
     else next := Events[k].Step;
     if (next > Result) and (Result >= N) then Break;
+    { An event is due. }
     if next <= Result then
     begin
       e := Events[k];
@@ -320,6 +336,7 @@ begin
       if e.Kind = 'end' then Break;
       if e.Kind = 'mouseto' then
       begin
+        { Move in small steps and look where the pointer is after each. }
         tries := 0;
         while (Result < N) and (tries < MOUSETO_LIMIT) do
         begin
@@ -342,6 +359,7 @@ begin
       end
       else if e.Kind = 'insert' then
       begin
+        { Wait for the drive to be empty, then for the OS to settle. }
         while (Result < N) and (DriveDisk(M, e.A) <> nil) and not Stopped(M) do
           Inc(Result, RunSteps(M, Min(QWord(INSERT_POLL), N - Result)));
         if DriveDisk(M, e.A) = nil then
@@ -354,6 +372,7 @@ begin
       last := Result;
       Continue;
     end;
+    { Nothing is due: run up to the next event or the end. }
     target := next - Result;
     chunk := Min(target, N - Result);
     Inc(Result, RunSteps(M, chunk));

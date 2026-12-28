@@ -21,6 +21,7 @@ uses cunix, gfx, appwin;
 {$if declared(WP_NONE)}{$define GIOCONDA_KEYS}{$endif}
 
 type
+  { A texture is a plain array of dots, with a note of which lines changed. }
   TGioTexture = class
     W, H: LongInt;
     Blend: Boolean;
@@ -28,6 +29,7 @@ type
     Changed: array of Boolean;        { lines, since the last present }
   end;
 
+  { One picture to be shown: the texture, and where in the window. }
   TGioCopy = record
     Tex: TGioTexture;
     X, Y, W, H: LongInt;
@@ -44,12 +46,15 @@ var
   Loaded: Boolean = False;
   LastError: string = '';
   Win: TAppWindow = nil;
+  { What this frame shows, and what the last one did. }
   Copies, Shown: array[0..MAXCOPIES - 1] of TGioCopy;
   NCopies: Integer = 0;
   NShown: Integer = -1;               { -1: draw everything }
   ShownBits: Pointer = nil;
+  { Events in SDL's form, waiting to be taken. }
   Queue: array of TSDL_Event;
   QueueHead: Integer = 0;
+  { Where the pointer was, for the distance it has moved. }
   PtrX: LongInt = 0;
   PtrY: LongInt = 0;
   {$ifdef GIOCONDA_KEYS}
@@ -73,6 +78,7 @@ begin
   Result := False;                    { the caller has written it already }
 end;
 
+{ Nothing to start or to end here. }
 function gInit(flags: LongWord): LongInt; cdecl;
 begin
   Result := 0;
@@ -94,11 +100,13 @@ end;
 
 procedure gFree(mem: Pointer); cdecl;
 begin
+  { The only text SDL would free here is the clipboard's, from StrNew. }
   StrDispose(PChar(mem));
 end;
 
 { ---- the window ---- }
 
+{ The window's own menu, for the keys the desktop may keep for itself. }
 procedure Menus;
 begin
   Win.clearmenus;
@@ -112,6 +120,7 @@ begin
   Win.item('Power Button (F12)', GM_POWER);
 end;
 
+{ The one window; the emulator never asks for a second. }
 function gCreateWindow(title: PChar; x, y, w, h: LongInt; flags: LongWord): PSDL_Window; cdecl;
 begin
   if Win <> nil then
@@ -168,6 +177,7 @@ end;
 
 { ---- drawing ---- }
 
+{ The window is its own renderer. }
 function gCreateRenderer(window: PSDL_Window; index: LongInt; flags: LongWord): PSDL_Renderer; cdecl;
 begin
   Result := window;
@@ -190,6 +200,7 @@ end;
 
 function gRenderClear(renderer: PSDL_Renderer): LongInt; cdecl;
 begin
+  { A new frame starts with nothing in it. }
   NCopies := 0;
   Result := 0;
 end;
@@ -211,12 +222,14 @@ begin
   NShown := -1;
 end;
 
+{ Only the menu's texture is blended. }
 function gSetTextureBlendMode(texture: PSDL_Texture; mode: LongInt): LongInt; cdecl;
 begin
   TGioTexture(texture).Blend := mode = SDL_BLENDMODE_BLEND;
   Result := 0;
 end;
 
+{ Takes the new dots line by line, and marks the lines that differ. }
 function gUpdateTexture(texture: PSDL_Texture; rect: PSDL_Rect; pixels: Pointer; pitch: LongInt): LongInt; cdecl;
 var t: TGioTexture; y: LongInt; p: PByte;
 begin
@@ -236,6 +249,7 @@ end;
 
 function gRenderCopy(renderer: PSDL_Renderer; texture: PSDL_Texture; src, dst: PSDL_Rect): LongInt; cdecl;
 begin
+  { Noted now, drawn in gRenderPresent. }
   if NCopies = MAXCOPIES then Exit(-1);
   with Copies[NCopies] do
   begin
@@ -251,6 +265,7 @@ end;
 procedure Sample(I, Len, Size: LongInt; out At, Part: LongInt); inline;
 var p: Int64;
 begin
+  { The middle of dot I, in 1/256 of a source dot. }
   p := (Int64(2 * I + 1) * Size * 128) div Len - 128;
   if p < 0 then p := 0;
   At := p shr 8;
@@ -258,6 +273,7 @@ begin
   if At >= Size - 1 then begin At := Size - 1; Part := 0; end;
 end;
 
+{ A and B mixed, Part of 256 from B, two colours at a time. }
 function Mix(A, B: LongWord; Part: LongInt): LongWord; inline;
 var r: LongWord;
 begin
@@ -266,6 +282,7 @@ begin
   Result := r or (((A shr 8 and $FF00FF) * LongWord(256 - Part) + (B shr 8 and $FF00FF) * LongWord(Part)) and $FF00FF00);
 end;
 
+{ Draws the line Y of the window from one copy. }
 procedure DrawLine(const C: TGioCopy; Y: LongInt);
 var
   t: TGioTexture;
@@ -274,6 +291,7 @@ var
   v: LongWord;
 begin
   t := C.Tex;
+  { Which line of the texture, and how much of the next one. }
   Sample(Y - C.Y, C.H, t.H, at, part);
   a := @t.Dots[at * t.W];
   if part > 0 then b := a + t.W else b := a;
@@ -286,6 +304,8 @@ begin
     else for i := 0 to C.W - 1 do d[i] := Mix(a[i], b[i], part);
     Exit;
   end;
+  { The general case: between dots across as well, and see-through where the
+    texture is blended. }
   for i := 0 to C.W - 1 do
   begin
     n := C.X + i;
@@ -309,6 +329,7 @@ var
   all, dirty: Boolean;
   y, i, at, part, top, bottom: LongInt;
 begin
+  { Everything is drawn again if a picture moved or the window's dots did. }
   all := (NCopies <> NShown) or (ShownBits <> Pointer(Win.dots.bits));
   if not all then
     for i := 0 to NCopies - 1 do
@@ -317,6 +338,7 @@ begin
   for y := 0 to Win.height - 1 do
   begin
     dirty := all;
+    { Otherwise only the lines whose source has changed. }
     if not dirty then
       for i := 0 to NCopies - 1 do
         if (y >= Copies[i].Y) and (y < Copies[i].Y + Copies[i].H) then
@@ -331,6 +353,7 @@ begin
     if top < 0 then top := y;
     bottom := y + 1;
   end;
+  { The changes have been shown. }
   for i := 0 to NCopies - 1 do
     FillByte(Copies[i].Tex.Changed[0], Copies[i].Tex.H, 0);
   if top >= 0 then Win.show(gfx.rect(0, top, Win.width, bottom));
@@ -341,12 +364,14 @@ end;
 
 { ---- what the person does ---- }
 
+{ Puts an event at the end of the queue. }
 procedure Post(const E: TSDL_Event);
 begin
   SetLength(Queue, Length(Queue) + 1);
   Queue[High(Queue)] := E;
 end;
 
+{ A key event as SDL would make it. }
 procedure PostKey(Scancode, Mods: LongInt; Down: Boolean; Again: Boolean = False);
 var e: TSDL_Event;
 begin
@@ -363,6 +388,7 @@ procedure PressKey(Scancode, Mods: LongInt);
 { the key between its modifiers: Gioconda's Alt, which its desktop has for
   an Apple key, is the Lisa's Apple key, and so is Ctrl }
 const
+  { Modifier bits, and the scancodes of the keys that make them. }
   WHICH: array[0..3] of LongInt = (MOD_SHIFT, MOD_CTRL, MOD_OPTION, MOD_APPLE);
   KEYS: array[0..3] of LongInt = (225, 224, 226, 227);
 var i, sdl: LongInt;
@@ -430,6 +456,7 @@ begin
   Post(e);
 end;
 
+{ One of Gioconda's events becomes one or more of SDL's. }
 procedure Translate(const G: TWinEvent);
 var e: TSDL_Event;
 begin
@@ -462,6 +489,8 @@ begin
   end;
 end;
 
+{ From the queue if there is something in it; otherwise ask the window for
+  more, without waiting. }
 function gPollEvent(event: Pointer): LongInt; cdecl;
 var g: TWinEvent;
 begin
@@ -485,6 +514,8 @@ end;
 
 { ---- sound ---- }
 
+{ /dev/dsp set to signed 16-bit samples at the asked rate; it is not to wait
+  when it is full. }
 function gOpenAudioDevice(device: PChar; iscapture: LongInt; desired, obtained: Pointer;
   allowed_changes: LongInt): TSDL_AudioDeviceID; cdecl;
 type PSpec = ^TSDL_AudioSpec;
@@ -504,6 +535,7 @@ begin
     Dsp := -1;
     Exit;
   end;
+  { The device number is always 1. }
   if obtained <> nil then PSpec(obtained)^ := PSpec(desired)^;
   Result := 1;
 end;
@@ -518,6 +550,7 @@ procedure gPauseAudioDevice(dev: TSDL_AudioDeviceID; pause_on: LongInt); cdecl;
 begin
 end;
 
+{ Gives /dev/dsp as much as it takes now. }
 procedure Drain;
 var n: LongInt;
 begin
@@ -536,6 +569,7 @@ begin
   Result := 0;
 end;
 
+{ What has not been heard yet: ours, and what the device still holds. }
 function gGetQueuedAudioSize(dev: TSDL_AudioDeviceID): LongWord; cdecl;
 var n: LongInt;
 begin
@@ -551,6 +585,7 @@ begin
   Result := True;
   if Loaded then Exit;
   Loaded := True;
+  { Point SDL's names at the functions above. }
   SDL_Init := @gInit;
   SDL_InitSubSystem := @gInit;
   SDL_Quit := @gQuit;

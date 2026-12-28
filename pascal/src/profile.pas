@@ -68,34 +68,51 @@ interface
 uses savestate, SysUtils;
 
 const
+  { Bytes in a block: 20 of tag and 512 of data. }
   PROFILE_BLOCK = 532;
   PROFILE_BLOCKS = 9728;     { 5 MB ProFile [C, source-PROFILE: discsize <= 9728] }
   WIDGET_BLOCKS = 19456;     { Widget-10 [C, LisaFAQ 3.5.2.1: $4C00 sectors on 10 MB] }
+  { Delays in E clocks: to a response, between handshakes, for a disk access. }
   PROFILE_RESPONSE_TICKS = 4;
   PROFILE_READY_TICKS = 8;
   PROFILE_DISK_TICKS = 300;
   PROFILE_SLOW_TICKS = 5000;  { about 10 ms: Widget system commands }
 
 type
+  { Raised for an image that cannot be used or saved. }
   EProFileImage = class(Exception);
+  { The handshake: idle; CMD seen and the response on its way; response on the
+    bus, waiting for the host's $55; doing the work. }
   TProFileState = (psIdle, psResponding, psWaitReply, psWorking);
+  { Where in a command the next handshake falls: no command yet, command bytes
+    expected, write data expected, and for the Widget's own commands a block
+    to read, a block to write, or the end of a write. }
   TProFilePhase = (phIdle, phCommand, phData, phWRead, phWWrite, phWDone);
 
   TProFile = class
   public
+    { The disk's contents, 532 bytes a block. }
     Data: array of Byte;
     Path: string;
+    { Changed since it was loaded or saved. }
     Dirty: Boolean;
     State: TProFileState;
     Phase: TProFilePhase;
     Busy: Boolean;           { BSY asserted (PB1 reads 0) }
+    { What the drive answers to CMD. }
     Response: Byte;
+    { E clocks until the present delay is over. }
     Countdown: Integer;
+    { The CMD line as last seen. }
     CmdAsserted: Boolean;
+    { Bytes the host has sent, and bytes for the host with the position of the
+      next one. }
     InBuf: array of Byte;
     OutBuf: array of Byte;
     OutPos: Integer;
+    { The six bytes of the last ProFile command. }
     Command: array[0..5] of Byte;
+    { Statistics, also used to tell whether the disk has changed. }
     Reads, Writes: LongWord;
     Log: Boolean;
     DC42Name: string;        { the DC42 header's disk name }
@@ -138,10 +155,16 @@ type
     { Blank's last answer, and the Writes it was worked out at }
     FBlank, FBlankKnown: Boolean;
     FBlankWrites: LongWord;
+    { Works out the response to a CMD and starts its delay. }
     procedure BeginResponse;
+    { Busy for so many E clocks. }
     procedure StartWork(Ticks: Integer);
+    { The disk accesses: a block into OutBuf, and InBuf (from byte From) into
+      a block. Both leave the 4 status bytes in OutBuf. }
     procedure DoRead(Block: LongWord);
     procedure DoWrite(Block: LongWord; From: Integer = 0);
+    { The response to a Widget command, and what to do once the host has
+      accepted it. }
     procedure NativeResponse;
     procedure NativeReply;
     procedure StatusBlock(var Buf: array of Byte);
@@ -151,6 +174,7 @@ implementation
 
 uses Classes{$ifdef unix}, BaseUnix{$endif};
 
+{ A 5 MB ProFile; MakeWidget changes that. }
 constructor TProFile.Create;
 begin
   inherited Create;
@@ -172,11 +196,13 @@ end;
   68000 asks for it) at DC42 sector Deinterleave5(B), so the image is in
   the order the OS's file system sees; lisarun does the same, so the
   two share images. }
+{ The parts of a DC42 file: header, tag bytes and data bytes a block. }
 const
   DC42_HEADER = 84;
   HD_TAG = 20;
   HD_DATA = 512;
 
+{ The 5:1 interleave LisaEm uses, a table for each group of 32 blocks. }
 function Deinterleave5(Block: LongWord): LongWord;
 const Offset: array[0..31] of Byte = (0, 13, 10, 7, 4, 1, 14, 11, 8, 5, 2, 15, 12, 9, 6, 3,
   16, 29, 26, 23, 20, 17, 30, 27, 24, 21, 18, 31, 28, 25, 22, 19);
@@ -184,6 +210,7 @@ begin
   Result := Offset[Block and 31] + (Block and not LongWord(31));
 end;
 
+{ Big-endian 32-bit fields of the header. }
 function GetBE32(const B: array of Byte; Off: Integer): LongWord;
 begin
   Result := (LongWord(B[Off]) shl 24) or (LongWord(B[Off + 1]) shl 16) or
@@ -196,6 +223,8 @@ begin
   B[Off + 2] := (V shr 8) and $FF; B[Off + 3] := V and $FF;
 end;
 
+{ Disk Copy 4.2's checksum: add each big-endian word, then rotate the sum
+  right one bit. }
 function Checksum42(const B: array of Byte; Start, Len: Integer): LongWord;
 var i: Integer;
 begin
@@ -209,6 +238,8 @@ begin
   end;
 end;
 
+{ A name of up to 63 characters, the format's magic number $0100 at 82, and
+  sizes that make sense for the file's length. }
 function LooksLikeDC42(const H: array of Byte; FileSize: Int64): Boolean;
 var ds, ts: LongWord;
 begin
@@ -220,11 +251,14 @@ begin
             (DC42_HEADER + Int64(ds) + ts <= FileSize);
 end;
 
+{ By its contents when it was opened, or by the name it is to have. }
 function TProFile.IsDC42: Boolean;
 begin
   Result := (DC42Name <> '') or SameText(ExtractFileExt(Path), '.dc42');
 end;
 
+{ Reads an image of either kind into Data. A file that does not exist is not
+  an error: the drive is blank and is written at the first save. }
 procedure TProFile.Open(const APath: string);
 var f: TFileStream; n: Int64; h, img: TBytes; ds, ts, nb, b, sct: LongWord;
 begin
@@ -238,6 +272,7 @@ begin
       n := f.Size;
       h := nil;
       SetLength(h, DC42_HEADER);
+      { Look at the start of the file for a DC42 header. }
       if n >= DC42_HEADER then f.ReadBuffer(h[0], DC42_HEADER);
       if LooksLikeDC42(h, n) then
       begin
@@ -249,8 +284,11 @@ begin
         if (ts <> 0) and (ts <> nb * HD_TAG) then
           raise EProFileImage.CreateFmt('%s: %d tag bytes for %d blocks (a hard disk has 20 a block)',
             [Path, ts, nb]);
+        { Keep the disk's name for saving. An empty one becomes a space, since
+          DC42Name also marks the image as DC42. }
         SetString(DC42Name, PChar(@h[1]), h[0]);
         if DC42Name = '' then DC42Name := ' ';
+        { Read all data and tags, then sort them into blocks. }
         img := nil;
         SetLength(img, ds + ts);
         f.ReadBuffer(img[0], ds + ts);
@@ -261,6 +299,8 @@ begin
           Move(img[sct * HD_DATA], Data[b * PROFILE_BLOCK + HD_TAG], HD_DATA);
         end;
       end
+      { A raw image: the file is the disk. A short file leaves zeros at the
+        end. }
       else
       begin
         f.Position := 0;
@@ -274,6 +314,8 @@ begin
   Dirty := False;
 end;
 
+{ The answer is kept until something is written, as looking through 5 or 10 MB
+  takes time. }
 function TProFile.Blank: Boolean;
 var i: Integer;
 begin
@@ -288,6 +330,7 @@ begin
   Result := FBlank;
 end;
 
+{ Writes the image back if it was changed. }
 procedure TProFile.Save;
 var f: TFileStream; img: TBytes; ds, ts, b, sct: LongWord; name, outPath: string; i: Integer;
     inPlace: Boolean;
@@ -300,6 +343,7 @@ begin
     be made (a folder that cannot be written to): else the writes would be
     lost. }
   inPlace := False;
+  { On Unix, find out whether Path is a link and what mode the file has. }
   {$ifdef unix}
   haveStat := fpStat(Path, st) = 0;
   inPlace := (fpReadLink(Path) <> '') or (haveStat and (st.st_nlink > 1));
@@ -317,6 +361,7 @@ begin
     except
       on EFCreateError do inPlace := True;
     end;
+  { Writing in place: the file itself is opened and emptied. }
   if inPlace then
   begin
     outPath := Path;
@@ -324,6 +369,7 @@ begin
   end;
   try
   try
+    { Build a whole DC42 file in memory: header, data, tags, checksums. }
     if IsDC42 then
     begin
       ds := Blocks * HD_DATA; ts := Blocks * HD_TAG;
@@ -356,10 +402,12 @@ begin
   finally
     f.Free;
   end;
+  { A failed copy is of no use; the original has not been touched. }
   except
     if not inPlace then DeleteFile(outPath);
     raise;
   end;
+  { Put the finished copy in the image's place. }
   if not inPlace then
   begin
     {$ifndef unix}
@@ -372,6 +420,8 @@ begin
   Dirty := False;
 end;
 
+{ The reset line: forget the handshake and any command under way. The disk's
+  contents are not touched. }
 procedure TProFile.Reset;
 begin
   State := psIdle;
@@ -389,6 +439,7 @@ begin
   Countdown := Ticks;
 end;
 
+{ One E clock: count down, and take the next step when the delay ends. }
 procedure TProFile.Tick;
 begin
   if Countdown > 0 then
@@ -412,6 +463,7 @@ begin
   end;
 end;
 
+{ The answer to a read of block $FFFFFF. }
 procedure TProFile.StatusBlock(var Buf: array of Byte);
 const PName = 'PROFILE      '; WName = 'Widget-10    ';
 var i: Integer;
@@ -433,6 +485,7 @@ begin
   for i := 26 to 31 do Buf[i] := $FF;
 end;
 
+{ Four status bytes and the block, ready for the host to take. }
 procedure TProFile.DoRead(Block: LongWord);
 var blk: array[0..PROFILE_BLOCK - 1] of Byte;
 begin
@@ -452,6 +505,7 @@ begin
   if Log then WriteLn(StdErr, Format('profile: read block %.6x', [Block]));
 end;
 
+{ Shorter data than a block leaves zeros at its end. }
 procedure TProFile.DoWrite(Block: LongWord; From: Integer);
 var n: Integer;
 begin
@@ -477,7 +531,10 @@ procedure TProFile.NativeResponse;
 var len: Integer;
 begin
   WNative := True;
+  { The command's length is in the low nibble of its first byte. }
   len := InBuf[0] and $0F;
+  { A multi-block read or write: note the count and the first block. A count
+    of 0 is taken as 1. }
   if (InBuf[0] shr 4 = 2) and (len >= 6) then
   begin
     WWrite := InBuf[1] = 1;
@@ -488,6 +545,7 @@ begin
     if Log then WriteLn(StdErr, Format('widget: multi-block %s of %d at %.6x',
       [BoolToStr(WWrite, 'write', 'read'), WCount, WBlock]));
   end
+  { Any other command: the response is its second byte plus 2. }
   else
   begin
     WCount := 0;
@@ -503,6 +561,7 @@ begin
   case Phase of
     phCommand, phWRead, phWWrite:
       if WCount > 0 then
+      { Write or read one block; the phase says what the next CMD is about. }
       begin
         if WWrite then
         begin
@@ -523,6 +582,8 @@ begin
         StartWork(PROFILE_DISK_TICKS);
         Exit;
       end
+      { Not a block transfer: status bytes, and for the spare table request
+        the table. }
       else
       begin
         SetLength(OutBuf, 4);
@@ -547,6 +608,7 @@ begin
         Phase := phIdle;
         Exit;
       end;
+    { The end of a multi-block write: only the status is left. }
     phWDone:
       begin
         SetLength(OutBuf, 4);
@@ -558,6 +620,7 @@ begin
   StartWork(PROFILE_READY_TICKS);
 end;
 
+{ CMD has been asserted: choose the response for this phase. }
 procedure TProFile.BeginResponse;
 var i: Integer;
 begin
@@ -568,6 +631,7 @@ begin
         NativeResponse
       else
       begin
+        { A ProFile command: exactly six bytes, missing ones taken as 0. }
         for i := 0 to 5 do
           if i < Length(InBuf) then Command[i] := InBuf[i] else Command[i] := 0;
         Response := Command[0] + 2;
@@ -583,6 +647,8 @@ begin
   Countdown := PROFILE_RESPONSE_TICKS;
 end;
 
+{ The CMD line changed. Asserting it asks for a response; releasing it says
+  that the host has read it, and Reply is its answer. }
 procedure TProFile.SetCmd(Asserted: Boolean; Reply: Byte);
 var block: LongWord;
 begin
@@ -605,6 +671,7 @@ begin
     if State <> psWaitReply then Exit;
     if Log then WriteLn(StdErr, Format('profile: response %.2x reply %.2x', [Response, Reply]));
     block := (LongWord(Command[1]) shl 16) or (LongWord(Command[2]) shl 8) or Command[3];
+    { Any other reply than $55 calls the command off. }
     if Reply <> $55 then
     begin
       Phase := phIdle;
@@ -612,6 +679,9 @@ begin
       StartWork(PROFILE_READY_TICKS);
       Exit;
     end;
+    { Go on according to the response that was accepted: $01 expects a
+      command, $02 is a read, $03 and $04 a write or write-verify, $06 write
+      data. }
     if WNative then
     begin
       NativeReply;
@@ -655,18 +725,21 @@ begin
   end;
 end;
 
+{ Collects a command or data byte. }
 procedure TProFile.PutByte(Value: Byte);
 begin
   SetLength(InBuf, Length(InBuf) + 1);
   InBuf[High(InBuf)] := Value;
 end;
 
+{ Gives the next byte; past the end it stays there and gives 0. }
 function TProFile.TakeByte: Byte;
 begin
   Result := Bus;
   if OutPos < Length(OutBuf) then Inc(OutPos);
 end;
 
+{ While a response is waiting it is on the bus; else the next data byte. }
 function TProFile.Bus: Byte;
 begin
   if State = psWaitReply then Exit(Response);
@@ -686,6 +759,7 @@ begin
   if not S.Saving then SetLength(Data, n);
   if n > 0 then S.Block(Data[0], n);
   S.Bool(Dirty);
+  { Enumerated types are saved as numbers. }
   k := Ord(State); S.I(k); State := TProFileState(k);
   k := Ord(Phase); S.I(k); Phase := TProFilePhase(k);
   S.Bool(Busy); S.B(Response); S.I(Countdown); S.Bool(CmdAsserted);
@@ -698,6 +772,7 @@ begin
   S.I(OutPos); S.Block(Command, SizeOf(Command));
   S.L(Reads); S.L(Writes);
   S.I(WCount); S.L(WBlock); S.Bool(WWrite); S.Bool(WNative);
+  { The loaded blocks may differ from the file: save them at the end. }
   if not S.Saving then Dirty := True;
 end;
 

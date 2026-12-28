@@ -50,6 +50,7 @@ const
   ROW_H = 16;                 { a text line: the 8x8 font doubled in height }
   CHAR_W = 8;
 
+  { What an item does when it is chosen. }
   { actions }
   A_NONE = 0; A_TAB = 1; A_INSERT = 2; A_BUTTON = 3; A_PULL = 4; A_PROTECT = 5;
   A_BLANK = 6; A_HD = 7; A_SETTING = 8; A_RESET = 9; A_OPEN = 10; A_UP = 11;
@@ -76,19 +77,25 @@ type
     Heading: Boolean;         { a group's title, drawn bold }
   end;
 
+  { The window's callbacks. }
   TLiveEvent = procedure(const Key: string) of object;
   TNotifyProc = procedure of object;
 
   TWinMenu = class
   private
+    { The page's items, the chosen one, and the first one shown. }
     FItems: array of TMenuItem;
     FSel, FTop: Integer;
+    { The page shown, and the page the file browser goes back to. }
     FPage, FBack: TMenuPage;
     FBrowseDir: string;
     FBrowseFor: string;       { 'drive0', 'drive1' or a setting key }
+    { The message at the foot, and whether it is an error. }
     FMessage: string;
     FError: Boolean;
+    { Shown with the ROM settings; '' means still to be worked out. }
     FRomCrc, FIoCrc: string;
+    { The picture in Pixels is out of date. }
     FDirty: Boolean;
     procedure Add(const Text: string; Action: Integer = A_NONE; Arg: Integer = 0;
       Enabled: Boolean = True; const Hint: string = ''; const Key: string = ''; const Right: string = '');
@@ -191,6 +198,7 @@ function WrapText(const S: string; Cols, MaxLines: Integer): TStringArray;
 
 implementation
 
+{ Read the whole file and run it through the standard CRC-32. }
 function FileCrc(const Path: string): string;
 var f: TFileStream; b: array of Byte; c: LongWord;
 begin
@@ -215,10 +223,12 @@ end;
 function Shorten(const S: string; N: Integer): string;
 begin
   if N < 4 then N := 4;
+  { Three characters go to the dots. }
   if Length(S) <= N then Result := S
   else Result := '...' + Copy(S, Length(S) - N + 4, N - 3);
 end;
 
+{ A setting's value in plain words; what is not listed is shown as it is. }
 function FriendlyValue(const Key, V: string): string;
 begin
   Result := V;
@@ -291,6 +301,7 @@ var rest, line: string; n, cut: Integer;
 begin
   Result := nil;
   if Cols < 8 then Cols := 8;
+  { Take a line at a time off the front of rest. }
   rest := Trim(S);
   n := 0;
   while (rest <> '') and (n < MaxLines) do
@@ -302,12 +313,14 @@ begin
     end
     else
     begin
+      { Look back from the line's end for a space. }
       cut := Cols + 1;
       while (cut > 1) and (rest[cut] <> ' ') do Dec(cut);
       if cut <= 1 then cut := Cols + 1;   { one long word: break it }
       line := TrimRight(Copy(rest, 1, cut - 1));
       rest := TrimLeft(Copy(rest, cut, Length(rest)));
     end;
+    { The last line allowed, and there is more: end it with dots. }
     if (n = MaxLines - 1) and (rest <> '') then
       line := Copy(line, 1, Cols - 3) + '...';
     SetLength(Result, n + 1);
@@ -334,6 +347,7 @@ procedure TWinMenu.Show(Page: TMenuPage);
 begin
   IsOpen := True;
   FPage := Page;
+  { Nothing chosen yet; MoveSel then finds the first item that can be. }
   FSel := -1; FTop := 0;
   Build;
   MoveSel(1);
@@ -358,6 +372,7 @@ begin
   FDirty := True;
 end;
 
+{ A Lisa 1 has two drives, the others one. }
 function TWinMenu.DriveCount: Integer;
 begin
   if M.Bus.IO.Fdc.Twiggy then Result := 2 else Result := 1;
@@ -380,6 +395,7 @@ begin
   else Result := 'Lower drive (Twiggy)';
 end;
 
+{ Where the file browser starts and new disks are made. }
 function TWinMenu.DiskFolder: string;
 var d: TSonyImage; i: Integer;
 begin
@@ -410,6 +426,7 @@ var d: Integer; err: string;
 begin
   Result := False;
   d := RealDrive(Drive);
+  { The person must take the old disk out first. }
   if M.Bus.IO.Fdc.Drives[d] <> nil then
   begin
     Note(DriveName(d) + ' has a disk in it: eject it first', True);
@@ -425,6 +442,7 @@ begin
     Note(err, True);
     Exit;
   end;
+  { It is in the drive, but may be of the wrong kind. }
   if M.Disk.Twiggy <> M.Bus.IO.Fdc.Twiggy then
     Note(Format('%s is a %s disk in a %s drive: the Lisa may not read it',
       [ExtractFileName(Path), BoolToStr(M.Disk.Twiggy, 'Twiggy', 'Sony'),
@@ -436,6 +454,8 @@ begin
   FDirty := True;
 end;
 
+{ Pull is the paper clip: at once, without telling the Lisa. Without it, a
+  Lisa 1's eject button is pressed. }
 procedure TWinMenu.Eject(Drive: Integer; Pull: Boolean);
 var d: Integer; name: string;
 begin
@@ -454,6 +474,7 @@ begin
   end
   else
   begin
+    { The image is saved as the disk leaves the drive. }
     M.Bus.IO.Fdc.ForceEject(d);
     if M.DiskError <> '' then Note(M.DiskError, True)
     else if M.Bus.IO.Fdc.Twiggy then Note('pulled ' + name + ' out')
@@ -481,6 +502,7 @@ begin
   FDirty := True;
 end;
 
+{ Makes an empty disk image with the first free number. }
 procedure TWinMenu.NewBlank(Sides: Integer);
 var dir, path: string; n: Integer; img: TSonyImage; size: string;
 begin
@@ -536,6 +558,7 @@ function MissingDisks(const What, Dir: string): string;
 var first, rest, left, err, miss: string; disks: TDiskList;
 begin
   Result := '';
+  { Go through the systems one by one. }
   left := What;
   while left <> '' do
   begin
@@ -558,6 +581,7 @@ procedure TWinMenu.Install(Which: Integer);
   --install, and the window shows the installers at work. }
 var what, dir, miss, v: string; i: Integer;
 begin
+  { Everything is checked before anything is changed. }
   if not CanChangeHd then
   begin
     Note('installs run only while the Lisa is off: shut it down first (F12)', True);
@@ -588,6 +612,7 @@ begin
       ', or set the disk folder in Settings to where they are', True);
     Exit;
   end;
+  { A new disk: the first free name. lisarun makes the file. }
   if Which <= 2 then
   begin
     i := 1;
@@ -611,6 +636,7 @@ begin
   if Assigned(OnStartUp) then OnStartUp;
 end;
 
+{ Adds one item to the page being built. }
 procedure TWinMenu.Add(const Text: string; Action: Integer; Arg: Integer; Enabled: Boolean;
   const Hint: string; const Key: string; const Right: string);
 var n: Integer;
@@ -626,12 +652,14 @@ begin
   FItems[n].Right := Right;
 end;
 
+{ A heading is an item that cannot be chosen, drawn in bold. }
 procedure TWinMenu.Heading(const Text: string);
 begin
   Add(Text);
   FItems[High(FItems)].Heading := True;
 end;
 
+{ The Disks page, built afresh from the machine's state each time. }
 procedure TWinMenu.BuildDisks;
 var d, k: Integer; img: TSonyImage; s, hd: string; off: Boolean;
 begin
@@ -646,9 +674,11 @@ begin
   end;
   for k := 0 to DriveCount - 1 do
   begin
+    { -1 stands for the only drive. }
     if DriveCount = 1 then d := -1 else d := k;
     img := M.Bus.IO.Fdc.Drives[RealDrive(d)];
     Heading(DriveName(d));
+    { What is in it, then what can be done with it. }
     if img = nil then Add('  empty: insert a disk, or drop one on the window')
     else
     begin
@@ -679,6 +709,7 @@ begin
       'Makes an empty two-sided disk image (needs the 800K drive in Settings)');
     Add('');
   end;
+  { The disk now attached, and the next one if the setting was changed. }
   if M.Bus.IO.HardDisk <> nil then hd := M.Bus.IO.HardDisk.Path else hd := '';
   Heading('Hard disk');
   if hd = '' then Add('  none: make one below to install a system on')
@@ -712,6 +743,7 @@ begin
   Add('Help and keys: Tab, or click Help above');
 end;
 
+{ The Settings page: one line for each entry of SETTING_DEFS. }
 procedure TWinMenu.BuildSettings;
 var i, k: Integer; d: TSettingDef; v, right, hint, choices: string; parts: TStringArray;
 begin
@@ -730,6 +762,7 @@ begin
     end
     else if d.Key = 'printer' then begin Add(''); Heading('Printer and serial ports'); end
     else if d.Key = 'clock' then begin Add(''); Heading('Other'); end;
+    { The value at the right, with a star if it needs a restart. }
     v := Cfg[d.Key];
     if (d.Kind = skPath) and (v = '') then v := 'none'
     else if d.Kind = skPath then v := Shorten(v, 44)
@@ -739,6 +772,7 @@ begin
     case d.Kind of
       skChoice:
         begin
+          { The hint lists all the choices in words. }
           parts := d.Choices.Split('|');
           choices := '';
           for k := 0 to High(parts) do
@@ -769,6 +803,7 @@ begin
   Add('* takes effect when the Lisa starts up again; the rest apply now');
 end;
 
+{ The Help page is only text. }
 procedure TWinMenu.BuildHelp;
 begin
   Heading('Getting started');
@@ -797,6 +832,8 @@ begin
   Add('More: docs/running.md and docs/settings.md');
 end;
 
+{ The file browser: first the special lines, then the folders, then the files,
+  each in alphabetical order. }
 procedure TWinMenu.BuildBrowse;
 var sr: TSearchRec; dirs, files: TStringList; i: Integer; title: string;
 begin
@@ -833,6 +870,7 @@ begin
   end;
 end;
 
+{ Makes the items of the page shown. }
 procedure TWinMenu.Build;
 var oldKey: string;
 begin
@@ -844,10 +882,12 @@ begin
     mpHelp: BuildHelp;
     mpBrowse: BuildBrowse;
   end;
+  { The page may have become shorter. }
   if FSel >= Length(FItems) then FSel := Length(FItems) - 1;
   if oldKey = '' then ;
 end;
 
+{ Opens the browser for a drive or a setting. }
 procedure TWinMenu.StartBrowse(const ForWhat, Dir: string);
 begin
   FBack := FPage;
@@ -869,6 +909,8 @@ begin
   end;
 end;
 
+{ Checks and stores a value, saves the file, then says whether it works now or
+  after a restart. }
 procedure TWinMenu.ChangeSetting(const SettingKey, Value: string);
 var i: Integer;
 begin
@@ -892,6 +934,7 @@ begin
   if (SettingKey = 'boot-rom') or (SettingKey = 'io-rom') or (SettingKey = 'model') then FRomCrc := '';
 end;
 
+{ A file was chosen in the browser ('' for none). }
 procedure TWinMenu.Picked(const Path: string);
 var d: Integer;
 begin
@@ -928,12 +971,14 @@ begin
   MoveSel(1);
 end;
 
+{ Carries out an item. Step is -1 to go back through a setting's choices. }
 procedure TWinMenu.Act(Index: Integer; Step: Integer);
 var it: TMenuItem; d: TSonyImage; v, keep: string; i: Integer;
 const KEEP_KEYS: array[0..6] of string = ('disk', 'disk2', 'hd', 'card-hd', 'pram', 'printer', 'disk-folder');
 begin
   if (Index < 0) or (Index >= Length(FItems)) then Exit;
   it := FItems[Index];
+  { A greyed item's hint says why it cannot be used. }
   if not it.Enabled then
   begin
     if it.Hint <> '' then Note(it.Hint, True);
@@ -996,6 +1041,7 @@ begin
             else if Cfg[it.Key] = 'pty' then ChangeSetting(it.Key, 'loop')
             else ChangeSetting(it.Key, '');
       end;
+    { Everything but the settings that name files. }
     A_RESET:
       begin
         for i := 0 to SETTING_COUNT - 1 do
@@ -1046,6 +1092,7 @@ begin
     A_FULLSCREEN: if Assigned(OnFullScreen) then OnFullScreen;
     A_QUIT: if Assigned(OnQuit) then OnQuit;
   end;
+  { What it did may have changed the page. }
   Build;
   if FSel < 0 then MoveSel(1);
   FDirty := True;
@@ -1063,6 +1110,7 @@ function TWinMenu.TabAt(X: Integer): Integer;
 var i, x0: Integer;
 begin
   Result := -1;
+  { The same positions as in Draw. }
   x0 := 20;
   for i := 0 to High(TAB_NAMES) do
   begin
@@ -1081,17 +1129,20 @@ begin
   FDirty := True;
 end;
 
+{ How many lines of the list fit. }
 function TWinMenu.Rows: Integer;
 begin
   Result := (H - 24) div ROW_H - 3 - FOOT_LINES;
   if Result < 3 then Result := 3;
 end;
 
+{ Where the list starts, below the tabs. }
 function TWinMenu.ListTop: Integer;
 begin
   Result := 12 + 2 * ROW_H;
 end;
 
+{ The item under a point, or -1. }
 function TWinMenu.ItemAt(X, Y: Integer): Integer;
 var r: Integer;
 begin
@@ -1102,6 +1153,7 @@ begin
   if FTop + r < Length(FItems) then Result := FTop + r;
 end;
 
+{ Scrolls so that the chosen item can be seen. }
 procedure TWinMenu.Visible;
 begin
   if FSel < FTop then FTop := FSel;
@@ -1109,12 +1161,14 @@ begin
   if FTop < 0 then FTop := 0;
 end;
 
+{ Moves the choice by D, over what cannot be chosen; stays put at the end. }
 procedure TWinMenu.MoveSel(D: Integer);
 var i, n: Integer;
 begin
   n := Length(FItems);
   if n = 0 then Exit;
   i := FSel;
+  { Large steps (a page) go on from where they land. }
   repeat
     Inc(i, D);
     if (i < 0) or (i >= n) then Exit;
@@ -1142,6 +1196,7 @@ begin
   if Right then Act(i, -1) else Act(i, 1);
 end;
 
+{ The item under the pointer becomes the chosen one. }
 procedure TWinMenu.Hover(X, Y: Integer);
 var i: Integer;
 begin
@@ -1165,6 +1220,7 @@ begin
   { a letter or digit: the next item that starts with it }
   if Scancode in [4..39] then
   begin
+    { From the scancode to the character on the US layout. }
     if Scancode <= 29 then ch := Chr(Ord('a') + Scancode - 4)
     else if Scancode = 39 then ch := '0'
     else ch := Chr(Ord('1') + Scancode - 30);
@@ -1181,6 +1237,7 @@ begin
     FDirty := True;
     Exit;
   end;
+  { The Help page has nothing to choose, so the arrows scroll it. }
   if FPage = mpHelp then
     case Scancode of
       82, 75: begin Wheel(1); Exit; end;
@@ -1211,6 +1268,7 @@ begin
   FDirty := True;
 end;
 
+{ A filled rectangle, kept inside the picture. }
 procedure TWinMenu.Fill(X, Y, FW, FH: Integer; C: LongWord);
 var i, j: Integer;
 begin
@@ -1219,6 +1277,7 @@ begin
       Pixels[j * W + i] := C;
 end;
 
+{ A line of text; each of the font's lines is drawn twice. }
 procedure TWinMenu.Text(X, Y: Integer; const S: string; C: LongWord);
 var k, r, b, px: Integer; ch: Integer; bits: Byte;
 begin
@@ -1227,12 +1286,14 @@ begin
     px := X + (k - 1) * CHAR_W;
     if px + CHAR_W > W then Break;
     ch := Ord(S[k]);
+    { A character the font does not have. }
     if (ch < 32) or (ch > 126) then ch := Ord('?');
     for r := 0 to 7 do
     begin
       bits := FONT8X8[ch, r];
       if bits = 0 then Continue;
       for b := 0 to 7 do
+        { Bit 0 is the leftmost dot. }
         if (bits and (1 shl b)) <> 0 then
         begin
           if (Y + 2 * r + 1 < H) and (px + b < W) and (Y >= 0) then
@@ -1252,11 +1313,14 @@ begin
   Result := FDirty;
   if not FDirty then Exit;
   FDirty := False;
+  { The browser's list is not made again here, since that reads the disk. }
   if FPage <> mpBrowse then
   begin
     Build;
     if (FSel < 0) or (FSel >= Length(FItems)) then begin FSel := -1; MoveSel(1); end;
   end;
+  { Reading the ROM files takes a moment, so it is done once and only when the
+    Settings page is shown. }
   if (FPage = mpSettings) and (FRomCrc = '') and (RomDir <> '') then
   begin
     s := Cfg['boot-rom'];
@@ -1279,6 +1343,7 @@ begin
       FIoCrc := '341-0281-D ' + FileCrc(IncludeTrailingPathDelimiter(RomDir) + 'lisa2_10_disk_rom_281D.bin');
     Build;
   end;
+  { Dim the Lisa's screen, then draw the panel with its black edge. }
   Fill(0, 0, W, H, C_BACKDROP);
   x0 := 12; x1 := W - 12;
   Fill(x0, 8, x1 - x0, H - 16, C_INK);
@@ -1305,6 +1370,7 @@ begin
   if not PoweredOff then Text(x1 - 12 * CHAR_W, 12, '[x] Esc', C_GREY);
   Fill(x0, 12 + ROW_H + 4, x1 - x0, 1, C_INK);
   { the list }
+  { Only the items that can be seen. }
   for r := 0 to Rows - 1 do
   begin
     i := FTop + r;
@@ -1328,6 +1394,7 @@ begin
       Text(x0 + 8, y, Copy(s, 1, cols), fg);
       Text(x0 + 9, y, Copy(s, 1, cols), fg);
     end
+    { Text at the left, the value at the right; the text is cut to fit. }
     else if it.Right <> '' then
     begin
       Text(x0 + 8, y, Copy(s, 1, cols - Length(it.Right) - 2), fg);
@@ -1335,6 +1402,7 @@ begin
     end
     else Text(x0 + 8, y, Copy(s, 1, cols), fg);
   end;
+  { Signs that there is more above or below. }
   if FTop > 0 then Text(x1 - 11, ListTop, '^', C_GREY);
   if FTop + Rows < Length(FItems) then Text(x1 - 11, ListTop + (Rows - 1) * ROW_H, 'v', C_GREY);
   { the foot: the chosen item's hint, then the last message, each on up
@@ -1358,6 +1426,7 @@ begin
   cols := (W - 64) div CHAR_W;
   lines := WrapText(StringReplace(Trim(S), LineEnding, '; ', [rfReplaceAll]), cols, 3);
   if Length(lines) = 0 then Exit;
+  { The longest line sets the width of the box. }
   n := 0;
   for i := 0 to High(lines) do n := Max(n, Length(lines[i]));
   bw := n * CHAR_W + 24;

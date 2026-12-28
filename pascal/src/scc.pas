@@ -76,9 +76,13 @@ interface
 uses savestate, Classes, seriallink;
 
 type
+  { The state of one of the chip's two channels. }
   TSccChannel = record
+    { The write registers; what reads back is computed in TScc.Read. }
     WR: array[0..15] of Byte;
+    { The register the next control access goes to. }
     Pointer: Integer;
+    { Received bytes not read yet. }
     Rx: array of Byte;
     TxCount: Integer;   { E clocks until the byte in transit is sent }
     TxByte: Byte;
@@ -86,9 +90,12 @@ type
     ExtIP: Boolean;     { external/status interrupt pending }
     ZcCount: Integer;   { E clocks to a zero count interrupt, 0 = none }
     RxGap: Integer;     { E clocks until the next byte may arrive }
+    { The carrier as last seen, to notice a change. }
     LastDcd: Boolean;
   end;
 
+  { The chip: two channels, the interrupt logic they share, and what is
+    plugged into them on the host. }
   TScc = class
   public
     Ch: array[0..1] of TSccChannel;   { 0 = A, 1 = B }
@@ -96,6 +103,7 @@ type
     { Bytes sent on channel A go here when set (the print-to-file
       printer); it also makes DSR on port A read ready. Not owned. }
     Printer: TStream;
+    { Statistics, per port. }
     BytesSent: array[0..1] of QWord;
     BytesReceived: array[0..1] of QWord;
     { What is plugged into each port on the host (0 = A, 1 = B); owned. }
@@ -104,13 +112,18 @@ type
     constructor Create;
     procedure Tick;
     procedure SyncState(S: TStateIO);
+    { The channel is in local loopback. }
     function Looped(c: Integer): Boolean;
+    { The level 6 interrupt request. }
     function Irq: Boolean;
     procedure Reset;
     { Idx: 0 B control, 1 A control, 2 B data, 3 A data. }
     function Read(Idx: Integer): Byte;
     procedure Write(Idx: Integer; Value: Byte);
   private
+    { Internal steps: reset one channel, write a register, work out the
+      vector's status bits, and "an external/status interrupt is pending and
+      enabled". }
     procedure ResetChannel(C: Integer);
     procedure WriteReg(C, R: Integer; Value: Byte);
     function StatusCode: Integer;
@@ -123,12 +136,16 @@ type
   end;
 
 const
+  { Default time for a character, for sending and receiving. }
   TX_TICKS = 520;      { a character at 9600 baud, 10 bits }
   RX_TICKS = 520;
   E_HZ = 500000;       { the E clock, CPU / 10 }
+  { The two clocks the baud rate generators can run from. }
   PCLK_HZ = 4000000;
   RTXC_HZ = 3686400;
+  { The fastest a character may go. }
   TURBO_TICKS = 22;
+  { Delay before a zero count interrupt. }
   ZC_TICKS = 32;
   POLL_TICKS = 1024;   { E clocks between looks at the host links }
 
@@ -140,6 +157,7 @@ begin
   Reset;
 end;
 
+{ Registers to 0, nothing received, sent or pending. }
 procedure TScc.ResetChannel(C: Integer);
 begin
   FillChar(Ch[C].WR, SizeOf(Ch[C].WR), 0);
@@ -151,6 +169,7 @@ begin
   Ch[C].ZcCount := 0;
 end;
 
+{ The links belong to this object; Printer does not. }
 destructor TScc.Destroy;
 begin
   Link[0].Free;
@@ -158,6 +177,8 @@ begin
   inherited Destroy;
 end;
 
+{ Counts up to POLL_TICKS; the links are looked at only then, as that means
+  system calls. }
 var
   PollCount: Integer = 0;
 
@@ -171,6 +192,7 @@ begin
 end;
 
 
+{ The length of a character in E clocks, computed as the chip would. }
 function TScc.CharTicks(c: Integer): Integer;
 var
   tc, mode, clk, bits: Integer;
@@ -178,6 +200,7 @@ var
 begin
   if Turbo then Exit(TURBO_TICKS);
   if (Ch[c].WR[14] and $01) = 0 then Exit(TX_TICKS);
+  { The time constant and the clock divider. }
   tc := Ch[c].WR[12] or (Ch[c].WR[13] shl 8);
   case (Ch[c].WR[4] shr 6) and 3 of
     0: mode := 1;
@@ -195,13 +218,17 @@ begin
   else
     bits := 8;
   end;
+  { Add the start bit, the parity bit if any, and one or two stop bits (one
+    and a half are counted as two). }
   bits := bits + 1 + (Ch[c].WR[4] and 1);
   if ((Ch[c].WR[4] shr 2) and 3) = 3 then bits := bits + 2 else bits := bits + 1;
+  { The data sheet's formula for the generator. }
   baud := clk / (2.0 * mode * (tc + 2));
   Result := Round(E_HZ * bits / baud);
   if Result < TURBO_TICKS then Result := TURBO_TICKS;
 end;
 
+{ One E clock of both channels, then now and then the links. }
 procedure TScc.Tick;
 var
   c: Integer;
@@ -209,6 +236,8 @@ var
 begin
   for c := 0 to 1 do
   begin
+    { The byte being sent: when its time is up it goes to the printer or the
+      link, and the transmitter may ask for an interrupt. }
     if Ch[c].TxCount > 0 then
     begin
       Dec(Ch[c].TxCount);
@@ -220,6 +249,7 @@ begin
         if (Ch[c].WR[1] and $02) <> 0 then Ch[c].TxIP := True;
       end;
     end;
+    { The zero count interrupt after a lost transmit interrupt. }
     if Ch[c].ZcCount > 0 then
     begin
       Dec(Ch[c].ZcCount);
@@ -231,6 +261,8 @@ begin
     end;
     if Link[c] = nil then Continue;
     if Ch[c].RxGap > 0 then Dec(Ch[c].RxGap);
+    { Take a byte from the link if the receiver is on and empty, and the other
+      side may send (DTR on, or the driver has not set the port up). }
     if (Ch[c].RxGap = 0) and ((Ch[c].WR[3] and $01) <> 0) and (Length(Ch[c].Rx) = 0) and
        not Looped(c) and
        (((Ch[c].WR[5] and $08) = 0) or ((Ch[c].WR[5] and $80) <> 0) or Link[c].Loops) and Link[c].Available then
@@ -241,6 +273,7 @@ begin
       Ch[c].RxGap := CharTicks(c);
     end;
   end;
+  { Let the links do their host I/O, and notice a change of carrier. }
   Inc(PollCount);
   if PollCount >= POLL_TICKS then
   begin
@@ -259,7 +292,10 @@ end;
 
 { The highest pending source, as V3-V1 of the modified vector; 3 (011,
   channel B special receive) when none is. }
+{ Receive before transmit before external status, and port A before port B:
+  the chip's priority order. }
 function TScc.StatusCode: Integer;
+  { Channel c has a received byte and its receive interrupt enabled. }
   function RxIP(c: Integer): Boolean;
   begin
     Result := ((Ch[c].WR[1] and $18) <> 0) and (Length(Ch[c].Rx) > 0);
@@ -274,11 +310,13 @@ begin
   Result := 3;
 end;
 
+{ Pending, and enabled in WR1 bit 0. }
 function TScc.ExtOn(c: Integer): Boolean;
 begin
   Result := Ch[c].ExtIP and ((Ch[c].WR[1] and $01) <> 0);
 end;
 
+{ Any source that is pending and enabled, with the master enable on. }
 function TScc.Irq: Boolean;
 begin
   Result := ((Ch[0].WR[9] and $08) <> 0) and
@@ -287,12 +325,14 @@ begin
      (((Ch[1].WR[1] and $18) <> 0) and (Length(Ch[1].Rx) > 0)));
 end;
 
+{ A hardware reset. }
 procedure TScc.Reset;
 begin
   ResetChannel(0);
   ResetChannel(1);
 end;
 
+{ Store a write register, with the side effects some of them have. }
 procedure TScc.WriteReg(C, R: Integer; Value: Byte);
 begin
   case R of
@@ -311,6 +351,7 @@ begin
     Ch[0].WR[9] := Value and $3F;
     Ch[1].WR[9] := Value and $3F;
   end;
+  { WR15 bit 1 asks for zero count interrupts: start the delay. }
   if R = 15 then
   begin
     if (Value and $02) <> 0 then
@@ -323,10 +364,13 @@ begin
   if (R = 1) and ((Value and $02) = 0) then Ch[C].TxIP := False;
 end;
 
+{ A CPU read. The chip's A/B and data/control lines are address bits: Idx 0
+  and 1 are the control registers of B and A, 2 and 3 their data. }
 function TScc.Read(Idx: Integer): Byte;
 var c, r: Integer;
 begin
   if Idx < 2 then c := 1 - Idx else c := 3 - Idx;
+  { The data register: the oldest received byte. }
   if Idx >= 2 then
   begin
     if Length(Ch[c].Rx) = 0 then Exit(0);
@@ -334,9 +378,11 @@ begin
     Delete(Ch[c].Rx, 0, 1);
     Exit;
   end;
+  { A control read uses the register pointer once, then it is back at 0. }
   r := Ch[c].Pointer;
   Ch[c].Pointer := 0;
   case r of
+    { RR0, the status of the lines and buffers. }
     0, 4:
       begin
         Result := $04;                { transmit buffer empty }
@@ -361,9 +407,12 @@ begin
         if (Ch[c].WR[15] and $02) <> 0 then Result := Result or $02;  { zero count }
       end;
     1, 5: Result := $01;              { all sent }
+    { RR2: the plain vector on channel A, with the status bits in it on
+      channel B. }
     2, 6:
       if c = 0 then Result := Vector
       else Result := (Vector and $F1) or (StatusCode shl 1);
+    { RR3, on channel A only: which interrupts are pending. }
     3, 7:
       if c = 0 then
       begin
@@ -385,12 +434,15 @@ begin
   end;
 end;
 
+{ A CPU write, addressed as in Read. }
 procedure TScc.Write(Idx: Integer; Value: Byte);
 var c: Integer;
 begin
   if Idx < 2 then c := 1 - Idx else c := 3 - Idx;
   if Idx >= 2 then
   begin
+    { In loopback the byte is received at once; the oldest goes when the
+      3-byte FIFO is full. }
     if (Ch[c].WR[14] and $10) <> 0 then
     begin
       SetLength(Ch[c].Rx, Length(Ch[c].Rx) + 1);
@@ -405,11 +457,14 @@ begin
       if (c = 0) and (Printer <> nil) then Printer.WriteByte(Ch[c].TxByte);
       if (Link[c] <> nil) and not Looped(c) then Link[c].Send(Ch[c].TxByte);
     end;
+    { Start sending: the byte is on its way for one character time. }
     Ch[c].TxByte := Value;
     Ch[c].TxCount := CharTicks(c);
     Ch[c].TxIP := False;
     Exit;
   end;
+  { Pointer at 0: this is WR0, holding a register number and a command.
+    Otherwise it is the value for the register selected. }
   if Ch[c].Pointer = 0 then
   begin
     Ch[c].Pointer := Value and 7;

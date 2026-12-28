@@ -47,10 +47,14 @@ interface
 uses SysUtils, Classes;
 
 type
+  { The host end of a serial cable: Send takes a byte from the Lisa, and Poll
+    collects bytes for it, which Take then hands out. }
   TSerialLink = class
   protected
+    { Received bytes; those before FInHead have been taken already. }
     FIn: array of Byte;
     FInHead: Integer;
+    { Adds bytes, or a text, for the Lisa to read. }
     procedure Receive(const Buf; Count: Integer);
     procedure ReceiveStr(const S: string);
   public
@@ -69,6 +73,7 @@ type
     function Loops: Boolean; virtual;
   end;
 
+  { loop: the plug that returns everything. }
   TLoopLink = class(TSerialLink)
   public
     function Loops: Boolean; override;
@@ -80,6 +85,9 @@ type
     side of a pseudo-terminal. }
   TFdLink = class(TSerialLink)
   private
+    { The descriptor; the process at the other end (exec) or 0; bytes that
+      could not be written yet; whether the far end has gone; and the link's
+      description. }
     FFd: LongInt;
     FPid: LongInt;
     FOut: array of Byte;
@@ -87,6 +95,7 @@ type
     FWhat: string;
     FSlaveFd: LongInt;    { pty: our own hold on the slave side }
     FLink: string;        { pty: the symbolic link made to it }
+    { Writes as much of FOut as the descriptor takes. }
     procedure Flush;
   public
     constructor CreateTcp(const Host: string; Port: Word);
@@ -101,15 +110,22 @@ type
     property Closed: Boolean read FClosed;
   end;
 
+  { The modem: command mode, where typed lines are commands, and online mode,
+    where bytes go through to the call. }
   THayesModem = class(TSerialLink)
   private
+    { The command line typed so far, and whether it is echoed. }
     FLine: string;
     FEcho: Boolean;
+    { The call in progress, or nil, and whether we are in online mode. }
     FCall: TFdLink;
     FOnline: Boolean;
+    { The +++ escape: how many plus signs, and when they and the last other
+      byte came. }
     FPlus: Integer;
     FLastSent: QWord;       { host milliseconds }
     FPlusAt: QWord;
+    { Sends a result line; carries out a command line; places a call; ends it. }
     procedure Answer(const S: string);
     procedure Command(const Cmd: string);
     procedure Dial(const Number: string; Ssh: Boolean);
@@ -135,6 +151,7 @@ type
     function Description: string; override;
   end;
 
+  { Raised when a link cannot be made. }
   ESerialLink = class(Exception);
 
 { Makes the link a port specification names ('' is nothing: nil). }
@@ -151,6 +168,7 @@ uses {$ifdef gioconda}cunix, {$endif}BaseUnix, Unix, Sockets, ssockets, ctypes, 
   and an ioctl says the number of its slave side, /dev/ttyp<n>. }
 var SlaveName: string;
 
+{ The C library's calls for a pseudo-terminal, done with system calls. }
 function posix_openpt(flags: cint): cint;
 begin
   Result := FpOpen('/dev/ptmx', flags and not O_NOCTTY);
@@ -167,6 +185,7 @@ begin
   Result := PChar(SlaveName);
 end;
 {$else}
+{ Everywhere else the C library has them. }
 {$linklib c}
 function posix_openpt(flags: cint): cint; cdecl; external 'c';
 function grantpt(fd: cint): cint; cdecl; external 'c';
@@ -174,6 +193,8 @@ function unlockpt(fd: cint): cint; cdecl; external 'c';
 function ptsname(fd: cint): PChar; cdecl; external 'c';
 {$endif}
 
+{ The ioctl numbers for "set window size" and "make this my controlling
+  terminal" differ from system to system. }
 const
 {$if defined(gioconda)}
   TIOCSWINSZ_ = cunix.TIOCSWINSZ;
@@ -187,12 +208,15 @@ const
 {$endif}
 
 type
+  { What the window size call takes. }
   TWinSize = record
     Rows, Cols, XPixel, YPixel: Word;
   end;
 
 { TSerialLink }
 
+{ Drop the bytes already taken now and then, so the buffer does not grow for
+  ever; doing it at every byte would be slow. }
 procedure TSerialLink.Receive(const Buf; Count: Integer);
 var n: Integer;
 begin
@@ -221,6 +245,7 @@ begin
   Result := FInHead < Length(FIn);
 end;
 
+{ When the last byte is taken the buffer can be emptied for free. }
 function TSerialLink.Take: Byte;
 begin
   Result := FIn[FInHead];
@@ -232,6 +257,7 @@ begin
   end;
 end;
 
+{ A plain cable is always connected. }
 function TSerialLink.Carrier: Boolean;
 begin
   Result := True;
@@ -266,11 +292,14 @@ end;
 
 { TFdLink }
 
+{ Reads and writes on the descriptor return at once instead of waiting,
+  because Poll is called from the emulator's own loop. }
 procedure SetNonBlocking(Fd: LongInt);
 begin
   FpFcntl(Fd, F_SETFL, FpFcntl(Fd, F_GETFL) or O_NONBLOCK);
 end;
 
+{ A TCP connection. Host names are looked up by TInetSocket. }
 constructor TFdLink.CreateTcp(const Host: string; Port: Word);
 var s: TInetSocket;
 begin
@@ -291,6 +320,8 @@ begin
   FWhat := Format('%s port %d', [Host, Port]);
 end;
 
+{ A program at the far end of the line, run by the shell in a pseudo-terminal
+  of 24 lines by 80 columns. }
 constructor TFdLink.CreateExec(const Command: string);
 var
   slave: string;
@@ -308,6 +339,8 @@ begin
   slave := StrPas(ptsname(FFd));
   ws.Rows := 24; ws.Cols := 80; ws.XPixel := 0; ws.YPixel := 0;
   FpIOCtl(FFd, TIOCSWINSZ_, @ws);
+  { From here there are two processes: FPid is 0 in the child, which becomes
+    the command and never returns. }
   FPid := FpFork;
   if FPid < 0 then raise ESerialLink.Create('cannot start ' + Command);
   if FPid = 0 then
@@ -331,6 +364,8 @@ begin
   SetNonBlocking(FFd);
 end;
 
+{ A pseudo-terminal for some other program on the host to open. With Link, a
+  symbolic link with a fixed name points at it. }
 constructor TFdLink.CreatePty(const Link: string);
 var
   slave: string;
@@ -356,6 +391,7 @@ begin
       TCSetAttr(FSlaveFd, TCSANOW, tio);
     end;
   end;
+  { Remove a link left by an earlier run, then make a new one. }
   if Link <> '' then
   begin
     FpUnlink(Link);
@@ -374,6 +410,9 @@ begin
   inherited Destroy;
 end;
 
+{ Close the line and end the process behind it: ask with SIGHUP, as a line
+  that hangs up does, and use SIGKILL if it is still there 20 ms later.
+  Waiting for it keeps no zombie behind. }
 procedure TFdLink.Close;
 var status: cint;
 begin
@@ -400,6 +439,7 @@ begin
   end;
 end;
 
+{ Bytes are collected and written 64 at a time, or at the next Poll. }
 procedure TFdLink.Send(B: Byte);
 var n: Integer;
 begin
@@ -410,6 +450,7 @@ begin
   if n + 1 >= 64 then Flush;
 end;
 
+{ EAGAIN and EINTR mean "later"; any other error means the far end has gone. }
 procedure TFdLink.Flush;
 var n: TSsize;
 begin
@@ -427,6 +468,7 @@ var
 begin
   if FClosed then Exit;
   Flush;
+  { Read until the descriptor has no more for now. }
   repeat
     n := FpRead(FFd, buf, SizeOf(buf));
     if n > 0 then Receive(buf, n);
@@ -441,6 +483,7 @@ begin
   end;
 end;
 
+{ The carrier signal is the connection itself. }
 function TFdLink.Carrier: Boolean;
 begin
   Result := not FClosed;
@@ -465,6 +508,7 @@ begin
   inherited Destroy;
 end;
 
+{ The modem's result lines have CR LF before and after them. }
 procedure THayesModem.Answer(const S: string);
 begin
   ReceiveStr(#13#10 + S + #13#10);
@@ -476,6 +520,7 @@ begin
   FOnline := False;
 end;
 
+{ Splits HOST:PORT. No port gives the default, a bad one gives 0. }
 procedure SplitHostPort(const S: string; Default: Word; out Host: string; out Port: Word);
 var p, n: Integer;
 begin
@@ -492,6 +537,8 @@ begin
   end;
 end;
 
+{ Places the call that a dial command asks for: telnet over TCP, or ssh
+  through the ssh program. }
 procedure THayesModem.Dial(const Number: string; Ssh: Boolean);
 var
   host, cmd: string;
@@ -536,6 +583,8 @@ begin
   Answer('CONNECT 9600');
 end;
 
+{ Carries out one line typed in command mode: AT and then the commands, one
+  after the other. }
 procedure THayesModem.Command(const Cmd: string);
 var
   c: string;
@@ -549,6 +598,7 @@ begin
     Exit;
   end;
   Delete(c, 1, 2);
+  { AT alone only asks whether the modem is there. }
   if c = '' then begin Answer('OK'); Exit; end;
   case UpCase(c[1]) of
     'D':
@@ -564,6 +614,7 @@ begin
         else Dial(c, False);
         Exit;
       end;
+    { ATO goes back online after +++. }
     'O':
       if FCall <> nil then
       begin
@@ -573,6 +624,7 @@ begin
       end
       else begin Answer('NO CARRIER'); Exit; end;
   end;
+  { The other commands are single letters, some with a digit after them. }
   i := 1;
   while i <= Length(c) do
   begin
@@ -592,6 +644,8 @@ begin
   Answer('OK');
 end;
 
+{ A byte from the Lisa: to the far end when online, else typed into the
+  command line. }
 procedure THayesModem.Send(B: Byte);
 var now: QWord;
 begin
@@ -609,6 +663,8 @@ begin
     if FCall <> nil then FCall.Send(B);
     Exit;
   end;
+  { Command mode: echo the character, and act on return (13) and on backspace
+    and delete (8 and 127). Line feeds are ignored. }
   FLastSent := now;
   if FEcho then Receive(B, 1);
   case B of
@@ -620,6 +676,8 @@ begin
   end;
 end;
 
+{ Called regularly: take what the far end sent, finish a +++ escape, and
+  notice a call that has ended. }
 procedure THayesModem.Poll;
 begin
   if FCall = nil then Exit;
@@ -635,6 +693,7 @@ begin
     end
     else FCall.Take;
   end;
+  { The second of quiet after the third plus sign has passed. }
   if FOnline and (FPlus = 3) and (GetTickCount64 - FPlusAt >= 1000) then
   begin
     FOnline := False;
@@ -658,6 +717,7 @@ begin
   Result := 'modem';
 end;
 
+{ What the Lisa sends goes into a file; nothing comes back. }
 { TFileLink }
 
 constructor TFileLink.Create(const Path: string);
@@ -688,6 +748,7 @@ begin
   Result := 'file ' + FPath;
 end;
 
+{ Makes the link a port-a or port-b setting describes; nil for no link. }
 function OpenSerialLink(const Spec: string): TSerialLink;
 var host: string; port: Word;
 begin

@@ -52,10 +52,13 @@ type
     is not known (the core then stops). }
   TRomCall = function(C: TCpu6504; Addr: Word): Boolean of object;
 
+  { A write to an output latch: its number and the level it takes. }
   TLatchEvent = procedure(Latch: Integer; High: Boolean) of object;
 
+  { The processor, with just enough of the board around it. }
   TCpu6504 = class
   public
+    { The registers: accumulator, index registers, stack pointer, status. }
     A, X, Y, S, P: Byte;
     PC: Word;
     Ram: PByte;            { the controller RAM, RamSize bytes at $0000 }
@@ -77,26 +80,35 @@ type
     function Call(Addr: Word; MaxSteps: LongWord = 2000): Boolean;
     { One more instruction of a routine that is still Running. }
     function StepOn: Boolean;
+    { The carry flag: ROM routines return their result in it. }
     function Carry: Boolean;
     procedure SetCarry(V: Boolean);
   private
+    { This instruction wrote to a latch. }
     FLatched: Boolean;
+    { Memory access, and fetching from the program. }
     function Rd(Addr: Word): Byte;
     procedure Wr(Addr: Word; V: Byte);
     function Fetch: Byte;
     function Fetch16: Word;
+    { The stack, at $0100-$01FF. }
     procedure Push(V: Byte);
     function Pop: Byte;
+    { Flags and arithmetic shared by several instructions. }
     procedure SetNZ(V: Byte);
     procedure DoAdc(V: Byte);
     procedure DoSbc(V: Byte);
     procedure DoCmp(R, V: Byte);
+    { One instruction; False if it could not be run. }
     function Step: Boolean;
   end;
 
 const
+  { The status register's flags: carry, zero, interrupt disable, decimal,
+    break, unused (always 1), overflow, negative. }
   FLAG_C = $01; FLAG_Z = $02; FLAG_I = $04; FLAG_D = $08;
   FLAG_B = $10; FLAG_U = $20; FLAG_V = $40; FLAG_N = $80;
+  { The I/O ROM's place in the 6504's address space. }
   ROM6504_LO = $1000;
   ROM6504_HI = $1FFF;
 
@@ -118,6 +130,7 @@ const
     2,6,0,0,3,3,5,0, 2,2,2,0,4,4,6,0,  2,5,0,0,0,4,6,0, 2,4,0,0,0,4,7,0);
   RETURN_MARK = $FFFF;   { Call's return address + 1: RTS there ends it }
 
+{ RAM, then the ROM image if there is one; anything else reads 0. }
 function TCpu6504.Rd(Addr: Word): Byte;
 begin
   Addr := Addr and $1FFF;                 { 13 address lines }
@@ -126,6 +139,8 @@ begin
   else Result := 0;
 end;
 
+{ RAM, or an output latch ($x10-$x1F below the ROM): the address says which
+  latch and which level. }
 procedure TCpu6504.Wr(Addr: Word; V: Byte);
 begin
   Addr := Addr and $1FFF;
@@ -137,6 +152,8 @@ begin
   end;
 end;
 
+{ The next byte of the program, and the next two as an address (low byte
+  first). }
 function TCpu6504.Fetch: Byte;
 begin
   Result := Rd(PC);
@@ -149,6 +166,7 @@ begin
   Result := Result or (Word(Fetch) shl 8);
 end;
 
+{ The stack is page 1 and grows down; S points at the next free byte. }
 procedure TCpu6504.Push(V: Byte);
 begin
   Wr($100 + S, V);
@@ -171,6 +189,7 @@ begin
   if V then P := P or FLAG_C else P := P and not FLAG_C;
 end;
 
+{ N is the result's bit 7, Z whether it is 0. }
 procedure TCpu6504.SetNZ(V: Byte);
 begin
   P := P and not (FLAG_N or FLAG_Z);
@@ -178,6 +197,9 @@ begin
   P := P or (V and FLAG_N);
 end;
 
+{ ADC. In decimal mode the digits are added one at a time, and the flags come
+  out as on the NMOS 6502: Z from the binary sum, N and V from the high digit
+  before its correction, C from after it. }
 procedure TCpu6504.DoAdc(V: Byte);
 var r, lo, hi: Integer;
 begin
@@ -199,6 +221,7 @@ begin
   begin
     r := A + V + (P and FLAG_C);
     P := P and not (FLAG_V or FLAG_C);
+    { V: both operands have one sign and the result the other. }
     if ((not (A xor V)) and (A xor r) and $80) <> 0 then P := P or FLAG_V;
     if r > $FF then P := P or FLAG_C;
     A := Byte(r);
@@ -206,6 +229,8 @@ begin
   end;
 end;
 
+{ SBC. The carry flag is the opposite of a borrow, and all flags come from the
+  binary difference even in decimal mode, where only A is corrected. }
 procedure TCpu6504.DoSbc(V: Byte);
 var r, lo, hi, borrow: Integer;
 begin
@@ -230,6 +255,7 @@ begin
   end;
 end;
 
+{ CMP, CPX and CPY: a subtraction that keeps only the flags. }
 procedure TCpu6504.DoCmp(R, V: Byte);
 begin
   SetCarry(R >= V);
@@ -240,6 +266,7 @@ end;
   top level, or something it cannot do). }
 function TCpu6504.Step: Boolean;
 var op, v: Byte; ea, t: Word; mode: Integer;
+  { A branch: the signed distance counts from the next instruction. }
   procedure Branch(Cond: Boolean);
   var d: ShortInt;
   begin
@@ -255,6 +282,9 @@ var op, v: Byte; ea, t: Word; mode: Integer;
   function Addr(M: Integer; IndexY: Boolean): Word;
   var z: Byte;
   begin
+    { M is bits 4-2 of the opcode; mode 2 (immediate or accumulator) is
+      handled by the caller. The byte additions wrap inside page 0, as on the
+      chip. }
     case M of
       0: begin z := Byte(Fetch + X); Result := Rd(z) or (Word(Rd(Byte(z + 1))) shl 8); end; { (zp,X) }
       1: Result := Fetch;                                       { zp }
@@ -266,6 +296,7 @@ var op, v: Byte; ea, t: Word; mode: Integer;
     else Result := 0;
     end;
   end;
+  { JMP and JSR, with jumps into the ROM taken over by the Rom callback. }
   function JumpTo(Target: Word; IsCall: Boolean): Boolean;
   begin
     Result := True;
@@ -280,6 +311,8 @@ var op, v: Byte; ea, t: Word; mode: Integer;
       end;
       if not IsCall then
       begin
+        { As if by RTS: fetch the return address and go on after it, or stop
+          if it was Call's own. }
         t := Pop; t := t or (Word(Pop) shl 8);
         PC := Word(t + 1);
         if t = RETURN_MARK - 1 then Exit(False);
@@ -287,6 +320,7 @@ var op, v: Byte; ea, t: Word; mode: Integer;
     end
     else
     begin
+      { JSR pushes the address of its own last byte; RTS adds the 1. }
       if IsCall then
       begin
         t := Word(PC - 1);
@@ -298,6 +332,8 @@ var op, v: Byte; ea, t: Word; mode: Integer;
 begin
   Result := True;
   Inc(Steps);
+  { Fetch the opcode, charge its cycles, and act on it. t is a scratch word,
+    ea the operand's address. }
   ea := 0;
   op := Fetch;
   Inc(Cycles, OPCODE_CYCLES[op]);
@@ -311,10 +347,13 @@ begin
     $A1, $A5, $A9, $AD, $B1, $B5, $B9, $BD,
     $C1, $C5, $C9, $CD, $D1, $D5, $D9, $DD,
     $E1, $E5, $E9, $ED, $F1, $F5, $F9, $FD:
+      { Bits 7-5 of the opcode are the operation, bits 4-2 the addressing
+        mode. }
       begin
         mode := (op shr 2) and 7;
         if mode = 2 then begin ea := PC; PC := Word(PC + 1); end   { #imm }
         else ea := Addr(mode, mode = 6);
+        { STA is the one that writes; the others read the operand first. }
         if (op shr 5) = 4 then Wr(ea, A)
         else
         begin
@@ -334,6 +373,7 @@ begin
     $06, $0A, $0E, $16, $1E, $26, $2A, $2E, $36, $3E,
     $46, $4A, $4E, $56, $5E, $66, $6A, $6E, $76, $7E,
     $C6, $CE, $D6, $DE, $E6, $EE, $F6, $FE:
+      { The same layout; mode 2 means the accumulator. }
       begin
         mode := (op shr 2) and 7;
         if mode = 2 then v := A
@@ -369,6 +409,8 @@ begin
         P := (P and not (FLAG_N or FLAG_V or FLAG_Z)) or (v and (FLAG_N or FLAG_V));
         if (A and v) = 0 then P := P or FLAG_Z;
       end;
+    { The branches in pairs: flag clear, flag set. BPL BMI, BVC BVS, BCC BCS,
+      BNE BEQ. }
     $10: Branch((P and FLAG_N) = 0);  $30: Branch((P and FLAG_N) <> 0);
     $50: Branch((P and FLAG_V) = 0);  $70: Branch((P and FLAG_V) <> 0);
     $90: Branch((P and FLAG_C) = 0);  $B0: Branch((P and FLAG_C) <> 0);
@@ -385,16 +427,21 @@ begin
         PC := Word(t + 1);
       end;
     $40: begin P := Pop or FLAG_U; t := Pop; t := t or (Word(Pop) shl 8); PC := t; end; { RTI }
+    { BRK would go through a vector in the ROM, which is not run. }
     $00: begin Error := Format('6504 BRK at $%.4x', [Word(PC - 1)]); Exit(False); end;
+    { PHP PLP, then PHA PLA. }
     $08: Push(P or FLAG_B or FLAG_U);  $28: P := Pop or FLAG_U;
     $48: Push(A);                      $68: begin A := Pop; SetNZ(A); end;
+    { The flag instructions: CLC SEC, CLI SEI, CLV, CLD SED. }
     $18: P := P and not FLAG_C;        $38: P := P or FLAG_C;
     $58: P := P and not FLAG_I;        $78: P := P or FLAG_I;
     $B8: P := P and not FLAG_V;
     $D8: P := P and not FLAG_D;        $F8: P := P or FLAG_D;
+    { The transfers: TAX TXA, TAY TYA, TSX TXS. }
     $AA: begin X := A; SetNZ(X); end;  $8A: begin A := X; SetNZ(A); end;
     $A8: begin Y := A; SetNZ(Y); end;  $98: begin A := Y; SetNZ(A); end;
     $BA: begin X := S; SetNZ(X); end;  $9A: S := X;
+    { INX DEX, INY DEY, NOP. }
     $E8: begin X := Byte(X + 1); SetNZ(X); end;  $CA: begin X := Byte(X - 1); SetNZ(X); end;
     $C8: begin Y := Byte(Y + 1); SetNZ(Y); end;  $88: begin Y := Byte(Y - 1); SetNZ(Y); end;
     $EA: ;
@@ -404,6 +451,8 @@ begin
   end;
 end;
 
+{ Run a routine from its start. A made-up return address is pushed first, so
+  that the routine's own RTS is recognised. }
 function TCpu6504.Call(Addr: Word; MaxSteps: LongWord): Boolean;
 var n: LongWord;
 begin
@@ -428,6 +477,8 @@ begin
   PC := Addr;
   n := 0;
   Running := True;
+  { Go on until it returns, touches a latch, or has run long enough to be left
+    to StepOn. }
   while Running and not FLatched and (n < MaxSteps) do
   begin
     StepOn;
@@ -442,6 +493,7 @@ begin
   Result := Error = '';
 end;
 
+{ Only the registers: the memory belongs to the controller. }
 procedure TCpu6504.SyncState(St: TStateIO);
 begin
   St.Section('cpu6504');

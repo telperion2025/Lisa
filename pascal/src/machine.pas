@@ -21,8 +21,10 @@ const
 
 type
   TLisaMachine = class;
+  { Code to run when the PC reaches an address, for patches and debugging. }
   TPCHook = function(M: TLisaMachine): Boolean;
 
+  { One registered hook; the address is masked to 24 bits. }
   THookEntry = record
     Addr: LongWord;
     Fn: TPCHook;
@@ -30,8 +32,12 @@ type
 
   TLisaMachine = class
   public
+    { Set by LoadRomPair; 0 means the ROM's own checksum is right. }
     RomChecksum: Word;
   private
+    { The hooks, and a Bloom-like filter in front of them: a bit per low 16
+      bits of a hook's address, so that the usual case, no hook here, costs
+      one test per instruction. }
     FHooks: array of THookEntry;
     FFilter: array[0..8191] of Byte;   { one bit per value of PC and $FFFF }
     FCycleAcc: Integer;                { CPU cycles not yet an E clock }
@@ -39,17 +45,28 @@ type
     FPaceStartTicks: QWord;            { E clocks run by then }
     { --rom-trace }
     FRomLog: TextFile;
+    { Whether the ROM trace is on, and what it remembers from step to step:
+      the last PC and whether it was in the ROM, the reads already reported,
+      the number of snapshots, and which low-memory bytes were written or
+      logged. }
     FRomLogOpen: Boolean;
     FPrevPC: LongWord;
     FPrevInRom: Boolean;
     FRomSeen: TStringList;
     FSnapCount: Integer;
     FLowWritten, FLowLogged: array[0..$7FF] of Boolean;
+    { Bytes to write into low memory at each hand-off (AddHandoffPokes). }
     FPokes: array of record Addr: LongWord; Value: Byte; end;
+    { Keeps the run at the wall clock's speed. }
     procedure Pace;
+    { Rebuilds FFilter from FHooks. }
     procedure RebuildFilter;
+    { Runs before every instruction: advances the devices, delivers
+      interrupts, traces and calls PC hooks. }
     function CpuHook(C: TM68000): Boolean;
+    { Prints one line of the lockstep trace. }
     procedure WriteTrace;
+    { The parts of --rom-trace. }
     procedure RomTraceStep(C: TM68000; PC: LongWord);
     procedure RomTraceRead(Addr: LongWord; N: Integer; Value: LongWord);
     function RomRegs(C: TM68000): string;
@@ -58,6 +75,7 @@ type
     function RomTraceData(Addr: LongWord; N: Integer): string;
     procedure RomHandoffTests(C: TM68000);
   public
+    { The bus owns the memory, the MMU and all the devices. }
     Bus: TLisaBus;
     Cpu: TM68000;
     Disk: TSonyImage;                  { the disk last inserted }
@@ -84,6 +102,8 @@ type
     CycleTiming: Boolean;
     RealTime: Boolean;
     PaceFactor: Integer;
+    { Print the CPU state before each instruction from step TraceFrom on;
+      TraceLines counts the lines. }
     Trace: Boolean;
     TraceFrom: QWord;                  { first step to trace }
     TraceLines: QWord;
@@ -152,6 +172,8 @@ function ReadFileBytes(const Path: string): TBytes;
 
 implementation
 
+{ The whole of a file. fmShareDenyNone lets it be read while another program
+  has it open. }
 function ReadFileBytes(const Path: string): TBytes;
 var f: TFileStream;
 begin
@@ -164,6 +186,8 @@ begin
   end;
 end;
 
+{ Build the machine: the bus with its RAM and devices, then the CPU on it,
+  then the callbacks that join them. }
 constructor TLisaMachine.Create(RamBytes: LongWord);
 begin
   inherited Create;
@@ -175,6 +199,8 @@ begin
   Bus.IO.Fdc.OnEject := @DiskEjected;
 end;
 
+{ The CPU goes before the bus it uses; the disk images belong to the machine,
+  not to the drives. }
 destructor TLisaMachine.Destroy;
 var i: Integer;
 begin
@@ -191,6 +217,8 @@ var i, n: Integer; d: Word;
 begin
   { RM248.K ROMTST: CLR.L D0; DOSUM ADD (A0)+,D0; ROL #1,D0 up to LAST;
     then ADD (A0)+,D0 adds the checksum word; 0 is a good ROM. }
+  { d is the running sum. The rotation makes the sum depend on the order of
+    the words, so swapped words are caught too. }
   d := 0;
   n := Length(Img) div 2;
   for i := 0 to n - 2 do
@@ -205,6 +233,8 @@ end;
 procedure TLisaMachine.LoadRomPair(const LoPath, HiPath: string);
 var lo, hi, img: TBytes; i: Integer;
 begin
+  { Say which file is missing or of the wrong size: this is the first thing a
+    new user gets wrong. }
   if not FileExists(LoPath) then raise Exception.Create('no ROM file ' + LoPath);
   if not FileExists(HiPath) then raise Exception.Create('no ROM file ' + HiPath);
   lo := ReadFileBytes(LoPath);
@@ -213,6 +243,8 @@ begin
     raise Exception.CreateFmt('%s is %d bytes; a boot ROM chip is 8192', [LoPath, Length(lo)]);
   if Length(hi) <> 8192 then
     raise Exception.CreateFmt('%s is %d bytes; a boot ROM chip is 8192', [HiPath, Length(hi)]);
+  { The chips hold one byte lane each: the "hi" chip the even addresses, the
+    "lo" chip the odd ones. }
   img := nil;
   SetLength(img, 2 * Length(lo));
   for i := 0 to High(lo) do
@@ -229,6 +261,8 @@ begin
   Result := RomChecksum = 0;
 end;
 
+{ Put an image into a drive. An image seen before is used again from memory,
+  with the changes the Lisa made to it. }
 procedure TLisaMachine.InsertDisk(const Path: string; Drive: Integer);
 var i: Integer;
 begin
@@ -237,6 +271,7 @@ begin
     if DiskPaths[i] = Path then Disk := Disks[i];
   if Disk = nil then
   begin
+    { First time: read it and add it to both lists. }
     Disk := TSonyImage.LoadFromFile(Path);
     { A file that cannot be written (read-only, or locked on macOS) goes in
       as a write-protected disk. }
@@ -246,6 +281,7 @@ begin
     Disks[High(Disks)] := Disk;
     DiskPaths[High(DiskPaths)] := Path;
   end;
+  { These are only warnings: the Lisa will report an unreadable disk itself. }
   if Disk.Twiggy <> Bus.IO.Fdc.Twiggy then
     WriteLn(StdErr, Format('warning: %s is a %s disk in a %s drive',
       [Path, BoolToStr(Disk.Twiggy, 'Twiggy', 'Sony'), BoolToStr(Bus.IO.Fdc.Twiggy, 'Twiggy', 'Sony')]));
@@ -255,6 +291,7 @@ begin
   Bus.IO.Fdc.InsertDisk(Disk, Drive);
 end;
 
+{ For the window and the scripts, which must not stop on a bad file. }
 function TLisaMachine.TryInsertDisk(const Path: string; Drive: Integer; out Error: string): Boolean;
 begin
   Error := '';
@@ -270,6 +307,9 @@ begin
   end;
 end;
 
+{ Nothing to do counts as success: no disk, no change, write-protected, or
+  saving not asked for. A failure is reported but does not stop the machine;
+  the image stays changed, so a later save can succeed. }
 function TLisaMachine.SaveDisk(D: TSonyImage): Boolean;
 begin
   Result := True;
@@ -292,6 +332,7 @@ begin
   for i := 0 to High(Disks) do SaveDisk(Disks[i]);
 end;
 
+{ The controller's callback: the disk has left the drive. }
 procedure TLisaMachine.DiskEjected(Drive: Integer; D: TSonyImage);
 begin
   SaveDisk(D);
@@ -303,11 +344,13 @@ begin
   FillChar(FFilter, SizeOf(FFilter), 0);
   for i := 0 to High(FHooks) do
   begin
+    { Set the bit for the low 16 bits of the address. }
     k := FHooks[i].Addr and $FFFF;
     FFilter[k shr 3] := FFilter[k shr 3] or (1 shl (k and 7));
   end;
 end;
 
+{ One hook per address: a second one replaces the first. }
 procedure TLisaMachine.SetHook(Addr: LongWord; Fn: TPCHook);
 var i: Integer;
 begin
@@ -331,6 +374,7 @@ begin
   for i := 0 to High(FHooks) do
     if FHooks[i].Addr = Addr then
     begin
+      { Close the gap in the list. }
       for j := i to High(FHooks) - 1 do FHooks[j] := FHooks[j + 1];
       SetLength(FHooks, Length(FHooks) - 1);
       RebuildFilter;
@@ -338,13 +382,16 @@ begin
     end;
 end;
 
+{ For WriteTrace, which avoids Format since it runs once per instruction. }
 const HexDigits: array[0..15] of Char = '0123456789ABCDEF';
 
 procedure TLisaMachine.WriteTrace;
 { <pc:6> <op:4> d0..d7 a0..a7 (8 each) <sr:4> <ctx> <setup>, upper-case hex;
   the same line lisa_emu/tools/lockstep_trace.py prints. }
+{ s is a fixed-size string filled in place; n is how much of it is used. }
 var s: string[200]; n: Integer; op: Word;
 
+  { Append V as so many hex digits, and a space. }
   procedure Put(V: LongWord; Digits: Integer);
   var i: Integer;
   begin
@@ -372,6 +419,7 @@ begin
   Put(Cpu.GetSR, 4);
   Put(Bus.Mmu.Context and 3, 1);
   Put(Ord(Bus.Mmu.Setup), 1);
+  { Leave out the last space. }
   SetLength(s, n - 1);
   WriteLn(s);
   Inc(TraceLines);
@@ -389,13 +437,17 @@ begin
   Bus.IO.CycleTiming := CycleTiming;
   if CycleTiming then
   begin
+    { Cycles of the last instruction plus those the I/O model added (wait
+      states of a VIA access), rounded up to a multiple of 4. }
     Inc(FCycleAcc, (C.LastCycles + Bus.IO.PendingCycles + 3) and not 3);
     Bus.IO.PendingCycles := 0;
+    { A VIA access ends on an E clock edge: round up to a whole E clock. }
     if Bus.IO.PendingSync then
     begin
       FCycleAcc := (FCycleAcc + 9) div 10 * 10;
       Bus.IO.PendingSync := False;
     end;
+    { Give the devices their E clocks; what is left over waits. }
     while FCycleAcc >= 10 do
     begin
       Dec(FCycleAcc, 10);
@@ -404,11 +456,13 @@ begin
     Bus.IO.SubClocks := FCycleAcc;
   end
   else Bus.IO.Tick;
+  { E clocks a device asked for as a delay, in either timing mode. }
   while Bus.IO.PendingTicks > 0 do
   begin
     Dec(Bus.IO.PendingTicks);
     Bus.IO.Tick;
   end;
+  { Ask the I/O model for the highest interrupt level now requested. }
   lvl := Bus.IO.IrqLevel;
   { Level 7 (NMI) is taken whatever the mask, once per request. }
   if (lvl > 0) and ((lvl > ((C.SRHigh shr 8) and 7)) or (lvl = 7)) then
@@ -417,8 +471,10 @@ begin
     C.Interrupt(lvl);
     Inc(IrqCount[lvl]);
   end;
+  { In STOP nothing is fetched. True tells the CPU not to run an instruction. }
   if C.Stopped then Exit(True);     { STOP: wait, no trace line }
   if Trace and (C.Steps >= TraceFrom) then WriteTrace;
+  { Count this PC, and the exception the last instruction took. }
   if Profile then
   begin
     Inc(PCCount[C.PC and $FFFFFF]);
@@ -426,6 +482,7 @@ begin
   end;
   pc := C.PC and $FFFFFF;
   if FRomLogOpen then RomTraceStep(C, pc);
+  { The filter first; only a hit searches the list for the exact address. }
   k := pc and $FFFF;
   if (FFilter[k shr 3] and (1 shl (k and 7))) = 0 then Exit(False);
   for i := 0 to High(FHooks) do
@@ -433,6 +490,8 @@ begin
   Result := False;
 end;
 
+{ The boot ROM interface trace: everything the software outside the ROM does
+  with it, logged as text. }
 { --rom-trace (stage 0 of docs/synthetic-roms.md) }
 
 procedure TLisaMachine.StartRomTrace(const Path: string);
@@ -442,12 +501,15 @@ begin
   FRomLogOpen := True;
   FRomSeen := TStringList.Create;
   FRomSeen.Sorted := True;
+  { So the first thing logged is the ROM's first jump out. }
   FPrevInRom := True;           { the ROM runs from reset }
+  { The bus reports data reads of the ROM and accesses to low memory. }
   Bus.RomRead := @RomTraceRead;
   Bus.LowAccess := @RomTraceLow;
   WriteLn(FRomLog, '# lisarun --rom-trace: ENTER/LEAVE step pc from/to d0-d7 a0-a7 sr; READ step pc addr size value');
 end;
 
+{ All registers and SR as hex, for the ENTER and LEAVE lines. }
 function TLisaMachine.RomRegs(C: TM68000): string;
 var i: Integer;
 begin
@@ -457,15 +519,21 @@ begin
   Result := Result + IntToHex(C.GetSR, 4);
 end;
 
+{ Compares this instruction's place with the last one's, and logs each
+  crossing between the ROM and the rest of memory. }
 procedure TLisaMachine.RomTraceStep(C: TM68000; PC: LongWord);
 var inRom: Boolean; kind: string; ret: LongWord;
 begin
   inRom := PC >= $FE0000;
   if inRom and not FPrevInRom then
+  { Entering: through one of the jump table's entries, or somewhere else. If
+    an exception led here, say which. }
   begin
     if (PC >= $FE0080) and (PC < $FE00C8) then kind := 'table+' + IntToHex(PC - $FE0000, 2)
     else kind := 'direct';
     if C.LastException <> 0 then kind := kind + ' exception ' + IntToStr(C.LastException);
+    { The long word on the stack is the return address of a call. The stack
+      may not be readable, so a bus error gives all ones. }
     ret := 0;
     try
       ret := Bus.ReadN(C.A[7], 4, True, False);
@@ -484,6 +552,8 @@ begin
   begin
     WriteLn(FRomLog, Format('LEAVE %d %.6x from %.6x regs %s',
       [C.Steps, PC, FPrevPC, RomRegs(C)]));
+    { $20000 is where the ROM loads and starts a boot block. D0 = $AAAA marks
+      a hand-off (and not, say, a restart). }
     if PC = $20000 then
     begin
       RomSnapshot(C);
@@ -498,8 +568,11 @@ end;
 procedure TLisaMachine.RomTraceRead(Addr: LongWord; N: Integer; Value: LongWord);
 var pc: LongWord; key: string;
 begin
+  { OpPC is the instruction doing the read, not where the PC is by now. }
   pc := Cpu.OpPC and $FFFFFF;
   if pc >= $FE0000 then Exit;            { the ROM reading itself }
+  { Each pair of instruction and address is logged once: a loop over the ROM
+    would otherwise fill the file. }
   key := IntToHex(pc, 6) + ' ' + IntToHex(Addr and $FFFFFF, 6);
   if FRomSeen.IndexOf(key) >= 0 then Exit;
   FRomSeen.Add(key);
@@ -507,6 +580,7 @@ begin
   Flush(FRomLog);
 end;
 
+{ N bytes at a logical address as hex, with -- for those not mapped. }
 function TLisaMachine.RomTraceData(Addr: LongWord; N: Integer): string;
 var i: Integer;
 begin
@@ -519,6 +593,7 @@ begin
     end;
 end;
 
+{ Take apart ADDR=VALUE pairs; False for anything malformed. }
 function TLisaMachine.AddHandoffPokes(const Spec: string): Boolean;
 var parts: TStringList; i, j, k: Integer; a: LongWord; hex: string;
 begin
@@ -532,9 +607,11 @@ begin
     begin
       k := Pos('=', parts[i]);
       if k = 0 then Exit(False);
+      { -1 marks text that is not a hex number. }
       a := StrToIntDef('$' + Copy(parts[i], 1, k - 1), -1);
       hex := Copy(parts[i], k + 1, MaxInt);
       if (LongInt(a) < 0) or (Length(hex) = 0) or Odd(Length(hex)) then Exit(False);
+      { One entry per byte, in memory order. }
       for j := 0 to Length(hex) div 2 - 1 do
       begin
         SetLength(FPokes, Length(FPokes) + 1);
@@ -547,6 +624,8 @@ begin
   end;
 end;
 
+{ Apply the pokes, and clear the registers if asked, just before the boot
+  block's first instruction runs. }
 procedure TLisaMachine.RomHandoffTests(C: TM68000);
 var i: Integer;
 begin
@@ -568,9 +647,11 @@ end;
 procedure TLisaMachine.RomTraceLow(Addr: LongWord; N: Integer; IsWrite: Boolean);
 var pc: LongWord; i: Integer; a: LongWord; v: Byte;
 begin
+  { Only after the first hand-off: before it, low memory is the ROM's. }
   if FSnapCount = 0 then Exit;
   pc := Cpu.OpPC and $FFFFFF;
   if pc >= $FE0000 then Exit;
+  { Each byte on its own, since a long may be half written already. }
   for i := 0 to N - 1 do
   begin
     a := Addr + LongWord(i);
@@ -580,6 +661,7 @@ begin
     begin
       FLowLogged[a] := True;
       try
+        { The callback is off during this read, or it would call itself. }
         Bus.LowAccess := nil;
         v := Bus.ReadN(a, 1, True, False);
       finally
@@ -591,6 +673,8 @@ begin
   end;
 end;
 
+{ Write the machine as the ROM hands it over to a file: registers, low memory,
+  the MMU's segments in use and the floppy controller's RAM. }
 procedure TLisaMachine.RomSnapshot(C: TM68000);
 var f: TextFile; a: LongWord; ctx, seg, i: Integer; line: string; b: Byte;
 begin
@@ -601,6 +685,7 @@ begin
   WriteLn(f, 'regs ', RomRegs(C), ' usp ', IntToHex(C.GetUSP, 8), ' ssp ', IntToHex(C.GetSSP, 8));
   WriteLn(f, 'mmu-context ', Bus.Mmu.Context, ' setup ', Ord(Bus.Mmu.Setup));
   WriteLn(f, 'video-latch ', IntToHex(Bus.IO.VideoLatch, 2));
+  { Low memory, 16 bytes to a line; unmapped bytes show as --. }
   a := 0;
   while a < $800 do
   begin
@@ -623,6 +708,7 @@ begin
         if (Sorg <> 0) or (Slim <> 0) then
           WriteLn(f, Format('seg %d %3d sorg %.3x slim %.3x', [ctx, seg, Sorg and $FFF, Slim and $FFF]));
   line := 'fdc-shared';
+  { The shared RAM, 32 bytes to a line. }
   for i := 0 to 255 do
   begin
     if (i mod 32) = 0 then begin WriteLn(f, line); line := 'fdc ' + IntToHex(i, 2) + ':'; end;
@@ -646,9 +732,12 @@ begin
 end;
 
 procedure TLisaMachine.Pace;
+{ Sleep takes whole milliseconds and may oversleep; since time is always
+  measured from the start of pacing, the errors do not add up. }
 { Sleeps while the emulated time (E clocks) is ahead of the wall clock. }
 var ahead: Int64;
 begin
+  { The first call only sets the starting point. }
   if FPaceStartMs = 0 then
   begin
     FPaceStartMs := GetTickCount64;
@@ -656,6 +745,7 @@ begin
     Exit;
   end;
   if PaceFactor < 1 then PaceFactor := 1;
+  { Milliseconds of emulated time since then, less those of real time. }
   ahead := Int64((Bus.IO.Ticks - FPaceStartTicks) * 1000 div (E_CLOCK_HZ * QWord(PaceFactor))) -
            Int64(GetTickCount64 - FPaceStartMs);
   if ahead > 0 then Sleep(ahead);
@@ -671,6 +761,7 @@ function TLisaMachine.Run(N: QWord): QWord;
 var done, chunk: QWord;
 begin
   Result := 0;
+  { Shorter chunks when pacing, so that waits are spread evenly. }
   if RealTime then chunk := PACED_CHUNK else chunk := RUN_CHUNK;
   while (Result < N) and not Bus.IO.Cops.PoweredOff and not Cpu.Halted do
   begin
@@ -690,6 +781,8 @@ begin
   Bus.SyncState(S);
   { the floppies: every image inserted so far, then which is in each drive }
   n := S.Len(Length(Disks));
+  { Loading: empty the drives, then replace the images. Every new object
+    starts as a Twiggy disk; SyncState then sets its real kind. }
   if not S.Saving then
   begin
     Bus.IO.Fdc.Drives[0] := nil; Bus.IO.Fdc.Drives[1] := nil;
@@ -703,6 +796,7 @@ begin
     S.Str(DiskPaths[k]);
     Disks[k].SyncState(S);
   end;
+  { The drives are stored as indexes into Disks, -1 for an empty drive. }
   for k := 0 to 1 do
   begin
     d := -1;
@@ -714,19 +808,25 @@ begin
       if (d >= 0) and (d <= High(Disks)) then Bus.IO.Fdc.Drives[k] := Disks[d]
       else Bus.IO.Fdc.Drives[k] := nil;
   end;
+  { The loaded machine starts at a new moment of real time. }
   if not S.Saving then
   begin
     Disk := Bus.IO.Fdc.Disk;
     ResetPace;
   end;
+  { Written at the end, so that a cut-off file is noticed. }
   S.Section('end');
 end;
 
 procedure TLisaMachine.SaveStateFile(const Path: string);
 var f: TFileStream; z: TCompressionStream; s: TStateIO; magic: string; v: Integer;
 begin
+  { Write to a temporary file and rename it at the end: a failed save leaves
+    the old state file as it was. }
   f := TFileStream.Create(Path + '.tmp', fmCreate);
   try
+    { The magic and the version are not compressed, so they can be checked
+      before anything is unpacked. }
     magic := STATE_MAGIC;
     f.WriteBuffer(magic[1], Length(magic));
     v := STATE_VERSION;
@@ -735,6 +835,8 @@ begin
     s := TStateIO.Create(z, True);
     try
       SyncState(s);
+    { Freeing z writes the last compressed bytes to f, so it must come before
+      f is freed. }
     finally
       s.Free;
       z.Free;
@@ -747,6 +849,7 @@ begin
     raise EStateError.Create('cannot write ' + Path);
 end;
 
+{ Read a state file: check the magic, then the version, then load. }
 procedure TLisaMachine.LoadStateFile(const Path: string);
 var f: TFileStream; z: TDecompressionStream; s: TStateIO; magic: string; v: Integer;
 begin

@@ -27,6 +27,7 @@ interface
 uses SysUtils, Classes;
 
 type
+  { One of a list of choices, a file name, or free text. }
   TSettingKind = (skChoice, skPath, skText);
 
   TSettingDef = record
@@ -42,6 +43,7 @@ type
 
 const
   SETTING_COUNT = 26;
+  { The order here is the order in the file and on the settings page. }
   SETTING_DEFS: array[0..SETTING_COUNT - 1] of TSettingDef = (
     (Key: 'model'; Title: 'Model'; Default: 'default';
      Choices: 'default|lisa1|2/5|2/10|macxl'; Kind: skChoice; Restart: True),
@@ -99,6 +101,7 @@ const
 type
   TLisaSettings = class
   private
+    { The value of each setting, and whether it was given explicitly. }
     FValues: array[0..SETTING_COUNT - 1] of string;
     FGiven: array[0..SETTING_COUNT - 1] of Boolean;
     function GetValue(const Key: string): string;
@@ -169,6 +172,7 @@ end;
 function BootRomFile(const RomDir, Rev, Model: string; Hi: Boolean): string;
 var half, name: string;
 begin
+  { The high ROM chip holds the even bytes, the low one the odd bytes. }
   if Hi then half := 'hi' else half := 'lo';
   if (Rev = 'S') or (Rev = 'SXL') then
   begin
@@ -176,12 +180,14 @@ begin
     else name := 'synth_boot_' + half + '.bin';
     Exit(IncludeTrailingPathDelimiter(SynthRomDir) + name);
   end;
+  { Apple's ROMs: 3A is the Macintosh XL's, B and C are the Lisa 1's. }
   if Rev = '3A' then name := 'macxl_boot_' + half + '_A.bin'
   else if (Rev <> '') and (Rev[1] in ['B', 'C']) then name := 'lisa1_boot_' + half + '_' + Rev + '.bin'
   else name := 'lisa2_boot_' + half + '_' + Rev + '.bin';
   Result := IncludeTrailingPathDelimiter(RomDir) + name;
 end;
 
+{ True for YYYY-MM-DD, alone or followed by THH:MM. }
 function ClockOk(const S: string): Boolean;
 var d: TDateTime;
 begin
@@ -197,6 +203,7 @@ begin
     StrToInt(Copy(S, 9, 2)), d);
 end;
 
+{ Each kind of setting has its own check. }
 function CheckSetting(Index: Integer; const Value: string): string;
 var d: TSettingDef; n: Int64;
 begin
@@ -204,6 +211,7 @@ begin
   d := SETTING_DEFS[Index];
   case d.Kind of
     skChoice:
+      { The bars around both keep a part of a choice from matching. }
       if Pos('|' + Value + '|', '|' + d.Choices + '|') = 0 then
         Result := Format('%s must be one of %s, not "%s"',
           [d.Key, StringReplace(d.Choices, '|', ', ', [rfReplaceAll]), Value]);
@@ -275,6 +283,7 @@ begin
     raise Exception.Create(Errors[Errors.Count - 1]);
 end;
 
+{ Every value comes in through here, from the file, a flag or the window. }
 function TLisaSettings.Put(const Key, Value: string): Boolean;
 var i: Integer; why: string;
 begin
@@ -310,6 +319,7 @@ var L: TStringList; i, k: Integer;
 begin
   i := IndexOf(Key);
   Result := FValues[i];
+  { Only choice settings have a next one. }
   if SETTING_DEFS[i].Kind <> skChoice then Exit;
   L := TStringList.Create;
   try
@@ -317,6 +327,7 @@ begin
     L.StrictDelimiter := True;
     L.DelimitedText := SETTING_DEFS[i].Choices;
     k := L.IndexOf(FValues[i]);
+    { Go round at either end. }
     k := (k + Step + L.Count) mod L.Count;
     Result := L[k];
   finally
@@ -332,6 +343,7 @@ begin
   begin
     line := Trim(L[n]);
     if (line = '') or (line[1] = '#') then Continue;
+    { Split at the first equals sign; the value may hold others. }
     p := Pos('=', line);
     if p = 0 then
     begin
@@ -341,6 +353,7 @@ begin
     key := LowerCase(Trim(Copy(line, 1, p - 1)));
     value := Trim(Copy(line, p + 1, MaxInt));
     if not Put(key, value) then
+      { Put the line number before the reason. }
       Errors[Errors.Count - 1] := Format('line %d: %s', [n + 1, Errors[Errors.Count - 1]]);
   end;
 end;
@@ -375,6 +388,7 @@ begin
   L.Add('');
   for i := 0 to SETTING_COUNT - 1 do
   begin
+    { Write a comment with the allowed values above each setting. }
     d := SETTING_DEFS[i];
     case d.Kind of
       skChoice: note := StringReplace(d.Choices, '|', ', ', [rfReplaceAll]);
