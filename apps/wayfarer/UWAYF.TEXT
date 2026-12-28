@@ -10,6 +10,7 @@ UNIT UWayf;
 
 INTERFACE
 
+{ Where the compiler writes its errors, and that it does so. }
 {$E ERRORS}
 {$E+}
 
@@ -18,8 +19,10 @@ USES
     {$U QuickDraw}          QuickDraw,
     {$U UDraw}              UDraw,
     {$U UABC}               UABC,
+    { The interface to the Lisa OS, which is needed for the serial port. }
     {$U -#BOOT-Syscall}     Syscall;
 
+{ The sizes of the arrays below. The compiler wants plain numbers there. }
 CONST
     wfMaxIt     = 999;      {the last item of a page}
     wfMaxCh     = 11999;    {the last character}
@@ -41,6 +44,7 @@ CONST
     wfMono      = 16;
     wfLinkSty   = 32;       {added by Wayfarer for a link's text}
 
+    { The numbers of the menu commands, as in the phrase file PWAYF. }
     {Browse menu}
     wfBack      = 4201;
     wfReload    = 4202;
@@ -56,12 +60,16 @@ CONST
     wfReopen    = 4225;
 
 TYPE
+    { The application itself. The ToolKit runs its main loop and calls the
+      methods below. A method in braces is one that replaces the ToolKit's
+      own. }
     TWfProcess = SUBCLASS OF TProcess
         FUNCTION  {TWfProcess.}CREATE: TWfProcess;
        {FUNCTION   TWfProcess. NewDocManager(volumePrefix: TFilePath; openAsTool: BOOLEAN): TDocManager;}
        {PROCEDURE  TWfProcess. Complete(allIsWell: BOOLEAN);}
         END;
 
+    { Makes a window for every document that is opened. }
     TWfDocManager = SUBCLASS OF TDocManager
         FUNCTION  {TWfDocManager.}CREATE(object: TObject; heap: THeap; itsPathPrefix: TFilePath)
                                     : TWfDocManager;
@@ -78,7 +86,7 @@ TYPE
         pageH:      INTEGER;
         kind:       PACKED ARRAY [0..999] OF 0..255;
         sty:        PACKED ARRAY [0..999] OF 0..255;
-        link:       ARRAY [0..999] OF INTEGER;
+        link:       ARRAY [0..999] OF INTEGER;  { 0, or the number of the link }
         x:          ARRAY [0..999] OF INTEGER;
         y:          ARRAY [0..999] OF INTEGER;
         w:          ARRAY [0..999] OF INTEGER;
@@ -95,6 +103,7 @@ TYPE
         FUNCTION  {TWfBits.}CREATE(object: TObject; heap: THeap): TWfBits;
         END;
 
+    { Shows the page and takes clicks on its links. }
     TWfView = SUBCLASS OF TView
         page:       TWfPage;
         pics:       TWfBits;
@@ -103,9 +112,9 @@ TYPE
        {FUNCTION   TWfView. CursorAt(mouseLPt: LPoint): TCursorNumber;}
        {PROCEDURE  TWfView. Draw;}
        {PROCEDURE  TWfView. MousePress(mouseLPt: LPoint);}
-        PROCEDURE {TWfView.}DrawItems(i1, i2: INTEGER);
-        PROCEDURE {TWfView.}DrawBand(i, r1, r2: INTEGER);
-        FUNCTION  {TWfView.}LinkAt(lp: LPoint): INTEGER;
+        PROCEDURE {TWfView.}DrawItems(i1, i2: INTEGER);  { draw some of the items }
+        PROCEDURE {TWfView.}DrawBand(i, r1, r2: INTEGER);  { draw rows of a picture }
+        FUNCTION  {TWfView.}LinkAt(lp: LPoint): INTEGER;  { the link at a point }
         END;
 
     {The address bar: what is typed, and what Wayfarer is doing}
@@ -116,6 +125,8 @@ TYPE
        {PROCEDURE  TWfBar. MousePress(mouseLPt: LPoint);}
         END;
 
+    { One browser window: the page, the address bar, the call to the
+      helper, and all that has to be remembered while a page comes in. }
     TWfWindow = SUBCLASS OF TWindow
         page:       TWfPage;
         pics:       TWfBits;
@@ -131,60 +142,61 @@ TYPE
         showPics:   BOOLEAN;
         bigPics:    BOOLEAN;        {large pictures and video: for a turbo link}
         conn:       INTEGER;        {0 no call, 1 waiting for the helper, 2 talking}
-        connTime:   LONGINT;
+        connTime:   LONGINT;            { when the call began }
         pending:    STRING[220];    {a request waiting for the call}
         busy:       BOOLEAN;        {a page is arriving}
         received:   LONGINT;        {bytes of it}
-        lastShown:  LONGINT;
+        lastShown:  LONGINT;            { when the count was shown }
         {the line arriving}
-        inLen:      INTEGER;
+        inLen:      INTEGER;            { length of inStr }
         {layout of the page arriving}
         curSty:     INTEGER;
-        curLink:    INTEGER;
-        curX:       INTEGER;
+        curLink:    INTEGER;            { 0, or the link the text is in }
+        curX:       INTEGER;            { where the next word goes }
         lineTop:    INTEGER;
-        lineAsc:    INTEGER;
-        lineDesc:   INTEGER;
+        lineAsc:    INTEGER;            { height above the baseline }
+        lineDesc:   INTEGER;            { and below it }
         lineFirst:  INTEGER;        {the first item on the line}
-        leftM:      INTEGER;
+        leftM:      INTEGER;            { left margin }
         gapDone:    BOOLEAN;        {a paragraph gap is already there}
         full:       BOOLEAN;        {the page ran out of room}
         drawnTo:    INTEGER;        {items drawn so far}
         {a picture arriving}
         picRows:    INTEGER;        {rows still to come}
-        picRow:     INTEGER;
+        picRow:     INTEGER;            { the next row }
         picRB:      INTEGER;        {its row bytes}
         picOff:     INTEGER;        {where its bits go, or -1: no room}
-        nLinks:     INTEGER;
+        nLinks:     INTEGER;            { links and pictures so far }
         nPics:      INTEGER;
         {a video: its screen is a picture item, frames change its rows}
         vidItem:    INTEGER;        {the screen's item, or -1}
         vidRows:    INTEGER;        {rows of the frame still to come}
         vidLo:      INTEGER;        {the rows the frame changed}
         vidHi:      INTEGER;
-        playing:    BOOLEAN;
+        playing:    BOOLEAN;            { frames are coming }
         FUNCTION  {TWfWindow.}CREATE(object: TObject; heap: THeap; itsWmgrID: TWindowID): TWfWindow;
        {PROCEDURE  TWfWindow. BlankStationery;}
        {FUNCTION   TWfWindow. CanDoCommand(cmdNumber: TCmdNumber; VAR checkIt: BOOLEAN): BOOLEAN;}
        {FUNCTION   TWfWindow. NewCommand(cmdNumber: TCmdNumber): TCommand;}
        {PROCEDURE  TWfWindow. IdleContinue(centiSeconds: LONGINT);}
-        PROCEDURE {TWfWindow.}Say(s: S255);
+        PROCEDURE {TWfWindow.}Say(s: S255);  { show a message in the bar }
         PROCEDURE {TWfWindow.}ShowBar;
         PROCEDURE {TWfWindow.}KeyIn(ascii: CHAR; shiftKey, appleKey, optionKey: BOOLEAN);
-        PROCEDURE {TWfWindow.}Request(s: S255);
-        PROCEDURE {TWfWindow.}SendLine(s: S255);
-        PROCEDURE {TWfWindow.}OpenLine;
+        PROCEDURE {TWfWindow.}Request(s: S255);  { ask the helper for something }
+        PROCEDURE {TWfWindow.}SendLine(s: S255);  { send a line to the port }
+        PROCEDURE {TWfWindow.}OpenLine;  { open the port }
         PROCEDURE {TWfWindow.}Incoming(b: INTEGER);
-        PROCEDURE {TWfWindow.}DoLine;
+        PROCEDURE {TWfWindow.}DoLine;   { a whole line has come }
         PROCEDURE {TWfWindow.}ClearPage;
-        PROCEDURE {TWfWindow.}GrowView;
-        PROCEDURE {TWfWindow.}ShowNew;
-        PROCEDURE {TWfWindow.}EndLine;
+        PROCEDURE {TWfWindow.}GrowView;  { make the view longer }
+        PROCEDURE {TWfWindow.}ShowNew;  { draw what is new }
+        PROCEDURE {TWfWindow.}EndLine;  { finish a line of the page }
         PROCEDURE {TWfWindow.}AddText(VAR s: S255; first: INTEGER);
+        { add an item to the page }
         PROCEDURE {TWfWindow.}AddItem(k, ix, iy, iw, io, il: INTEGER);
         PROCEDURE {TWfWindow.}StartPict(pw, ph: INTEGER);
         PROCEDURE {TWfWindow.}PictRow(VAR s: S255);
-        PROCEDURE {TWfWindow.}VidRow(VAR s: S255);
+        PROCEDURE {TWfWindow.}VidRow(VAR s: S255);  { a row of a video frame }
         END;
 
     {Always the selection: it takes the keys, for the address bar}

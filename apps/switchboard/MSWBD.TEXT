@@ -19,5 +19,6 @@ BEGIN
     process := TSwProcess.CREATE;
     process.Commence(phraseVersion);
     process.Run;
+    { Start the application, run it until it is quit, and clean up. }
     process.Complete(TRUE);
 END.

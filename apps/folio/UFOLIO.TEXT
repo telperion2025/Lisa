@@ -7,6 +7,7 @@ UNIT UFolio;
 
 INTERFACE
 
+{ Where the compiler writes its errors, and that it does so. }
 {$E ERRORS}
 {$E+}
 
@@ -16,6 +17,8 @@ USES
     {$U UDraw}              UDraw,
     {$U UABC}               UABC;
 
+{ All pages lie below each other in one long view. The limits are fixed,
+  because the data is one block of a fixed size. }
 CONST
     numPages    = 4;
     pageW       = 765;      {8.5 by 11 inches at the screen's 90 by 60 dots an inch}
@@ -36,6 +39,9 @@ CONST
     fkBox       = 3;
     fkRule      = 4;
 
+    { The numbers of the menu commands, as in the phrase file PFOLIO. The
+      order of the styles, fills and pages is used for computing with
+      them. }
     {Tools menu}
     foArrow     = 4001;
     foText      = 4002;
@@ -59,10 +65,10 @@ CONST
     foSGray     = 4024;
     foSDkGry    = 4025;
     foSBlack    = 4026;
-    foBNone     = 4031;
+    foBNone     = 4031;                 { borders, in the same menu }
     foBThin     = 4032;
     foBThick    = 4033;
-    foCol2      = 4041;
+    foCol2      = 4041;                { columns and order, in the same menu }
     foCol3      = 4042;
     foFront     = 4043;
     foBack      = 4044;
@@ -74,10 +80,12 @@ CONST
 
     foEdit      = 4090;     {the command made by a drag of the mouse}
 
+    { The numbers of the alerts in the phrase file. }
     phFull      = 1001;
     phNoStory   = 1002;
     phNeedTx    = 1003;
 
+{ One frame. A frame is a rectangle, or a line in the case of a rule. }
 TYPE
     TFrameRec = RECORD
         kind:   INTEGER;
@@ -88,25 +96,34 @@ TYPE
         seq:    INTEGER;    {text frames: its place in the story's chain}
         END;
 
+    { The text of one story, with a style for every character. Characters
+      of a paragraph all have the same style. }
     TStoryRec = RECORD
         len:    INTEGER;
         ch:     PACKED ARRAY [1..maxChars] OF CHAR;
         st:     PACKED ARRAY [1..maxChars] OF 0..255;  {paragraph style of each character}
         END;
 
+    { Everything that is in a document. }
     TFolData = RECORD
         nFrames: INTEGER;
         frame:  ARRAY [1..maxFrames] OF TFrameRec;
         story:  ARRAY [1..maxStories] OF TStoryRec;
         END;
 
+    { Points into a document, and is only good while its heap does not
+      change. }
     TFolPtr = ^TFolData;
 
+    { The application itself. The ToolKit runs its main loop and calls the
+      methods below. A method in braces is one that replaces the ToolKit's
+      own. }
     TFolProcess = SUBCLASS OF TProcess
         FUNCTION  {TFolProcess.}CREATE: TFolProcess;
        {FUNCTION   TFolProcess. NewDocManager(volumePrefix: TFilePath; openAsTool: BOOLEAN): TDocManager;}
         END;
 
+    { Makes a window for every document that is opened. }
     TFolDocManager = SUBCLASS OF TDocManager
         FUNCTION  {TFolDocManager.}CREATE(object: TObject; heap: THeap; itsPathPrefix: TFilePath)
                                       : TFolDocManager;
@@ -119,6 +136,7 @@ TYPE
         FUNCTION  {TFolPub.}CREATE(object: TObject; heap: THeap): TFolPub;
         END;
 
+    { Shows the pages and takes the presses of the mouse. }
     TFolView = SUBCLASS OF TView
         pub:        TFolPub;
         FUNCTION  {TFolView.}CREATE(object: TObject; heap: THeap; itsPanel: TPanel;
@@ -128,6 +146,7 @@ TYPE
        {PROCEDURE  TFolView. MousePress(mouseLPt: LPoint);}
         END;
 
+    { One window, with the settings chosen in its menus. }
     TFolWindow = SUBCLASS OF TWindow
         pub:        TFolPub;
         fView:      TFolView;
@@ -141,12 +160,13 @@ TYPE
        {PROCEDURE  TFolWindow. BlankStationery;}
        {FUNCTION   TFolWindow. CanDoCommand(cmdNumber: TCmdNumber; VAR checkIt: BOOLEAN): BOOLEAN;}
        {FUNCTION   TFolWindow. NewCommand(cmdNumber: TCmdNumber): TCommand;}
+        { have the frames of story s drawn again }
         PROCEDURE {TFolWindow.}InvalStory(s: INTEGER);
         END;
 
     {A drag of the mouse: drawing a new frame, moving one or resizing one}
     TFolDrag = SUBCLASS OF TSelection
-        mode:       INTEGER;
+        mode:       INTEGER;            { one of the dg constants }
         idx:        INTEGER;    {the frame moved or resized}
         startPt:    Point;
         lastPt:     Point;
@@ -155,7 +175,7 @@ TYPE
                                     itsAnchorLPt: LPoint; itsMode, itsIdx: INTEGER): TFolDrag;
        {PROCEDURE  TFolDrag. MouseMove(mouseLPt: LPoint);}
        {PROCEDURE  TFolDrag. MouseRelease;}
-        PROCEDURE {TFolDrag.}XorGhost;
+        PROCEDURE {TFolDrag.}XorGhost;  { draw or erase the outline }
         END;
 
     {The insertion point in a story: it takes what is typed}
@@ -168,13 +188,13 @@ TYPE
        {PROCEDURE  TFolCaret. KeyTab(fBackward: BOOLEAN);}
        {PROCEDURE  TFolCaret. MouseMove(mouseLPt: LPoint);}
        {PROCEDURE  TFolCaret. MouseRelease;}
-        PROCEDURE {TFolCaret.}InsertCh(ch: CHAR);
+        PROCEDURE {TFolCaret.}InsertCh(ch: CHAR);  { put a character in }
         END;
 
     {Every change to the publication but typing, so that Undo works}
     TFolCmd = SUBCLASS OF TCommand
         fView:      TFolView;
-        before:     TFolPub;
+        before:     TFolPub;            { the publication before the change }
         FUNCTION  {TFolCmd.}CREATE(object: TObject; heap: THeap; itsCmdNumber: TCmdNumber;
                                    itsView: TFolView; itsBefore: TFolPub): TFolCmd;
        {PROCEDURE  TFolCmd. Free;}

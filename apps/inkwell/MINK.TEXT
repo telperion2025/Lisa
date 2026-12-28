@@ -15,6 +15,7 @@ CONST
 
 BEGIN
     process := TInkProcess.CREATE;
+    { Start the application, run it until it is quit, and clean up. }
     process.Commence(phraseVersion);
     process.Run;
     process.Complete(TRUE);

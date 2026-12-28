@@ -1,5 +1,7 @@
 {UWayf2: the implementation of UWayf}
 
+{ Fonts by their numbers, the helper's address, and limits that the helper
+  is told. }
 CONST
     fntBody     = 4;        {tile12 in FontMgr: Modern 12 point}
     fntBig      = 5;        {tile18: Modern 18 point}
@@ -8,6 +10,7 @@ CONST
     picBudget   = 28000;    {wfMaxBit + 1}
     picWidth    = 544;      {the widest picture: the page less its margins}
 
+{ Variables of the program and not of a document. }
 VAR
     portOpen:   BOOLEAN;    {one serial port for the whole process}
     portRef:    INTEGER;
@@ -20,6 +23,8 @@ VAR
 
 {---------------------------------------------------------------- small things}
 
+{ Gives the string its full length once, so that characters can be put in
+  anywhere later. }
 PROCEDURE FillInStr;
     VAR i: INTEGER;
 BEGIN
@@ -29,12 +34,14 @@ BEGIN
 END;
 
 
+{ Whether a style has this bit. }
 FUNCTION HasBit(st, bit: INTEGER): BOOLEAN;
 BEGIN
     HasBit := ODD(st DIV bit);
 END;
 
 
+{ A number as text. The digits come from the right. }
 PROCEDURE NumStr(n: LONGINT; VAR s: S255);
     VAR d: STRING[1];
 BEGIN
@@ -61,7 +68,7 @@ BEGIN
         ELSE IF (s[i] < '0') OR (s[i] > '9') THEN more := FALSE
         ELSE
             BEGIN
-            IF n < 3000 THEN n := n * 10 + ORD(s[i]) - ORD('0');
+            IF n < 3000 THEN n := n * 10 + ORD(s[i]) - ORD('0');  { no overflow }
             i := i + 1;
             END;
     NumVal := n;
@@ -72,6 +79,8 @@ END;
 PROCEDURE SetSty(st: INTEGER);
     VAR f: Style;
 BEGIN
+    { The font depends on headings and typewriter text, and the face on
+      the rest. }
     f := [];
     IF HasBit(st, wfHead1) THEN
         BEGIN
@@ -91,6 +100,9 @@ BEGIN
 END;
 
 
+{ The addresses of the text and of the pictures. H- allows taking the
+  address of something in the heap, and it is only good until the heap
+  changes. }
 FUNCTION CharsOf(page: TWfPage): Ptr;
 BEGIN
     {$H-} CharsOf := @page.chars; {$H+}
@@ -109,6 +121,7 @@ END;
 PROCEDURE DecodeRow(pics: TWfBits; VAR s: S255; first, p, rb: INTEGER);
     VAR i, n, bi, v0, v1, v2, v3: INTEGER;
 
+    { The value of a character, 0 to 63. Past the end it is 0. }
     FUNCTION Six(j: INTEGER): INTEGER;
         VAR v: INTEGER;
     BEGIN
@@ -121,6 +134,7 @@ PROCEDURE DecodeRow(pics: TWfBits; VAR s: S255; first, p, rb: INTEGER);
             END;
     END;
 
+    { Stores a byte, but never past the end of the row. }
     PROCEDURE Put(b: INTEGER);
     BEGIN
         IF bi < rb THEN
@@ -137,6 +151,7 @@ BEGIN
             i := first;
             WHILE (i <= n) AND (bi < rb) DO
                 BEGIN
+                { Four characters make three bytes. }
                 v0 := Six(i);
                 v1 := Six(i + 1);
                 v2 := Six(i + 2);
@@ -154,6 +169,8 @@ END;
 
 {---------------------------------------------------------------- the serial port}
 
+{ Sends a control call to the driver of the serial port: a code and up to
+  three values. }
 PROCEDURE PortCtl(code: INTEGER; d0, d1, d2: LONGINT);
     VAR dc:     dctype;
         err:    INTEGER;
@@ -167,6 +184,7 @@ BEGIN
 END;
 
 
+{ Closes the port, and gives the device back. }
 PROCEDURE ShutPort;
     VAR err: INTEGER;
 BEGIN
@@ -185,6 +203,8 @@ METHODS OF TWfProcess;
 
     FUNCTION  {TWfProcess.}CREATE{: TWfProcess};
     BEGIN
+        { The main heap holds what belongs to the application and not to a
+          document. }
         SELF := TWfProcess(TProcess.CREATE(NewObject(mainHeap, THISCLASS), mainHeap));
     END;
 
@@ -195,10 +215,12 @@ METHODS OF TWfProcess;
 
     PROCEDURE {TWfProcess.}Complete{(allIsWell: BOOLEAN)};
     BEGIN
+        { The port must be free again for other programs. }
         ShutPort;
         SUPERSELF.Complete(allIsWell);
     END;
 
+{ Runs once at the start of the program. }
 BEGIN {class initialization}
     portOpen := FALSE;
     nowCs := 0;
@@ -213,6 +235,7 @@ METHODS OF TWfDocManager;
     FUNCTION  {TWfDocManager.}CREATE{(object: TObject; heap: THeap; itsPathPrefix: TFilePath)
                                      : TWfDocManager};
     BEGIN
+        { NIL means that nobody has made room for the object yet. }
         IF object = NIL THEN
             object := NewObject(heap, THISCLASS);
         SELF := TWfDocManager(TDocManager.CREATE(object, heap, itsPathPrefix));
@@ -235,6 +258,7 @@ METHODS OF TWfPage;
         IF object = NIL THEN
             object := NewObject(heap, THISCLASS);
         SELF := TWfPage(object);
+        { An empty page. }
         SELF.nItems := 0;
         SELF.nChars := 0;
         SELF.pageH := 0;
@@ -266,6 +290,7 @@ METHODS OF TWfView;
     BEGIN
         IF object = NIL THEN
             object := NewObject(heap, THISCLASS);
+        { The view is as long as the page. }
         SetLRect(extent, 0, 0, wfPageW, itsPage.pageH + 40);
         SELF := TWfView(itsPanel.NewView(object, extent, TPrintManager.CREATE(NIL, heap),
                                          stdMargins, TRUE));
@@ -284,6 +309,8 @@ METHODS OF TWfView;
         FOR i := 0 TO pg.nItems - 1 DO
             IF pg.link[i] > 0 THEN
                 BEGIN
+                { Text reaches from above its baseline to below it.
+                  Everything else begins at y. }
                 IF pg.kind[i] = wfText THEN
                     BEGIN
                     top := pg.y[i] - 13;
@@ -302,6 +329,7 @@ METHODS OF TWfView;
     END;
 
 
+    { A finger over a link. }
     FUNCTION  {TWfView.}CursorAt{(mouseLPt: LPoint): TCursorNumber};
     BEGIN
         IF SELF.LinkAt(mouseLPt) > 0 THEN
@@ -316,6 +344,7 @@ METHODS OF TWfView;
             s:  S255;
             win: TWfWindow;
     BEGIN
+        { Ask for the link by its number. The helper knows the address. }
         n := SELF.LinkAt(mouseLPt);
         IF n > 0 THEN
             BEGIN
@@ -326,6 +355,8 @@ METHODS OF TWfView;
     END;
 
 
+    { Called by the ToolKit whenever a part of the window has to be drawn.
+      While a page is coming in, only its finished lines are drawn. }
     PROCEDURE {TWfView.}Draw;
         VAR win: TWfWindow;
             n:   INTEGER;
@@ -349,6 +380,7 @@ METHODS OF TWfView;
             oldFace:            Style;
     BEGIN
         pg := SELF.page;
+        { What can be seen of the page. }
         vTop := thePad.visLRect.top;
         vBot := thePad.visLRect.bottom;
         oldFont := thePort^.txFont;
@@ -356,6 +388,7 @@ METHODS OF TWfView;
         PenNormal;
         IF i1 < 0 THEN i1 := 0;
         IF i2 > pg.nItems - 1 THEN i2 := pg.nItems - 1;
+        { Leave out what lies above or below. }
         FOR i := i1 TO i2 DO
             BEGIN
             IF pg.kind[i] = wfText THEN
@@ -370,6 +403,7 @@ METHODS OF TWfView;
                 END;
             IF (bot >= vTop) AND (top <= vBot) THEN
                 CASE pg.kind[i] OF
+                    { A run of text. }
                     wfText:
                         BEGIN
                         SetSty(pg.sty[i]);
@@ -378,6 +412,8 @@ METHODS OF TWfView;
                         END;
                     wfPict:
                         BEGIN
+                        { A picture: rows are whole words. CopyBits puts
+                          it on the screen. }
                         rb := ((pg.w[i] + 15) DIV 16) * 2;
                         bm.baseAddr := POINTER(ORD(BitsOf(SELF.pics)) + pg.off[i]);
                         bm.rowBytes := rb;
@@ -386,11 +422,14 @@ METHODS OF TWfView;
                         thePad.LRectToRect(lr, dst);
                         CopyBits(bm, thePort^.portBits, bm.bounds, dst, srcCopy, NIL);
                         END;
+                    { A rule is one dot high. }
                     wfRule:
                         BEGIN
                         SetLRect(lr, pg.x[i], pg.y[i], pg.x[i] + pg.w[i], pg.y[i] + 1);
                         PaintLRect(lr);
                         END;
+                    { A frame with a cross for a picture that is not
+                      there. }
                     wfNoPict:
                         BEGIN
                         SetLRect(lr, pg.x[i], pg.y[i], pg.x[i] + pg.w[i], pg.y[i] + pg.len[i]);
@@ -404,6 +443,7 @@ METHODS OF TWfView;
                     OTHERWISE ;
                     END;
             END;
+        { Leave the port as it was found. }
         TextFont(oldFont);
         TextFace(oldFace);
     END;
@@ -418,6 +458,7 @@ METHODS OF TWfView;
             bm:     BitMap;
     BEGIN
         pg := SELF.page;
+        { Like a whole picture, but only with some of its rows. }
         bm.baseAddr := POINTER(ORD(BitsOf(SELF.pics)) + pg.off[i]);
         bm.rowBytes := ((pg.w[i] + 15) DIV 16) * 2;
         SetRect(bm.bounds, 0, 0, pg.w[i], pg.len[i]);
@@ -439,6 +480,7 @@ METHODS OF TWfBar;
     BEGIN
         IF object = NIL THEN
             object := NewObject(heap, THISCLASS);
+        { The bar is as wide as the screen. }
         SetLRect(extent, 0, 0, 720, wfBarH);
         SELF := TWfBar(itsPanel.NewStatusView(object, extent));
     END;
@@ -456,6 +498,8 @@ METHODS OF TWfBar;
     END;
 
 
+    { Draws the bar anew: the label, the box with the address, and the
+      message below. }
     PROCEDURE {TWfBar.}Draw;
         VAR win:        TWfWindow;
             lr:         LRect;
@@ -481,6 +525,7 @@ METHODS OF TWfBar;
         {the end of the address, as much as fits}
         s := win.addr;
         room := 610 - 58 - 12;
+        { Leave characters out at the front until the rest fits. }
         i := 1;
         wd := TextWidth(@s, 1, LENGTH(s));
         WHILE (wd > room) AND (i < LENGTH(s)) DO
@@ -498,6 +543,7 @@ METHODS OF TWfBar;
             InvrtLRect(lr);
             END
         ELSE
+            { The insertion point behind the address. }
             BEGIN
             MoveToL(63 + wd, 4);
             LineToL(63 + wd, 16);
@@ -517,6 +563,7 @@ END;
 
 METHODS OF TWfWindow;
 
+    { The settings of a new document. }
     FUNCTION  {TWfWindow.}CREATE{(object: TObject; heap: THeap; itsWmgrID: TWindowID): TWfWindow};
     BEGIN
         IF object = NIL THEN
@@ -549,6 +596,8 @@ METHODS OF TWfWindow;
     END;
 
 
+    { A new document: the page, its pictures, two panels with a view each,
+      and the selections that take the keys. }
     PROCEDURE {TWfWindow.}BlankStationery;
         VAR panel:      TPanel;
             barPanel:   TPanel;
@@ -559,6 +608,7 @@ METHODS OF TWfWindow;
             selection:  TSelection;
             lp:         LPoint;
 
+        { A line, as if it came through the serial port. }
         PROCEDURE Feed(s: S255);
             VAR i: INTEGER;
         BEGIN
@@ -595,12 +645,14 @@ METHODS OF TWfWindow;
         SELF.addr := '';
         SELF.addrNew := FALSE;
         SELF.status := 'Ready.';
+        { The large panel for the page. }
         panel := TPanel.CREATE(NIL, SELF.Heap, SELF, 0, 0, [aScroll, aSplit], [aScroll, aSplit]);
         view := TWfView.CREATE(NIL, SELF.Heap, panel, page, pics);
         SELF.pView := view;
         lp.h := 0;
         lp.v := 0;
         selection := panel.selection.FreedAndReplacedBy(TWfSelection.CREATE(NIL, SELF.Heap, view, lp));
+        { The small one at the top for the address. }
         barPanel := panel.Divide(v, wfBarH, pixelsFromEdge, [], wfBarH, [], []);
         bar := TWfBar.CREATE(NIL, SELF.Heap, barPanel);
         SELF.bar := bar;
@@ -608,6 +660,7 @@ METHODS OF TWfWindow;
     END;
 
 
+    { Draws the bar in every pane. }
     PROCEDURE {TWfWindow.}ShowBar;
 
         PROCEDURE DrawIt;
@@ -621,6 +674,7 @@ METHODS OF TWfWindow;
     END;
 
 
+    { Shows a message, cut to the length there is room for. }
     PROCEDURE {TWfWindow.}Say{(s: S255)};
     BEGIN
         IF LENGTH(s) > 100 THEN
@@ -630,6 +684,7 @@ METHODS OF TWfWindow;
     END;
 
 
+    { A key goes into the address line. }
     PROCEDURE {TWfWindow.}KeyIn{(ascii: CHAR; shiftKey, appleKey, optionKey: BOOLEAN)};
         VAR b:  INTEGER;
             t:  S255;
@@ -637,6 +692,7 @@ METHODS OF TWfWindow;
     BEGIN
         b := ORD(ascii);
         t := SELF.addr;
+        { Return sends it off. }
         IF (b = ascReturn) OR (b = ascEnter) THEN
             BEGIN
             IF LENGTH(t) > 0 THEN
@@ -653,16 +709,17 @@ METHODS OF TWfWindow;
                     SELF.Request(CONCAT('GET ', t));
                 END;
             END
+        { Take the last character away. }
         ELSE IF b = ascBackspace THEN
             BEGIN
             IF LENGTH(t) > 0 THEN
                 DELETE(t, LENGTH(t), 1);
             END
-        ELSE IF b = ascClear THEN
+        ELSE IF b = ascClear THEN       { empty the line }
             t := ''
         ELSE IF (b >= 32) AND (b < 127) AND (LENGTH(t) < 200) THEN
             BEGIN
-            IF SELF.addrNew THEN t := '';
+            IF SELF.addrNew THEN t := '';  { the page's address goes }
             k := ' ';
             k[1] := ascii;
             t := CONCAT(t, k);
@@ -673,6 +730,7 @@ METHODS OF TWfWindow;
     END;
 
 
+    { Opens the serial port and sets it up. }
     PROCEDURE {TWfWindow.}OpenLine;
         VAR err:        INTEGER;
             vname, pw:  e_name;
@@ -681,6 +739,8 @@ METHODS OF TWfWindow;
         ShutPort;
         SELF.conn := 0;
         IF SELF.portA THEN
+            { The name of the device: the slot of the ports, then the
+              port. }
             BEGIN
             portDev := '#10#1';
             name := 'A';
@@ -692,6 +752,7 @@ METHODS OF TWfWindow;
             END;
         portPath := CONCAT('-', portDev, '-xxx');
         pw := '';
+        { A device is mounted first, and then opened like a file. }
         MOUNT(err, vname, pw, portDev);
         OPEN(err, portPath, portRef, [dread, dwrite, private]);
         IF err > 0 THEN
@@ -704,6 +765,7 @@ METHODS OF TWfWindow;
         ELSE
         BEGIN
         portOpen := TRUE;
+        { The codes of the driver for each setting. }
         PortCtl(1, 0, 0, 0);            {8 bits, no parity, bit 7 kept}
         PortCtl(11, 0, 0, 0);           {no output handshake}
         PortCtl(5, 57600, 0, 0);        {57600 baud, the fastest port B goes}
@@ -717,6 +779,8 @@ METHODS OF TWfWindow;
     END;
 
 
+    { Sends a line, with a CR at its end. The first byte of a string is
+      its length, so the text begins after it. }
     PROCEDURE {TWfWindow.}SendLine{(s: S255)};
         VAR err:    INTEGER;
             actual: LONGINT;
@@ -740,6 +804,7 @@ METHODS OF TWfWindow;
             SELF.OpenLine;
         IF portOpen THEN
             BEGIN
+            { The helper listens: tell it the options, and then ask. }
             IF SELF.conn = 2 THEN
                 BEGIN
                 IF SELF.showPics THEN t := '1' ELSE t := '0';
@@ -751,6 +816,8 @@ METHODS OF TWfWindow;
                 SELF.Say('Asking the helper...');
                 END
             ELSE
+                { Not yet: keep the request, and call the helper. DoLine
+                  sends it when the helper has answered. }
                 BEGIN
                 SELF.pending := s;
                 IF SELF.conn = 0 THEN
@@ -783,6 +850,7 @@ METHODS OF TWfWindow;
         END;
 
     BEGIN
+        { Up to the last finished line, or all of it at the end. }
         lim := SELF.lineFirst;
         IF NOT SELF.busy THEN lim := SELF.page.nItems;
         IF SELF.pView <> NIL THEN
@@ -796,6 +864,8 @@ METHODS OF TWfWindow;
     END;
 
 
+    { Makes the view longer than the page is so far. The 300 more save
+      doing this for every line. }
     PROCEDURE {TWfWindow.}GrowView;
         VAR lr: LRect;
             h:  LONGINT;
@@ -812,6 +882,7 @@ METHODS OF TWfWindow;
     END;
 
 
+    { Forgets the page, and starts with a new one at the top. }
     PROCEDURE {TWfWindow.}ClearPage;
         VAR lr: LRect;
     BEGIN
@@ -837,6 +908,7 @@ METHODS OF TWfWindow;
         SELF.vidRows := 0;
         SELF.playing := FALSE;
         SELF.title := '';
+        { A short view that begins at its top. }
         IF SELF.pView <> NIL THEN
             BEGIN
             SetLRect(lr, 0, 0, wfPageW, 400);
@@ -848,6 +920,7 @@ METHODS OF TWfWindow;
     END;
 
 
+    { Adds an item with the style and link of the moment. }
     PROCEDURE {TWfWindow.}AddItem{(k, ix, iy, iw, io, il: INTEGER)};
         VAR n: INTEGER;
     BEGIN
@@ -879,6 +952,8 @@ METHODS OF TWfWindow;
         IF SELF.page.nItems > SELF.lineFirst THEN
             BEGIN
             base := SELF.lineTop + SELF.lineAsc;
+            { Until now the height of the line was not known, so the text
+              gets its place here. }
             FOR i := SELF.lineFirst TO SELF.page.nItems - 1 DO
                 IF SELF.page.kind[i] = wfText THEN
                     SELF.page.y[i] := base;
@@ -890,7 +965,7 @@ METHODS OF TWfWindow;
         SELF.lineDesc := 0;
         IF SELF.lineTop > SELF.page.pageH THEN
             SELF.page.pageH := SELF.lineTop;
-        IF SELF.lineTop > 30000 THEN
+        IF SELF.lineTop > 30000 THEN    { integers end at 32767 }
             SELF.full := TRUE;
     END;
 
@@ -906,12 +981,14 @@ METHODS OF TWfWindow;
             oldFont:            INTEGER;
             oldFace:            Style;
     BEGIN
+        { Do nothing on a page that is full. }
         IF NOT SELF.full THEN
         BEGIN
         oldFont := thePort^.txFont;
         oldFace := thePort^.txFace;
         st := SELF.curSty;
         IF SELF.curLink > 0 THEN st := st + wfLinkSty;
+        { Measure in the font that will be drawn. }
         SetSty(st);
         GetFontInfo(fi);
         asc := fi.ascent;
@@ -939,6 +1016,7 @@ METHODS OF TWfWindow;
                 BEGIN
                 wordW := TextWidth(@s, i, j - i);
                 spW := TextWidth(@s, j, k - j);
+                { The word does not fit on this line any more. }
                 IF (SELF.curX + wordW > wfPageW - 8) AND (SELF.curX > SELF.leftM) THEN
                     SELF.EndLine;
                 IF SELF.page.nChars + (k - i) > wfMaxCh + 1 THEN
@@ -946,6 +1024,7 @@ METHODS OF TWfWindow;
                 ELSE
                     BEGIN
                     c := SELF.page.nChars;
+                    { Keep the characters. }
                     FOR m := i TO k - 1 DO
                         SELF.page.chars[c + m - i] := s[m];
                     {join the last item when it is the same style on this line}
@@ -962,6 +1041,8 @@ METHODS OF TWfWindow;
                                     END;
                     IF NOT merged THEN
                         SELF.AddItem(wfText, SELF.curX, 0, wordW + spW, c, k - i);
+                    { Go on to the right. The line is as high as its
+                      highest text. }
                     IF NOT SELF.full THEN
                         BEGIN
                         SELF.page.nChars := c + (k - i);
@@ -980,11 +1061,14 @@ METHODS OF TWfWindow;
     END;
 
 
+    { Begins a picture of this size: finds a place for its bits, and an
+      item on the page. }
     PROCEDURE {TWfWindow.}StartPict{(pw, ph: INTEGER)};
         VAR rb: INTEGER;
             need: LONGINT;
     BEGIN
         SELF.EndLine;
+        { Never trust the numbers to be in range. }
         IF pw < 1 THEN pw := 1;
         IF pw > picWidth THEN pw := picWidth;
         IF ph < 0 THEN ph := 0;
@@ -998,6 +1082,7 @@ METHODS OF TWfWindow;
             SELF.picOff := -1
         ELSE
             BEGIN
+            { Is there room for it? }
             IF SELF.pics.nBits + need <= picBudget THEN
                 BEGIN
                 SELF.picOff := SELF.pics.nBits;
@@ -1030,6 +1115,7 @@ METHODS OF TWfWindow;
         IF SELF.picOff >= 0 THEN
             BEGIN
             p := SELF.picOff + SELF.picRow * rb;
+            { Copy the row above. }
             IF (s = '!') AND (SELF.picRow > 0) THEN
                 BEGIN
                 q := p - rb;
@@ -1041,6 +1127,7 @@ METHODS OF TWfWindow;
             END;
         SELF.picRow := SELF.picRow + 1;
         SELF.picRows := SELF.picRows - 1;
+        { The last row: now it can be drawn. }
         IF SELF.picRows = 0 THEN
             SELF.lineFirst := SELF.page.nItems;
     END;
@@ -1065,6 +1152,8 @@ METHODS OF TWfWindow;
             IF r < SELF.page.len[i] THEN
                 BEGIN
                 rb := ((SELF.page.w[i] + 15) DIV 16) * 2;
+                { Straight into the picture. Which rows changed is
+                  remembered. }
                 DecodeRow(SELF.pics, s, c + 1, SELF.page.off[i] + r * rb, rb);
                 IF r < SELF.vidLo THEN SELF.vidLo := r;
                 IF r > SELF.vidHi THEN SELF.vidHi := r;
@@ -1089,6 +1178,7 @@ METHODS OF TWfWindow;
         s := COPY(inStr, 1, SELF.inLen);
         SELF.inLen := 0;
         n := LENGTH(s);
+        { The modem says that the call is over, or never began. }
         IF s = 'NO CARRIER' THEN
             BEGIN
             IF SELF.conn = 1 THEN
@@ -1109,15 +1199,19 @@ METHODS OF TWfWindow;
                 SELF.ShowNew;
                 END;
             END
+        { Rows of a video or a picture have no letter in front. }
         ELSE IF SELF.vidRows > 0 THEN
             SELF.VidRow(s)
         ELSE IF SELF.picRows > 0 THEN
             SELF.PictRow(s)
         ELSE IF n > 0 THEN
             BEGIN
+            { The first character says what the line is, and the rest is
+              its text. }
             c := s[1];
             IF n > 1 THEN t := COPY(s, 2, n - 1) ELSE t := '';
             CASE c OF
+                { The helper's greeting. Now send what has been waiting. }
                 '*':    IF POS('*WAYFARER', s) = 1 THEN
                             BEGIN
                             SELF.conn := 2;
@@ -1129,6 +1223,7 @@ METHODS OF TWfWindow;
                             ELSE
                                 SELF.Say('The helper answered.');
                             END;
+                { b: a page begins, with its address. }
                 'b':    BEGIN
                         IF LENGTH(t) > 200 THEN t := COPY(t, 1, 200);
                         SELF.ClearPage;
@@ -1139,8 +1234,11 @@ METHODS OF TWfWindow;
                         SELF.addr := t;
                         SELF.addrNew := TRUE;
                         END;
+                { t: its title. }
                 't':    IF LENGTH(t) <= 80 THEN SELF.title := t ELSE SELF.title := COPY(t, 1, 80);
+                { m: a message. }
                 'm':    SELF.Say(t);
+                { e: the page is complete. }
                 'e':    IF SELF.busy THEN
                             BEGIN
                             SELF.EndLine;
@@ -1152,16 +1250,20 @@ METHODS OF TWfWindow;
                             ELSE
                                 SELF.Say(t);
                             END;
+                { s: the style of what follows. }
                 's':    BEGIN
                         m := NumVal(s, 2) MOD wfLinkSty;
                         SELF.curSty := m;
                         END;
+                { a: the link that what follows belongs to, or 0. }
                 'a':    BEGIN
                         m := NumVal(s, 2);
                         SELF.curLink := m;
                         IF SELF.curLink > SELF.nLinks THEN SELF.nLinks := SELF.curLink;
                         END;
+                { x: text. }
                 'x':    IF SELF.busy THEN SELF.AddText(s, 2);
+                { n: a new line. An empty one has a height, too. }
                 'n':    IF SELF.busy THEN
                             BEGIN
                             IF SELF.page.nItems > SELF.lineFirst THEN
@@ -1169,6 +1271,7 @@ METHODS OF TWfWindow;
                             ELSE
                                 SELF.lineTop := SELF.lineTop + 15;
                             END;
+                { p: a paragraph, with one gap at most. }
                 'p':    IF SELF.busy THEN
                             BEGIN
                             SELF.EndLine;
@@ -1176,6 +1279,7 @@ METHODS OF TWfWindow;
                                 SELF.lineTop := SELF.lineTop + 9;
                             SELF.gapDone := TRUE;
                             END;
+                { q: how far the text is indented. }
                 'q':    IF SELF.busy THEN
                             BEGIN
                             SELF.EndLine;
@@ -1184,6 +1288,7 @@ METHODS OF TWfWindow;
                             SELF.leftM := 8 + 24 * m;
                             SELF.curX := SELF.leftM;
                             END;
+                { r: a rule across the page. }
                 'r':    IF SELF.busy THEN
                             BEGIN
                             SELF.EndLine;
@@ -1192,6 +1297,8 @@ METHODS OF TWfWindow;
                             SELF.lineFirst := SELF.page.nItems;
                             SELF.gapDone := TRUE;
                             END;
+                { i: a picture of this width and height, whose rows
+                  follow. }
                 'i':    IF SELF.busy THEN
                             BEGIN
                             m := NumVal(s, 2);
@@ -1199,6 +1306,7 @@ METHODS OF TWfWindow;
                             IF i > 0 THEN
                                 SELF.StartPict(m, NumVal(s, i + 1));
                             END;
+                { v: the screen of a video. }
                 'v':    IF SELF.busy THEN
                             BEGIN
                             {a video's screen: a picture with no rows yet, white}
@@ -1218,6 +1326,8 @@ METHODS OF TWfWindow;
                                 SELF.lineFirst := SELF.page.nItems;
                                 END;
                             END;
+                { f: a frame, with the number of rows that change. An
+                  empty one is answered at once. }
                 'f':    BEGIN
                         m := NumVal(s, 2);
                         SELF.vidRows := m;
@@ -1226,10 +1336,12 @@ METHODS OF TWfWindow;
                         IF NOT SELF.busy THEN SELF.playing := TRUE;
                         IF m = 0 THEN SELF.SendLine('K');
                         END;
+                { F: the video is over. }
                 'F':    BEGIN
                         SELF.playing := FALSE;
                         SELF.Say(t);
                         END;
+                { The modem does not know the command. }
                 'E':    IF s = 'ERROR' THEN
                             BEGIN
                             SELF.conn := 0;
@@ -1246,12 +1358,13 @@ METHODS OF TWfWindow;
     BEGIN
         IF b = 10 THEN
             SELF.DoLine
+        { Carriage returns are dropped. }
         ELSE IF b = 13 THEN
             {modem answers end in CR LF}
         ELSE
             BEGIN
             IF SELF.busy THEN SELF.received := SELF.received + 1;
-            IF SELF.inLen < 255 THEN
+            IF SELF.inLen < 255 THEN    { the rest of a longer line is lost }
                 BEGIN
                 SELF.inLen := SELF.inLen + 1;
                 inStr[SELF.inLen] := CHR(b);
@@ -1260,6 +1373,8 @@ METHODS OF TWfWindow;
     END;
 
 
+    { The ToolKit calls this again and again while nothing else happens.
+      Here the port is read. }
     PROCEDURE {TWfWindow.}IdleContinue{(centiSeconds: LONGINT)};
         VAR err, i, n:  INTEGER;
             actual:     LONGINT;
@@ -1269,6 +1384,7 @@ METHODS OF TWfWindow;
         IF (SELF.page <> NIL) AND (SELF.pView <> NIL) AND portOpen THEN
             BEGIN
             actual := 0;
+            { Take what has come. Nothing is a good answer as well. }
             READ_DATA(err, portRef, ORD(@inBuf), 256, actual, sequential, 0);
             IF (err > 0) AND (err <> 643) THEN     {643: input was lost}
                 actual := 0;
@@ -1277,12 +1393,14 @@ METHODS OF TWfWindow;
                 SELF.Incoming(ORD(inBuf[i]));
             IF n > 0 THEN
                 SELF.ShowNew;
+            { Show once a second how much has come. }
             IF SELF.busy AND (nowCs - SELF.lastShown >= 100) THEN
                 BEGIN
                 SELF.lastShown := nowCs;
                 NumStr(SELF.received, s);
                 SELF.Say(CONCAT('Loading ', SELF.url, ' - ', s, ' bytes'));
                 END;
+            { 45 seconds without an answer are enough. }
             IF (SELF.conn = 1) AND (nowCs - SELF.connTime > 4500) THEN
                 BEGIN
                 SELF.conn := 0;
@@ -1293,6 +1411,8 @@ METHODS OF TWfWindow;
     END;
 
 
+    { The ToolKit asks for each menu item whether it can be chosen and
+      whether it has a check mark. }
     FUNCTION  {TWfWindow.}CanDoCommand{(cmdNumber: TCmdNumber; VAR checkIt: BOOLEAN): BOOLEAN};
     BEGIN
         CASE cmdNumber OF
@@ -1312,6 +1432,8 @@ METHODS OF TWfWindow;
     END;
 
 
+    { Called when a menu item is chosen. None of them can be undone, so
+      there is never a command to give back. }
     FUNCTION  {TWfWindow.}NewCommand{(cmdNumber: TCmdNumber): TCommand};
     BEGIN
         NewCommand := NIL;
@@ -1320,6 +1442,8 @@ METHODS OF TWfWindow;
             wfReload:   SELF.Request('RELOAD');
             wfHome:     SELF.Request('HOME');
             wfStop:     BEGIN
+                        { Tell the helper to stop, and finish what is
+                          there. }
                         SELF.SendLine('STOP');
                         SELF.EndLine;
                         SELF.busy := FALSE;
@@ -1331,6 +1455,7 @@ METHODS OF TWfWindow;
             wfPicts:    SELF.showPics := NOT SELF.showPics;
             wfBig:      SELF.bigPics := NOT SELF.bigPics;
             wfPortB, wfPortA:
+                        { The other port: close this one. }
                         IF SELF.portA <> (cmdNumber = wfPortA) THEN
                             BEGIN
                             SELF.portA := cmdNumber = wfPortA;
