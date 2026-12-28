@@ -52,6 +52,7 @@ implementation
 uses cons, hd, ffs, file_, tty, bio;
 
 type
+  { The header of a program file. }
   TAout = packed record
     a_magic: LongWord;
     a_text, a_data, a_bss, a_entry: LongWord;
@@ -60,9 +61,12 @@ type
   end;
 
 var
+  { The arguments and environment on their way to the new program, and space
+    to rearrange them for a script. }
   execbuf: array[0..ARGMAX - 1] of Char;
   tmp: array[0..ARGMAX - 1] of Char;
 
+{ Up to a whole page of the MMU. }
 function round512(n: LongWord): LongWord; inline;
 begin
   Result := (n + 511) and not LongWord(511);
@@ -70,6 +74,7 @@ end;
 
 { ---- fork ---- }
 
+{ fork: a second process with the same memory, files and signals. }
 function sc_fork(var a: TSysArgs; var rv: LongInt): LongInt;
 var
   p, np: PProc;
@@ -81,6 +86,7 @@ begin
   p := curproc;
   np := allocproc;
   if np = nil then Exit(EAGAIN);
+  { Inherit everything but the pending signals and the times. }
   np^.ppid := p^.pid;
   np^.pgrp := p^.pgrp;
   np^.session := p^.session;
@@ -97,6 +103,7 @@ begin
   np^.ttyp := p^.ttyp;
   np^.comm := p^.comm;
   np^.logname := p^.logname;
+  { The directories and files get one more user each. }
   np^.cdir := p^.cdir;
   if np^.cdir <> nil then iref(np^.cdir);
   np^.rdir := p^.rdir;
@@ -122,6 +129,7 @@ begin
   else
   begin
     daddr := rmalloc(swapmap, sz shr 9);
+    { No memory and no swap either: undo everything. }
     if daddr = 0 then
     begin
       np^.tsize := 0; np^.dsize := 0; np^.ssize := 0;
@@ -158,6 +166,8 @@ end;
 { ---- exec ---- }
 
 { execbuf holds argc strings then envc strings, each ending in NUL }
+{ Replaces the current process's program. Up to the point marked below an
+  error leaves the old program running. }
 function doexec(const path: ShortString; argc, envc, nbytes: LongInt): LongInt;
 var
   nd: TNamei;
@@ -174,6 +184,7 @@ begin
   p := curproc;
   loops := 0;
   interp := path;
+  { A script takes one more turn, for its interpreter. }
   while True do
   begin
     Result := namei(interp, NLOOKUP, True, nd);
@@ -197,6 +208,7 @@ begin
       iput(ip);
       Exit;
     end;
+    { "#!" at the start of a file. }
     if (done >= 2) and (PChar(@hdr)[0] = '#') and (PChar(@hdr)[1] = '!') and (loops = 0) then
     begin
       { #! interpreter [arg]: run it with the script's path in place of argv[0] }
@@ -206,6 +218,7 @@ begin
       line[0] := Chr(done);
       i := Pos(#10, line);
       if i > 0 then line[0] := Chr(i - 1);
+      { The interpreter's path, then one argument at most. }
       while (Length(line) > 0) and (line[1] in [' ', #9]) do Delete(line, 1, 1);
       i := 1;
       while (i <= Length(line)) and not (line[i] in [' ', #9]) do Inc(i);
@@ -216,6 +229,7 @@ begin
       if Length(interp) = 0 then Exit(ENOEXEC);
       { rebuild: interp [iarg] path argv[1..] env }
       skip := 0;
+      { Leave out argv[0], and put the new ones in front. }
       while execbuf[skip] <> #0 do Inc(skip);
       Inc(skip);
       tlen := 0;
@@ -238,6 +252,7 @@ begin
     end;
     Break;
   end;
+  { Not a program for Carthage. }
   if (done < SizeOf(hdr)) or (hdr.a_magic <> AOUT_MAGIC) then
   begin
     iput(ip);
@@ -246,6 +261,7 @@ begin
   tsz := round512(hdr.a_text);
   dsz := round512(hdr.a_data + hdr.a_bss);
   if hdr.a_stack <> 0 then ssz := round512(hdr.a_stack) else ssz := SSIZE;
+  { The stack is at least 4 KB and at most one segment. }
   if ssz < 4096 then ssz := 4096;
   if ssz > $20000 then ssz := $20000;
   if (tsz > $100000) or (dsz > MAXDSIZE) or (LongWord(nbytes) + LongWord(argc + envc + 4) * 4 > ssz div 2) then
@@ -270,6 +286,8 @@ begin
   p^.ssize := ssz;
   p^.flag := p^.flag or SLOAD;
   bzero(Pointer(addr), tsz + dsz + ssz);
+  { The file has the header, the text and the data; the rest of the data is
+    the BSS and stays zero. }
   readi(ip, addr, SizeOf(hdr), hdr.a_text, False, done);
   readi(ip, addr + tsz, SizeOf(hdr) + hdr.a_text, hdr.a_data, False, done);
   { set-user-id and set-group-id }
@@ -279,6 +297,7 @@ begin
   { the stack: argc, argv[], NULL, envp[], NULL, then the strings }
   strbase := (USRSTACK - LongWord(nbytes)) and not LongWord(3);
   pa := addr + tsz + dsz + ssz - (USRSTACK - strbase);
+  { The strings go to the very top of the stack, as the program will see it. }
   Move(execbuf, Pointer(pa)^, nbytes);
   sp := strbase - LongWord(argc + envc + 3) * 4;
   pa := addr + tsz + dsz + ssz - (USRSTACK - sp);
@@ -286,6 +305,7 @@ begin
   Inc(pa, 4);
   ua := strbase;
   n := 0;
+  { Each pointer is the string's address in the user's space. }
   for i := 0 to argc + envc - 1 do
   begin
     if i = argc then
@@ -316,6 +336,7 @@ begin
   { signals that were caught go back to the default; close-on-exec files }
   p^.sigcatch := 0;
   for i := 1 to NSIG - 1 do
+    { A caught signal's handler is no longer there; ignored ones stay ignored. }
     if (p^.sigignore and sigbit(i)) = 0 then p^.sighand[i] := SIG_DFL;
   for i := 0 to NOFILE - 1 do
     if (p^.ofile[i] <> nil) and ((p^.ofileflags[i] and FD_CLOEXEC) <> 0) then
@@ -332,9 +353,12 @@ begin
   tf^.pc := hdr.a_entry;
   tf^.sr := 0;
   invalctx(p);
+  { The frame is ready, so syscall must not put a result in it. }
   Result := EJUSTRETURN;
 end;
 
+{ execve(path, argv, envp): gathers all the strings before the old memory
+  goes. }
 function sc_execve(var a: TSysArgs; var rv: LongInt): LongInt;
 var
   path: ShortString;
@@ -350,6 +374,7 @@ begin
   argc := 0;
   envc := 0;
   nbytes := 0;
+  { First the arguments, then the environment. }
   for pass := 0 to 1 do
   begin
     if pass = 0 then list := a[1] else list := a[2];
@@ -383,6 +408,7 @@ var n, k: LongInt;
 const
   env: array[0..1] of string[24] = ('PATH=/bin:/usr/bin:/sbin', 'HOME=/');
 begin
+  { The one argument and the environment, in the form sc_execve makes. }
   n := 0;
   for k := 1 to Length(arg0) do begin execbuf[n] := arg0[k]; Inc(n); end;
   execbuf[n] := #0; Inc(n);
@@ -395,12 +421,15 @@ end;
 
 { ---- exit and wait ---- }
 
+{ The status is in the second byte, as wait expects. }
 function sc_exit(var a: TSysArgs; var rv: LongInt): LongInt;
 begin
   exit1(curproc, (a[0] and $FF) shl 8);
   Result := 0;
 end;
 
+{ wait4(pid, status, options): the pid may also mean any child or a process
+  group. }
 function sc_wait4(var a: TSysArgs; var rv: LongInt): LongInt;
 var
   p, q: PProc;
@@ -416,11 +445,13 @@ begin
     for i := 0 to NPROC - 1 do
     begin
       q := @proc[i];
+      { Only the caller's children, and those of them it asked for. }
       if (q^.stat = SNONE) or (q^.ppid <> p^.pid) or (q = p) then Continue;
       if (pid > 0) and (q^.pid <> pid) then Continue;
       if (pid = 0) and (q^.pgrp <> p^.pgrp) then Continue;
       if (pid < -1) and (q^.pgrp <> -pid) then Continue;
       Inc(nfound);
+      { One that has ended: hand over its status and free the slot. }
       if q^.stat = SZOMB then
       begin
         rv := q^.pid;
@@ -432,6 +463,7 @@ begin
         if a[1] <> 0 then Exit(copyout(@status, a[1], 4));
         Exit(0);
       end;
+      { One that was stopped, reported once. }
       if (q^.stat = SSTOP) and ((q^.flag and SWAITED) = 0) and ((opts and WUNTRACED) <> 0) then
       begin
         q^.flag := q^.flag or SWAITED;
@@ -441,12 +473,14 @@ begin
         Exit(0);
       end;
     end;
+    { No such child. }
     if nfound = 0 then Exit(ECHILD);
     if (opts and WNOHANG) <> 0 then
     begin
       rv := 0;
       Exit(0);
     end;
+    { psignal's caller wakes the parent by its own address. }
     Result := tsleep(p, True, 0);
     if Result <> 0 then Exit;
   end;
@@ -454,6 +488,7 @@ end;
 
 { ---- ids ---- }
 
+{ The ids: each call only hands out or sets a field. }
 function sc_getpid(var a: TSysArgs; var rv: LongInt): LongInt;
 begin rv := curproc^.pid; Result := 0; end;
 
@@ -472,6 +507,7 @@ begin rv := curproc^.gid; Result := 0; end;
 function sc_getegid(var a: TSysArgs; var rv: LongInt): LongInt;
 begin rv := curproc^.egid; Result := 0; end;
 
+{ Root may become anyone; others may only go back to their real id. }
 function sc_setuid(var a: TSysArgs; var rv: LongInt): LongInt;
 var p: PProc;
 begin
@@ -495,6 +531,7 @@ end;
 function sc_getlogin(var a: TSysArgs; var rv: LongInt): LongInt;
 var s: string[16];
 begin
+  { With the zero that ends it. }
   s := curproc^.logname + #0;
   if a[1] < LongWord(Length(s)) then Exit(ERANGE);
   Result := copyout(@s[1], a[0], Length(s));
@@ -506,6 +543,7 @@ begin
   if curproc^.euid <> 0 then Exit(EPERM);
   Result := copyinstr(a[0], s);
   if Result <> 0 then Exit;
+  { The whole session gets the name. }
   for i := 0 to NPROC - 1 do
     if (proc[i].stat <> SNONE) and (proc[i].session = curproc^.session) then
       proc[i].logname := Copy(s, 1, 15);
@@ -513,6 +551,7 @@ end;
 
 { ---- signals ---- }
 
+{ kill(pid, signal): a process, a group, or everyone. }
 function sc_kill(var a: TSysArgs; var rv: LongInt): LongInt;
 var pid, sig, i, n: LongInt; p, q: PProc;
 begin
@@ -538,6 +577,7 @@ begin
       if (q^.pid <= 1) or (q = p) then Continue;
     end
     else if q^.pgrp <> -pid then Continue;
+    { Who may signal whom: root, the same user, or SIGCONT within a session. }
     if (p^.euid <> 0) and (p^.euid <> q^.uid) and (p^.uid <> q^.uid) and
        not ((sig = SIGCONT) and (q^.session = p^.session)) then
     begin
@@ -545,12 +585,14 @@ begin
       Continue;
     end;
     Inc(n);
+    { Signal 0 only checks. }
     if sig <> 0 then psignal(q, sig);
   end;
   if n = 0 then Exit(ESRCH);
   Result := 0;
 end;
 
+{ sigaction(sig, new, old, trampoline): the last one is Carthage's own. }
 function sc_sigaction(var a: TSysArgs; var rv: LongInt): LongInt;
 var sig: LongInt; p: PProc; sa, osa: TSigaction; m: LongWord;
 begin
@@ -558,6 +600,7 @@ begin
   sig := LongInt(a[0]);
   if (sig <= 0) or (sig >= NSIG) then Exit(EINVAL);
   m := sigbit(sig);
+  { The old settings first. }
   if a[2] <> 0 then
   begin
     osa.sa_handler := p^.sighand[sig];
@@ -574,6 +617,7 @@ begin
   p^.sighand[sig] := sa.sa_handler;
   p^.sigsamask[sig] := sa.sa_mask;
   p^.sigflags[sig] := sa.sa_flags;
+  { Ignored, default or caught: the two masks say which. }
   if sa.sa_handler = SIG_IGN then
   begin
     p^.sigignore := p^.sigignore or m;
@@ -593,6 +637,7 @@ begin
   end;
 end;
 
+{ Changes the blocked signals and returns the old mask. }
 function sc_sigprocmask(var a: TSysArgs; var rv: LongInt): LongInt;
 var p: PProc; m: LongWord;
 begin
@@ -609,6 +654,8 @@ begin
   Result := 0;
 end;
 
+{ Waits with another mask. The old one comes back when the handler returns
+  (see sendsig). }
 function sc_sigsuspend(var a: TSysArgs; var rv: LongInt): LongInt;
 var p: PProc;
 begin
@@ -620,6 +667,8 @@ begin
   Result := EINTR;
 end;
 
+{ The end of a handler: the registers it interrupted. Only the condition codes
+  of SR are taken, so that nobody gets supervisor mode this way. }
 function sc_sigreturn(var a: TSysArgs; var rv: LongInt): LongInt;
 var sc: TSigcontext; tf: PTrapFrame; i: LongInt; p: PProc;
 begin
@@ -641,6 +690,7 @@ end;
 function sc_getpgrp(var a: TSysArgs; var rv: LongInt): LongInt;
 begin rv := curproc^.pgrp; Result := 0; end;
 
+{ A shell puts itself or its children in a group. }
 function sc_setpgid(var a: TSysArgs; var rv: LongInt): LongInt;
 var p, q: PProc; pid, pgid: LongInt;
 begin
@@ -658,6 +708,7 @@ begin
   Result := 0;
 end;
 
+{ A new session, without a terminal. }
 function sc_setsid(var a: TSysArgs; var rv: LongInt): LongInt;
 var p: PProc; i: LongInt;
 begin
@@ -673,6 +724,7 @@ end;
 
 { ---- time ---- }
 
+{ The clock counts in 60ths of a second, which is as fine as this gets. }
 function sc_gettimeofday(var a: TSysArgs; var rv: LongInt): LongInt;
 var tv: TTimeval;
 begin
@@ -688,9 +740,11 @@ begin
   if curproc^.euid <> 0 then Exit(EPERM);
   Result := copyin(a[0], @tv, SizeOf(tv));
   if Result <> 0 then Exit;
+  { The clock is kept as the time of the boot, so that is what changes. }
   boottime := tv.tv_sec - LongInt(ticks div HZ);
 end;
 
+{ The seconds left of the last alarm, rounded up; 0 turns it off. }
 function sc_alarm(var a: TSysArgs; var rv: LongInt): LongInt;
 begin
   rv := (curproc^.alarm + HZ - 1) div HZ;
@@ -698,6 +752,7 @@ begin
   Result := 0;
 end;
 
+{ Nothing ever wakes this address but the timeout. }
 function sc_sleep(var a: TSysArgs; var rv: LongInt): LongInt;
 var t: LongInt;
 begin
@@ -725,6 +780,7 @@ end;
 
 { ---- reboot ---- }
 
+{ Writes everything back and turns off, halts, or starts again. }
 procedure shutdown(how: LongInt);
 var i: LongInt;
 begin
@@ -735,6 +791,7 @@ begin
   if (how and RB_POWEROFF) <> 0 then
   begin
     kputs(#10'Carthage: syncing disks... done. Powering off.'#10);
+    { The COPS's command to turn the power off. }
     copscmd($20);
     halt;
   end;
@@ -745,6 +802,7 @@ begin
   end;
   kputs(#10'Carthage: syncing disks... done. Rebooting.'#10);
   splhigh;
+  { The boot ROM's monitor entry ($84 of its jump table). }
   asm
     movea.l #$FE0084, a0
     jmp (a0)
@@ -760,6 +818,7 @@ end;
 
 { ---- memory ---- }
 
+{ brk: makes the data area larger. It never gets smaller. }
 function sc_break(var a: TSysArgs; var rv: LongInt): LongInt;
 var
   p: PProc;
@@ -787,6 +846,8 @@ begin
     rv := 0;
     Exit(0);
   end;
+  { Otherwise move the whole image to where there is room, with its stack at
+    the new end. }
   addr := procmalloc(nsz, p, nil);
   if addr = 0 then Exit(ENOMEM);
   bcopy(Pointer(p^.paddr), Pointer(addr), p^.tsize + p^.dsize);
@@ -802,6 +863,7 @@ end;
 
 { ---- kinfo ---- }
 
+{ kinfo(what, buffer, length): what ps, df and the like show. }
 function sc_kinfo(var a: TSysArgs; var rv: LongInt): LongInt;
 var
   kp: TKinfoProc;
@@ -812,6 +874,7 @@ var
 begin
   Result := 0;
   case a[0] of
+    { One record a process, as many as fit. }
     KINFO_PROC:
       begin
         max := a[2] div SizeOf(TKinfoProc);
@@ -871,6 +934,7 @@ begin
         if a[2] < LongWord(Length(s)) then Exit(ERANGE);
         Result := copyout(@s[1], a[1], Length(s));
       end;
+    { 4: set the host's name. }
     4:
       begin
         if curproc^.euid <> 0 then Exit(EPERM);
@@ -882,6 +946,7 @@ begin
   end;
 end;
 
+{ Calls that do not exist, and one that does nothing. }
 function sc_nosys(var a: TSysArgs; var rv: LongInt): LongInt;
 begin
   Result := ENOSYS;

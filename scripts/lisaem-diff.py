@@ -41,6 +41,7 @@ import itertools
 import re
 import sys
 
+# The start of an instruction line in LisaEm's log: context and PC.
 LE = re.compile(rb'^([0-9])/([0-9a-f]{8}) \(')
 
 
@@ -68,6 +69,7 @@ def lisarun_pcs(path, context=False):
                     pc = int(p[0], 16)
                 except ValueError:
                     continue
+                # Turn the four fields into LisaEm's one number.
                 if context:
                     if p[3] == b'1':
                         ctx = 0
@@ -82,12 +84,16 @@ def lisarun_pcs(path, context=False):
 def resync(bufa, bufb, window):
     """The nearest point (i, j), smallest i + j, where both traces run the
     same 8 PCs; None if there is none in the first WINDOW of each."""
+    # Look at 8 PCs of 4 bytes each as one piece of 32 bytes. index knows
+    # where each piece first comes up in the second trace.
     la = b''.join(p.to_bytes(4, 'big') for p in itertools.islice(bufa, window + 8))
     lb = b''.join(p.to_bytes(4, 'big') for p in itertools.islice(bufb, window + 8))
     index = {}
     for j in range(len(lb) // 4 - 8):
         index.setdefault(lb[4 * j:4 * j + 32], j)
     best = None
+    # Try the first trace from the start on. When i alone is more than the
+    # best sum so far, nothing better can come.
     for i in range(len(la) // 4 - 8):
         if best is not None and i >= best[0] + best[1]:
             break
@@ -98,6 +104,7 @@ def resync(bufa, bufb, window):
 
 
 def main():
+    """Walks through both traces side by side and reports where they part."""
     ap = argparse.ArgumentParser()
     ap.add_argument('lisaem')
     ap.add_argument('lisarun')
@@ -117,6 +124,8 @@ def main():
     ap.add_argument('--context', type=int, default=6)
     ap.add_argument('--print', type=int, default=10)
     a = ap.parse_args()
+    # Both are read as they are needed. The two buffers hold what was read
+    # ahead.
     le, lr = lisaem_pcs(a.lisaem, a.mmu_context), lisarun_pcs(a.lisarun, a.mmu_context)
     bufa, bufb = collections.deque(), collections.deque()
     if a.sync_pc is not None:
@@ -133,6 +142,8 @@ def main():
                 n += 1
             skipped.append(n)
         print('synchronised at %06X: skipped LisaEm %d instructions, lisarun %d steps' % (want, skipped[0], skipped[1]))
+    # What to report: the last PCs, how many agreed, the differences, the long
+    # jumps, and how far each search had to skip.
     hist = collections.deque(maxlen=a.context)
     matched = 0
     divs = []
@@ -142,6 +153,7 @@ def main():
     ia = ib = 0
 
     def fill(buf, it, n):
+        """Fills a buffer up to n entries. False when its trace has ended."""
         while len(buf) < n:
             try:
                 buf.append(next(it))
@@ -149,6 +161,7 @@ def main():
                 return False
         return True
 
+    # The main loop: as long as both agree, only count.
     while True:
         okA, okB = fill(bufa, le, 1), fill(bufb, lr, 1)
         if not (okA and okB):
@@ -158,6 +171,7 @@ def main():
             bufa.popleft(); bufb.popleft()
             ia += 1; ib += 1; matched += 1
             continue
+        # They differ. Note where, and show the first of them.
         divs.append((ia, ib, bufa[0], bufb[0], list(hist)))
         if bufa[0] & 0xFFFFFF == bufb[0] & 0xFFFFFF:
             ctx_only += 1
@@ -166,6 +180,7 @@ def main():
                   % (len(divs), ia, ib, bufa[0], bufb[0], ' '.join('%06X' % p for p in hist)))
         if len(divs) >= a.max_divergences:
             break
+        # Look for the place where they meet again, in a window that grows.
         found = None
         window = a.resync
         while True:
@@ -205,6 +220,7 @@ def main():
         if found is None:
             print('no resynchronisation within %d instructions; stopping' % window)
             break
+        # Skip in both traces up to where they meet.
         i, j = found
         skips.append((i, j, divs[-1][3]))
         for _ in range(i):
@@ -212,6 +228,8 @@ def main():
         for _ in range(j):
             bufb.popleft()
         ia += i; ib += j
+    # The summary. Small differences are only in timing; the long ones are
+    # worth a look and are listed.
     print('matched %d instructions; %d divergences; %d jumps' % (matched, len(divs), len(jumps)))
     print('LisaEm instructions read %d, lisarun steps read %d' % (ia + len(bufa), ib + len(bufb)))
     if a.mmu_context:

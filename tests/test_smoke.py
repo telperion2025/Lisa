@@ -23,6 +23,8 @@ PROGRAM = [
     "STOP   #$2700",
 ]
 
+# The disassembler writes long addresses in full, and without spaces after
+# commas.
 EXPECTED_TEXT = [
     "MOVE.L #$12345678,D0",
     "ADD.L #$11111111,D0",
@@ -34,6 +36,7 @@ EXPECTED_TEXT = [
 
 
 class TestCoreAndTools(unittest.TestCase):
+    # The program is needed by all the tests, so it is assembled once.
     @classmethod
     def setUpClass(cls):
         asm = Asm68k()
@@ -47,13 +50,16 @@ class TestCoreAndTools(unittest.TestCase):
     def test_execute(self):
         emu = Emu68k(self.mem)
         d0 = emu.run(0x1000)
+        # The sum of the two numbers.
         self.assertEqual(d0, 0x23456789)
+        # And its lower half in memory.
         self.assertEqual(bytes(self.mem[0x2000:0x2002]),
                          bytes([0x67, 0x89]))
 
     def test_disassemble_text(self):
         rows = disassemble_68k(self.mem, 0x1000, len(PROGRAM))
         for want, (_, _, got) in zip(EXPECTED_TEXT, rows):
+            # Spaces do not matter.
             self.assertEqual(want.replace(" ", ""), got.replace(" ", ""))
 
     def test_disassemble_bytes_match_code(self):
@@ -73,6 +79,7 @@ class TestCoreAndTools(unittest.TestCase):
             self.assertIn("A%d" % reg, text, msg=text)
 
     def test_fp_helpers(self):
+        # These values can be stored without rounding.
         for v in (0.0, 1.5, -2.25, 1e30):
             raw = int.from_bytes(float_to_ext(v), "big")
             self.assertEqual(ext_to_float(raw), v)
@@ -80,6 +87,8 @@ class TestCoreAndTools(unittest.TestCase):
         for v in (0.0, 2.0, -3.0):
             pk = int.from_bytes(float_to_packed(v), "big")
             self.assertEqual(packed_to_float(pk), v)
+        # Condition 1 is equal and 2 is greater. Flag 4 is zero and 1 is not a
+        # number.
         self.assertTrue(fp_cond(0x01, 0x04))    # EQ with Z set
         self.assertFalse(fp_cond(0x02, 0x01))   # OGT with NaN
 

@@ -18,11 +18,15 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from lisa_emu import LisaMMU  # noqa: E402
 
+# How many lookups to time, and even addresses spread over the whole 16 MB so
+# that every segment is used.
 N = int(sys.argv[1]) if len(sys.argv) > 1 else 300000
 ADDRS = [(i * 4099) & 0xFFFFFE for i in range(N)]
 
 
 def timed(name, fn):
+    """Times fn over all the addresses. The sum of the answers shows that the
+    ways agree, and keeps the work from being pointless."""
     t0 = time.perf_counter()
     total = 0
     for a in ADDRS:
@@ -32,15 +36,18 @@ def timed(name, fn):
     return dt
 
 
+# Every segment is mapped for reading and writing, each to another place.
 mmu = LisaMMU(setup=False)
 for seg in range(128):
     mmu.set_regs(0, seg, sorg=seg * 0x100, slim=0x0700)
 
+# The same maps in the two other forms.
 as_dict = {(c, s): mmu.get_regs(c, s) for c in range(4) for s in range(128)}
 as_flat = [mmu.get_regs(c, s) for c in range(4) for s in range(128)]
 
 
 def core(sorg, slim, a):
+    """Turns the two registers of a segment into a physical address."""
     # The memory-segment path of LisaMMU.translate, without the checks
     # that do not depend on how the maps are stored.
     limit = slim & 0xFF
@@ -51,16 +58,19 @@ def core(sorg, slim, a):
 
 
 def by_dict(a):
+    """The lookup in a dictionary."""
     sorg, slim = as_dict[(0, (a >> 17) & 0x7F)]
     return core(sorg, slim, a)
 
 
 def by_flat(a):
+    """The lookup in one flat list."""
     sorg, slim = as_flat[(a >> 17) & 0x7F]
     return core(sorg, slim, a)
 
 
 def by_objects(a):
+    """The lookup as LisaMMU has it."""
     r = mmu.contexts[0][(a >> 17) & 0x7F]
     return core(r.sorg, r.slim, a)
 

@@ -4,4 +4,4 @@
 | Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
         .text
 start:  move.w  0x1001,%d0              | a word at an odd address
-1:      bra.s   1b
+1:      bra.s   1b                   | only reached if the trap did not happen

@@ -45,10 +45,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# The first word says what to do. The rest is for that task.
 MODE=${1:-start}
 [ $# -gt 0 ] && shift
 make -s build/lisarun
 
+# A short name for the model, for the file names.
 slug() { case "$1" in 2/5) echo 25;; 2/10) echo 210;; macxl) echo macxl;;
   *) echo "carthage.sh: model is 2/5, 2/10 or macxl, not $1" >&2; exit 2;; esac; }
 
@@ -56,11 +58,13 @@ slug() { case "$1" in 2/5) echo 25;; 2/10) echo 210;; macxl) echo macxl;;
 type_script() { python3 -I scripts/lisa-type.py "$2" 60000 |
   awk -v g="$1" 'NR==1{sub(/^\+[0-9]+/,"+" g)}1'; }
 
+# Build the system, and show the end of the log when that fails.
 build_carthage() {
   make -s carthage >build/carthage-build.log 2>&1 ||
     { tail -20 build/carthage-build.log; echo "carthage.sh: make carthage failed (build/carthage-build.log)" >&2; exit 1; }
 }
 
+# The text on a screen, and the screens as PNG files.
 text() { python3 -I scripts/screen-text.py --carthage "$1"; }
 png() { for f in "$@"; do python3 -I scripts/pbm-to-png.py "$f" >/dev/null; done; }
 
@@ -91,6 +95,7 @@ case "$MODE" in
     ;;
 
   check)
+    # All three models, when none is named.
     [ $# -gt 0 ] || set -- 2/5 2/10 macxl
     build_carthage
     for MODEL in "$@"; do
@@ -99,6 +104,7 @@ case "$MODE" in
       rm -f "$HD" "$HD.settings"
       echo "carthage.sh check: $MODEL"
       build/lisarun --model "$MODEL" --hd "$HD" --install carthage | tail -1
+      # The name that uname should print on this model.
       case "$MODEL" in
         2/5) NAME="Apple Lisa m68k";; 2/10) NAME="Apple Lisa 2/10 m68k";;
         macxl) NAME="Macintosh XL m68k";;
@@ -115,10 +121,13 @@ case "$MODE" in
 '; } > build/carthage-check-1.input
       build/lisarun --model "$MODEL" --hd "$HD" --disk '' --boot-hd --steps 100000000 \
         --input build/carthage-check-1.input --screen "build/carthage-check-$S-1.pbm" >"build/carthage-check-$S-1.log" 2>&1
+      # Look at the first start-up. The six is the length of "pipes" with its
+      # line end.
       png "build/carthage-check-$S-1.pbm"
       expect "build/carthage-check-$S-1.pbm" "Carthage: multi-user" "login: root" \
         "Carthage lisa 0.1 $NAME" "Hello, world, from Carthage." "      6" \
         "/dev/rhd0" "Powering off."
+      # The second start-up, from the same disk.
       { type_script 40000000 'root
 '
         type_script 3000000 'cat /root/check; fsck -n; echo fsck $?; sync; poweroff

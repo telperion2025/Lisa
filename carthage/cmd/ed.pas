@@ -14,28 +14,34 @@ program ed;
 uses cunix, cregex;
 
 type
+  { As in vi, each line is a piece of heap just as large as its text. }
   PLine = ^ShortString;
 
 var
   lines: array of PLine;   { lines[1..nlines] }
-  nlines, cur: LongInt;
+  nlines, cur: LongInt;         { cur is the current line, "." in an address }
+  { The k command remembers the pointer rather than the number, so that a mark
+    stays with its line when others come and go. }
   marks: array['a'..'z'] of PLine;
-  fname: ShortString;
-  dirty: Boolean;
-  lasterr: ShortString;
-  verbose: Boolean;
+  fname: ShortString;                   { the remembered file name }
+  dirty: Boolean;                       { changed since it was written }
+  lasterr: ShortString;                 { what h explains }
+  verbose: Boolean;                     { set by H: explain at once }
   prompt: ShortString;
-  silent: Boolean;
+  silent: Boolean;                      { -s: no byte counts }
+  { The last pattern, for an empty one, and whether there is any. }
   lastre: TRegex;
   havere: Boolean;
-  lastrepl: ShortString;
+  lastrepl: ShortString;                { the last new text, for s/re/%/ }
+  { Commands and text both come from here. }
   inp: TLineReader;
-  qwarned: Boolean;
+  qwarned: Boolean;  { the user has been told once that changes would be lost }
   { undo: the whole buffer before the last change }
   ulines: array of PLine;
   unlines, ucur: LongInt;
   uvalid: Boolean;
 
+{ ed answers every mistake with a question mark. }
 procedure err(const why: ShortString);
 begin
   lasterr := why;
@@ -58,6 +64,7 @@ begin
   Move(s, Result^, Length(s) + 1);
 end;
 
+{ Copies all the lines, and gives the older copy back to the heap. }
 procedure saveundo;
 var i: LongInt;
 begin
@@ -69,6 +76,7 @@ begin
   uvalid := True;
 end;
 
+{ Buffer and copy change places, so that a second u undoes the first. }
 procedure undo;
 var t: array of PLine; tn, tc: LongInt;
 begin
@@ -79,6 +87,8 @@ begin
   dirty := True;
 end;
 
+{ Puts a line that is on the heap already into the table, after the given one.
+  The table doubles when it is full. }
 procedure insertp(after: LongInt; p: PLine);
 var i: LongInt;
 begin
@@ -93,6 +103,7 @@ begin
   insertp(after, newline(s));
 end;
 
+{ Takes the lines a to b out and frees them. }
 procedure deletelines(a, b: LongInt);
 var i, n: LongInt;
 begin
@@ -108,6 +119,8 @@ begin
   lines[i] := newline(s);
 end;
 
+{ Reads a file in after a line. Returns the number of bytes, or -1 when it
+  failed. The last line read becomes the current one. }
 function readfile(const name: ShortString; after: LongInt; quiet: Boolean): LongInt;
 var fd: LongInt; r: TLineReader; s: ShortString; bytes, first: LongInt; p: PLine;
 begin
@@ -144,6 +157,7 @@ begin
   Result := bytes;
 end;
 
+{ Writes the lines a to b, by way of a buffer of 1024 characters. }
 function writefile(const name: ShortString; a, b: LongInt; append: Boolean): Boolean;
 var fd, i, bytes, flags: LongInt; buf: array[0..1023] of Char; n: LongInt; s: ShortString;
 begin
@@ -172,6 +186,7 @@ end;
 { ---- addresses ---- }
 
 var
+  { The command being taken apart, and the place in it. #0 stands for its end. }
   cmd: ShortString;
   cp: LongInt;
 
@@ -197,6 +212,7 @@ begin
 end;
 
 { the pattern between delimiters d, from cp; empty means the last one }
+{ A delimiter with a backslash in front is part of the pattern. }
 function getpat(d: Char; var pat: ShortString): Boolean;
 begin
   pat := '';
@@ -205,6 +221,7 @@ begin
     if (cmd[cp] = '\') and (cp < Length(cmd)) then
     begin
       if cmd[cp + 1] = d then begin pat := pat + d; Inc(cp, 2); Continue; end;
+      { Every other backslash is left for recomp to deal with. }
       pat := pat + '\';
       Inc(cp);
     end;
@@ -215,6 +232,8 @@ begin
   Result := True;
 end;
 
+{ Makes pat the current pattern. False, with a message, when it is wrong or
+  there is none. }
 function usepat(const pat: ShortString): Boolean;
 begin
   if pat = '' then
@@ -227,6 +246,8 @@ begin
   Result := True;
 end;
 
+{ The next line that fits, or the one before, going round the end. The line we
+  are on is tried last. -1 when there is none. }
 function search(fwd: Boolean): LongInt;
 var i, k, s, e: LongInt;
 begin
@@ -259,6 +280,7 @@ begin
         Inc(cp);
         if not (c in ['a'..'z']) or (marks[c] = nil) then begin err('bad mark'); Exit(-2); end;
         Result := -2;
+        { Find where the marked line is now. }
         for n := 1 to nlines do if lines[n] = marks[c] then Result := n;
         if Result = -2 then begin err('mark gone'); Exit; end;
         any := True;
@@ -273,6 +295,8 @@ begin
         any := True;
       end;
   end;
+  { Any number of them in a row; without a number each means one. With nothing
+    in front they start from the current line. }
   { + and - offsets }
   while peekc in ['+', '-', '^'] do
   begin
@@ -286,6 +310,8 @@ end;
 
 { ---- commands ---- }
 
+{ Prints lines, with their numbers if num is set. list (the l command) shows
+  what cannot be seen: control characters in octal, and a $ at the end. }
 procedure printlines(a, b: LongInt; num, list: Boolean);
 var i, k: LongInt; s, o: ShortString;
 begin
@@ -309,6 +335,7 @@ begin
   cur := b;
 end;
 
+{ Reads lines of text and puts them in, up to a line with only a dot. }
 procedure appendtext(after: LongInt);
 var s: ShortString;
 begin
@@ -322,6 +349,7 @@ begin
   cur := after;
 end;
 
+{ The s command on the lines a to b. rest is what follows the s. }
 function substitute(a, b: LongInt; const rest: ShortString): Boolean;
 var d: Char; i, k, s, e, from, count: LongInt; pat, repl, line, res, flags: ShortString;
     glob, pr: Boolean;
@@ -333,6 +361,8 @@ begin
   getpat(d, pat);
   if not usepat(pat) then Exit;
   repl := '';
+  { The new text is copied until the delimiter. #1 marks a character that had
+    a backslash, so that & then means just an ampersand. }
   while (cp <= Length(cmd)) and (cmd[cp] <> d) do
   begin
     if (cmd[cp] = '\') and (cp < Length(cmd)) then
@@ -344,8 +374,10 @@ begin
     repl := repl + cmd[cp];
     Inc(cp);
   end;
+  { A single % stands for the new text of the last time. }
   if (repl = '%') then repl := lastrepl else lastrepl := repl;
   if cp <= Length(cmd) then Inc(cp);
+  { What follows: g for every match in the line, p to print it. }
   flags := Copy(cmd, cp, 255);
   glob := Pos('g', flags) > 0;
   pr := Pos('p', flags) > 0;
@@ -356,6 +388,8 @@ begin
     res := '';
     from := 1;
     k := 0;
+    { Builds the new line in res: what is before the match, then the new text.
+      k at -1 says that something was replaced. }
     while (from <= Length(line) + 1) and rexec(lastre, line, from, s, e) do
     begin
       res := res + Copy(line, from, s - from);
@@ -367,6 +401,7 @@ begin
         else res := res + repl[k];
         Inc(k);
       end;
+      { An empty match: go over one character, or this would never end. }
       if e = s then
       begin
         if s <= Length(line) then res := res + line[s];
@@ -392,6 +427,9 @@ end;
 
 function docmd(const line: ShortString; global: Boolean): Boolean; forward;
 
+{ g and v: first marks every line that fits (or does not), and then runs the
+  command on each. The marks are pointers, since the commands may move or
+  delete lines. }
 function doglobal(a, b: LongInt; invert: Boolean; const rest: ShortString): Boolean;
 var d: Char; pat, gcmd: ShortString; i, j, s, e: LongInt; marked: array of PLine; n: LongInt;
 begin
@@ -414,6 +452,7 @@ begin
   for j := 0 to n - 1 do
   begin
     cur := 0;
+    { Is the line still there? }
     for i := 1 to nlines do if lines[i] = marked[j] then cur := i;
     if cur = 0 then Continue;
     if not docmd(gcmd, True) then Exit;
@@ -421,6 +460,7 @@ begin
   Result := True;
 end;
 
+{ Runs a command with sh and prints an exclamation mark after it. }
 procedure shell(const c: ShortString);
 var pid, st: LongInt; av: array[0..3] of PChar; b: array[0..255] of Char;
 begin
@@ -436,6 +476,8 @@ begin
   outln('!');
 end;
 
+{ Carries out one command line. False when it failed, which also ends a g.
+  global: it comes from a g, which has saved the undo copy already. }
 function docmd(const line: ShortString; global: Boolean): Boolean;
 var a, b, n, t, i: LongInt; c: Char; rest, s: ShortString; given: LongInt;
     moved: array of PLine;
@@ -445,6 +487,7 @@ begin
   cp := 1;
   given := 0;
   skipsp;
+  { % is short for 1,$. }
   if peekc = '%' then
   begin
     Inc(cp);
@@ -452,6 +495,8 @@ begin
   end
   else
   begin
+    { One address, or several with commas or semicolons, of which the last two
+      count. A semicolon also makes the first one the current line. }
     b := getaddr;
     if b = -2 then Exit;
     a := b;
@@ -460,6 +505,8 @@ begin
     begin
       c := peekc;
       Inc(cp);
+      { Nothing before the comma means from the first line, and nothing before
+        the semicolon from the current one. }
       if given = 0 then begin a := 1; b := nlines; if c = ';' then a := cur; end
       else a := b;
       if c = ';' then cur := a;
@@ -476,6 +523,9 @@ begin
   if c <> #0 then Inc(cp);
   rest := Copy(cmd, cp, 255);
   { defaults }
+  { Without addresses each command has its own lines: the whole buffer to
+    write, two lines to join, the next line for a plain return, and otherwise
+    the current one. }
   if given = 0 then
   begin
     case c of
@@ -487,6 +537,8 @@ begin
   end;
   if (a < 0) or (b > nlines) or (a > b) then
   begin
+    { Line 0 is good for putting something before the first line, and an empty
+      buffer must not get in the way of writing or quitting. }
     if not ((c in ['a', 'r', 'i', '=']) and (b = 0)) and not ((c in ['w', 'W', 'g', 'v', 'q', 'Q', 'e', 'f', 'u', '!']) and (nlines = 0)) then
     begin
       err('bad address');
@@ -508,6 +560,7 @@ begin
     'a': begin saveundo; appendtext(b); end;
     'i':
       begin
+        { Before a line is after the one in front of it. }
         saveundo;
         if b > 0 then appendtext(b - 1) else appendtext(0);
       end;
@@ -541,13 +594,16 @@ begin
     'k':
       begin
         if (rest = '') or not (rest[1] in ['a'..'z']) or (b < 1) then begin err('bad mark'); Exit; end;
+        { The mark is the pointer to the line. }
         marks[rest[1]] := lines[b];
       end;
+    { Move and copy take one more address, the line to put them after. }
     'm', 't':
       begin
         cmd := rest; cp := 1;
         t := getaddr;
         if (t < 0) or (t > nlines) or (a < 1) then begin err('bad destination'); Exit; end;
+        { Lines cannot be moved into themselves. }
         if (c = 'm') and (t >= a) and (t < b) then begin err('bad destination'); Exit; end;
         saveundo;
         SetLength(moved, b - a + 1);
@@ -585,6 +641,8 @@ begin
         if not doglobal(a, b, c = 'v', rest) then Exit;
       end;
     'u': undo;
+    { rest begins with the blank after the command, so the name starts at its
+      second character. }
     'f':
       begin
         s := Copy(rest, 2, 255);
@@ -593,6 +651,7 @@ begin
       end;
     'e', 'E':
       begin
+        { The first try only warns; the second goes through. }
         if dirty and (c = 'e') and not qwarned then
         begin
           qwarned := True;
@@ -602,6 +661,7 @@ begin
         s := Copy(rest, 2, 255);
         if s = '' then s := fname;
         if s = '' then begin err('no file name'); Exit; end;
+        { The new file takes the place of the buffer. }
         if nlines > 0 then deletelines(1, nlines);
         fname := s;
         cur := 0;
@@ -626,6 +686,7 @@ begin
         if s = '' then begin err('no file name'); Exit; end;
         if fname = '' then fname := s;
         if not writefile(s, a, b, c = 'W') then Exit;
+        { Only when everything was written is the buffer safe. }
         if (a <= 1) and (b = nlines) then dirty := False;
         if (rest <> '') and (rest[1] = 'q') then begin flushout; Halt(0); end;
       end;
@@ -654,6 +715,7 @@ begin
       Exit;
     end;
   end;
+  { Any other command takes the warning back. }
   if c <> 'q' then qwarned := False;
   Result := True;
 end;
@@ -678,6 +740,7 @@ begin
   end;
   if i <= ParamCount then
   begin
+    { A file that is not there yet is no mistake: its name is kept for w. }
     fname := ParamStr(i);
     if access(fname, F_OK) = 0 then readfile(fname, 0, False)
     else if not silent then outln('?' + fname);
@@ -687,6 +750,7 @@ begin
   begin
     if prompt <> '' then out(prompt);
     flushout;
+    { The end of the input is like q. }
     if not lrread(inp, s) then
     begin
       if dirty and not qwarned then

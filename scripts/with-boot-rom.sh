@@ -15,10 +15,13 @@
 # Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
 set -uo pipefail
 cd "$(dirname "$0")/.."
+# Which ROM, and which command.
 REV=S
 case ${1:-} in S|H|F|D|C|B|3A|synthetic) REV=$1; shift ;; esac
 [ $# -gt 0 ] || { echo "usage: $0 [REV] COMMAND..." >&2; exit 2; }
 make -s build/lisarun || exit 1
+# Put a small script in the place of lisarun, which adds the ROM to every
+# call. It is taken away again at the end.
 [ -f build/lisarun.real ] && { echo "with-boot-rom.sh: build/lisarun.real exists (another wrapper running?)" >&2; exit 2; }
 cp build/lisarun build/lisarun.real
 restore() { mv -f build/lisarun.real build/lisarun; }

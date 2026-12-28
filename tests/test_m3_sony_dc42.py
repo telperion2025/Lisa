@@ -22,10 +22,13 @@ NEEDS_TOSEC = unittest.skipUnless(
 class SonyDC42Tests(unittest.TestCase):
     def test_geometry_from_sonyasm_table(self):
         self.assertEqual(BLOCKS_PER_SIDE, 800)
+        # The first and the last track of each zone. Outer tracks are longer
+        # and hold more sectors.
         self.assertEqual([sectors_per_track(t) for t in (0, 15, 16, 31, 32, 47, 48, 63, 64, 79)],
                          [12, 12, 11, 11, 10, 10, 9, 9, 8, 8])
 
     def test_block_address_round_trip(self):
+        # Blocks at the ends of tracks and zones, on both sides.
         for b in [0, 1, 11, 12, 191, 192, 368, 528, 672, 799, 800, 991, 1599]:
             if b >= 800:
                 # top side
@@ -37,11 +40,13 @@ class SonyDC42Tests(unittest.TestCase):
 
     @NEEDS_TOSEC
     def test_dc42_parse_tosec_office_system_disk1(self):
+        # The collection is a ZIP file with ZIP files in it.
         z = zipfile.ZipFile(TOSEC)
         name = [n for n in z.namelist() if 'Lisa Office System (1984)(Apple)(Disk 1 of 5).zip' in n][0]
         z2 = zipfile.ZipFile(io.BytesIO(z.read(name)))
         img_name = [n for n in z2.namelist() if n.endswith('.image')][0]
         img = parse_dc42(z2.read(img_name))
+        # One side: 800 sectors of 512 bytes with tags of 12.
         self.assertEqual(img.data_size, 409600)
         self.assertEqual(img.tag_size, 9600)
         self.assertEqual(img.block_count, 800)
@@ -51,6 +56,7 @@ class SonyDC42Tests(unittest.TestCase):
         # Lisa boot block contains boot signature $AAAA (observed in image).
         self.assertIn(b'\xAA\xAA', b0[:64])
         disk = SonyDisk(img)
+        # The first sector is block 0.
         self.assertEqual(disk.read_sector(0, 0, 0), b0)
         self.assertTrue(img.checksums_ok)
 

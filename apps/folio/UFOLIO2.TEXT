@@ -3,6 +3,7 @@
 TYPE
     TStoryPtr = ^TStoryRec;
 
+{ What a drag of the mouse does, and some distances. }
 CONST
     dgCreate    = 1;    {a new frame}
     dgMove      = 2;
@@ -10,7 +11,7 @@ CONST
     maxLines    = 300;  {lines of one story}
     inset       = 4;    {text sits this far inside its frame}
     gutter      = 14;   {between columns}
-    chCR        = 13;
+    chCR        = 13;                  { the character that ends a paragraph }
 
 VAR
     {the lines of the story last laid out}
@@ -19,11 +20,11 @@ VAR
     lnFrame:    ARRAY [1..maxLines] OF INTEGER;
     lnStart:    ARRAY [1..maxLines] OF INTEGER;     {first character}
     lnLen:      ARRAY [1..maxLines] OF INTEGER;     {characters, less any ending return}
-    lnX:        ARRAY [1..maxLines] OF INTEGER;
-    lnBase:     ARRAY [1..maxLines] OF INTEGER;
-    lnWid:      ARRAY [1..maxLines] OF INTEGER;
-    lnAsc:      ARRAY [1..maxLines] OF INTEGER;
-    lnDesc:     ARRAY [1..maxLines] OF INTEGER;
+    lnX:        ARRAY [1..maxLines] OF INTEGER;  { left edge }
+    lnBase:     ARRAY [1..maxLines] OF INTEGER;  { the line the letters stand on }
+    lnWid:      ARRAY [1..maxLines] OF INTEGER;  { width of the text }
+    lnAsc:      ARRAY [1..maxLines] OF INTEGER;  { height above that line }
+    lnDesc:     ARRAY [1..maxLines] OF INTEGER;  { and below it }
     lnStyle:    ARRAY [1..maxLines] OF INTEGER;
     lnOver:     BOOLEAN;    {text is left over past the last frame}
     lnLast:     INTEGER;    {the story's last frame}
@@ -31,12 +32,15 @@ VAR
 
 {---------------------------------------------------------------- data}
 
+{ The address of the publication's data. H- allows taking the address of
+  something in the heap. }
 FUNCTION DataOf(pub: TFolPub): TFolPtr;
 BEGIN
     {$H-} DataOf := @pub.data; {$H+}
 END;
 
 
+{ Exchanges two publications, which is how Undo and Redo work. }
 PROCEDURE SwapPubs(a, b: TFolPub);
     VAR pa, pb: TFolPtr;
         fr:     TFrameRec;
@@ -63,6 +67,7 @@ BEGIN
 END;
 
 
+{ From the pages to the dots of the window, with scrolling and zoom. }
 PROCEDURE ToPort(r: Rect; VAR q: Rect);
     VAR lr: LRect;
 BEGIN
@@ -71,6 +76,7 @@ BEGIN
 END;
 
 
+{ The same for one point. }
 PROCEDURE PtToPort(h, v: INTEGER; VAR q: Point);
     VAR lp: LPoint;
 BEGIN
@@ -79,18 +85,22 @@ BEGIN
 END;
 
 
+{ Has the place of a frame drawn again, with a little room for its border
+  and handles. }
 PROCEDURE InvalFrame(win: TFolWindow; VAR fr: TFrameRec);
     VAR lr: LRect;
         r:  Rect;
 BEGIN
     r := fr.r;
     IF fr.kind = fkRule THEN
+        { The two ends of a rule can be any corners. }
         Pt2Rect(fr.r.topLeft, fr.r.botRight, r);
     SetLRect(lr, r.left - 8, r.top - 8, r.right + 8, r.bottom + 8);
     win.fView.panel.InvalLRect(lr);
 END;
 
 
+{ The pattern of a fill number. }
 PROCEDURE ShadePat(fill: INTEGER; VAR pat: Pattern);
 BEGIN
     CASE fill OF
@@ -114,6 +124,7 @@ PROCEDURE UseStyle(code: INTEGER; VAR asc, desc, lead: INTEGER; VAR center: BOOL
 BEGIN
     center := FALSE;
     face := [];
+    { Font, size and face for each of the styles in the Type menu. }
     CASE code OF
         1:  BEGIN fam := famClassic; size := size24Point; face := [bold]; center := TRUE; END;
         2:  BEGIN fam := famModern;  size := size14Point; face := [bold]; END;
@@ -126,6 +137,7 @@ BEGIN
     MakeTypeStyle(fam, size, [], ts);
     SetQDTypeStyle(ts);
     TextFace(face);
+    { What QuickDraw says about the font it has found. }
     GetFontInfo(info);
     asc := info.ascent;
     desc := info.descent;
@@ -137,6 +149,7 @@ END;
 {The style a new paragraph takes after one in style code}
 FUNCTION NextStyle(code: INTEGER): INTEGER;
 BEGIN
+    { Headings and bylines are followed by body text. }
     IF (code = 1) OR (code = 2) OR (code = 6) THEN
         NextStyle := 3
     ELSE
@@ -146,6 +159,7 @@ END;
 
 {---------------------------------------------------------------- stories}
 
+{ Whether any frame shows this story. A story without a frame is free. }
 FUNCTION StoryUsed(d: TFolPtr; s: INTEGER): BOOLEAN;
     VAR i: INTEGER;
 BEGIN
@@ -156,6 +170,7 @@ BEGIN
 END;
 
 
+{ The last place in the chain of frames of a story. }
 FUNCTION MaxSeq(d: TFolPtr; s: INTEGER): INTEGER;
     VAR i, m: INTEGER;
 BEGIN
@@ -167,6 +182,7 @@ BEGIN
 END;
 
 
+{ How many frames a story goes through. }
 FUNCTION FramesOf(d: TFolPtr; s: INTEGER): INTEGER;
     VAR i, n: INTEGER;
 BEGIN
@@ -188,11 +204,14 @@ PROCEDURE Layout(pub: TFolPub; s: INTEGER);
         c:          CHAR;
 BEGIN
     d := DataOf(pub);
+    { Note for which story the tables are, so that they are not made
+      twice. }
     lnStory := s;
     lnN := 0;
     lnOver := FALSE;
     lnLast := 0;
     nChain := 0;
+    { First find the frames of the story and sort them. }
     FOR i := 1 TO d^.nFrames DO
         IF (d^.frame[i].kind = fkText) AND (d^.frame[i].story = s) THEN
             BEGIN
@@ -202,6 +221,7 @@ BEGIN
             WHILE NOT done DO
                 IF j = 0 THEN
                     done := TRUE
+                { Move the ones that come later up by one. }
                 ELSE IF d^.frame[chain[j]].seq > d^.frame[i].seq THEN
                     BEGIN
                     chain[j + 1] := chain[j];
@@ -216,30 +236,39 @@ BEGIN
     lnLast := chain[nChain];
 
     len := d^.story[s].len;
+    { ci is the place in the chain, f the frame, y the top of the next
+      line and pos the next character. }
     ci := 1;
     f := chain[1];
     y := d^.frame[f].r.top + inset;
     firstInFrame := TRUE;
     paraStart := TRUE;
     pos := 1;
+    { One line each time. The empty line after the last character counts,
+      too: the insertion point can be there. }
     WHILE pos <= len + 1 DO
         BEGIN
+        { The style of the line is that of its first character. }
         IF pos <= len THEN
             code := d^.story[s].st[pos]
         ELSE IF len > 0 THEN
             BEGIN
             code := d^.story[s].st[len];
+            { a new paragraph begins here }
             IF ORD(d^.story[s].ch[len]) = chCR THEN code := NextStyle(code);
             END
         ELSE
-            code := 3;
+            code := 3;                  { no text at all: body }
         UseStyle(code, asc, desc, lead, center);
         lineH := asc + desc + lead;
+        { Some room above headings and quotations, except at the top of a
+          frame. }
         IF paraStart AND NOT firstInFrame AND ((code = 1) OR (code = 2) OR (code = 5)) THEN
             y := y + lineH DIV 2;
 
         {find a frame with room for the line}
         WHILE y + lineH > d^.frame[f].r.bottom - inset DO
+            { The next frame in the chain, or the end when there is none. }
             BEGIN
             ci := ci + 1;
             IF ci > nChain THEN
@@ -254,6 +283,9 @@ BEGIN
 
         {break the line where it fills the frame's width}
         avail := d^.frame[f].r.right - d^.frame[f].r.left - 2 * inset;
+        { i is the character that is looked at, w the width so far, and
+          brk the last space. last is the end of the line, and next the
+          start of the one after it. }
         i := pos;
         w := 0;
         brk := 0;
@@ -262,6 +294,7 @@ BEGIN
         WHILE (next = 0) AND (i <= len) DO
             BEGIN
             c := d^.story[s].ch[i];
+            { A return ends the line and is not drawn. }
             IF ORD(c) = chCR THEN
                 BEGIN
                 last := i - 1;
@@ -270,6 +303,8 @@ BEGIN
             ELSE
                 BEGIN
                 cw := CharWidth(c);
+                { It does not fit any more. Break at the last space, or
+                  within the word if there is none. }
                 IF (w + cw > avail) AND (i > pos) THEN
                     BEGIN
                     IF brk > 0 THEN
@@ -291,6 +326,7 @@ BEGIN
                     END;
                 END;
             END;
+        { The text is at its end. This value ends the loop, too. }
         IF next = 0 THEN
             BEGIN
             last := len;
@@ -303,6 +339,7 @@ BEGIN
             lnFrame[lnN] := f;
             lnStart[lnN] := pos;
             lnLen[lnN] := last - pos + 1;
+            { Measure the line again, without a space at its end. }
             w := 0;
             FOR k := pos TO last DO
                 IF d^.story[s].ch[k] <> ' ' THEN
@@ -311,8 +348,10 @@ BEGIN
                     w := w + CharWidth(' ');
             lnWid[lnN] := w;
             lnX[lnN] := d^.frame[f].r.left + inset;
+            { Put it in the middle. }
             IF center AND (w < avail) THEN
                 lnX[lnN] := lnX[lnN] + (avail - w) DIV 2;
+            { Note where it is, for drawing and for finding a click. }
             lnBase[lnN] := y + asc;
             lnAsc[lnN] := asc;
             lnDesc[lnN] := desc;
@@ -327,6 +366,7 @@ END;
 
 
 {The insertion point nearest view point p, in frame f of the story laid out}
+{ nothing found: the end of the story }
 FUNCTION PosAt(pub: TFolPub; f: INTEGER; p: Point): INTEGER;
     VAR d:      TFolPtr;
         i, k, best, x, cw, a, b, l: INTEGER;
@@ -335,6 +375,7 @@ BEGIN
     d := DataOf(pub);
     PosAt := d^.story[lnStory].len;
     best := 0;
+    { Find a line of this frame. }
     FOR i := 1 TO lnN DO
         IF lnFrame[i] = f THEN
             IF (best = 0) OR (p.v > lnBase[best] + lnDesc[best]) THEN
@@ -344,6 +385,8 @@ BEGIN
     FOR i := lnN DOWNTO 1 DO
         IF (lnFrame[i] = f) AND (p.v <= lnBase[i] + lnDesc[i]) THEN
             best := i;
+    { Go along the line until the middle of a character is to the right of
+      the point. }
     UseStyle(lnStyle[best], a, b, l, center);
     x := lnX[best];
     k := lnStart[best];
@@ -376,6 +419,7 @@ END;
 
 {---------------------------------------------------------------- drawing}
 
+{ Draws those lines of the story that lie in frame f. }
 PROCEDURE DrawLines(pub: TFolPub; f: INTEGER; half: BOOLEAN);
     VAR i, a, b, l: INTEGER;
         center: BOOLEAN;
@@ -398,6 +442,8 @@ BEGIN
                 UseStyle(lnStyle[i], a, b, l, center);
                 PtToPort(lnX[i], lnBase[i], q);
                 MoveTo(q.h, q.v);
+                { QuickDraw takes the text by its address and counts from
+                  0. }
                 {$H-} txt := @pub.data.story[lnStory].ch; {$H+}
                 DrawText(txt, lnStart[i] - 1, lnLen[i]);
                 END;
@@ -406,6 +452,8 @@ END;
 
 
 
+{ Draws one frame. Guides are the helping lines that do not appear on
+  paper. }
 PROCEDURE DrawFrame(pub: TFolPub; f: INTEGER; half, guides: BOOLEAN);
     VAR d:      TFolPtr;
         fr:     TFrameRec;
@@ -418,18 +466,20 @@ BEGIN
     fr := d^.frame[f];
     PenNormal;
     w := fr.pen;
+    { Borders become thinner at half size, but do not vanish. }
     IF half AND (w > 1) THEN w := w DIV 2;
     IF fr.kind = fkRule THEN
         BEGIN
         PtToPort(fr.r.left, fr.r.top, a);
         PtToPort(fr.r.right, fr.r.bottom, b);
-        IF w < 1 THEN w := 1;
+        IF w < 1 THEN w := 1;           { a rule is always seen }
         PenSize(w, w);
         MoveTo(a.h, a.v);
         LineTo(b.h, b.v);
         PenNormal;
         EXIT(DrawFrame);
         END;
+    { First the fill, then the border, then what is inside. }
     ToPort(fr.r, r);
     IF fr.fill > 0 THEN
         BEGIN
@@ -450,6 +500,7 @@ BEGIN
         FrameRect(r);
         PenNormal;
         END
+    { No border: a gray line shows where the frame is. }
     ELSE IF guides THEN
         BEGIN
         PenPat(gray);
@@ -458,6 +509,7 @@ BEGIN
         END;
     IF fr.kind = fkText THEN
         BEGIN
+        { The lines are laid out only if the tables hold another story. }
         IF lnStory <> fr.story THEN
             Layout(pub, fr.story);
         DrawLines(pub, f, half);
@@ -489,6 +541,7 @@ END;
 
 {---------------------------------------------------------------- hit testing}
 
+{ The rectangle around a frame or a rule. }
 PROCEDURE FrameBounds(VAR fr: TFrameRec; VAR r: Rect);
 BEGIN
     IF fr.kind = fkRule THEN
@@ -498,6 +551,7 @@ BEGIN
 END;
 
 
+{ The frame at a point, looking from the front to the back, or 0. }
 FUNCTION FrameAt(d: TFolPtr; p: Point; tol: INTEGER): INTEGER;
     VAR i: INTEGER;
         r: Rect;
@@ -506,6 +560,7 @@ BEGIN
     FOR i := d^.nFrames DOWNTO 1 DO
         BEGIN
         FrameBounds(d^.frame[i], r);
+        { A little room, because rules are thin. }
         InsetRect(r, -tol, -tol);
         IF (p.h >= r.left) AND (p.h <= r.right) AND (p.v >= r.top) AND (p.v <= r.bottom) THEN
             BEGIN
@@ -528,19 +583,25 @@ BEGIN
 END;
 
 
+{ Turns a text frame into n columns beside each other, linked one after
+  another. }
 PROCEDURE Columns(d: TFolPtr; f, n: INTEGER);
     VAR fr:     TFrameRec;
         i, cw:  INTEGER;
 BEGIN
+    { Do nothing if there are too many frames, or if the columns would be
+      too narrow. }
     IF d^.nFrames + n - 1 > maxFrames THEN EXIT(Columns);
     fr := d^.frame[f];
     cw := (fr.r.right - fr.r.left - (n - 1) * gutter) DIV n;
     IF cw < 24 THEN EXIT(Columns);
+    { Move the frames after this one back in the chain. }
     FOR i := 1 TO d^.nFrames DO
         IF (d^.frame[i].kind = fkText) AND (d^.frame[i].story = fr.story)
            AND (d^.frame[i].seq > fr.seq) THEN
             d^.frame[i].seq := d^.frame[i].seq + n - 1;
     OpenFrames(d, f + 1, n - 1);
+    { All columns are copies of the frame, except for place and number. }
     FOR i := 0 TO n - 1 DO
         BEGIN
         d^.frame[f + i] := fr;
@@ -560,9 +621,12 @@ PROCEDURE ApplyCmd(win: TFolWindow; pub: TFolPub; cmd: INTEGER);
 BEGIN
     d := DataOf(pub);
     sel := win.selFrame;
+    { A paragraph style. }
     IF (cmd >= foHead) AND (cmd <= foByline) THEN
         BEGIN
         code := cmd - foHead + 1;
+        { Someone is typing: it is for the paragraph with the insertion
+          point. Look for its start and its end. }
         IF win.edStory > 0 THEN
             BEGIN
             s := win.edStory;
@@ -587,6 +651,7 @@ BEGIN
                 FOR i := a + 1 TO b DO
                     d^.story[s].st[i] := code;
             END
+        { Only a frame is selected: it is for the whole story. }
         ELSE IF sel > 0 THEN
             IF d^.frame[sel].kind = fkText THEN
                 BEGIN
@@ -597,6 +662,8 @@ BEGIN
         EXIT(ApplyCmd);
         END;
     IF (sel < 1) OR (sel > d^.nFrames) THEN EXIT(ApplyCmd);
+    { Everything else is for the selected frame. The order of the frames
+      is their order on the page. }
     CASE cmd OF
         foSNone:  d^.frame[sel].fill := 0;
         foSWhite: d^.frame[sel].fill := 1;
@@ -627,6 +694,8 @@ BEGIN
             END;
         foDelete:
             BEGIN
+            { Close the gap. The story stays as long as another frame
+              shows it. }
             FOR i := sel TO d^.nFrames - 1 DO
                 d^.frame[i] := d^.frame[i + 1];
             d^.nFrames := d^.nFrames - 1;
@@ -644,17 +713,20 @@ PROCEDURE ProposedRect(drag: TFolDrag; VAR fr: TFrameRec);
     VAR dh, dv: INTEGER;
         d:      TFolPtr;
 BEGIN
+    { How far the mouse has gone since the start. }
     dh := drag.lastPt.h - drag.startPt.h;
     dv := drag.lastPt.v - drag.startPt.v;
     CASE drag.mode OF
         dgCreate:
             IF TFolWindow(drag.view.panel.window).tool = foRule THEN
+                { From one end to the other. }
                 BEGIN
                 fr.kind := fkRule;
                 fr.r.topLeft := drag.startPt;
                 fr.r.botRight := drag.lastPt;
                 END
             ELSE
+                { Any two corners make a rectangle. }
                 BEGIN
                 fr.kind := fkBox;
                 Pt2Rect(drag.startPt, drag.lastPt, fr.r);
@@ -671,6 +743,7 @@ BEGIN
             fr := d^.frame[drag.idx];
             fr.r.right := fr.r.right + dh;
             fr.r.bottom := fr.r.bottom + dv;
+            { Not smaller than 16 dots. }
             IF fr.r.right < fr.r.left + 16 THEN fr.r.right := fr.r.left + 16;
             IF fr.r.bottom < fr.r.top + 16 THEN fr.r.bottom := fr.r.top + 16;
             END;
@@ -685,6 +758,8 @@ METHODS OF TFolProcess;
 
     FUNCTION  {TFolProcess.}CREATE{: TFolProcess};
     BEGIN
+        { The main heap holds what belongs to the application and not to a
+          document. }
         SELF := TFolProcess(TProcess.CREATE(NewObject(mainHeap, THISCLASS), mainHeap));
     END;
 
@@ -703,6 +778,7 @@ METHODS OF TFolDocManager;
     FUNCTION  {TFolDocManager.}CREATE{(object: TObject; heap: THeap; itsPathPrefix: TFilePath)
                                       : TFolDocManager};
     BEGIN
+        { NIL means that nobody has made room for the object yet. }
         IF object = NIL THEN
             object := NewObject(heap, THISCLASS);
         SELF := TFolDocManager(TDocManager.CREATE(object, heap, itsPathPrefix));
@@ -726,6 +802,7 @@ METHODS OF TFolPub;
         IF object = NIL THEN
             object := NewObject(heap, THISCLASS);
         SELF := TFolPub(object);
+        { No frames, and all stories empty. }
         SELF.data.nFrames := 0;
         FOR i := 1 TO maxStories DO
             SELF.data.story[i].len := 0;
@@ -744,6 +821,7 @@ METHODS OF TFolView;
     BEGIN
         IF object = NIL THEN
             object := NewObject(heap, THISCLASS);
+        { The view is large enough for all the pages. }
         SetLRect(extent, 0, 0, viewW, viewH);
         SELF := TFolView(itsPanel.NewView(object, extent, TPrintManager.CREATE(NIL, heap),
                                           stdMargins, TRUE));
@@ -751,6 +829,7 @@ METHODS OF TFolView;
     END;
 
 
+    { The mouse has the shape that belongs to the tool. }
     FUNCTION  {TFolView.}CursorAt{(mouseLPt: LPoint): TCursorNumber};
         VAR tool: INTEGER;
     BEGIN
@@ -779,8 +858,9 @@ METHODS OF TFolView;
         win := TFolWindow(SELF.panel.window);
         half := win.half;
         guides := NOT amPrinting;
-        lnStory := 0;
+        lnStory := 0;                   { lay the stories out anew }
         PenNormal;
+        { The desk around the pages. }
         IF guides THEN
             BEGIN
             SetRect(r, 0, 0, viewW, viewH);
@@ -791,15 +871,18 @@ METHODS OF TFolView;
             BEGIN
             top := pageGap + i * (pageH + pageGap);
             SetRect(r, pageGap, top, pageGap + pageW, top + pageH);
+            { A shadow behind the page. }
             IF guides THEN
                 BEGIN
                 ToPort(r, q);
                 OffsetRect(q, 3, 3);
                 FillRect(q, black);
                 END;
+            { The page itself. }
             ToPort(r, q);
             EraseRect(q);
             FrameRect(q);
+            { The margins as gray lines. }
             IF guides THEN
                 BEGIN
                 InsetRect(r, marginH, marginV);
@@ -810,10 +893,13 @@ METHODS OF TFolView;
                 END;
             END;
 
+        { The frames, from the back to the front. }
         n := DataOf(SELF.pub)^.nFrames;
         FOR i := 1 TO n DO
             DrawFrame(SELF.pub, i, half, guides);
 
+        { Small black squares at the corners of the selected frame, or at
+          the ends of a rule. }
         IF guides AND (win.selFrame > 0) AND (win.selFrame <= n) THEN
             BEGIN
             d := DataOf(SELF.pub);
@@ -837,6 +923,7 @@ METHODS OF TFolView;
                 END;
             END;
 
+        { The insertion point: a line as high as the letters. }
         IF guides AND (win.edStory > 0) THEN
             BEGIN
             Layout(SELF.pub, win.edStory);
@@ -853,11 +940,14 @@ METHODS OF TFolView;
                 LineTo(p2.h, p2.v);
                 END;
             END;
+        { Leave the font as it was found. }
         SetQDTypeStyle(sysTypeStyle);
         TextFace([]);
     END;
 
 
+    { What a press does depends on the tool: select, move, resize, set the
+      insertion point or draw a new frame. }
     PROCEDURE {TFolView.}MousePress{(mouseLPt: LPoint)};
         VAR win:        TFolWindow;
             d:          TFolPtr;
@@ -869,6 +959,8 @@ METHODS OF TFolView;
         win := TFolWindow(SELF.panel.window);
         p.h := mouseLPt.h;
         p.v := mouseLPt.v;
+        { How near is near enough. At half size it is twice as far on the
+          page. }
         tol := 3;
         IF win.half THEN tol := 6;
         d := DataOf(SELF.pub);
@@ -876,6 +968,7 @@ METHODS OF TFolView;
         mode := 0;
         win.pending := 0;
 
+        { The arrow ends typing. }
         IF win.tool = foArrow THEN
             BEGIN
             IF win.edStory > 0 THEN
@@ -886,6 +979,7 @@ METHODS OF TFolView;
             IF win.selFrame > 0 THEN
                 BEGIN
                 r := d^.frame[win.selFrame].r;
+                { The lower right corner changes the size. }
                 IF (ABS(p.h - r.right) <= tol + 1) AND (ABS(p.v - r.bottom) <= tol + 1)
                    AND (d^.frame[win.selFrame].kind <> fkRule) THEN
                     BEGIN
@@ -894,6 +988,7 @@ METHODS OF TFolView;
                     END;
                 END;
             IF mode = 0 THEN
+                { Otherwise select what is there, and move it. }
                 BEGIN
                 IF f <> win.selFrame THEN
                     SELF.panel.InvalLRect(SELF.extentLRect);
@@ -919,6 +1014,8 @@ METHODS OF TFolView;
                 EXIT(MousePress);
                 END;
 
+        { All others draw a new frame. A linked frame needs a text frame
+          that it can go on from. }
         IF (win.tool <> foArrow) AND (mode = 0) THEN
             BEGIN
             IF (win.tool = foLinked) AND (win.edStory = 0) THEN
@@ -937,6 +1034,7 @@ METHODS OF TFolView;
             f := 0;
             END;
 
+        { A drag begins, or nothing is selected. }
         IF mode > 0 THEN
             selection := SELF.panel.selection.FreedAndReplacedBy(
                             TFolDrag.CREATE(NIL, SELF.Heap, SELF, mouseLPt, mode, f))
@@ -951,6 +1049,7 @@ END;
 
 METHODS OF TFolWindow;
 
+    { The settings of a new document. }
     FUNCTION  {TFolWindow.}CREATE{(object: TObject; heap: THeap; itsWmgrID: TWindowID): TFolWindow};
     BEGIN
         IF object = NIL THEN
@@ -967,6 +1066,8 @@ METHODS OF TFolWindow;
     END;
 
 
+    { A new document: empty pages, and a panel that can scroll and split,
+      with the view in it. }
     PROCEDURE {TFolWindow.}BlankStationery;
         VAR panel: TPanel;
             pub:   TFolPub;
@@ -991,11 +1092,14 @@ METHODS OF TFolWindow;
                 BEGIN
                 fr := d^.frame[i];
                 InvalFrame(SELF, fr);
+                { The heap may have changed, so take the address again. }
                 d := DataOf(SELF.pub);
                 END;
     END;
 
 
+    { The ToolKit asks for each menu item whether it can be chosen and
+      whether it has a check mark. }
     FUNCTION  {TFolWindow.}CanDoCommand{(cmdNumber: TCmdNumber; VAR checkIt: BOOLEAN): BOOLEAN};
         VAR hasSel, hasText: BOOLEAN;
             d: TFolPtr;
@@ -1011,11 +1115,14 @@ METHODS OF TFolWindow;
                 checkIt := SELF.tool = cmdNumber;
                 CanDoCommand := TRUE;
                 END;
+            { Styles need text. }
             foHead, foSub, foBody, foCapt, foQuote, foByline:
                 CanDoCommand := (SELF.edStory > 0) OR hasText;
+            { These need a frame. }
             foSNone, foSWhite, foSLtGry, foSGray, foSDkGry, foSBlack, foBNone, foBThin, foBThick,
             foFront, foBack, foDelete:
                 CanDoCommand := hasSel;
+            { Columns need a text frame. }
             foCol2, foCol3:
                 CanDoCommand := hasText;
             foZoom1:  BEGIN checkIt := NOT SELF.half; CanDoCommand := TRUE; END;
@@ -1026,6 +1133,7 @@ METHODS OF TFolWindow;
     END;
 
 
+    { Called when a menu item is chosen. }
     FUNCTION  {TFolWindow.}NewCommand{(cmdNumber: TCmdNumber): TCommand};
         VAR num, den: Point;
     BEGIN
@@ -1034,6 +1142,7 @@ METHODS OF TFolWindow;
             foArrow, foText, foLinked, foPict, foBox, foRule:
                 BEGIN
                 SELF.tool := cmdNumber;
+                { The arrow ends typing here as well. }
                 IF (cmdNumber = foArrow) AND (SELF.edStory > 0) THEN
                     BEGIN
                     SELF.InvalStory(SELF.edStory);
@@ -1043,11 +1152,13 @@ METHODS OF TFolWindow;
             foZoom1, foZoom2:
                 BEGIN
                 SELF.half := cmdNumber = foZoom2;
+                { The zoom is a fraction: 1 or 1/2. }
                 SetPt(num, 1, 1);
                 IF SELF.half THEN SetPt(den, 2, 2) ELSE SetPt(den, 1, 1);
                 SELF.fView.panel.SetZoomFactor(num, den);
                 SELF.fView.panel.InvalLRect(SELF.fView.extentLRect);
                 END;
+            { The change is made when the ToolKit performs the command. }
             foHead, foSub, foBody, foCapt, foQuote, foByline,
             foSNone, foSWhite, foSLtGry, foSGray, foSDkGry, foSBlack, foBNone, foBThin, foBThick,
             foCol2, foCol3, foFront, foBack, foDelete:
@@ -1074,6 +1185,7 @@ METHODS OF TFolDrag;
         SELF.idx := itsIdx;
         SELF.startPt.h := itsAnchorLPt.h;
         SELF.startPt.v := itsAnchorLPt.v;
+        { Nothing has been dragged yet. }
         SELF.lastPt := SELF.startPt;
         SELF.ghost := FALSE;
     END;
@@ -1084,6 +1196,7 @@ METHODS OF TFolDrag;
             r:      Rect;
             a, b:   Point;
     BEGIN
+        { Drawing it twice in this mode erases it. }
         ProposedRect(SELF, fr);
         PenNormal;
         PenMode(patXor);
@@ -1108,7 +1221,9 @@ METHODS OF TFolDrag;
     BEGIN
         p.h := mouseLPt.h;
         p.v := mouseLPt.v;
+        { it did not move }
         IF (p.h = SELF.lastPt.h) AND (p.v = SELF.lastPt.v) THEN EXIT(MouseMove);
+        { Erase the old outline and draw the new one. }
         IF SELF.ghost THEN
             SELF.XorGhost;
         SELF.lastPt := p;
@@ -1117,6 +1232,7 @@ METHODS OF TFolDrag;
     END;
 
 
+    { The button was let go. }
     PROCEDURE {TFolDrag.}MouseRelease;
         VAR win:        TFolWindow;
             fView:      TFolView;
@@ -1134,16 +1250,21 @@ METHODS OF TFolDrag;
         pub := fView.pub;
         IF SELF.ghost THEN
             SELF.XorGhost;
+        { Take over what is needed, because this object is freed further
+          down. }
         ProposedRect(SELF, fr);
         mode := SELF.mode;
         idx := SELF.idx;
         tool := win.tool;
         anchor := SELF.anchorLPt;
+        { A short move is a click, and nothing is done then. A new frame
+          needs some size in both directions. }
         big := (ABS(SELF.lastPt.h - SELF.startPt.h) > 3) OR (ABS(SELF.lastPt.v - SELF.startPt.v) > 3);
         IF (tool = foRule) AND (mode = dgCreate) THEN
             big := (ABS(SELF.lastPt.h - SELF.startPt.h) > 3) OR (ABS(SELF.lastPt.v - SELF.startPt.v) > 3)
         ELSE IF mode = dgCreate THEN
             big := (ABS(SELF.lastPt.h - SELF.startPt.h) > 8) AND (ABS(SELF.lastPt.v - SELF.startPt.v) > 8);
+        { Nothing to do, or no room for another frame. }
         IF NOT big OR ((mode = dgCreate) AND (DataOf(pub)^.nFrames >= maxFrames)) THEN
             BEGIN
             selection := SELF.FreedAndReplacedBy(fView.NoSelection);
@@ -1151,6 +1272,8 @@ METHODS OF TFolDrag;
             EXIT(MouseRelease);
             END;
 
+        { Keep the publication for Undo. Everything that needs the heap is
+          made before taking an address in it. }
         before := TFolPub(pub.Clone(fView.Heap));
         caret := NIL;
         IF (mode = dgCreate) AND ((tool = foText) OR (tool = foLinked)) THEN
@@ -1166,6 +1289,8 @@ METHODS OF TFolDrag;
                 foText, foLinked:
                     BEGIN
                     fr.kind := fkText;
+                    { A linked frame comes at the end of its story's
+                      chain. }
                     IF tool = foLinked THEN
                         BEGIN
                         IF win.edStory > 0 THEN s := win.edStory
@@ -1174,11 +1299,14 @@ METHODS OF TFolDrag;
                         fr.seq := MaxSeq(d, s) + 1;
                         END
                     ELSE
+                        { A new text frame gets the first free story. }
                         BEGIN
                         s := 0;
                         FOR i := maxStories DOWNTO 1 DO
                             IF NOT StoryUsed(d, i) THEN s := i;
                         IF s = 0 THEN
+                            { All stories are in use: take everything
+                              back. }
                             BEGIN
                             before.Free;
                             IF caret <> NIL THEN caret.Free;
@@ -1191,6 +1319,7 @@ METHODS OF TFolDrag;
                         fr.seq := 1;
                         END;
                     END;
+                { The fill and the border that each kind begins with. }
                 foPict: BEGIN fr.kind := fkPict; fr.fill := 1; fr.pen := 1; END;
                 foBox:  BEGIN fr.kind := fkBox;  fr.fill := 2; fr.pen := 1; END;
                 foRule: BEGIN fr.kind := fkRule; fr.pen := 2; END;
@@ -1201,6 +1330,7 @@ METHODS OF TFolDrag;
             win.selFrame := idx;
             IF fr.kind = fkText THEN
                 BEGIN
+                { Go on typing in the new frame. }
                 win.edStory := fr.story;
                 win.edPos := d^.story[fr.story].len;
                 END
@@ -1209,6 +1339,7 @@ METHODS OF TFolDrag;
             END
         ELSE
             BEGIN
+            { Moved or resized. }
             old := d^.frame[idx];
             d^.frame[idx].r := fr.r;
             END;
@@ -1219,6 +1350,8 @@ METHODS OF TFolDrag;
             selection := SELF.FreedAndReplacedBy(fView.NoSelection);
         {SELF is gone now}
         fView.panel.InvalLRect(fView.extentLRect);
+        { The change has been made. The command serves for Undo, and gets
+          the copy. }
         win.PerformCommand(TFolCmd.CREATE(NIL, fView.Heap, foEdit, fView, before));
     END;
 
@@ -1238,6 +1371,7 @@ METHODS OF TFolCaret;
     END;
 
 
+    { Puts a character in at the insertion point. }
     PROCEDURE {TFolCaret.}InsertCh{(ch: CHAR)};
         VAR win:    TFolWindow;
             d:      TFolPtr;
@@ -1246,10 +1380,14 @@ METHODS OF TFolCaret;
         win := TFolWindow(SELF.window);
         s := win.edStory;
         IF s = 0 THEN EXIT(InsertCh);
+        { The document has to be saved. }
         SELF.MarkChanged;
         d := DataOf(win.pub);
         pos := win.edPos;
-        IF d^.story[s].len >= maxChars THEN EXIT(InsertCh);
+        IF d^.story[s].len >= maxChars THEN EXIT(InsertCh);  { the story is full }
+        { The style: the one chosen for an empty paragraph, or that of the
+          character before. After a return a new paragraph begins, which
+          may have a style already. }
         IF win.pending > 0 THEN
             code := win.pending
         ELSE IF pos > 0 THEN
@@ -1267,6 +1405,7 @@ METHODS OF TFolCaret;
             code := d^.story[s].st[1]
         ELSE
             code := 3;
+        { Make room. }
         FOR i := d^.story[s].len DOWNTO pos + 1 DO
             BEGIN
             d^.story[s].ch[i + 1] := d^.story[s].ch[i];
@@ -1293,12 +1432,14 @@ METHODS OF TFolCaret;
     END;
 
 
+    { There are no tabs, so a space takes their place. }
     PROCEDURE {TFolCaret.}KeyTab{(fBackward: BOOLEAN)};
     BEGIN
         SELF.InsertCh(' ');
     END;
 
 
+    { Deletes the character before the insertion point. }
     PROCEDURE {TFolCaret.}KeyBack{(fWord: BOOLEAN)};
         VAR win:    TFolWindow;
             d:      TFolPtr;
@@ -1312,6 +1453,7 @@ METHODS OF TFolCaret;
         d := DataOf(win.pub);
         pos := win.edPos;
         sp := @d^.story[s];
+        { Close the gap. }
         FOR i := pos TO sp^.len - 1 DO
             BEGIN
             sp^.ch[i] := sp^.ch[i + 1];
@@ -1323,6 +1465,7 @@ METHODS OF TFolCaret;
     END;
 
 
+    { A drag does not select text here, so there is nothing to do. }
     PROCEDURE {TFolCaret.}MouseMove{(mouseLPt: LPoint)};
     BEGIN
     END;
@@ -1344,6 +1487,7 @@ METHODS OF TFolCmd;
     BEGIN
         IF object = NIL THEN
             object := NewObject(heap, THISCLASS);
+        { The ToolKit keeps the last command for Undo and Redo. }
         SELF := TFolCmd(TCommand.CREATE(object, heap, itsCmdNumber, itsView, TRUE, revealNone));
         SELF.fView := itsView;
         SELF.before := itsBefore;
@@ -1352,12 +1496,14 @@ METHODS OF TFolCmd;
 
     PROCEDURE {TFolCmd.}Free;
     BEGIN
+        { Freed with the command: the copy. }
         IF SELF.before <> NIL THEN
             SELF.before.Free;
         SUPERSELF.Free;
     END;
 
 
+    { Called to do, to undo and to do again. }
     PROCEDURE {TFolCmd.}Perform{(cmdPhase: TCmdPhase)};
         VAR pub:    TFolPub;
             img:    TFolPub;
@@ -1367,6 +1513,7 @@ METHODS OF TFolCmd;
         win := TFolWindow(SELF.fView.panel.window);
         CASE cmdPhase OF
             doPhase:
+                { A drag has been done already. }
                 IF SELF.cmdNumber <> foEdit THEN
                     BEGIN
                     img := TFolPub(pub.Clone(SELF.Heap));
@@ -1376,6 +1523,8 @@ METHODS OF TFolCmd;
             undoPhase, redoPhase:
                 IF SELF.before <> NIL THEN
                     BEGIN
+                    { Exchange the publications. Doing it once more brings
+                      the change back. }
                     SwapPubs(pub, SELF.before);
                     win.selFrame := 0;
                     win.edStory := 0;

@@ -27,6 +27,7 @@ OUT=build/disks
 
 make -s build/lisarun
 mkdir -p "$OUT"
+# Take the five diskettes out of the TOSEC set.
 python3 -I - "$TOSEC" "$OUT" <<'PY'
 import io, os, sys, zipfile
 z = zipfile.ZipFile(sys.argv[1])
@@ -38,6 +39,7 @@ for n in z.namelist():
             open(os.path.join(sys.argv[2], 'office-%d.image' % d), 'wb').write(inner.read(m))
 PY
 
+# What to click, and when. The numbers are steps after the event before.
 TAG=$(basename "$HD" .img)
 SCRIPT=build/install-$TAG.input
 {
@@ -57,6 +59,7 @@ SCRIPT=build/install-$TAG.input
   echo "+40000000 screen build/$TAG-install-done.pbm"
 } > "$SCRIPT"
 
+# Start with an empty disk, and run the installer.
 rm -f "$HD"
 build/lisarun ${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"} --disk "$OUT/office-1.image" --hd "$HD" --input "$SCRIPT" --steps 1000000000 2>&1 | grep -v '^input:'
 echo "installed onto $HD; starting up from it (boot ROM, no shortcuts):"

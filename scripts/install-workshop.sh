@@ -15,6 +15,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# The disk to make, and the diskettes for it.
 HD=${1:-build/workshop-hd.img}
 # MODEL=2/5 or 2/10 picks lisarun --model (see install-office.sh).
 MODEL_ARGS=()
@@ -32,6 +33,7 @@ if [ ! -f "$TOSEC" ]; then
     cp -f "$WS"/688-00*_Pascal_Workshop_3.0_$d.dc42 "$OUT/workshop-$d.image"
   done
 else
+# Take disks 3 to 6 out of the TOSEC set.
 python3 -I - "$TOSEC" "$OUT" <<'EOF'
 import io, os, sys, zipfile
 z = zipfile.ZipFile(sys.argv[1])
@@ -50,6 +52,7 @@ cp -f "$WS/688-0036_Pascal_Workshop_3.0_1.dc42" "$OUT/workshop-1.image"
 cp -f "$WS/688-0037_Pascal_Workshop_3.0_2.dc42" "$OUT/workshop-2.image"
 chmod u+w "$OUT"/workshop-[1-6].image
 
+# What to click, and when.
 SCRIPT=build/install-$TAG.input
 {
   echo "25000000 mouseto 600 208"     # Install
@@ -70,6 +73,7 @@ SCRIPT=build/install-$TAG.input
   echo "+20000000 screen build/$TAG-install-done.pbm"
 } > "$SCRIPT"
 
+# Install. The number of blocks written shows whether it worked.
 rm -f "$HD"
 build/lisarun ${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"} --disk "$OUT/workshop-1.image" --hd "$HD" --input "$SCRIPT" --steps 1400000000 2>&1 | grep -v '^input:' |
   tee "build/install-$TAG.log"
@@ -77,5 +81,6 @@ written=$(sed -n 's/^profile: .* read, \([0-9]*\) written.*/\1/p' "build/install
 [ "${written:-0}" -gt 1000 ] || {
   echo "install-workshop: the installer wrote ${written:-0} blocks to $HD; it did not install" >&2; exit 1; }
 echo "installed onto $HD; starting up from it (boot ROM, no shortcuts):"
+# Start from the new disk and take a picture.
 printf '60000000 screen build/%s-boot.pbm\n' "$TAG" > build/boot-$TAG.input
 build/lisarun ${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"} --disk '' --hd "$HD" --no-forcing --input build/boot-$TAG.input --steps 60000000 2>&1 | grep -v '^input:'

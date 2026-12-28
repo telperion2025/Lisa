@@ -17,6 +17,8 @@ import sys
 import time
 import tty
 
+# Standard input and output are the serial line. In raw mode nothing is echoed
+# and no character is treated specially.
 tty.setraw(0)
 log = open(sys.argv[1] if len(sys.argv) > 1 else "carthage-edge.log", "wb")
 buf = b""
@@ -37,6 +39,8 @@ COMMANDS = [
 
 
 def readuntil(pat, timeout=900):
+    """Reads from the Lisa until pat has come or the time is up. What comes
+    after pat stays in buf for the next call. Returns whether it came."""
     global buf
     end = time.time() + timeout
     while pat not in buf and time.time() < end:
@@ -54,11 +58,14 @@ def readuntil(pat, timeout=900):
 
 
 def send(s):
+    """Types s, slowly enough for the Lisa's serial driver."""
     for ch in s.encode():
         os.write(1, bytes([ch]))
         time.sleep(0.004)
 
 
+# Log in, run each command with a marker behind it, and wait for the marker.
+# The marker with a line end is the output, not the echo of the command.
 if readuntil(b"login: "):
     send("root\r")
     readuntil(b"# ")
@@ -67,6 +74,7 @@ if readuntil(b"login: "):
         if not readuntil(b"@@DONE@@\r\n", 600):
             break
         readuntil(b"# ", 120)
+    # Shut down properly, so that the disk is in order for the next test.
     send("sync; poweroff\r")
     readuntil(b"Powering off", 300)
 time.sleep(2)

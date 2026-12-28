@@ -30,6 +30,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# The disk to start from, the disk to make, and the diskettes.
 SRC=${1:-build/office-hd.img}
 HD=${2:-build/apps-hd.img}
 TOSEC=images/disks/Apple_Lisa_TOSEC_2012_04_23.zip
@@ -38,6 +39,7 @@ OUT=build/disks
 [ -f "$SRC" ] || { echo "no $SRC: run scripts/install-office.sh first" >&2; exit 1; }
 make -s build/lisarun
 mkdir -p "$OUT"
+# Take the applications out of the TOSEC set.
 python3 -I - "$TOSEC" "$OUT" <<'PY'
 import io, os, re, sys, zipfile
 z = zipfile.ZipFile(sys.argv[1])
@@ -103,6 +105,7 @@ terminal 208 195 330 195"
   drag 366 228
   echo "+30000000 mouseto 0 0"
   eject
+  # The other applications are all done in the same way.
   echo "$APPS" | while read -r app tx ty px py; do
     open_disk "$app"
     copy_tool "$tx" "$ty"
@@ -132,6 +135,7 @@ terminal 208 195 330 195"
   echo "+1 power"
 } > "$SCRIPT"
 
+# Work on a copy, and check at the end that the Lisa turned off cleanly.
 cp "$SRC" "$HD"
 LOG=build/install-apps.log
 build/lisarun --disk '' --hd "$HD" --no-forcing --input "$SCRIPT" --steps 4000000000 2>&1 | grep -v '^input:' | tee "$LOG"

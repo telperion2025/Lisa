@@ -25,6 +25,8 @@ SCRIPTS=("$@")
   'env WIDGET=1 scripts/xenix.sh install' 'env WIDGET=1 scripts/xenix.sh check'
   'scripts/install-office.sh' 'scripts/install-office-apps.sh' 'scripts/check-office-daily.sh'
   'scripts/check-workshop-disks.sh')
+# Put a small script in the place of lisarun, which calls the real one with
+# the trace switched on. It is taken away again at the end, whatever happens.
 make -s build/lisarun || exit 1
 OUT=build/romtrace
 mkdir -p "$OUT"
@@ -42,11 +44,13 @@ WRAP
 chmod +x build/lisarun
 touch build/lisarun        # newer than the sources: the scripts' make leaves it
 fail=0
+# Run each script, with a short name for its traces.
 for s in "${SCRIPTS[@]}"; do
   tag=$(echo "$s" | sed 's/^env WIDGET=1 /widget-/; s#scripts/##; s/\.sh//; s/make //; s/[ /]/-/g')
   echo "== $s"
   if CENSUS_TAG=$tag bash -c "$s" > "build/romtrace-$tag.out" 2>&1; then echo "ok"; else echo "FAILED (build/romtrace-$tag.out)"; fail=1; fi
 done
+# Sum up.
 python3 -I scripts/rom-census.py "$OUT" > "$OUT/report.txt"
 echo "summary: $OUT/report.txt"
 exit $fail

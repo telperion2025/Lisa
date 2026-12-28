@@ -6,22 +6,27 @@ CONST
     maxCat      = 24;   {categories in a chart}
     maxSer      = 4;    {series in a chart}
 
+{ The evaluator works on these instead of passing them to each of its
+  functions. }
 VAR
     {the formula being evaluated}
-    eD:         TLedPtr;
-    eBuf:       TLedText;
-    ePos:       INTEGER;
-    eErr:       BOOLEAN;
+    eD:         TLedPtr;             { the sheet with the cells it refers to }
+    eBuf:       TLedText;               { the text of the formula }
+    ePos:       INTEGER;                { the next character of it }
+    eErr:       BOOLEAN;                { something is wrong with it }
 
 
 {---------------------------------------------------------------- cells}
 
+{ The address of the document's data. H- allows taking the address of
+  something in the heap. }
 FUNCTION DataOf(sheet: TLedSheet): TLedPtr;
 BEGIN
     {$H-} DataOf := @sheet.data; {$H+}
 END;
 
 
+{ The number of the cell at r, c, or 0 if it is empty or off the sheet. }
 FUNCTION CellAt(d: TLedPtr; r, c: INTEGER): INTEGER;
 BEGIN
     IF (r < 1) OR (r > nRows) OR (c < 1) OR (c > nCols) THEN
@@ -57,6 +62,8 @@ BEGIN
 END;
 
 
+{ Takes cell n out. The last cell moves to its place, so the numbers stay
+  without gaps. }
 PROCEDURE DelCell(d: TLedPtr; n: INTEGER);
 BEGIN
     d^.idx[d^.cell[n].row, d^.cell[n].col] := 0;
@@ -69,6 +76,7 @@ BEGIN
 END;
 
 
+{ Exchanges two documents, which is how Undo and Redo work. }
 PROCEDURE SwapSheets(a, b: TLedSheet);
     VAR pa, pb: TLedPtr;
         cr:     TCellRec;
@@ -117,6 +125,8 @@ BEGIN
 END;
 
 
+{ Whether a cell holds a number or a formula. The functions leave the
+  others out. }
 FUNCTION IsNumCell(d: TLedPtr; r, c: INTEGER): BOOLEAN;
     VAR n: INTEGER;
 BEGIN
@@ -151,6 +161,7 @@ BEGIN
 END;
 
 
+{ Adds a character, if there is room. }
 PROCEDURE AddCh(VAR t: TLedText; ch: CHAR);
 BEGIN
     IF t.len < maxText THEN
@@ -161,6 +172,9 @@ BEGIN
 END;
 
 
+{ Adds a number, with a comma after every three digits if asked for. The
+  digits come from the right and are kept, because they are added from the
+  left. }
 PROCEDURE AddInt(VAR t: TLedText; n: LONGINT; commas: BOOLEAN);
     VAR dg:     ARRAY [1..12] OF CHAR;
         k, i:   INTEGER;
@@ -199,6 +213,7 @@ PROCEDURE FormatVal(v: REAL; fmt: INTEGER; VAR t: TLedText);
 BEGIN
     t.len := 0;
     IF fmt = 3 THEN v := v * 100;
+    { The number of decimal places. }
     CASE fmt OF
         1, 2: dp := 2;
         3:    dp := 1;
@@ -207,6 +222,8 @@ BEGIN
         END;
     neg := v < 0;
     a := ABS(v);
+    { Work with a whole number: the value times a power of ten. Give up
+      decimal places if it would not fit in a LONGINT. }
     scale := 1;
     FOR i := 1 TO dp DO scale := scale * 10;
     WHILE (dp > 0) AND (a * scale >= 2.0E9) DO
@@ -220,6 +237,7 @@ BEGIN
         EXIT(FormatVal);
         END;
     n := ROUND(a * scale);
+    { The part before the point, and the part after it. }
     ip := n DIV scale;
     fp := n MOD scale;
     IF neg AND (n > 0) THEN AddCh(t, '-');
@@ -227,11 +245,13 @@ BEGIN
     AddInt(t, ip, fmt = 2);
     IF dp > 0 THEN
         BEGIN
+        { The digits after the point, from the right. }
         FOR i := dp DOWNTO 1 DO
             BEGIN
             fd[i] := CHR(ORD('0') + (fp MOD 10));
             fp := fp DIV 10;
             END;
+        { The general format shows no zeros at the end. }
         IF fmt = 0 THEN
             WHILE (dp > 0) AND (fd[dp] = '0') DO dp := dp - 1;
         IF dp > 0 THEN
@@ -257,6 +277,7 @@ BEGIN
     neg := FALSE;
     pct := FALSE;
     dot := FALSE;
+    { nd counts the digits, and f is the value of a place after the point. }
     nd := 0;
     f := 1;
     i := 1;
@@ -275,6 +296,8 @@ BEGIN
                 v := v * 10 + (ORD(ch) - ORD('0'));
             END
         ELSE IF (ch = '-') AND (nd = 0) AND NOT neg THEN neg := TRUE
+        { A dollar sign, a comma or a space is allowed, but has no
+          meaning. }
         ELSE IF (ch = '$') AND (nd = 0) THEN
         ELSE IF (ch = ',') AND (nd > 0) AND NOT dot THEN
         ELSE IF (ch = '.') AND NOT dot THEN dot := TRUE
@@ -302,6 +325,7 @@ BEGIN
     WHILE i <= src.len DO
         BEGIN
         isRef := FALSE;
+        { A reference cannot begin in the middle of a word. }
         startOk := i = 1;
         IF i > 1 THEN startOk := NOT IsLetter(src.c[i - 1]);
         IF startOk THEN
@@ -310,6 +334,8 @@ BEGIN
             absC := src.c[j] = '$';
             IF absC THEN j := j + 1;
             IF j <= src.len THEN
+                { Look ahead with j. It is a reference only if a digit
+                  follows the letter. }
                 IF (UpCh(src.c[j]) >= 'A') AND (UpCh(src.c[j]) <= 'P') THEN
                     BEGIN
                     c := ORD(UpCh(src.c[j])) - ORD('A') + 1;
@@ -324,6 +350,7 @@ BEGIN
                     IF j <= src.len THEN
                         IF IsDigit(src.c[j]) THEN
                             BEGIN
+                            { The row number. }
                             r := 0;
                             more := TRUE;
                             WHILE more DO
@@ -336,6 +363,7 @@ BEGIN
                                     more := IsDigit(src.c[j]);
                                 END;
                             isRef := TRUE;
+                            { Move it, but not off the sheet. }
                             IF NOT absC THEN c := c + dc;
                             IF NOT absR THEN r := r + dr;
                             IF c < 1 THEN c := 1;
@@ -350,6 +378,7 @@ BEGIN
                             END;
                     END;
             END;
+        { Not a reference: copy the character. }
         IF NOT isRef THEN
             BEGIN
             AddCh(dst, src.c[i]);
@@ -361,6 +390,8 @@ END;
 
 {---------------------------------------------------------------- formulas}
 
+{ The next character that is not a space, as a capital, or chNul at the
+  end. It is not taken yet. }
 FUNCTION Peek: CHAR;
 BEGIN
     WHILE (ePos <= eBuf.len) AND (eBuf.c[ePos] = ' ') DO
@@ -387,6 +418,7 @@ BEGIN
         ePos := ePos + 1;
         IF ePos <= eBuf.len THEN
             IF eBuf.c[ePos] = '$' THEN ePos := ePos + 1;
+        { The row number. The text can end after any digit. }
         r := 0;
         IF ePos <= eBuf.len THEN
             WHILE IsDigit(eBuf.c[ePos]) DO
@@ -405,10 +437,14 @@ BEGIN
             EXIT(ParseRef);
             END;
         END;
+    { Not a reference: go back to where it began. }
     ePos := save;
 END;
 
 
+{ The evaluator. There is a function for each level of a formula, and each
+  calls the one for the parts that bind more tightly: Expr, Term, Power,
+  Unary, Primary. A parenthesis begins again with Expr. }
 FUNCTION Expr: REAL; FORWARD;
 
 
@@ -430,12 +466,14 @@ BEGIN
 END;
 
 
+{ Works out the function named nm. ePos is at its opening parenthesis. }
 FUNCTION CallFn(VAR nm: TLedText): REAL;
     VAR sum, lo, hi, v: REAL;
         n, r1, c1, r2, c2, r, c, save: INTEGER;
         done:   BOOLEAN;
         fn:     INTEGER;
 
+    { Whether nm is the word with these letters. }
     FUNCTION Named(a, b, c, d: CHAR; len: INTEGER): BOOLEAN;
     BEGIN
         Named := FALSE;
@@ -464,9 +502,12 @@ BEGIN
     ePos := ePos + 1;   {the parenthesis}
     sum := 0; lo := 0; hi := 0; n := 0;
     done := Peek = ')';
+    { One argument each time: a range or an expression. }
     WHILE NOT done AND NOT eErr DO
         BEGIN
         save := ePos;
+        { A reference is only a range if a colon follows. Otherwise go
+          back and read it as an expression. }
         IF ParseRef(r1, c1) THEN
             IF Peek = ':' THEN
                 BEGIN
@@ -476,6 +517,7 @@ BEGIN
                     eErr := TRUE;
                     EXIT(CallFn);
                     END;
+                { The corners can be given in any order. }
                 IF r2 < r1 THEN BEGIN r := r1; r1 := r2; r2 := r; END;
                 IF c2 < c1 THEN BEGIN c := c1; c1 := c2; c2 := c; END;
                 FOR r := r1 TO r2 DO
@@ -485,7 +527,7 @@ BEGIN
                             IF NOT CellVal(eD, r, c, v) THEN eErr := TRUE;
                             Gather(v, sum, lo, hi, n);
                             END;
-                save := -1;
+                save := -1;             { the argument is done }
                 END
             ELSE
                 ePos := save;
@@ -502,6 +544,8 @@ BEGIN
         EXIT(CallFn);
         END;
     ePos := ePos + 1;
+    { ABS, SQRT and INT use the sum of their arguments, which is usually
+      only one. }
     CASE fn OF
         1: CallFn := sum;
         2: IF n > 0 THEN CallFn := sum / n ELSE eErr := TRUE;
@@ -515,6 +559,7 @@ BEGIN
 END;
 
 
+{ A number, an expression in parentheses, a function or a cell. }
 FUNCTION Primary: REAL;
     VAR v, f:   REAL;
         r, c, save: INTEGER;
@@ -523,6 +568,7 @@ FUNCTION Primary: REAL;
 BEGIN
     Primary := 0;
     ch := Peek;
+    { A number, with or without a decimal point. }
     IF IsDigit(ch) OR (ch = '.') THEN
         BEGIN
         v := 0;
@@ -545,6 +591,7 @@ BEGIN
                 END;
         Primary := v;
         END
+    { An expression in parentheses. }
     ELSE IF ch = '(' THEN
         BEGIN
         ePos := ePos + 1;
@@ -553,6 +600,8 @@ BEGIN
         END
     ELSE IF (ch = '$') OR IsLetter(ch) THEN
         BEGIN
+        { Letters with a parenthesis after them are a function. Otherwise
+          go back and read a cell. }
         save := ePos;
         nm.len := 0;
         WHILE (ePos <= eBuf.len) AND IsLetter(eBuf.c[ePos]) DO
@@ -579,6 +628,7 @@ BEGIN
 END;
 
 
+{ A sign before a value. There can be more than one. }
 FUNCTION Unary: REAL;
 BEGIN
     IF Peek = '-' THEN
@@ -596,6 +646,7 @@ BEGIN
 END;
 
 
+{ Raising to a power, from the right: 2^3^2 is 2^9. }
 FUNCTION Power: REAL;
     VAR b, e, p: REAL;
         k, i:   INTEGER;
@@ -605,6 +656,8 @@ BEGIN
         BEGIN
         ePos := ePos + 1;
         e := Power;
+        { A whole exponent: multiply, which is exact and works for
+          negative numbers, too. }
         IF (ABS(e) <= 30) AND (e = TRUNC(e)) THEN
             BEGIN
             k := TRUNC(ABS(e));
@@ -623,6 +676,7 @@ BEGIN
 END;
 
 
+{ Multiplying and dividing, from the left. Dividing by zero is an error. }
 FUNCTION Term: REAL;
     VAR v, w: REAL;
         op:   CHAR;
@@ -645,6 +699,7 @@ BEGIN
 END;
 
 
+{ Adding and subtracting, from the left. }
 FUNCTION Expr{: REAL};
     VAR v, w: REAL;
         op:   CHAR;
@@ -676,12 +731,15 @@ BEGIN
         FOR i := 1 TO d^.nCells DO
             IF d^.cell[i].kind = ckFormula THEN
                 BEGIN
+                { The formula begins after its equal sign. }
                 eBuf := d^.cell[i].txt;
                 ePos := 2;
                 eErr := FALSE;
                 v := Expr;
+                { Something is left over. }
                 IF Peek <> CHR(chNul) THEN eErr := TRUE;
                 IF eErr THEN v := 0;
+                { Formulas that use this one must be worked out again. }
                 IF (v <> d^.cell[i].val) OR (eErr <> d^.cell[i].err) THEN
                     BEGIN
                     changed := TRUE;
@@ -700,6 +758,7 @@ FUNCTION SetCell(d: TLedPtr; r, c: INTEGER; VAR t: TLedText): BOOLEAN;
 BEGIN
     SetCell := TRUE;
     n := CellAt(d, r, c);
+    { Nothing typed: the cell goes, unless it has a format to keep. }
     IF t.len = 0 THEN
         BEGIN
         IF n > 0 THEN
@@ -712,6 +771,7 @@ BEGIN
                 END;
         EXIT(SetCell);
         END;
+    { Find out what it is: a formula, a number, or else text. }
     n := NewCell(d, r, c);
     IF n = 0 THEN
         BEGIN
@@ -753,6 +813,7 @@ END;
 
 {---------------------------------------------------------------- drawing}
 
+{ From the sheet to the dots of the window, with scrolling and zoom. }
 PROCEDURE ToPort(r: Rect; VAR q: Rect);
     VAR lr: LRect;
 BEGIN
@@ -761,6 +822,7 @@ BEGIN
 END;
 
 
+{ The same for one point. }
 PROCEDURE PtToPort(h, v: INTEGER; VAR q: Point);
     VAR lp: LPoint;
 BEGIN
@@ -769,6 +831,7 @@ BEGIN
 END;
 
 
+{ Where the cell at r, c is on the sheet. }
 PROCEDURE CellRect(r, c: INTEGER; VAR q: Rect);
 BEGIN
     SetRect(q, headW + (c - 1) * colW, gridTop + (r - 1) * rowH,
@@ -776,6 +839,7 @@ BEGIN
 END;
 
 
+{ Sets the font for the cells, or the smaller one for the charts. }
 PROCEDURE UseFont(small: BOOLEAN);
     VAR ts: TTypeStyle;
 BEGIN
@@ -794,6 +858,7 @@ PROCEDURE DrawIn(VAR t: TLedText; r: Rect; align: INTEGER);
         q:      Point;
         tt:     TLedText;
 BEGIN
+    { Leave characters off at the end until it fits. }
     tt := t;
     room := r.right - r.left - 4;
     n := tt.len;
@@ -804,6 +869,7 @@ BEGIN
         w := TextWidth(@tt.c, 0, n);
         END;
     IF n = 0 THEN EXIT(DrawIn);
+    { Where the text begins. }
     CASE align OF
         2: x := r.left + (r.right - r.left - w) DIV 2;
         3: x := r.right - 2 - w;
@@ -815,6 +881,7 @@ BEGIN
 END;
 
 
+{ The pattern for part k of a chart. }
 PROCEDURE SerPat(k: INTEGER; VAR pat: Pattern);
 BEGIN
     CASE k MOD 5 OF
@@ -827,6 +894,9 @@ BEGIN
 END;
 
 
+{ Draws chart k: its frame, then the pie, or the axes with bars or lines.
+  The first column can hold the labels and the first row the names of the
+  series. }
 PROCEDURE PaintChart(d: TLedPtr; k: INTEGER; selected: BOOLEAN);
     VAR ch:     TChartRec;
         q, pl, r, lr: Rect;
@@ -837,11 +907,14 @@ PROCEDURE PaintChart(d: TLedPtr; k: INTEGER; selected: BOOLEAN);
         t:      TLedText;
         p:      Point;
 
+    { The height of a value on the chart. lo and hi are the ends of the
+      scale. }
     FUNCTION YOf(v: REAL): INTEGER;
     BEGIN
         YOf := pl.bottom - ROUND((v - lo) / (hi - lo) * (pl.bottom - pl.top));
     END;
 
+    { The value for category i of series j. }
     FUNCTION Val(i, j: INTEGER): REAL;
         VAR v: REAL;
             ok: BOOLEAN;
@@ -851,6 +924,7 @@ PROCEDURE PaintChart(d: TLedPtr; k: INTEGER; selected: BOOLEAN);
     END;
 
 BEGIN
+    { A frame, and a second one inside if it is selected. }
     ch := d^.chart[k];
     r := ch.box;
     ToPort(r, q);
@@ -891,6 +965,8 @@ BEGIN
         dr1 := ch.r1;
         IF hasHead THEN dr1 := ch.r1 + 1;
         END;
+    { Rows are categories and columns are series. There is no room for
+      more than the maximum. }
     nCat := ch.r2 - dr1 + 1;
     IF nCat > maxCat THEN nCat := maxCat;
     nSer := ch.c2 - dc1 + 1;
@@ -898,15 +974,21 @@ BEGIN
     IF nSer < 1 THEN EXIT(PaintChart);
     UseFont(TRUE);
 
+    { A pie shows the first series only, and leaves out what is not above
+      zero. }
     IF ch.kind = lgPie THEN
         BEGIN
         sum := 0;
         FOR i := 1 TO nCat DO
             IF Val(i, 1) > 0 THEN sum := sum + Val(i, 1);
         IF sum <= 0 THEN EXIT(PaintChart);
+        { A dot on the Lisa is higher than wide, so a circle is half as
+          wide again in dots. }
         sz := r.bottom - r.top - 20;
         SetRect(pl, r.left + 10, r.top + 10, r.left + 10 + (sz * 3) DIV 2, r.top + 10 + sz);
         ToPort(pl, q);
+        { Round the running angle and not each part, so that they add up.
+          The last one ends the circle. }
         start := 0;
         total := 0;
         FOR i := 1 TO nCat DO
@@ -946,6 +1028,7 @@ BEGIN
         EXIT(PaintChart);
         END;
 
+    { The scale always includes zero. }
     {bar and line charts}
     lo := 0;
     hi := 0;
@@ -957,6 +1040,7 @@ BEGIN
             IF v > hi THEN hi := v;
             END;
     IF hi = lo THEN hi := lo + 1;
+    { The room inside the axes. }
     SetRect(pl, r.left + 44, r.top + 10, r.right - 8, r.bottom - 18);
     IF hasHead THEN
         BEGIN
@@ -980,6 +1064,7 @@ BEGIN
                 END;
             END;
         END;
+    { The width for each category. }
     gw := (pl.right - pl.left) DIV nCat;
     IF gw < 2 THEN EXIT(PaintChart);
     {the scale: top and bottom values}
@@ -989,12 +1074,15 @@ BEGIN
     FormatVal(lo, 0, t);
     SetRect(lr, r.left + 2, pl.bottom - 8, pl.left - 2, pl.bottom + 4);
     DrawIn(t, lr, 3);
+    { The axes. The horizontal one is at zero. }
     y0 := YOf(0);
     PtToPort(pl.left, pl.top, p);   MoveTo(p.h, p.v);
     PtToPort(pl.left, pl.bottom, p); LineTo(p.h, p.v);
     PtToPort(pl.left, y0, p);       MoveTo(p.h, p.v);
     PtToPort(pl.right, y0, p);      LineTo(p.h, p.v);
 
+    { Bars stand side by side in their group, and go down from the axis if
+      negative. }
     IF ch.kind = lgBar THEN
         BEGIN
         bw := ((gw * 3) DIV 4) DIV nSer;
@@ -1012,6 +1100,7 @@ BEGIN
                 FrameRect(q);
                 END;
         END
+    { Lines first, and then a mark at each point. }
     ELSE
         FOR j := 1 TO nSer DO
             BEGIN
@@ -1036,6 +1125,7 @@ BEGIN
                 END;
             END;
 
+    { The labels go below the axis. }
     IF hasLab THEN
         FOR i := 1 TO nCat DO
             BEGIN
@@ -1053,6 +1143,7 @@ END;
 
 {---------------------------------------------------------------- commands}
 
+{ Carries out a menu command on the selected range. }
 PROCEDURE ApplyCmd(win: TLedWindow; sheet: TLedSheet; cmd: INTEGER);
     VAR d:      TLedPtr;
         r1, c1, r2, c2, r, c, n, m: INTEGER;
@@ -1061,6 +1152,7 @@ PROCEDURE ApplyCmd(win: TLedWindow; sheet: TLedSheet; cmd: INTEGER);
 BEGIN
     d := DataOf(sheet);
     win.GetRange(r1, c1, r2, c2);
+    { A format. A cell that is empty gets a record for it. }
     CASE cmd OF
         lgGeneral, lgFixed, lgDollars, lgPercent, lgWhole, lgLeft, lgCenter, lgRight:
             FOR r := r1 TO r2 DO
@@ -1074,6 +1166,8 @@ BEGIN
                             d^.cell[n].align := cmd - lgLeft + 1;
                     END;
         lgFillDn:
+            { Copy the first row of the range to the others. The
+              references in a formula move along. }
             FOR c := c1 TO c2 DO
                 BEGIN
                 m := CellAt(d, r1, c);
@@ -1102,6 +1196,8 @@ BEGIN
                     END;
                 END;
         lgFillRt:
+            { Copy the first column of the range to the others, in the
+              same way. }
             FOR r := r1 TO r2 DO
                 BEGIN
                 m := CellAt(d, r, c1);
@@ -1138,6 +1234,8 @@ BEGIN
                     END;
         lgBar, lgLine, lgPie:
             IF d^.nCharts < maxCharts THEN
+                { A new chart, beside the range and level with its top,
+                  but not off the sheet. }
                 BEGIN
                 d^.nCharts := d^.nCharts + 1;
                 d^.chart[d^.nCharts].kind := cmd;
@@ -1154,6 +1252,7 @@ BEGIN
                 END;
         lgDelChrt:
             IF (win.selChart > 0) AND (win.selChart <= d^.nCharts) THEN
+                { The later charts move up. }
                 BEGIN
                 FOR n := win.selChart TO d^.nCharts - 1 DO
                     d^.chart[n] := d^.chart[n + 1];
@@ -1169,6 +1268,8 @@ END;
 
 METHODS OF TLedProcess;
 
+    { The main heap holds what belongs to the application and not to a
+      document. }
     FUNCTION  {TLedProcess.}CREATE{: TLedProcess};
     BEGIN
         SELF := TLedProcess(TProcess.CREATE(NewObject(mainHeap, THISCLASS), mainHeap));
@@ -1189,6 +1290,7 @@ METHODS OF TLedDocManager;
     FUNCTION  {TLedDocManager.}CREATE{(object: TObject; heap: THeap; itsPathPrefix: TFilePath)
                                       : TLedDocManager};
     BEGIN
+        { NIL means that nobody has made room for the object yet. }
         IF object = NIL THEN
             object := NewObject(heap, THISCLASS);
         SELF := TLedDocManager(TDocManager.CREATE(object, heap, itsPathPrefix));
@@ -1206,6 +1308,7 @@ END;
 
 METHODS OF TLedSheet;
 
+    { An empty sheet. }
     FUNCTION  {TLedSheet.}CREATE{(object: TObject; heap: THeap): TLedSheet};
         VAR i, j: INTEGER;
     BEGIN
@@ -1232,6 +1335,7 @@ METHODS OF TLedView;
     BEGIN
         IF object = NIL THEN
             object := NewObject(heap, THISCLASS);
+        { The view is as large as the sheet. }
         SetLRect(extent, 0, 0, sheetW, sheetH);
         SELF := TLedView(itsPanel.NewView(object, extent, TPrintManager.CREATE(NIL, heap),
                                           stdMargins, TRUE));
@@ -1239,6 +1343,7 @@ METHODS OF TLedView;
     END;
 
 
+    { A cross over the cells, and an arrow elsewhere. }
     FUNCTION  {TLedView.}CursorAt{(mouseLPt: LPoint): TCursorNumber};
     BEGIN
         IF (mouseLPt.h >= headW) AND (mouseLPt.v >= gridTop)
@@ -1249,6 +1354,7 @@ METHODS OF TLedView;
     END;
 
 
+    { The ToolKit calls this to draw the sheet in the window or on paper. }
     PROCEDURE {TLedView.}Draw;
         VAR win:    TLedWindow;
             d:      TLedPtr;
@@ -1283,10 +1389,12 @@ METHODS OF TLedView;
                 t.len := 0;
                 IF n > 0 THEN t := d^.cell[n].txt;
                 END;
+            { What is being typed, or what the cell holds. }
             SetRect(r, headW + 12, 0, sheetW, barH - 2);
             DrawIn(t, r, 1);
             IF win.editing THEN
                 BEGIN
+                { The insertion point, after the last character. }
                 u := t;
                 w := TextWidth(@u.c, 0, u.len);
                 PtToPort(headW + 14 + w, 3, p);   MoveTo(p.h, p.v);
@@ -1294,6 +1402,7 @@ METHODS OF TLedView;
                 END;
             END;
 
+        { The letters of the columns and the numbers of the rows. }
         {headings}
         FOR i := 1 TO nCols DO
             BEGIN
@@ -1339,6 +1448,8 @@ METHODS OF TLedView;
                 ShowText(d, i, win.showForm, t);
             IF t.len > 0 THEN
                 BEGIN
+                { Text goes to the left and numbers to the right, unless a
+                  format says otherwise. }
                 al := d^.cell[i].align;
                 IF al = 0 THEN
                     IF (d^.cell[i].kind = ckText) OR win.editing OR
@@ -1350,6 +1461,7 @@ METHODS OF TLedView;
                 DrawIn(t, r, al);
                 END;
             END;
+        { The typing is in a cell that has no record yet. }
         IF win.editing AND (CellAt(d, win.aRow, win.aCol) = 0) THEN
             BEGIN
             t := win.edit;
@@ -1372,6 +1484,7 @@ METHODS OF TLedView;
                 ToPort(r, q);
                 InvertRect(q);
                 END;
+            { A thick frame for the active cell. }
             CellRect(win.aRow, win.aCol, r);
             ToPort(r, q);
             InsetRect(q, -1, -1);
@@ -1379,11 +1492,14 @@ METHODS OF TLedView;
             FrameRect(q);
             PenNormal;
             END;
+        { Set the system's font again. }
         SetQDTypeStyle(sysTypeStyle);
         TextFace([]);
     END;
 
 
+    { A click on a chart selects it, on a heading its row or column, and
+      on a cell that cell. }
     PROCEDURE {TLedView.}MousePress{(mouseLPt: LPoint)};
         VAR win:        TLedWindow;
             d:          TLedPtr;
@@ -1393,11 +1509,13 @@ METHODS OF TLedView;
             onChart:    BOOLEAN;
     BEGIN
         win := TLedWindow(SELF.panel.window);
+        { Clicking elsewhere ends the typing. }
         win.Commit(TRUE);
         d := DataOf(SELF.sheet);
         p.h := mouseLPt.h;
         p.v := mouseLPt.v;
         onChart := FALSE;
+        { The later charts are on top, so begin with the last. }
         FOR k := d^.nCharts DOWNTO 1 DO
             IF NOT onChart THEN
                 IF PtInRect(p, d^.chart[k].box) THEN
@@ -1408,12 +1526,14 @@ METHODS OF TLedView;
         IF NOT onChart THEN
             BEGIN
             win.selChart := 0;
+            { Row and column of the click. 0 is a heading. }
             r := (p.v - gridTop) DIV rowH + 1;
             c := (p.h - headW) DIV colW + 1;
             IF p.v < gridTop THEN r := 0;
             IF p.h < headW THEN c := 0;
             IF r > nRows THEN r := nRows;
             IF c > nCols THEN c := nCols;
+            { The corner between the headings selects nothing. }
             IF (r = 0) AND (c = 0) THEN
                 BEGIN
                 selection := SELF.panel.selection.FreedAndReplacedBy(SELF.NoSelection);
@@ -1444,6 +1564,7 @@ END;
 
 METHODS OF TLedWindow;
 
+    { A window with the first cell selected. }
     FUNCTION  {TLedWindow.}CREATE{(object: TObject; heap: THeap; itsWmgrID: TWindowID): TLedWindow};
     BEGIN
         IF object = NIL THEN
@@ -1462,6 +1583,8 @@ METHODS OF TLedWindow;
     END;
 
 
+    { A new document: an empty sheet, and a panel that can scroll and
+      split, with the view in it. }
     PROCEDURE {TLedWindow.}BlankStationery;
         VAR panel: TPanel;
             sheet: TLedSheet;
@@ -1492,6 +1615,7 @@ METHODS OF TLedWindow;
 
     {Put what is being typed into the active cell}
     PROCEDURE {TLedWindow.}Commit{(withUndo: BOOLEAN)};
+        { before keeps the sheet for Undo. }
         VAR before: TLedSheet;
             d:      TLedPtr;
             t:      TLedText;
@@ -1504,9 +1628,11 @@ METHODS OF TLedWindow;
             before := TLedSheet(SELF.sheet.Clone(SELF.Heap));
         d := DataOf(SELF.sheet);
         t := SELF.edit;
+        { Put it in, and work out the formulas that use it. }
         ok := SetCell(d, SELF.aRow, SELF.aCol, t);
         Recalc(d);
         SELF.InvalAll;
+        { The sheet is full. Nothing has changed. }
         IF NOT ok THEN
             BEGIN
             IF before <> NIL THEN before.Free;
@@ -1518,6 +1644,8 @@ METHODS OF TLedWindow;
     END;
 
 
+    { The ToolKit asks for each menu item whether it can be chosen and
+      whether it has a check mark. }
     FUNCTION  {TLedWindow.}CanDoCommand{(cmdNumber: TCmdNumber; VAR checkIt: BOOLEAN): BOOLEAN};
         VAR d:      TLedPtr;
             n, r1, c1, r2, c2: INTEGER;
@@ -1556,11 +1684,14 @@ METHODS OF TLedWindow;
     END;
 
 
+    { Called when a menu item is chosen. Typing that is not finished goes
+      into its cell first. }
     FUNCTION  {TLedWindow.}NewCommand{(cmdNumber: TCmdNumber): TCommand};
         VAR r1, c1, r2, c2: INTEGER;
     BEGIN
         NewCommand := NIL;
         CASE cmdNumber OF
+            { Only the display changes, so there is nothing to undo. }
             lgShowF:
                 BEGIN
                 SELF.Commit(FALSE);
@@ -1570,6 +1701,7 @@ METHODS OF TLedWindow;
             lgBar, lgLine, lgPie:
                 BEGIN
                 SELF.Commit(FALSE);
+                { A chart needs more than one row. }
                 SELF.GetRange(r1, c1, r2, c2);
                 IF r1 = r2 THEN
                     process.Stop(phPickRng)
@@ -1592,6 +1724,8 @@ END;
 
 {---------------------------------------------------------------- TLedSel}
 
+    { Draws the outline of the dragged chart, or takes it away if it is
+      there: drawing it twice changes nothing. }
     PROCEDURE XorChart(sel: TLedSel);
         VAR win: TLedWindow;
             r, q: Rect;
@@ -1611,6 +1745,7 @@ END;
 
 METHODS OF TLedSel;
 
+    { The selection begins at the place that was clicked. }
     FUNCTION  {TLedSel.}CREATE{(object: TObject; heap: THeap; itsView: TLedView;
                                 itsAnchorLPt: LPoint; isChart: BOOLEAN): TLedSel};
     BEGIN
@@ -1633,6 +1768,7 @@ METHODS OF TLedSel;
         win := TLedWindow(SELF.window);
         p.h := mouseLPt.h;
         p.v := mouseLPt.v;
+        { A chart: move its outline. }
         IF SELF.dragging THEN
             BEGIN
             IF (p.h = SELF.lastPt.h) AND (p.v = SELF.lastPt.v) THEN EXIT(MouseMove);
@@ -1642,8 +1778,11 @@ METHODS OF TLedSel;
             SELF.ghost := TRUE;
             EXIT(MouseMove);
             END;
+        { A whole column or row stays selected. }
         IF (win.bRow = nRows) AND (win.aRow = 1) AND (win.aCol = win.bCol) THEN EXIT(MouseMove);
         IF (win.bCol = nCols) AND (win.aCol = 1) AND (win.aRow = win.bRow) THEN EXIT(MouseMove);
+        { The other corner of the range follows the mouse, but stays on
+          the sheet. }
         r := (p.v - gridTop) DIV rowH + 1;
         c := (p.h - headW) DIV colW + 1;
         IF r < 1 THEN r := 1;
@@ -1659,6 +1798,7 @@ METHODS OF TLedSel;
     END;
 
 
+    { The end of a drag. A chart moves only now. }
     PROCEDURE {TLedSel.}MouseRelease;
         VAR win:    TLedWindow;
             lView:  TLedView;
@@ -1674,6 +1814,8 @@ METHODS OF TLedSel;
             SELF.dragging := FALSE;
             IF (SELF.lastPt.h <> SELF.startPt.h) OR (SELF.lastPt.v <> SELF.startPt.v) THEN
                 BEGIN
+                { The command only keeps the sheet for Undo, because the
+                  move is done. }
                 before := TLedSheet(lView.sheet.Clone(lView.Heap));
                 d := DataOf(lView.sheet);
                 mr := d^.chart[win.selChart].box;
@@ -1689,6 +1831,8 @@ METHODS OF TLedSel;
     END;
 
 
+    { Goes dr rows down and dc columns to the right, and selects that one
+      cell. }
     PROCEDURE {TLedSel.}MoveBy{(dr, dc: INTEGER)};
         VAR win: TLedWindow;
     BEGIN
@@ -1706,6 +1850,8 @@ METHODS OF TLedSel;
     END;
 
 
+    { The first character begins a new entry, in place of what the cell
+      holds. }
     PROCEDURE {TLedSel.}KeyChar{(ch: CHAR)};
         VAR win: TLedWindow;
             t:   TLedText;
@@ -1750,6 +1896,7 @@ METHODS OF TLedSel;
     END;
 
 
+    { Return ends the typing and goes down. }
     PROCEDURE {TLedSel.}KeyReturn;
     BEGIN
         TLedWindow(SELF.window).Commit(TRUE);
@@ -1757,6 +1904,7 @@ METHODS OF TLedSel;
     END;
 
 
+    { Tab goes to the right, and with Shift to the left. }
     PROCEDURE {TLedSel.}KeyTab{(fBackward: BOOLEAN)};
     BEGIN
         TLedWindow(SELF.window).Commit(TRUE);
@@ -1764,6 +1912,8 @@ METHODS OF TLedSel;
     END;
 
 
+    { Enter ends the typing and stays. The arrow keys come here, too, with
+      their direction. }
     PROCEDURE {TLedSel.}KeyEnter{(dh, dv: INTEGER)};
     BEGIN
         TLedWindow(SELF.window).Commit(TRUE);
@@ -1778,6 +1928,7 @@ END;
 
 METHODS OF TLedCmd;
 
+    { The ToolKit keeps the last command for Undo and Redo. }
     FUNCTION  {TLedCmd.}CREATE{(object: TObject; heap: THeap; itsCmdNumber: TCmdNumber;
                                 itsView: TLedView; itsBefore: TLedSheet): TLedCmd};
     BEGIN
@@ -1789,6 +1940,7 @@ METHODS OF TLedCmd;
     END;
 
 
+    { Freed with the command: the copy of the sheet. }
     PROCEDURE {TLedCmd.}Free;
     BEGIN
         IF SELF.before <> NIL THEN
@@ -1797,6 +1949,7 @@ METHODS OF TLedCmd;
     END;
 
 
+    { Called to do, to undo and to do again. }
     PROCEDURE {TLedCmd.}Perform{(cmdPhase: TCmdPhase)};
         VAR sheet:  TLedSheet;
             img:    TLedSheet;
@@ -1806,6 +1959,8 @@ METHODS OF TLedCmd;
         win := TLedWindow(SELF.lView.panel.window);
         CASE cmdPhase OF
             doPhase:
+                { Typing and moving a chart bring their copy along and are
+                  already done. }
                 IF (SELF.cmdNumber <> lgEntry) AND (SELF.cmdNumber <> lgMoveCh) THEN
                     BEGIN
                     img := TLedSheet(sheet.Clone(SELF.Heap));
@@ -1815,6 +1970,8 @@ METHODS OF TLedCmd;
             undoPhase, redoPhase:
                 IF SELF.before <> NIL THEN
                     BEGIN
+                    { Exchange the sheets. Doing it once more brings the
+                      change back. }
                     SwapSheets(sheet, SELF.before);
                     win.editing := FALSE;
                     win.selChart := 0;

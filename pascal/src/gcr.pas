@@ -36,6 +36,7 @@ interface
 uses SysUtils, sonydisk;
 
 const
+  { Sizes in codes (bytes on the disk) of the fields described above. }
   GCR_SECTOR_BYTES = 524;          { tag (12) + data (512) }
   GCR_DATA_CODES = 699;            { 174 groups of 4 codes + 1 of 3 }
   GCR_ADDR_FIELD = 10;             { marks 3, body 5, bit slip 2 }
@@ -43,6 +44,8 @@ const
   GCR_SYNC = $FF;                  { self-sync code between fields }
   FMT_ONE_SIDED = $02;
   FMT_TWO_SIDED = $22;
+  { The 64 disk codes, by 6-bit value. Each has its top bit set and no long
+    runs of zeros, which is what the drive can read reliably. }
   NIBL: array[0..63] of Byte = (
     $96, $97, $9A, $9B, $9D, $9E, $9F, $A6, $A7, $AB, $AC, $AD,
     $AE, $AF, $B2, $B3, $B4, $B5, $B6, $B7, $B9, $BA, $BB, $BC,
@@ -52,6 +55,9 @@ const
     $FC, $FD, $FE, $FF);
 
 type
+  { A sector as it is coded, tag first; and how decoding ended: good, start
+    marks missing, a byte that is no code, a wrong checksum, end marks
+    missing. }
   TGcrSector = array[0..GCR_SECTOR_BYTES - 1] of Byte;
   TGcrResult = (grOk, grMarks, grCode, grChecksum, grEndMarks);
 
@@ -75,6 +81,7 @@ function DecodeTrack(const Codes: TBytes; Image: TSonyImage; Side, Track: Intege
 
 implementation
 
+{ The reverse of NIBL, made at start-up; -1 for bytes that are no code. }
 var
   DNibl: array[0..255] of SmallInt;
 
@@ -90,18 +97,21 @@ begin
   Result := DNibl[Code];
 end;
 
+{ Append one code. }
 procedure Put(var Codes: TBytes; B: Byte);
 begin
   SetLength(Codes, Length(Codes) + 1);
   Codes[High(Codes)] := B;
 end;
 
+{ The track's low six bits and its seventh, the latter in the side code. }
 procedure EncodeAddress(Track, Sector, Side, Fmt: Integer; var Codes: TBytes);
 var t, s, ck: Integer;
 begin
   t := Track and $3F;
   s := ((Track shr 6) and 1);
   if Side <> 0 then s := s or $20;
+  { The checksum is the exclusive or of the four values. }
   ck := t xor Sector xor s xor Fmt;
   Put(Codes, $D5); Put(Codes, $AA); Put(Codes, $96);
   Put(Codes, NIBL[t]); Put(Codes, NIBL[Sector and $3F]);
@@ -110,6 +120,7 @@ begin
   Put(Codes, $DE); Put(Codes, $AA);
 end;
 
+{ Reads the address field that starts at Start. }
 function DecodeAddress(const Codes: TBytes; Start: Integer;
   out Track, Sector, Side, Fmt: Integer): TGcrResult;
 var v: array[0..4] of Integer; i: Integer;
@@ -118,6 +129,7 @@ begin
   if Start + GCR_ADDR_FIELD > Length(Codes) then Exit(grMarks);
   if (Codes[Start] <> $D5) or (Codes[Start + 1] <> $AA) or (Codes[Start + 2] <> $96) then
     Exit(grMarks);
+  { Five codes to values, then the checksum and the end marks. }
   for i := 0 to 4 do
   begin
     v[i] := DNibl[Codes[Start + 3 + i]];
@@ -132,6 +144,9 @@ begin
   Result := grOk;
 end;
 
+{ Three bytes at a time become four codes. The three checksum bytes ca, cb and
+  cc run along with the data and are also mixed into it, so an error shows
+  even in the wrong place. }
 procedure EncodeData(Sector: Integer; const Buf: TGcrSector; var Codes: TBytes);
 var ca, cb, cc, va, vb, vc, s, carry, i: Integer; last: Boolean;
 begin
@@ -141,9 +156,12 @@ begin
   i := 0;
   while i < GCR_SECTOR_BYTES do
   begin
+    { 524 is not a multiple of 3: the last group has two bytes. }
     last := i + 2 >= GCR_SECTOR_BYTES;
     va := Buf[i]; vb := Buf[i + 1];
     if last then vc := 0 else vc := Buf[i + 2];
+    { The checksum step, as in CRECKSUM: rotate cc, then add each byte with
+      the carry of the one before. }
     cc := (cc shl 1) or (cc shr 7);
     carry := cc and 1;
     cc := cc and $FF;
@@ -153,12 +171,14 @@ begin
     begin
       s := cc + vc + (s shr 8); cc := s and $FF; vc := vc xor cb;
     end;
+    { The top two bits of the three bytes, then six bits of each. }
     Put(Codes, NIBL[((va shr 2) and $30) or ((vb shr 4) and $0C) or ((vc shr 6) and $03)]);
     Put(Codes, NIBL[va and $3F]);
     Put(Codes, NIBL[vb and $3F]);
     if not last then Put(Codes, NIBL[vc and $3F]);
     Inc(i, 3);
   end;
+  { The checksum itself, coded the same way. }
   Put(Codes, NIBL[((ca shr 2) and $30) or ((cb shr 4) and $0C) or ((cc shr 6) and $03)]);
   Put(Codes, NIBL[ca and $3F]);
   Put(Codes, NIBL[cb and $3F]);
@@ -166,6 +186,7 @@ begin
   Put(Codes, $DE); Put(Codes, $AA);
 end;
 
+{ The reverse: the same checksum steps, on the bytes as they come out. }
 function DecodeData(const Codes: TBytes; Start: Integer;
   out Sector: Integer; out Buf: TGcrSector): TGcrResult;
 var v: array[0..GCR_DATA_CODES + 3] of Integer;
@@ -178,6 +199,7 @@ begin
     Exit(grMarks);
   Sector := DNibl[Codes[Start + 3]];
   if Sector < 0 then Exit(grCode);
+  { Turn all the codes into values first; any bad one ends it. }
   for i := 0 to GCR_DATA_CODES + 3 do
   begin
     v[i] := DNibl[Codes[Start + 4 + i]];
@@ -189,6 +211,7 @@ begin
   while i < GCR_SECTOR_BYTES do
   begin
     last := i + 2 >= GCR_SECTOR_BYTES;
+    { hi holds the three bytes' top two bits. }
     hi := v[p];
     va := v[p + 1] or ((hi shl 2) and $C0);
     vb := v[p + 2] or ((hi shl 4) and $C0);
@@ -197,6 +220,7 @@ begin
     cc := (cc shl 1) or (cc shr 7);
     carry := cc and 1;
     cc := cc and $FF;
+    { Undo the mixing before the byte goes into the sum. }
     va := va xor cc;
     s := ca + va + carry; ca := s and $FF;
     vb := vb xor ca;
@@ -210,6 +234,7 @@ begin
     end;
     Inc(i, 3);
   end;
+  { Compare the running checksum with the one on the disk. }
   hi := v[p];
   if ((v[p + 1] or ((hi shl 2) and $C0)) <> ca) or
      ((v[p + 2] or ((hi shl 4) and $C0)) <> cb) or
@@ -229,6 +254,7 @@ begin
     else Order[i] := half + i div 2;
 end;
 
+{ One whole track as the drive's head would see it. }
 function EncodeTrack(Image: TSonyImage; Side, Track: Integer): TBytes;
 var order: array[0..11] of Integer; n, i, k, blk, fmt: Integer;
     buf: TGcrSector; tag: array[0..TAG_BYTES - 1] of Byte;
@@ -241,6 +267,7 @@ begin
   for i := 0 to n - 1 do
   begin
     blk := Image.BlockAt(Side, Track, order[i]);
+    { Tag and data together make the coded sector. }
     Image.ReadTag(blk, tag);
     Image.ReadBlock(blk, data);
     Move(tag[0], buf[0], TAG_BYTES);
@@ -252,6 +279,8 @@ begin
   end;
 end;
 
+{ Reads a track back: look for the address marks, then for the data marks
+  after them. }
 function DecodeTrack(const Codes: TBytes; Image: TSonyImage; Side, Track: Integer): Integer;
 var p, t, sec, sd, fmt, dsec, blk: Integer; buf: TGcrSector;
     data: array[0..BYTES_PER_SECTOR - 1] of Byte;
@@ -267,10 +296,12 @@ begin
       while (p + 2 < Length(Codes)) and not ((Codes[p] = $D5) and (Codes[p + 1] = $AA) and (Codes[p + 2] = $AD)) do
         Inc(p);
       if DecodeData(Codes, p, dsec, buf) <> grOk then Exit(-1);
+      { The sector must be the one its address promised, on this track. }
       if (dsec <> sec) or (t <> Track) or (sd <> Side) then Exit(-1);
       blk := Image.BlockAt(Side, Track, sec);
       if blk < 0 then Exit(-1);
       Move(buf[TAG_BYTES], data[0], BYTES_PER_SECTOR);
+      { buf starts with the 12 tag bytes. }
       Image.WriteBlock(blk, data, buf);
       Inc(Result);
       Inc(p, GCR_DATA_FIELD);

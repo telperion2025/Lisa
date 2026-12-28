@@ -27,6 +27,7 @@ from Xlib import X, display, protocol, Xatom
 
 
 def main():
+    """Drops the file and waits until the window has taken it."""
     if len(sys.argv) < 3:
         raise SystemExit(__doc__)
     target_id = int(sys.argv[1], 0)
@@ -34,6 +35,8 @@ def main():
     d = display.Display()
     root = d.screen().root
     target = d.create_resource_object('window', target_id)
+    # Where the window is on the screen, since the protocol wants positions on
+    # the whole screen.
     geo = target.get_geometry()
     pos = target.translate_coords(root, 0, 0)
     wx, wy = -pos.x, -pos.y
@@ -42,6 +45,7 @@ def main():
     else:
         px, py = geo.width // 2, geo.height // 2
 
+    # The protocol's names, as the numbers that the server gives them.
     atom = d.intern_atom
     xdnd_aware = atom('XdndAware')
     xdnd_selection = atom('XdndSelection')
@@ -62,25 +66,31 @@ def main():
         win = tree.parent
     version = min(5, prop.value[0])
 
+    # A window of our own, which is never shown, owns the file that is
+    # dropped.
     src = root.create_window(0, 0, 1, 1, 0, X.CopyFromParent)
     src.set_selection_owner(xdnd_selection, X.CurrentTime)
     uri = ('file://' + urllib.parse.quote(path) + '\r\n').encode()
 
     def send(kind, data):
+        """Sends one message of the protocol to the target."""
         ev = protocol.event.ClientMessage(
             window=win, client_type=a[kind], data=(32, data))
         win.send_event(ev, event_mask=0)
         d.flush()
 
+    # The mouse comes into the window and moves to the point.
     send('XdndEnter', [src.id, version << 24, uri_list, 0, 0])
     send('XdndPosition', [src.id, 0, ((wx + px) << 16) | (wy + py),
                           X.CurrentTime, a['XdndActionCopy']])
 
+    # Answer what the target says, for up to ten seconds.
     deadline = time.time() + 10
     accepted = dropped = finished = False
     while time.time() < deadline and not finished:
         while d.pending_events():
             ev = d.next_event()
+            # It says whether it would take the drop.
             if ev.type == X.ClientMessage and ev.client_type == a['XdndStatus']:
                 if ev.data[1][1] & 1 and not dropped:
                     accepted = True
@@ -88,6 +98,8 @@ def main():
                     dropped = True
             elif ev.type == X.ClientMessage and ev.client_type == a['XdndFinished']:
                 finished = True
+            # It asks for the data: put the address of the file into its
+            # window and tell it.
             elif ev.type == X.SelectionRequest:
                 req = ev.requestor
                 prop_atom = ev.property or ev.target

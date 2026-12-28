@@ -1,7 +1,11 @@
 # Free Pascal build for the Lisa emulator (see docs/pascal-port-spec.md).
+# The recipes use bash. The compiler and its switches can be changed from the
+# command line, for example make FPC=/usr/bin/fpc.
 SHELL    := /bin/bash
 FPC      ?= fpc
 FPCFLAGS ?= -O3 -Mobjfpc
+# Where things are: the reference 68000 core, the emulator's units, and the
+# Pascal units that stand in for Python's library.
 MUSASHI  := third_party/musashi
 SRC      := pascal/src
 P2P      := third_party/python_to_pascal
@@ -10,16 +14,23 @@ P2P      := third_party/python_to_pascal
 # (or, on macOS, the same ppaslink.sh); the program is then moved to build/.
 PASCAL    = mkdir -p build/units/$(notdir $@) && $(FPC) $(FPCFLAGS) -FUbuild/units/$(notdir $@) -FEbuild/units/$(notdir $@) -Fu$(SRC) -Fu$(P2P)
 
+# These are names of tasks and not files, so that make runs them each time.
 .PHONY: app dmg appcheck all check test mmutest swaptest swapcheck envcheck carthage-tools carthage carthage-check synth-rom synth-rom-check cputest fdctest profiletest serialtest scclinktest viatest iotest schedtest videotest gcrtest disktest hdtest twiggytest cpuexc bench lockstep clean
 
+# Everything that is compiled from Pascal and C: the emulator, the test
+# programs, and the programs that make test data from Musashi.
 all: build/lisarun build/cpuvec build/cpubench build/fdctest build/profiletest build/serialtest build/scclinktest build/viatest build/iotest build/mmutest build/schedtest build/videotest build/gcrtest build/disktest build/hdtest build/twiggytest build/swaptest build/iwtest build/cpuexc build/musashi_dasm build/musashi_vectors build/musashi_vectors_exc
 
 build:
 	mkdir -p build
 
+# The emulator. It is built again when any of its units changes. $< is the
+# program's source and $@ the file to make.
 build/lisarun: pascal/lisarun.pas $(wildcard $(SRC)/*.pas) $(wildcard $(P2P)/*.pas) | build
 	$(PASCAL) $< && mv -f build/units/$(notdir $@)/$(notdir $@) $@
 
+# The test programs. Each has the units that it uses behind the colon; all are
+# built in the same way.
 build/cpuvec: pascal/tests/cpuvec.pas $(SRC)/m68k.pas | build
 	$(PASCAL) $< && mv -f build/units/$(notdir $@)/$(notdir $@) $@
 
@@ -75,6 +86,7 @@ build/cpuexc: pascal/tests/cpuexc.pas $(SRC)/m68k.pas | build
 build/disks/tosec/LisaOffice-Disk1of5.image: images/disks/Apple_Lisa_TOSEC_2012_04_23.zip scripts/unpack-tosec.py
 	python3 -I scripts/unpack-tosec.py $< build/disks/tosec
 
+# Measures the speed of the processor core.
 build/cpubench: pascal/tests/cpubench.pas $(SRC)/m68k.pas | build
 	$(PASCAL) $< && mv -f build/units/$(notdir $@)/$(notdir $@) $@
 
@@ -92,6 +104,8 @@ $(MUSASHI_GEN): $(MUSASHI)/m68kmake.c $(MUSASHI)/m68k_in.c | build
 	$(CC) -O2 -o build/musashi/m68kmake $(MUSASHI)/m68kmake.c
 	build/musashi/m68kmake build/musashi $(MUSASHI)/m68k_in.c
 
+# The reference core in three forms: one writes test vectors, one
+# disassembles, and one writes vectors with exceptions.
 build/musashi_vectors: pascal/tests/musashi_vectors.c $(MUSASHI_GEN) | build
 	$(CC) -O2 $(MUSASHI_INC) $(MUSASHI_EXC) -o $@ $< $(MUSASHI_SRC) -lm
 
@@ -118,6 +132,7 @@ cputest: build/cpuvec build/cpuexc build/musashi_vectors build/musashi_vectors_e
 fdctest: build/fdctest
 	build/fdctest
 
+# ProFile and Widget: commands, blocks and the spare table.
 profiletest: build/profiletest
 	build/profiletest
 
@@ -141,9 +156,11 @@ iotest: build/iotest
 mmutest: build/mmutest
 	build/mmutest
 
+# The order in which timed events run.
 schedtest: build/schedtest
 	build/schedtest
 
+# The screen's memory and its timing.
 videotest: build/videotest
 	build/videotest
 
@@ -183,6 +200,7 @@ envcheck: build/lisarun
 carthage-tools:
 	scripts/carthage-tools.sh
 
+# Builds the whole Carthage system and its disk image.
 carthage:
 	scripts/carthage-build.sh
 
@@ -192,6 +210,7 @@ carthage-check: build/lisarun
 # The replacement boot ROM S and card ROM (roms/synth, docs/synthetic-roms.md)
 # into build/synth; needs make carthage-tools. synth-rom-check runs its own
 # checks (scripts/synth-rom-check.sh).
+# Builds the replacement ROMs from their sources.
 synth-rom:
 	roms/synth/build.sh
 
@@ -212,6 +231,7 @@ STEPS ?= 3000000
 lockstep: build/lisarun
 	python3 pascal/tests/lockstep.py --steps $(STEPS)
 
+# How fast the processor core runs on this computer.
 bench: build/cpubench
 	build/cpubench
 
@@ -221,6 +241,7 @@ bench: build/cpubench
 app:
 	scripts/make-mac-app.sh
 
+# The disk image is made together with the app.
 dmg: app
 
 # The app's start-up without a window: its folders, a new machine, the ROM
@@ -228,5 +249,7 @@ dmg: app
 appcheck: build/lisarun
 	scripts/check-app.sh
 
+# Takes everything away that was built, the cross compiler and disk images in
+# build/ included.
 clean:
 	rm -rf build

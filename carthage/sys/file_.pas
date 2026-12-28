@@ -11,6 +11,8 @@ interface
 
 uses kern, sysent;
 
+{ The open files of all processes. Descriptors that came from dup or fork
+  share one entry, and so its offset. }
 var
   files: array[0..NFILE - 1] of TFile;
   pipes: array[0..NPIPE - 1] of TPipe;
@@ -27,6 +29,7 @@ implementation
 
 uses machdep, ffs, dev;
 
+{ The lowest free descriptor from start on. }
 function fdalloc(start: LongInt; var fd: LongInt): LongInt;
 var i: LongInt;
 begin
@@ -40,6 +43,7 @@ begin
   Result := EMFILE;
 end;
 
+{ A free entry in the system's table. }
 function newfile(var fp: PFile): LongInt;
 var i: LongInt;
 begin
@@ -54,6 +58,7 @@ begin
   Result := ENFILE;
 end;
 
+{ A new open file with a descriptor for it. }
 function falloc(var fd: LongInt; var fp: PFile): LongInt;
 begin
   Result := fdalloc(0, fd);
@@ -63,12 +68,14 @@ begin
   curproc^.ofile[fd] := fp;
 end;
 
+{ The open file behind a descriptor, or nil. }
 function getf(fd: LongInt): PFile;
 begin
   if (fd < 0) or (fd >= NOFILE) then Exit(nil);
   Result := curproc^.ofile[fd];
 end;
 
+{ One user less; the last one really closes it. }
 procedure closef(fp: PFile);
 var pp: PPipe; ip: PInode;
 begin
@@ -79,6 +86,7 @@ begin
     Exit;
   end;
   fp^.count := 0;
+  { Whoever waits at the other end must see that this end has gone. }
   if fp^.ftype = DTYPE_PIPE then
   begin
     pp := fp^.pipe;
@@ -90,12 +98,14 @@ begin
   else if fp^.ftype = DTYPE_INODE then
   begin
     ip := fp^.ip;
+    { di_db[0] is a device's number. }
     if (ip^.din.di_mode and S_IFMT) = S_IFCHR then
       devclose(ip^.din.di_db[0], fp^.flag);
     iput(ip);
   end;
 end;
 
+{ Waits until there is something in the pipe, or nobody left who could write. }
 function piperead(fp: PFile; ua: LongWord; n: LongInt; var done: LongInt): LongInt;
 var pp: PPipe; cnt, chunk: LongInt;
 begin
@@ -103,6 +113,7 @@ begin
   done := 0;
   while pp^.count = 0 do
   begin
+    { No writers: the end of the file. }
     if pp^.writers <= 0 then Exit(0);
     if (fp^.flag and O_NONBLOCK) <> 0 then Exit(EAGAIN);
     Result := tsleep(pp, True, 0);
@@ -110,6 +121,7 @@ begin
   end;
   cnt := n;
   if cnt > pp^.count then cnt := pp^.count;
+  { Two pieces if the ring wraps round. }
   while cnt > 0 do
   begin
     chunk := PIPESIZE - pp^.rpos;
@@ -122,10 +134,12 @@ begin
     Inc(done, chunk);
     Dec(cnt, chunk);
   end;
+  { There is room again. }
   wakeup(pp);
   Result := 0;
 end;
 
+{ Writes everything, waiting for room; with no reader left it is SIGPIPE. }
 function pipewrite(fp: PFile; ua: LongWord; n: LongInt; var done: LongInt): LongInt;
 var pp: PPipe; chunk: LongInt;
 begin
@@ -138,6 +152,7 @@ begin
       psignal(curproc, SIGPIPE);
       Exit(EPIPE);
     end;
+    { Full: let the reader run. }
     if pp^.count = PIPESIZE then
     begin
       if (fp^.flag and O_NONBLOCK) <> 0 then
@@ -169,6 +184,7 @@ begin
   Result := 0;
 end;
 
+{ Reads from whatever the descriptor stands for. }
 function fileread(fp: PFile; ua: LongWord; n: LongInt; var done: LongInt): LongInt;
 var ip: PInode;
 begin
@@ -187,6 +203,7 @@ begin
   Inc(fp^.offset, done);
 end;
 
+{ The same for writing. }
 function filewrite(fp: PFile; ua: LongWord; n: LongInt; var done: LongInt): LongInt;
 var ip: PInode;
 begin
@@ -201,11 +218,13 @@ begin
     Inc(fp^.offset, done);
     Exit;
   end;
+  { O_APPEND: always at the end, wherever that is now. }
   if (fp^.flag and O_APPEND) <> 0 then fp^.offset := ip^.din.di_size;
   Result := writei(ip, ua, fp^.offset, n, True, done);
   Inc(fp^.offset, done);
 end;
 
+{ A pipe and an open file for each of its ends. }
 function pipealloc(var rp, wp: PFile): LongInt;
 var i: LongInt; pp: PPipe;
 begin

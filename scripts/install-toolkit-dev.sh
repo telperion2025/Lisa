@@ -31,12 +31,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# The disk to make, and the diskettes for it.
 HD=${1:-build/toolkit-dev.img}
 PRAM=${HD%.img}.pram
 WS="${LISA_BITS:-$HOME/mirrors/bitsavers-lisa/bits}/workshop_3.0"
 TK="${LISA_BITS:-$HOME/mirrors/bitsavers-lisa/bits}/toolkit_3.0"
 TAG=$(basename "$HD" .img)
 
+# The Office System's disk and the unpacked diskettes come from two other
+# scripts.
 make -s build/lisarun
 [ -f build/office-hd.img ] || scripts/install-office.sh build/office-hd.img >/dev/null
 [ -f build/disks/workshop-3.image ] || scripts/install-workshop.sh build/workshop-hd.img >/dev/null
@@ -104,6 +107,7 @@ cp build/office-hd.img "$HD"; rm -f "$PRAM"
   echo "type P"; echo "wait 60000000"     # Power_off
 } | run toolkit --disk '' --no-forcing --steps 7000000000
 
+# Make sure that it ended properly and that the important files are there.
 grep -q 'powered off by the OS' "build/$TAG-toolkit.log" ||
   { echo "the Workshop did not power off (build/$TAG-toolkit.log)"; exit 1; }
 for f in TKLIB.OBJ TK2LIB.OBJ INTRINSIC.LIB TK/MAKE.TEXT InstallTool.Obj UBOXER.TEXT; do

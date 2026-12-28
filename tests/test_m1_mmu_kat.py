@@ -19,6 +19,7 @@ def run_mapped(code, logical_start=0x1000, phys_base=0x4000, stack_logical=0xFF0
     mem = bytearray(phys_base + 0x20000)
     phys_start = phys_base + logical_start
     mem[phys_start:phys_start+len(obj)] = obj
+    # The data lands at another place in the memory than the program thinks.
     emu = Emu68k(mem, lisa_mmu=mmu)
     emu.lisa_mmu = mmu
     d0 = emu.run(logical_start)
@@ -33,6 +34,7 @@ class TestKATThroughMMU(unittest.TestCase):
             "SUB.L #3, D0",
             "STOP #$2700",
         ])
+        # 10 + 5 - 3.
         self.assertEqual(d0, 12)
 
     def test_memory_roundtrip_mapped(self):
@@ -65,6 +67,7 @@ class TestKATThroughMMU(unittest.TestCase):
             "MOVE.L #$11111111, D1",
             "MOVE.L #$22222222, D2",
             "LEA $3000, A0",
+            # Two registers there and back.
             "MOVEM.L D1-D2, (A0)",
             "CLR.L D1",
             "CLR.L D2",

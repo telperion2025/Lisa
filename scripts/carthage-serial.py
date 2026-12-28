@@ -22,6 +22,8 @@ buf = b""
 
 
 def readuntil(pat, timeout=600):
+    """Reads from the Lisa until pat has come or the time is up. What comes
+    after pat stays in buf. Returns whether it came."""
     global buf
     end = time.time() + timeout
     while pat not in buf and time.time() < end:
@@ -39,11 +41,14 @@ def readuntil(pat, timeout=600):
 
 
 def send(s):
+    """Types s one character at a time, as a person at a terminal would."""
     for ch in s.encode():
         os.write(1, bytes([ch]))
         time.sleep(0.02)
 
 
+# Log in, run a line that shows the user, the machine and the processes, and
+# log out again.
 if readuntil(b"login: "):
     send("lisa\r")
     if readuntil(b"$ "):
@@ -51,5 +56,6 @@ if readuntil(b"login: "):
         readuntil(b"$ ")
         send("exit\r")
         readuntil(b"login: ", 120)
+# Give the last characters time to arrive.
 time.sleep(2)
 log.close()

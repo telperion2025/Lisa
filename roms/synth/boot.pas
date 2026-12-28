@@ -42,6 +42,7 @@ type
   PInt = ^SmallInt;
   PLong = ^LongWord;
 
+{ The helpers in rom.s, disk.s and test.s. }
 procedure TextAt(Row, Col: LongInt; S: PChar); external name 'text_at';
 procedure ClearScreen; external name 'clear_screen';
 function HdAttached: LongInt; external name 'hd_attached';
@@ -109,6 +110,8 @@ end;
 procedure DecAt(Row, Col: LongInt; V: LongWord);
 var buf: array[0..11] of Char; i, d: Integer; p: LongWord; started: Boolean;
 begin
+  { The digits are found by repeated subtraction, from the highest power of
+    ten down. }
   i := 0;
   started := False;
   p := 1000000000;
@@ -120,6 +123,7 @@ begin
       V := V - p;
       Inc(d);
     end;
+    { Leading zeros are left out, but not the only zero. }
     if (d <> 0) or started or (p = 1) then
     begin
       buf[i] := Chr(Ord('0') + d);
@@ -142,6 +146,7 @@ procedure HexAt(Row, Col: LongInt; V: LongWord; Digits: Integer);
 var buf: array[0..9] of Char; i, n: Integer;
 begin
   buf[0] := '$';
+  { From the last digit back to the first. }
   for i := Digits downto 1 do
   begin
     n := V and 15;
@@ -152,11 +157,13 @@ begin
   TextAt(Row, Col, @buf[0]);
 end;
 
+{ Blanks over the whole row; a character past the edge is not drawn. }
 procedure ClearRow(Row: LongInt);
 begin
   TextAt(Row, 0, '                                                                           ');
 end;
 
+{ The top of the screen: the model, the memory and what is wrong with either. }
 procedure Banner;
 var sys: Byte; kb: LongWord;
 begin
@@ -173,6 +180,7 @@ begin
     TextAt(ROW_INFO, COL, 'Lisa 2/10');
     {$endif}
   end;
+  { Bytes to K. }
   kb := PLong(PROM_REALSIZE)^ shr 10;
   TextAt(ROW_INFO, COL + 14, 'memory');
   DecAt(ROW_INFO, COL + 21, kb);
@@ -194,6 +202,7 @@ var i, c: LongInt; p: PChar;
 begin
   TextAt(ROW_NOTE, COL, 'Self-test failed:');
   c := COL + 18;
+  { Name each part whose bit is set, one after the other. }
   for i := 0 to 6 do
     if (Failed and (1 shl i)) <> 0 then
     begin
@@ -205,6 +214,8 @@ begin
 end;
 
 { Block 0 of the hard disk: its header to $1FFEC, its data to $20000. }
+{ If all goes well Handoff does not come back; otherwise the reason is shown
+  and the caller goes on to the next device. }
 procedure TryHardDisk(Device: LongInt);
 var err: LongInt;
 begin
@@ -213,6 +224,7 @@ begin
   err := ReadHd(0, Pointer(HDR_HD), Pointer(BOOTBLOCK));
   if err = 0 then
   begin
+    { The boot id is in the header's file id word. }
     if PWord(HDR_HD + 4)^ = BOOT_ID then Handoff(Device, 0);
     ClearRow(ROW_NOTE);
     TextAt(ROW_NOTE, COL, 'The hard disk has no start-up program.');
@@ -232,6 +244,7 @@ var err, code: LongInt;
 begin
   ClearRow(ROW_STATUS);
   TextAt(ROW_STATUS, COL, 'Starting up from the floppy disk...');
+  { The drive byte is the code's highest byte, $80 for the lower drive. }
   if Drive = 0 then code := 0 else code := LongInt($80000000);
   err := ReadFd(code, Pointer(HDR_FD), Pointer(BOOTBLOCK));
   if err = 0 then
@@ -259,11 +272,14 @@ end;
   its button is key $06. }
 function Limit(V, Max: LongInt): LongInt;
 begin
+  { Keeps V between 0 and Max. }
   if V < 0 then V := 0;
   if V > Max then V := Max;
   Result := V;
 end;
 
+{ Drawing the pointer a second time takes it away; then it is drawn at its new
+  place. }
 procedure MovePointer(Dx, Dy: LongInt);
 begin
   XorPointer(PInt(V_MX)^, PInt(V_MY)^);
@@ -277,6 +293,7 @@ function PointedAt(Sys: Byte): Byte;
 var y: LongInt; r: LongInt;
 begin
   Result := 0;
+  { Rows of the menu are MENU_STEP text rows of 10 lines apart. }
   y := PInt(V_MY)^ - (ROW_MENU * 10 - 5);
   r := 0;
   while y >= MENU_STEP * 10 do begin Dec(y, MENU_STEP * 10); Inc(r); end;
@@ -289,6 +306,8 @@ begin
   end;
 end;
 
+{ Takes every byte the COPS has. The state between bytes is in V_KEYS and
+  V_MPACK, since a message may come in parts. }
 procedure TakeKeys(Sys: Byte; Plain: Boolean);
 var b: LongInt; k, code, n: Byte;
 begin
@@ -324,6 +343,7 @@ begin
     end
     else
     begin
+      { Without the up/down bit it is the key itself. }
       code := b and $7F;
       if code = $7F then
       begin
@@ -331,6 +351,7 @@ begin
       end
       else if (b >= $80) and (((k and 1) <> 0) or Plain) then
       begin
+        { The keys 1, 2 and 3, and which device each stands for on this model. }
         case code of
           $74: n := 1; $71: n := 2; $72: n := 3;
         else n := 0;
@@ -354,6 +375,7 @@ function BootChoice: Byte;
 var c: Byte;
 begin
   Result := 0;
+  { All three bytes must agree. }
   if PByte($FCC161)^ <> Ord('S') then Exit;
   c := PByte($FCC163)^;
   if (PByte($FCC165)^ xor c) <> $FF then Exit;
@@ -367,6 +389,7 @@ end;
 function PramDevice: LongInt;
 begin
   if PramSum <> 0 then Result := -1
+  { Byte 4 of the 64; the bytes are on odd addresses. }
   else Result := PByte($FCC189)^ shr 4;
 end;
 
@@ -396,10 +419,12 @@ end;
 procedure Menu(Sys: Byte);
 var row, x, y, seen0, seen1: LongInt; pick: Byte;
 begin
+  { Where the pointer starts, in the middle and beside the heading. }
   x := SCREEN_W div 2;
   y := ROW_STATUS * 10;
   repeat
     ClearRow(ROW_STATUS);
+    { Draw the devices this model has. }
     TextAt(ROW_STATUS, COL, 'Start up from:');
     for row := ROW_MENU to ROW_MENU + 2 * MENU_STEP do ClearRow(row);
     row := ROW_MENU;
@@ -420,10 +445,12 @@ begin
     end;
     TextAt(row, COL + 2, 'Apple-3   the hard disk');
     if HdAttached = 0 then TextAt(row, COL + 36, '(none)');
+    { Remember the drives, to notice a disk put in. }
     seen0 := FdInserted(0);
     seen1 := FdInserted(1);
     PByte(V_PICK)^ := 0;
     TextAt(ROW_MENU + 4 * MENU_STEP, COL, 'Press the keys, click a line or insert a disk.');
+    { Show the pointer, and ask the COPS for the mouse's motion. }
     PInt(V_MX)^ := x;
     PInt(V_MY)^ := y;
     XorPointer(x, y);
@@ -433,12 +460,15 @@ begin
       pick := PByte(V_PICK)^;
     until (pick <> 0) or (FdInserted(0) <> seen0) or (FdInserted(1) <> seen1);
     PByte(V_PICK)^ := 0;
+    { Take the pointer away; its place is kept for the next time round. }
     CopsCommand(MOUSE_OFF);
     XorPointer(PInt(V_MX)^, PInt(V_MY)^);
     x := PInt(V_MX)^;
     y := PInt(V_MY)^;
     PInt(V_MX)^ := -1;
     PInt(V_MY)^ := -1;
+    { A key or a click chose a device; otherwise a disk was put in, and that
+      drive is tried. }
     if pick <> 0 then TryDevice(pick, Sys)
     else if (Sys = 0) and (FdInserted(0) <> seen0) then TryDevice(3, Sys)
     else TryDevice(1, Sys);
@@ -448,6 +478,7 @@ end;
 procedure RomMain;
 var sys, choice: Byte; i, failed: LongInt;
 begin
+  { Low memory first: the OS reads the system type from there. }
   sys := SystemType;
   PByte(PROM_SYSTYPE)^ := sys;
   PByte(PROM_IOROM)^ := IoRomId;
@@ -479,10 +510,12 @@ begin
   { then the others: the floppies, the upper drive first, the hard disk }
   if choice <> 3 then TryDevice(3, sys);
   if choice <> 1 then TryDevice(1, sys);
+  { Nothing could be started: let the person choose. }
   if choice <> 2 then TryDevice(2, sys);
   Menu(sys);
 end;
 
+{ Called from exc_any in rom.s. }
 procedure RomException(Vector, Address: LongInt; PC: Pointer);
 begin
   ClearRow(ROW_NOTE);
@@ -500,6 +533,7 @@ begin
   Menu(PByte(PROM_SYSTYPE)^);
 end;
 
+{ Called for $FE0084, with the caller's message. }
 procedure RomMonitor(Msg: PChar);
 begin
   ClearRow(ROW_NOTE);

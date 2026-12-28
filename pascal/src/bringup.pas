@@ -50,17 +50,20 @@ var
 
 { --- helpers ------------------------------------------------------------ }
 
+{ Takes the return address off the stack, as an RTS does. }
 function Rts(M: TLisaMachine): LongWord;
 begin
   Result := M.Bus.Read32(M.Cpu.A[7], M.Cpu.Sup);
   M.Cpu.A[7] := M.Cpu.A[7] + 4;
 end;
 
+{ Sets the condition codes; X is left alone. }
 procedure Flags(M: TLisaMachine; N, Z, V, C: Boolean);
 begin
   M.Cpu.FN := N; M.Cpu.FZ := Z; M.Cpu.FV := V; M.Cpu.FC := C;
 end;
 
+{ Writes bytes at a logical address, past any write protection. }
 procedure Poke(M: TLisaMachine; Addr: LongWord; const Buf: array of Byte; Count: Integer);
 var i: Integer;
 begin
@@ -88,6 +91,7 @@ begin
   if M.Disk = nil then Exit(False);
   bufA1 := M.Cpu.A[1] and $FFFFFF;
   bufA2 := M.Cpu.A[2] and $FFFFFF;
+  { D1 holds the sector in bits 8-15 and the track in bits 0-7. }
   d1 := M.Cpu.D[1];
   block := AddressToBlock(0, d1 and $FF, (d1 shr 8) and $FF, M.Disk.Sides);
   if block >= 0 then
@@ -100,6 +104,7 @@ begin
     { fallback: linear block number in D0; no tag }
     block := M.Cpu.D[0] and $FFFF;
     FillChar(tag, SizeOf(tag), 0);
+    { No such block: carry set and D0 = -1 report the error. }
     if not M.Disk.ReadBlock(block, data) then
     begin
       Flags(M, False, False, False, True);
@@ -118,6 +123,7 @@ begin
   Result := ReturnOK(M);
 end;
 
+{ The signature is the tag's file id, bytes 4 and 5. }
 { FE1B9A: floppy probe. Succeeds (C clear, D3 low byte 1) when block 0's
   tag carries the $AAAA boot signature. }
 function HookFloppyProbe(M: TLisaMachine): Boolean;
@@ -168,12 +174,14 @@ end;
 
 { --- Workshop boot-runtime shims ------------------------------------------ }
 
+{ Returns at once, as if the routine had done its work. }
 function HookPlainRts(M: TLisaMachine): Boolean;          { 8800AE }
 begin
   M.Cpu.PC := Rts(M);
   Result := True;
 end;
 
+{ The caller's result block is on its A6 frame. }
 function HookIOWrapper(M: TLisaMachine): Boolean;         { 8800CE }
 var a6, ret: LongWord; z: array[0..0] of Byte; one: array[0..0] of Byte;
 begin
@@ -181,12 +189,14 @@ begin
   z[0] := 0; one[0] := 1;
   Poke(M, a6 + 5, z, 1);         { error = 0 }
   Poke(M, a6 + 8, one, 1);       { done = 1 }
+  { Take the return address and one word of arguments. }
   ret := M.Bus.Read32(M.Cpu.A[7], M.Cpu.Sup);
   M.Cpu.A[7] := M.Cpu.A[7] + 6;
   M.Cpu.PC := ret;
   Result := True;
 end;
 
+{ Skips a fatal error report and returns past its argument. }
 function HookSkipFatal(M: TLisaMachine): Boolean;         { 880CF8 }
 var ret: LongWord;
 begin
@@ -196,6 +206,7 @@ begin
   Result := True;
 end;
 
+{ Changes a value on the stack, then lets the instruction run. }
 function HookPatchDB56(M: TLisaMachine): Boolean;         { 882544 }
 const one: array[0..3] of Byte = (0, 0, 0, 1);
 begin
@@ -204,6 +215,8 @@ begin
 end;
 
 function HookGuardStore(M: TLisaMachine): Boolean;        { 881360 }
+{ A store to an address outside RAM or in the low 8K is skipped; the store is
+  a two-byte instruction. }
 var a0: LongWord;
 begin
   a0 := M.Cpu.A[0] and $FFFFFF;
@@ -215,6 +228,7 @@ begin
   Result := False;
 end;
 
+{ Ends a copy loop whose pointers have run away. }
 function HookCopyLoopGuard(M: TLisaMachine): Boolean;     { 20581A }
 begin
   if (M.Cpu.A[2] > $FFFFFF) or (M.Cpu.D[0] > $FFFFFF) then
@@ -222,12 +236,14 @@ begin
   Result := False;
 end;
 
+{ Avoids a division by zero: 512 bytes to a block. }
 function HookDivisorGuard(M: TLisaMachine): Boolean;      { 882926 }
 begin
   if M.Cpu.D[1] = 0 then M.Cpu.D[1] := $200;
   Result := False;
 end;
 
+{ Jumps over a loop that waits for the disk controller. }
 function HookLoaderIWMPoll(M: TLisaMachine): Boolean;     { 7F0B8 }
 begin
   M.Cpu.PC := (M.Cpu.PC + $10) and $FFFFFFFF;
@@ -236,12 +252,14 @@ end;
 
 { --- cloader_trace boot forcing ------------------------------------------- }
 
+{ Makes a test report success, then goes on with the ROM's own code. }
 function HookFE0AE2(M: TLisaMachine): Boolean;
 begin
   M.Cpu.D[0] := 1;
   Result := False;
 end;
 
+{ Goes straight to the start-up device selection, past the self tests. }
 function HookForceBoot(M: TLisaMachine): Boolean;         { FE2DC6, once }
 begin
   if ForcedBoot then Exit(False);
@@ -274,6 +292,8 @@ begin
   Result := False;
 end;
 
+{ The $FE addresses are in ROM H, the $88 and $7F ones are two copies of the
+  loader's runtime, and the others are in the loader. }
 procedure InstallFloppyBootStubs(M: TLisaMachine);
 begin
   M.SetHook($FE1D70, @HookReadSector);
@@ -302,6 +322,7 @@ begin
   M.SetHook($07F0B8, @HookLoaderIWMPoll);
 end;
 
+{ The same for each boot: the "ready" line stub and the three hooks. }
 procedure InstallBootForcing(M: TLisaMachine);
 begin
   ForcedBoot := False;

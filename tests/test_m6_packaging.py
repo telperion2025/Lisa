@@ -19,6 +19,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 class TestPackaging(unittest.TestCase):
     def test_pyproject_metadata(self):
+        # The version must be the same in both places.
         text = open(os.path.join(ROOT, 'pyproject.toml')).read()
         self.assertIn('name = "lisa-emu"', text)
         self.assertIn('version = "%s"' % cli.VERSION, text)
@@ -27,6 +28,7 @@ class TestPackaging(unittest.TestCase):
         self.assertRegex(text, r'build-backend = "setuptools.build_meta"')
 
     def run_cli(self, *args):
+        # Catch what the command prints.
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             rc = cli.main(list(args))
@@ -41,12 +43,14 @@ class TestPackaging(unittest.TestCase):
 
     def test_disasm(self):
         rc, out = self.run_cli('disasm', '4e75', '4e71')
+        # $4E75 and $4E71, with their addresses.
         self.assertEqual(rc, 0)
         self.assertTrue(re.search(r'000000\s+4e75\s+RTS', out), out)
         self.assertTrue(re.search(r'000002\s+4e71\s+NOP', out), out)
 
     def test_unknown_command(self):
         with contextlib.redirect_stderr(io.StringIO()):
+            # 2 is the usual code for a wrong command line.
             self.assertEqual(cli.main(['frobnicate']), 2)
 
     @unittest.skipUnless(os.path.exists(os.path.join(ROOT, 'build', 'lisarun')), 'make first')

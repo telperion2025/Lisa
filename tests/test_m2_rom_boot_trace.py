@@ -16,8 +16,11 @@ class TestROMBootTrace(unittest.TestCase):
         m.mmu.setup = True
         img = m.load_boot_rom_pair(lo, hi, base=0x00FE0000)
         m.mirror_rom(img, addr=0)  # ROM alias at 0 for vectors/MMU-off reads
+        # The first two longs of the ROM: the stack pointer and the start
+        # address.
         ssp, pc = m.reset_vectors()
         self.assertEqual(pc, 0xFE00F6)
+        # The text of the first 20 instructions.
         seen = []
         def cb(pc, op, cpu):
             if len(seen) < 20:
@@ -26,6 +29,7 @@ class TestROMBootTrace(unittest.TestCase):
         try:
             m.cpu.run(pc, max_steps=20, trace_cb=cb)
         except Exception:
+            # How the run ends does not matter here.
             pass
         # Should take the mismatch path and enter ROM checksum loop
         self.assertIn('MOVE.W ($00FC8000).L,D0', seen[0])

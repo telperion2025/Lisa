@@ -8,6 +8,7 @@ TYPE
     TFramePtr = ^TFrame;
     TArgs = ARRAY [1..4] OF TStr;
 
+{ The kinds of tokens. }
 CONST
     tkWord      = 1;
     tkNum       = 2;
@@ -22,7 +23,7 @@ CONST
     rcPass      = 4;
     rcError     = 5;
 
-    maxSteps    = 30000;
+    maxSteps    = 30000;             { statements before a script is stopped }
 
     {the user interface, in UStacks4}
     {what the mouse went down on}
@@ -33,6 +34,7 @@ CONST
     wSize       = 4;    {a part, to resize it}
     wPaint      = 5;    {a stroke of paint}
 
+    { The script editor. }
     edSt        = 2;    {the script editor's type: 12 pitch}
     edTopV      = 22;   {where its text begins}
 
@@ -44,14 +46,16 @@ CONST
     ipRow       = 70;   {the first row of choices}
     ipRowH      = 18;
 
+{ Shared by the whole interpreter. rp, XB and F are addresses in the heap,
+  so UseFrame sets them again after everything that can move it. }
 VAR
     rp:         TRunPtr;    {the interpreter's state}
     XB:         TXPtr;      {its script buffer}
     F:          TFramePtr;  {the frame running}
     cf:         INTEGER;    {its number}
-    rErr:       BOOLEAN;
-    rErrS:      TStr;
-    rSteps:     INTEGER;
+    rErr:       BOOLEAN;                { an error has stopped the script }
+    rErrS:      TStr;                   { what it was }
+    rSteps:     INTEGER;                { statements run so far }
     rResult:    TStr;       {what a function handler returned}
     tgtKey:     INTEGER;    {the object a system message went to first}
     ansAlt:     TStr;       {answer's second button, or empty}
@@ -72,6 +76,7 @@ PROCEDURE DoMenuName(win: TStkWindow; VAR name: TStr); FORWARD;
 
 {---------------------------------------------------------------- frames}
 
+{ The address of the interpreter's state. }
 FUNCTION RunPtr: TRunPtr;
 BEGIN
     {$H-} RunPtr := @run.data; {$H+}
@@ -88,6 +93,7 @@ BEGIN
 END;
 
 
+{ Stops the script with a message. Only the first error counts. }
 PROCEDURE Fail(msg: S255);
 BEGIN
     IF NOT rErr THEN
@@ -98,6 +104,7 @@ BEGIN
 END;
 
 
+{ The same, with a text at the end of the message. }
 PROCEDURE FailS(msg: S255; VAR s: TStr);
 BEGIN
     IF NOT rErr THEN
@@ -122,6 +129,7 @@ BEGIN
         Fail('Too many handlers running at once.');
         EXIT(PushFr);
         END;
+    { The script goes behind those already in the buffer. }
     base := rp^.xUsed;
     IF useSrc THEN
         BEGIN
@@ -150,6 +158,7 @@ BEGIN
     F^.tp := 1;
     {its lines}
     F^.nLn := 0;
+    { Find where the lines begin and how long they are. }
     s := base + 1;
     FOR i := base + 1 TO base + len DO
         IF ORD(XB^[i]) = chCR THEN
@@ -160,6 +169,7 @@ BEGIN
                 F^.lnL[F^.nLn] := i - s;
                 s := i + 1;
                 END;
+    { The last line has no return. }
     IF F^.nLn < maxLn THEN
         BEGIN
         F^.nLn := F^.nLn + 1;
@@ -170,6 +180,8 @@ BEGIN
 END;
 
 
+{ Ends the frame running: gives its part of the buffer back, and removes
+  its variables. }
 PROCEDURE PopFr;
     VAR i, j, n: INTEGER;
 BEGIN
@@ -193,6 +205,7 @@ END;
 
 {---------------------------------------------------------------- tokens}
 
+{ Whether a word can begin with this character. }
 FUNCTION IsLet(c: CHAR): BOOLEAN;
 BEGIN
     IsLet := ((c >= 'A') AND (c <= 'Z')) OR ((c >= 'a') AND (c <= 'z')) OR (c = '_');
@@ -208,6 +221,8 @@ BEGIN
     F^.nTok := 0;
     F^.tp := 1;
     IF (l < 1) OR (l > F^.nLn) THEN EXIT(Tokenize);
+    { i is the character looked at, e the last of the line, c the
+      character and d the one after it. }
     i := F^.lnS[l];
     e := i + F^.lnL[l] - 1;
     n := 0;
@@ -216,6 +231,7 @@ BEGIN
         c := XB^[i];
         d := ' ';
         IF i < e THEN d := XB^[i + 1];
+        { Skip spaces and tabs. }
         IF (c = ' ') OR (ORD(c) = 9) THEN
             i := i + 1
         ELSE IF (c = '-') AND (d = '-') THEN
@@ -226,6 +242,7 @@ BEGIN
             BEGIN
             n := n + 1;
             s := i;
+            { A word: letters, digits and underscores. }
             IF IsLet(c) THEN
                 BEGIN
                 F^.tkK[n] := tkWord;
@@ -248,6 +265,7 @@ BEGIN
                     ELSE more := IsDig(XB^[i]) OR (XB^[i] = '.');
                     END;
                 END
+            { A string, without its quotation marks. }
             ELSE IF c = '"' THEN
                 BEGIN
                 F^.tkK[n] := tkString;
@@ -264,6 +282,7 @@ BEGIN
                 i := i + 1;
                 s := -1;
                 END
+            { A symbol, of one character or two. }
             ELSE
                 BEGIN
                 F^.tkK[n] := tkSym;
@@ -283,6 +302,7 @@ BEGIN
 END;
 
 
+{ Whether token i is the word or symbol t. A string never is. }
 FUNCTION TokIs(i: INTEGER; t: S255): BOOLEAN;
     VAR k, s: INTEGER;
 BEGIN
@@ -309,6 +329,7 @@ BEGIN
 END;
 
 
+{ The next token has to be t. }
 PROCEDURE Expect(t: S255);
 BEGIN
     IF NOT Accept(t) THEN
@@ -316,6 +337,7 @@ BEGIN
 END;
 
 
+{ Token i as a string. }
 PROCEDURE TokStr(i: INTEGER; VAR s: TStr);
     VAR k: INTEGER;
 BEGIN
@@ -326,6 +348,7 @@ BEGIN
 END;
 
 
+{ Whether the line has no more tokens. }
 FUNCTION AtEnd: BOOLEAN;
 BEGIN
     AtEnd := F^.tp > F^.nTok;
@@ -334,6 +357,8 @@ END;
 
 {---------------------------------------------------------------- variables}
 
+{ The variable with this name in frame fr, or 0. Names count up to 12
+  characters. }
 FUNCTION VarFind(VAR name: TStr; fr: INTEGER): INTEGER;
     VAR i, k: INTEGER;
         same: BOOLEAN;
@@ -361,6 +386,8 @@ FUNCTION VarSlot(VAR name: TStr; make: BOOLEAN): INTEGER;
     VAR i, k: INTEGER;
 BEGIN
     i := VarFind(name, cf);
+    { The frame says that this name is a global one, so look among the
+      globals. }
     IF i > 0 THEN
         IF rp^.v[i].isGlob THEN
             BEGIN
@@ -376,6 +403,7 @@ BEGIN
                 rp^.v[i].val.len := 0;
                 END;
             END;
+    { Not there: make a variable of the frame running. }
     IF (i = 0) AND make THEN
         BEGIN
         IF rp^.nVars >= maxVars THEN
@@ -396,6 +424,7 @@ BEGIN
 END;
 
 
+{ Sets a variable, and makes it if need be. }
 PROCEDURE VarSetN(VAR name: TStr; VAR val: TStr);
     VAR i: INTEGER;
 BEGIN
@@ -404,6 +433,7 @@ BEGIN
 END;
 
 
+{ The same with a constant name. }
 PROCEDURE VarSetLit(name: S255; VAR val: TStr);
     VAR n: TStr;
 BEGIN
@@ -414,6 +444,7 @@ END;
 
 {---------------------------------------------------------------- values}
 
+{ A value as a number. An empty one is 0, and any other text is an error. }
 FUNCTION NumOf(VAR s: TStr): REAL;
     VAR v: REAL;
 BEGIN
@@ -426,12 +457,14 @@ BEGIN
 END;
 
 
+{ Whether a value is the word true. }
 FUNCTION IsTrue(VAR s: TStr): BOOLEAN;
 BEGIN
     IsTrue := SEqLit(s, 'true');
 END;
 
 
+{ A Boolean as a value. }
 PROCEDURE BoolS(b: BOOLEAN; VAR s: TStr);
 BEGIN
     IF b THEN SLit(s, 'true') ELSE SLit(s, 'false');
@@ -472,6 +505,7 @@ BEGIN
     a := s.len + 1;
     b := s.len;
     IF n < 1 THEN EXIT(ChunkSpan);
+    { A character. }
     IF kind = 1 THEN
         BEGIN
         IF n <= s.len THEN
@@ -481,6 +515,7 @@ BEGIN
             END;
         EXIT(ChunkSpan);
         END;
+    { A word: whatever stands between spaces, tabs and returns. }
     IF kind = 2 THEN
         BEGIN
         k := 0;
@@ -504,6 +539,7 @@ BEGIN
         IF k = n THEN b := s.len;
         EXIT(ChunkSpan);
         END;
+    { Items end at a comma and lines at a return. }
     IF kind = 3 THEN sep := ',' ELSE sep := CHR(chCR);
     k := 1;
     IF n = 1 THEN a := 1;
@@ -522,6 +558,7 @@ BEGIN
 END;
 
 
+{ The number of chunks of a kind in s. }
 FUNCTION ChunkCount(VAR s: TStr; kind: INTEGER): INTEGER;
     VAR i, k: INTEGER;
         inW: BOOLEAN;
@@ -562,6 +599,7 @@ BEGIN
     IF n2 > n1 THEN
         BEGIN
         ChunkSpan(s, kind, n2, a2, b2);
+        { Fewer chunks than asked for: up to the end. }
         IF a2 <= b2 THEN b := b2 ELSE IF a <= b THEN b := s.len;
         END;
     FOR i := a TO b DO SAddCh(r, s.c[i]);
@@ -574,6 +612,7 @@ PROCEDURE ChunkPut(VAR s: TStr; kind, n, mode: INTEGER; VAR v: TStr);
         t:    TStr;
         sep:  CHAR;
 BEGIN
+    { Add empty items or lines until number n is there. }
     IF (kind = 3) OR (kind = 4) THEN
         BEGIN
         IF kind = 3 THEN sep := ',' ELSE sep := CHR(chCR);
@@ -589,8 +628,10 @@ BEGIN
     IF a > s.len + 1 THEN a := s.len + 1;
     IF b < a - 1 THEN b := a - 1;
     SClear(t);
+    { The place to replace becomes an empty one after or before the chunk. }
     IF mode = 1 THEN a := b + 1;
     IF mode = 2 THEN b := a - 1;
+    { What is before it, the new text, and what is after it. }
     FOR i := 1 TO a - 1 DO SAddCh(t, s.c[i]);
     SAddS(t, v);
     FOR i := b + 1 TO s.len DO SAddCh(t, s.c[i]);
@@ -600,6 +641,7 @@ END;
 
 {---------------------------------------------------------------- objects}
 
+{ The two ends of the expression evaluator, which is further down. }
 FUNCTION EvExpr(VAR v: TStr): BOOLEAN; FORWARD;
 PROCEDURE EvFactor(VAR v: TStr); FORWARD;
 
@@ -642,6 +684,7 @@ BEGIN
         ParseObj := 4000;
         EXIT(ParseObj);
         END;
+    { The layer, if it is named, and then the kind. }
     layer := 0;
     IF Accept('card') OR Accept('cd') THEN
         layer := lyCard
@@ -669,6 +712,7 @@ BEGIN
             ELSE IF Accept('first') THEN c := 1
             ELSE IF Accept('last') THEN c := core.nCards
             ELSE
+                { Its number or its name. }
                 BEGIN
                 EvFactor(v);
                 IF rErr THEN EXIT(ParseObj);
@@ -697,6 +741,7 @@ BEGIN
     {buttons are card buttons, fields background fields, unless the script says}
     IF layer = 0 THEN
         IF kind = pkButton THEN layer := lyCard ELSE layer := lyBg;
+    { Which one: a number or a name. }
     EvFactor(v);
     IF rErr THEN EXIT(ParseObj);
     IF SToNum(v, r) THEN
@@ -738,6 +783,7 @@ BEGIN
     k2 := FldKey2(win, i, win.cur);
     IF NOT PutText(win, key, k2, @fbuf, fbufLen) THEN
         Fail('The stack is full.');
+    { The field is being typed in, so change that text, too. }
     IF win.typeIn = key - 3000 THEN
         BEGIN
         n := fbufLen;
@@ -749,6 +795,7 @@ BEGIN
 END;
 
 
+{ The beginning of fbuf as a string. }
 PROCEDURE FbufToS(VAR s: TStr);
     VAR i: INTEGER;
 BEGIN
@@ -759,6 +806,7 @@ END;
 
 {---------------------------------------------------------------- properties}
 
+{ The part flag that a property stands for, or 0. }
 FUNCTION FlagNamed(VAR p: TStr): INTEGER;
 BEGIN
     IF SEqLit(p, 'visible') THEN FlagNamed := fVisible
@@ -783,6 +831,7 @@ BEGIN
         GetStr(win, key, tsName, v);
         EXIT(GetProp);
         END;
+    { Cards count by their place, and parts among their kind and layer. }
     IF SEqLit(p, 'number') THEN
         BEGIN
         IF (key >= 1000) AND (key < 2000) THEN
@@ -796,6 +845,7 @@ BEGIN
             END;
         EXIT(GetProp);
         END;
+    { Properties that only buttons and fields have. }
     IF (key >= 3000) AND (key < 4000) THEN
         BEGIN
         i := PartIdx(win, key - 3000);
@@ -822,6 +872,7 @@ BEGIN
 END;
 
 
+{ Sets property p of object key to v. }
 PROCEDURE SetProp(win: TStkWindow; VAR p: TStr; key: INTEGER; VAR v: TStr);
     VAR i, f, n, w, h: INTEGER;
         core: TStkCore;
@@ -843,6 +894,7 @@ BEGIN
     i := PartIdx(win, key - 3000);
     IF i = 0 THEN EXIT(SetProp);
     f := FlagNamed(p);
+    { The property is a flag. }
     IF f > 0 THEN
         BEGIN
         n := core.part[i].flags;
@@ -855,6 +907,7 @@ BEGIN
         r := NumOf(v);
         IF rErr THEN EXIT(SetProp);
         n := ROUND(r);
+        { Keep the size when the part is moved. }
         w := core.part[i].r.right - core.part[i].r.left;
         h := core.part[i].r.bottom - core.part[i].r.top;
         IF SEqLit(p, 'style') THEN core.part[i].style := n
@@ -878,6 +931,8 @@ END;
 
 {---------------------------------------------------------------- handlers}
 
+{ The interpreter calls itself: a handler runs lines, and a line can call
+  a handler. }
 FUNCTION RunRange(win: TStkWindow; a, b: INTEGER): INTEGER; FORWARD;
 FUNCTION CallHand(win: TStkWindow; key: INTEGER; VAR name: TStr; isFunc: BOOLEAN;
                   VAR args: TArgs; nArgs: INTEGER; VAR handled: BOOLEAN): INTEGER; FORWARD;
@@ -908,6 +963,7 @@ BEGIN
     SendMsg := FALSE;
     WHILE (key <> 0) AND NOT rErr DO
         BEGIN
+        { Each object can handle the message or pass it on. }
         rc := CallHand(win, key, name, isFunc, args, nArgs, handled);
         IF handled THEN
             BEGIN
@@ -930,6 +986,8 @@ PROCEDURE CallFn(win: TStkWindow; VAR name: TStr; VAR v: TStr);
         core:   TStkCore;
 BEGIN
     SClear(v);
+    { The arguments, up to the closing parenthesis. No more than four are
+      kept. }
     n := 0;
     IF NOT Accept(')') THEN
         REPEAT
@@ -1023,6 +1081,7 @@ PROCEDURE EvThe(win: TStkWindow; VAR v: TStr);
 BEGIN
     SClear(v);
     core := win.core;
+    { How many there are of something. }
     IF Accept('number') THEN
         BEGIN
         Expect('of');
@@ -1034,6 +1093,8 @@ BEGIN
                 OR TokIs(F^.tp, 'flds') OR TokIs(F^.tp, 'card') OR TokIs(F^.tp, 'cd')
                 OR TokIs(F^.tp, 'background') OR TokIs(F^.tp, 'bg') THEN
             BEGIN
+            { Buttons count on the card and fields on the background,
+              unless the script says. }
             kind := lyCard;
             IF Accept('background') OR Accept('bg') THEN kind := lyBg
             ELSE IF Accept('card') OR Accept('cd') THEN kind := lyCard;
@@ -1134,6 +1195,7 @@ BEGIN
 END;
 
 
+{ Reads the kind of chunk and its numbers, up to "of" or "in". }
 PROCEDURE ParseChunk(VAR kind, n1, n2: INTEGER);
     VAR v: TStr;
 BEGIN
@@ -1151,6 +1213,10 @@ BEGIN
 END;
 
 
+{ One value: a constant, a parenthesis, a container, a chunk, a function
+  or a property. The procedures below join values, from the tightest
+  operator to the loosest: power, multiply, add, join texts, compare, and,
+  or. }
 PROCEDURE EvFactor{(VAR v: TStr)};
     VAR win:    TStkWindow;
         name, w: TStr;
@@ -1213,6 +1279,7 @@ BEGIN
                 EvFactor(w);
                 ChunkGet(w, kind, n1, n2, v);
                 END
+            { The text of a field. }
             ELSE IF TokIs(k, 'field') OR TokIs(k, 'fld') OR
                     ((TokIs(k, 'card') OR TokIs(k, 'cd') OR TokIs(k, 'background')
                       OR TokIs(k, 'bkgnd') OR TokIs(k, 'bg')) AND
@@ -1228,6 +1295,7 @@ BEGIN
                 IF Accept('box') THEN ;
                 v := win.msg;
                 END
+            { The field whose script this is, or else the object's name. }
             ELSE IF Accept('me') THEN
                 BEGIN
                 key := F^.me;
@@ -1245,6 +1313,7 @@ BEGIN
                 GetStr(win, key, tsName, v);
                 END
             ELSE
+                { A function if a parenthesis follows, or else a variable. }
                 BEGIN
                 TokStr(k, name);
                 F^.tp := k + 1;
@@ -1265,6 +1334,7 @@ BEGIN
 END;
 
 
+{ Power, from the right, with whole exponents only. }
 PROCEDURE EvPow(VAR v: TStr);
     VAR w: TStr;
         a, b, r: REAL;
@@ -1287,6 +1357,7 @@ BEGIN
 END;
 
 
+{ Multiply, divide, div and mod, from the left. }
 PROCEDURE EvMul(VAR v: TStr);
     VAR w: TStr;
         a, b: REAL;
@@ -1327,6 +1398,7 @@ BEGIN
 END;
 
 
+{ Add and subtract. }
 PROCEDURE EvAdd(VAR v: TStr);
     VAR w: TStr;
         a, b: REAL;
@@ -1355,6 +1427,7 @@ BEGIN
 END;
 
 
+{ Join texts, with && putting a space between. }
 PROCEDURE EvCat(VAR v: TStr);
     VAR w: TStr;
         sp, more: BOOLEAN;
@@ -1409,6 +1482,7 @@ BEGIN
 END;
 
 
+{ Compare. The result is true or false. }
 PROCEDURE EvCmp(VAR v: TStr);
     VAR w: TStr;
         op, c: INTEGER;
@@ -1447,6 +1521,7 @@ BEGIN
 END;
 
 
+{ And. Both sides are always worked out. }
 PROCEDURE EvAnd(VAR v: TStr);
     VAR w: TStr;
         b: BOOLEAN;
@@ -1462,6 +1537,7 @@ BEGIN
 END;
 
 
+{ Or, and with it a whole expression. FALSE after an error. }
 FUNCTION EvExpr{(VAR v: TStr): BOOLEAN};
     VAR w: TStr;
         b: BOOLEAN;
@@ -1525,6 +1601,7 @@ PROCEDURE PutInto(win: TStkWindow; kind, key, ck, n1, mode: INTEGER; VAR name, v
     VAR s, t: TStr;
         i, j: INTEGER;
 BEGIN
+    { A field. Its text can be longer than a value. }
     IF kind = 2 THEN
         BEGIN
         FldRead(win, key);
@@ -1544,12 +1621,14 @@ BEGIN
             fbufLen := v.len;
             FOR i := 1 TO v.len DO fbuf[i] := v.c[i];
             END
+        { Behind what is there. }
         ELSE IF mode = 1 THEN
             FOR i := 1 TO v.len DO
                 BEGIN
                 IF fbufLen < maxEdit THEN fbufLen := fbufLen + 1;
                 fbuf[fbufLen] := v.c[i];
                 END
+        { In front of it. }
         ELSE
             BEGIN
             j := v.len;
@@ -1561,6 +1640,7 @@ BEGIN
         FldWrite(win, key);
         EXIT(PutInto);
         END;
+    { The message box or a variable: change its value and put it back. }
     IF kind = 3 THEN
         s := win.msg
     ELSE
@@ -1595,6 +1675,7 @@ BEGIN
 END;
 
 
+{ Gets what is in a container, or in chunks of it. }
 PROCEDURE GetFrom(win: TStkWindow; kind, key, ck, n1, n2: INTEGER; VAR name, v: TStr);
     VAR s: TStr;
         i: INTEGER;
@@ -1617,6 +1698,7 @@ END;
 
 {---------------------------------------------------------------- going to cards}
 
+{ Sends a system message, which nobody has to handle. }
 PROCEDURE SendSys(win: TStkWindow; key: INTEGER; msg: S255);
     VAR name: TStr;
         args: TArgs;
@@ -1639,6 +1721,7 @@ PROCEDURE GoCard(win: TStkWindow; c: INTEGER; remember: BOOLEAN);
 BEGIN
     core := win.core;
     IF (c < 1) OR (c > core.nCards) OR (c = win.cur) THEN EXIT(GoCard);
+    { Tell the old card, and its background if that changes. }
     SendSys(win, 1000 + core.card[win.cur].cid, 'closeCard');
     core := win.core;
     oldBg := core.card[win.cur].bg;
@@ -1646,6 +1729,7 @@ BEGIN
         SendSys(win, 1000 + core.card[win.cur].cid, 'closeBackground');
     IF remember THEN
         BEGIN
+        { Remember it for Go Back. The oldest one is lost. }
         n := win.nBack;
         IF n >= 16 THEN
             BEGIN
@@ -1656,6 +1740,7 @@ BEGIN
         win.back[n + 1] := core.card[win.cur].cid;
         win.nBack := n + 1;
         END;
+    { Pack the pictures of the old card, and unpack those of the new one. }
     SavePics(win);
     IF win.typeIn > 0 THEN win.typeIn := 0;
     win.foundPid := 0;
@@ -1664,6 +1749,7 @@ BEGIN
     LoadPics(win, FALSE);
     win.InvalAll;
     core := win.core;
+    { Tell the new background and card. }
     IF core.card[c].bg <> oldBg THEN
         SendSys(win, 1000 + core.card[c].cid, 'openBackground');
     core := win.core;
@@ -1671,6 +1757,7 @@ BEGIN
 END;
 
 
+{ Goes to the card seen before. It may have been deleted. }
 PROCEDURE GoBack(win: TStkWindow);
     VAR c: INTEGER;
 BEGIN
@@ -1692,6 +1779,8 @@ BEGIN
     IF s.len = 0 THEN EXIT(FindText);
     core := win.core;
     past := win.foundPid = 0;
+    { The rest of this card, then all the others, and then this one from
+      its start. }
     FOR pass := 0 TO core.nCards DO
         BEGIN
         cc := (win.cur - 1 + pass) MOD core.nCards + 1;
@@ -1701,6 +1790,7 @@ BEGIN
                 BEGIN
                 ReadFld(win, i, cc);
                 start := 1;
+                { Leave out all up to what was found last time. }
                 IF (pass = 0) AND NOT past THEN
                     BEGIN
                     IF core.part[i].pid = win.foundPid THEN
@@ -1739,6 +1829,7 @@ END;
 
 {---------------------------------------------------------------- statements}
 
+{ Whether token i begins a command of Patter's own. }
 FUNCTION IsCommand(i: INTEGER): BOOLEAN;
 BEGIN
     IsCommand := TokIs(i, 'put') OR TokIs(i, 'get') OR TokIs(i, 'set') OR TokIs(i, 'go')
@@ -1764,6 +1855,8 @@ BEGIN
     oct := 4;
     dur := 250;
     WHILE i <= s.len DO
+        { A letter is a note, and what follows it changes it. Octave and
+          length stay for the notes after it. }
         BEGIN
         c := UpC(s.c[i]);
         i := i + 1;
@@ -1800,11 +1893,14 @@ BEGIN
                 BEGIN
                 {wavelength in microseconds: 440 Hz is A4}
                 f := 440;
+                { Semitones from A4. Each is a factor of 1.059463, the
+                  twelfth root of 2. }
                 k := (oct - 4) * 12 + semi - 9;
                 WHILE k > 0 DO BEGIN f := f * 1.059463; k := k - 1; END;
                 WHILE k < 0 DO BEGIN f := f / 1.059463; k := k + 1; END;
                 Beep(ROUND(1000000 / f), dur);
                 END;
+            { Wait for the note to end. }
             WHILE Timer - t0 < dur + 20 DO ;
             END;
         END;
@@ -1826,6 +1922,7 @@ BEGIN
     TokStr(F^.tp, name);
     F^.tp := F^.tp + 1;
     n := 0;
+    { The arguments. No more than four are kept. }
     IF NOT AtEnd THEN
         REPEAT
             IF n < 4 THEN n := n + 1;
@@ -1839,6 +1936,9 @@ BEGIN
 END;
 
 
+{ Runs one statement, from the next token on. The result says how to go
+  on: one of the rc constants, or -1 or -2 for something that RunRange
+  does. }
 FUNCTION ExecStmt{(win: TStkWindow): INTEGER};
     VAR v, w, name, p: TStr;
         kind, key, ck, n1, n2, mode, i, c, k: INTEGER;
@@ -1850,6 +1950,7 @@ FUNCTION ExecStmt{(win: TStkWindow): INTEGER};
 BEGIN
     ExecStmt := rcNormal;
     core := win.core;
+    { Stop a script that does not end. }
     rSteps := rSteps + 1;
     IF rSteps > maxSteps THEN
         BEGIN
@@ -1866,6 +1967,7 @@ BEGIN
             IF Accept('into') THEN mode := 0
             ELSE IF Accept('after') THEN mode := 1
             ELSE IF Accept('before') THEN mode := 2;
+            { Without a container it goes to the message box. }
             IF mode < 0 THEN
                 BEGIN
                 win.msg := v;
@@ -1928,6 +2030,7 @@ BEGIN
                 c := win.cur - 1;
                 IF c < 1 THEN c := core.nCards;
                 END
+            { Or a number or a name. }
             ELSE IF Accept('first') THEN c := 1
             ELSE IF Accept('last') THEN c := core.nCards
             ELSE IF Accept('any') THEN c := ABS(Random) MOD core.nCards + 1
@@ -1962,6 +2065,8 @@ BEGIN
         ELSE IF TokIs(F^.tp, 'multiply') THEN k := 3
         ELSE k := 4;
         F^.tp := F^.tp + 1;
+        { These name the container after the number, and the others before
+          it. }
         IF k <= 2 THEN
             BEGIN
             IF EvExpr(v) THEN
@@ -2027,6 +2132,7 @@ BEGIN
             END;
         END
 
+    { Beep so many times, with a pause after each. }
     ELSE IF Accept('beep') THEN
         BEGIN
         k := 1;
@@ -2052,11 +2158,13 @@ BEGIN
             r := NumOf(v);
             IF Accept('seconds') OR Accept('second') OR Accept('secs') OR Accept('sec') THEN
                 r := r * 1000
+            { Without a unit it is ticks: 60 in a second. }
             ELSE
                 BEGIN
                 IF Accept('ticks') OR Accept('tick') THEN ;
                 r := r * 1000 / 60;
                 END;
+            { Show first what the script has done. }
             win.Update(TRUE);
             t0 := Timer;
             WHILE Timer - t0 < r DO ;
@@ -2102,6 +2210,7 @@ BEGIN
         IF Accept('effect') THEN ;
         TokStr(F^.tp, p);
         F^.tp := F^.tp + 1;
+        { The numbers of the effects are for DrawEffect in UStacks4. }
         k := 0;
         IF SEqLit(p, 'wipe') THEN
             BEGIN
@@ -2135,6 +2244,7 @@ BEGIN
 
     ELSE IF Accept('global') THEN
         BEGIN
+        { From now on these names mean the globals. }
         REPEAT
             TokStr(F^.tp, name);
             F^.tp := F^.tp + 1;
@@ -2199,6 +2309,7 @@ BEGIN
             END;
         END
 
+    { Push remembers the card, and pop goes back to it. }
     ELSE IF Accept('push') THEN
         BEGIN
         IF Accept('card') OR Accept('this') THEN
@@ -2256,9 +2367,11 @@ BEGIN
         win.InvalAll;
         END
 
+    { These are for RunRange. Skip the line. }
     ELSE IF TokIs(F^.tp, 'else') OR TokIs(F^.tp, 'end') THEN
         F^.tp := F^.nTok + 1
 
+    { No command, so it is the name of a handler. }
     ELSE IF F^.tkK[F^.tp] = tkWord THEN
         ExecStmt := ExecCall(win)
     ELSE
@@ -2296,6 +2409,7 @@ BEGIN
     els := 0;
     fin := b;
     d := 0;
+    { d counts the blocks that are open inside. }
     FOR l := a + 1 TO b - 1 DO
         BEGIN
         k := LineKind(l);
@@ -2321,12 +2435,14 @@ FUNCTION RunIf(win: TStkWindow; a, fin, start: INTEGER): INTEGER;
     VAR v:  TStr;
         els, f2, rc: INTEGER;
 BEGIN
+    { The condition. }
     Tokenize(a);
     F^.tp := start;
     RunIf := rcError;
     IF NOT EvExpr(v) THEN EXIT(RunIf);
     Expect('then');
     IF rErr THEN EXIT(RunIf);
+    { The lines up to else, or up to the end. }
     FindEnd(a, fin + 1, els, f2);
     IF els > fin THEN els := 0;
     IF IsTrue(v) THEN
@@ -2334,6 +2450,8 @@ BEGIN
         IF els > 0 THEN rc := RunRange(win, a + 1, els)
         ELSE rc := RunRange(win, a + 1, fin);
         END
+    { Not true: an else with another if, with a statement, or with a
+      block. }
     ELSE IF els > 0 THEN
         BEGIN
         Tokenize(els);
@@ -2353,6 +2471,7 @@ BEGIN
 END;
 
 
+{ Runs lines a up to b, but not b. The result is one of the rc constants. }
 FUNCTION RunRange{(win: TStkWindow; a, b: INTEGER): INTEGER};
     VAR l, k, els, fin, rc, n, count, kind: INTEGER;
         v, w, name: TStr;
@@ -2371,6 +2490,7 @@ BEGIN
         k := LineKind(l);
         IF F^.nTok = 0 THEN
             l := l + 1
+        { A block if. }
         ELSE IF k = 1 THEN
             BEGIN
             FindEnd(l, b, els, fin);
@@ -2382,6 +2502,7 @@ BEGIN
                 END;
             l := fin + 1;
             END
+        { A loop. }
         ELSE IF k = 2 THEN
             BEGIN
             FindEnd(l, b, els, fin);
@@ -2410,6 +2531,7 @@ BEGIN
                 kind := 1;
                 IF EvExpr(v) THEN n := ROUND(NumOf(v));
                 END;
+            { One time each: see whether to go on, and run the lines. }
             go := NOT rErr;
             WHILE go DO
                 BEGIN
@@ -2424,6 +2546,7 @@ BEGIN
                         VarSetN(name, v);
                         END;
                     END
+                { The condition is worked out anew each time. }
                 ELSE IF (kind = 2) OR (kind = 3) THEN
                     BEGIN
                     Tokenize(l);
@@ -2437,6 +2560,7 @@ BEGIN
                     BEGIN
                     rc := RunRange(win, l + 1, fin);
                     IF rc = rcExitRep THEN go := FALSE
+                    { It ends the handler, not only the loop. }
                     ELSE IF (rc = rcExit) OR (rc = rcPass) OR (rc = rcError) THEN
                         BEGIN
                         RunRange := rc;
@@ -2454,8 +2578,10 @@ BEGIN
                 END;
             l := fin + 1;
             END
+        { The ends of blocks do nothing by themselves. }
         ELSE IF (k = 3) OR (k = 4) OR (k = 5) THEN
             l := l + 1
+        { Any other line. }
         ELSE
             BEGIN
             Tokenize(l);
@@ -2494,6 +2620,7 @@ FUNCTION CallHand{(win: TStkWindow; key: INTEGER; VAR name: TStr; isFunc: BOOLEA
 BEGIN
     CallHand := rcNormal;
     handled := FALSE;
+    { No script. }
     IF TextIdx(win, key, tsScript) = 0 THEN EXIT(CallHand);
     save := cf;
     IF NOT PushFr(win, key, FALSE, dummy) THEN EXIT(CallHand);
@@ -2526,6 +2653,7 @@ BEGIN
                 END;
             F^.tp := F^.tp + 1;
             END;
+        { The handler goes up to its end line, or else to the last line. }
         k := F^.nLn + 1;
         e := l + 1;
         WHILE e <= F^.nLn DO
@@ -2547,6 +2675,7 @@ BEGIN
             END;
         IF isFunc THEN SClear(rResult);
         rc := RunRange(win, l + 1, k);
+        { After pass the message goes on along the path. }
         handled := rc <> rcPass;
         CallHand := rc;
         END;

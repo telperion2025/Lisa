@@ -18,8 +18,8 @@ program lpr;
 uses cunix;
 
 const
-  PAGELINES = 66;
-  BODYLINES = 60;
+  PAGELINES = 66;              { lines on a page, 11 inches at 6 to the inch }
+  BODYLINES = 60;                       { those with text under a title }
 
 var
   lp, status: LongInt;
@@ -27,20 +27,25 @@ var
   olen: LongInt;
   title: ShortString;
   usetitle, numbered, firstfile: Boolean;
+  { The line's number for -n, the line on the page (-1 before the first), the
+    page, and the column for tabs. }
   lineno, pageline, page, col: LongInt;
   failed: Boolean;
 
+{ Sends what is collected. After an error nothing more is sent. }
 procedure flushlp;
 begin
   if (olen > 0) and not failed then
     if fdwrite(lp, obuf, olen) <> olen then
     begin
+      { The kernel gives up after a while when the printer is not ready. }
       progerr('/dev/lp: ' + strerror(errno) + ' (is a printer attached?)');
       failed := True;
     end;
   olen := 0;
 end;
 
+{ One character for the printer. }
 procedure put(c: Char);
 begin
   if olen = SizeOf(obuf) then flushlp;
@@ -53,6 +58,7 @@ begin
   for i := 1 to Length(s) do put(s[i]);
 end;
 
+{ Counts a page and, with -t, prints the title and an empty line. }
 procedure newpage;
 begin
   Inc(page);
@@ -65,6 +71,7 @@ begin
   end;
 end;
 
+{ Ends a line. With -t the page is ended after 62 lines, title included. }
 procedure endline;
 begin
   put(#13); put(#10);
@@ -77,8 +84,10 @@ begin
   end;
 end;
 
+{ The start of a line, put off until there is something to print on it. }
 procedure startline;
 begin
+  { The first line of a file opens its first page. }
   if pageline < 0 then newpage;
   if numbered then
   begin
@@ -87,6 +96,8 @@ begin
   end;
 end;
 
+{ Prints everything that can be read from fd. name is for the title and for
+  error messages. }
 procedure printfd(fd: LongInt; const name: ShortString);
 var buf: array[0..2047] of Char; n, i: LongInt; atstart: Boolean; c: Char;
 begin
@@ -104,7 +115,9 @@ begin
       if atstart then begin startline; atstart := False; end;
       case c of
         #10: begin endline; atstart := True; end;
+        { At least one blank, up to the next multiple of eight. }
         #9: repeat put(' '); Inc(col); until col mod 8 = 0;
+        { A form feed in the text starts a page here as well. }
         #12: begin put(#12); if usetitle then newpage; end;
       else
         put(c); Inc(col);
@@ -112,6 +125,7 @@ begin
     end;
   until n <= 0;
   if n < 0 then begin progerr(name + ': ' + strerror(errno)); status := 1; end;
+  { The last line may lack its line feed. }
   if not atstart then endline;
   flushlp;
 end;
@@ -123,6 +137,7 @@ begin
   i := 1;
   while i <= ParamCount do
   begin
+    { The options. }
     a := ParamStr(i);
     if (Length(a) < 2) or (a[1] <> '-') then Break;
     if a = '-t' then usetitle := True

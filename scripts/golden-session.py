@@ -52,8 +52,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LISARUN = os.path.join(ROOT, 'build', 'lisarun')
 
 
+# One session file: what it says, and how to run it.
 class Session:
     def __init__(self, path):
+        """Reads the file. The words at the start of the lines are explained
+        at the top of this script."""
         self.path = path
         self.name = os.path.splitext(os.path.basename(path))[0]
         self.title = self.name
@@ -69,6 +72,8 @@ class Session:
         in_input = False
         for raw in open(path):
             line = raw.rstrip('\n')
+            # Everything between "input" and "end" is passed on, and the names
+            # of the checkpoints are noted.
             if in_input:
                 if line.strip() == 'end':
                     in_input = False
@@ -79,6 +84,7 @@ class Session:
                 if m:
                     self.order.append(m.group(1))
                 continue
+            # All other lines have a word and what belongs to it.
             s = line.strip()
             if not s or s.startswith('#'):
                 continue
@@ -87,7 +93,7 @@ class Session:
             if key == 'title':
                 self.title = rest
             elif key == 'args':
-                import shlex
+                import shlex            # only needed for this line
                 self.args += shlex.split(rest)
             elif key == 'hd':
                 self.hd = expand(rest)
@@ -110,11 +116,14 @@ class Session:
             raise SystemExit('%s: no steps line' % path)
 
     def missing(self):
+        """The files that the session needs and that are not there."""
         hd = [self.hd] if self.hd and self.hd != 'blank' else []
         return [p for p in self.needs + hd + self.disks + self.inserts
                 if not os.path.exists(os.path.join(ROOT, p))]
 
     def command(self, work):
+        """The command line of lisarun, with the copies in the directory
+        work."""
         cmd = [LISARUN, '--fixed-clock'] + self.args + ['--steps', str(self.steps)]
         if self.hd:
             cmd += ['--hd', os.path.join(work, 'hd.img')]
@@ -126,10 +135,13 @@ class Session:
 
     def run(self, work):
         """Runs the session in WORK; returns {checkpoint: pbm path}."""
+        # Copy the disks, because the run may write to them.
         if self.hd and self.hd != 'blank':
             shutil.copyfile(os.path.join(ROOT, self.hd), os.path.join(work, 'hd.img'))
         for i, d in enumerate(self.disks):
             shutil.copyfile(os.path.join(ROOT, d), os.path.join(work, 'disk%d%s' % (i, os.path.splitext(d)[1])))
+        # The disks to put in later have names in the input script, which are
+        # replaced by the paths of the copies.
         names = {}
         for i, d in enumerate(self.inserts):
             names['$INSERT%d' % i] = os.path.join(work, 'insert%d%s' % (i, os.path.splitext(d)[1]))
@@ -137,8 +149,10 @@ class Session:
         shots = {}
         lines = []
         for line in self.input:
+            # Longer names first, so that $INSERT1 does not spoil $INSERT10.
             for k in sorted(names, reverse=True):
                 line = line.replace(k, names[k])
+            # Let each checkpoint write its screen into the work directory.
             m = re.match(r'(\s*\+?\d+\s+screen\s+)(\S+)(.*)', line)
             if m:
                 shots[m.group(2)] = os.path.join(work, m.group(2) + '.pbm')
@@ -146,6 +160,8 @@ class Session:
             lines.append(line)
         if lines:
             open(os.path.join(work, 'session.input'), 'w').write('\n'.join(lines) + '\n')
+        # Run it. A checkpoint without a screen means that the run was too
+        # short.
         r = subprocess.run(self.command(work), cwd=ROOT, capture_output=True, text=True)
         if r.returncode != 0:
             raise RuntimeError('lisarun failed (%d):\n%s' % (r.returncode, r.stderr[-2000:]))
@@ -156,14 +172,18 @@ class Session:
 
 
 def expand(p):
+    """Puts in environment variables."""
     return os.path.expandvars(p)
 
 
 def sha(path):
+    """The SHA-256 of a file."""
     return hashlib.sha256(open(path, 'rb').read()).hexdigest()
 
 
 def read_pbm(path):
+    """Reads a black and white picture in the binary PBM format: width, height
+    and the dots."""
     data = open(path, 'rb').read()
     m = re.match(rb'P4\s+(\d+)\s+(\d+)\s', data)
     w, h = int(m.group(1)), int(m.group(2))
@@ -176,6 +196,7 @@ def diff_png(a, b, out):
     wb, hb, db = read_pbm(b)
     if (wa, ha) != (wb, hb):
         return -1
+    # Eight dots to a byte. Exclusive or leaves a 1 where the two differ.
     stride = (wa + 7) // 8
     rows = []
     count = 0
@@ -184,8 +205,11 @@ def diff_png(a, b, out):
         rb = db[y * stride:(y + 1) * stride]
         x = bytes(p ^ q for p, q in zip(ra, rb))
         count += sum(bin(v).count('1') for v in x)
+        # A row of a PNG starts with the number of its filter, and here black
+        # is 0.
         rows.append(b'\0' + bytes(255 - v for v in x))
     def chunk(t, d):
+        """A chunk of a PNG file: length, kind, data and checksum."""
         return struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
     png = (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', wa, ha, 1, 0, 0, 0, 0)) +
            chunk(b'IDAT', zlib.compress(b''.join(rows))) + chunk(b'IEND', b''))
@@ -194,6 +218,8 @@ def diff_png(a, b, out):
 
 
 def check(path, keep):
+    """Runs a session and compares each checkpoint with the recording. Returns
+    0, 1 or 2 like the script itself."""
     s = Session(path)
     miss = s.missing()
     if miss:
@@ -214,6 +240,8 @@ def check(path, keep):
                 bad = max(bad, 2)
             elif got == want:
                 print('ok    %s: %s' % (s.name, cp))
+            # Keep the screen, and show where it differs when the recorded
+            # picture is there.
             else:
                 bad = max(bad, 1)
                 out = os.path.join(keep, '%s-%s' % (s.name, cp))
@@ -230,6 +258,7 @@ def check(path, keep):
 
 
 def record(path, keep):
+    """Runs a session and writes its expect lines again."""
     s = Session(path)
     miss = s.missing()
     if miss:
@@ -238,6 +267,7 @@ def record(path, keep):
     work = tempfile.mkdtemp(prefix='golden-')
     try:
         shots = s.run(work)
+        # Take the old lines and the empty ones at the end off first.
         lines = [l for l in open(path) if not l.startswith('expect ')]
         while lines and not lines[-1].strip():
             lines.pop()
@@ -255,6 +285,7 @@ def record(path, keep):
 
 
 def main(argv):
+    """The command line. The result is the worst that any session gave."""
     if len(argv) < 3 or argv[1] not in ('check', 'record', 'show'):
         print(__doc__)
         return 2

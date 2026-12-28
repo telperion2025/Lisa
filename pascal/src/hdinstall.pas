@@ -97,12 +97,14 @@ begin
   First := ''; Rest := ''; Err := '';
   parts := TStringList.Create;
   try
+    { Split at the plus signs. }
     parts.Delimiter := '+';
     parts.StrictDelimiter := True;
     parts.DelimitedText := LowerCase(Trim(S));
     if parts.Count = 0 then begin Err := 'nothing to install'; Exit; end;
     for i := 0 to parts.Count - 1 do
     begin
+      { Each part must be a known system, and named only once. }
       p := Trim(parts[i]);
       if (p <> 'office') and (p <> 'workshop') then
       begin
@@ -114,6 +116,7 @@ begin
         Err := p + ' is named twice';
         Exit;
       end;
+      { The first is installed now, the others by later runs. }
       if i = 0 then First := p
       else if Rest = '' then Rest := p
       else Rest := Rest + '+' + p;
@@ -142,6 +145,7 @@ begin
     if (Pos('office', n) = 0) or (Pos('workshop', n) > 0) then Exit;
     { not the Lisa 1's Office System 1.0 or the 2.0 }
     if (Pos('1.0', n) > 0) or (Pos('2.0', n) > 0) or (Pos('twiggy', n) > 0) then Exit;
+    { The different ways the disks are named. }
     for d := 1 to 5 do
       if (Pos(Format('disk%dof5', [d]), t) > 0) or
          (n = Format('office-%d', [d]) + ext) or (n = Format('office_%d', [d]) + ext) then
@@ -163,6 +167,8 @@ begin
   end;
 end;
 
+{ Looks at every file in a folder, and in its folders down to Depth. The first
+  file found for a disk is kept. }
 procedure Search(const Sys, Dir: string; Depth: Integer; Office31: Boolean; var Disks: TDiskList);
 var sr: TSearchRec; d: Integer; path: string;
 begin
@@ -186,6 +192,7 @@ begin
   end;
 end;
 
+{ True when no disk is missing. }
 function AllThere(const Disks: TDiskList): Boolean;
 var i: Integer;
 begin
@@ -202,6 +209,7 @@ begin
   Missing := '';
   if (Dir <> '') and DirectoryExists(Dir) then
   begin
+    { The 3.0 first; the 3.1 only as a complete set. }
     Search(Sys, Dir, 2, False, Disks);
     if (Sys = 'office') and not AllThere(Disks) then
     begin
@@ -211,6 +219,7 @@ begin
       if AllThere(office31) then Disks := office31;
     end;
   end;
+  { Name the missing disks for the message. }
   for i := 0 to High(Disks) do
     if Disks[i] = '' then
     begin
@@ -227,10 +236,12 @@ end;
 function HardDiskBlank(const Path: string): Boolean;
 var f: TFileStream; buf: array[0..65535] of Byte; n, i: Integer;
 begin
+  { A file that is not there counts as blank. }
   Result := True;
   if not FileExists(Path) then Exit;
   f := TFileStream.Create(Path, fmOpenRead or fmShareDenyNone);
   try
+    { One byte that is not zero is enough to say no. }
     repeat
       n := f.Read(buf, SizeOf(buf));
       for i := 0 to n - 1 do
@@ -248,6 +259,8 @@ begin
     and Restore. Install is lower in the Office System's, whose title has
     one more line. Coordinates are the OS's mouse location (720x364). }
   Lines.Add('# ' + InstallSystemName(Sys) + ' installer, made by lisarun --install');
+  { The times are steps, long enough for the slowest case; the clicks after a
+    disk wait for the disk itself. }
   if Sys = 'office' then Lines.Add('25000000 mouseto 600 216')    { Install }
   else Lines.Add('25000000 mouseto 600 208');
   Lines.Add('+500000 click');
@@ -267,6 +280,7 @@ begin
   end;
   { the installer ejects each diskette and asks for the next, then for
     disk 1 again }
+  { The order the installer asks for them: 2 to the last, then 1. }
   order := nil;
   SetLength(order, Length(Disks));
   for i := 1 to High(Disks) do order[i - 1] := i;

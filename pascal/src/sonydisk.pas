@@ -40,6 +40,7 @@ interface
 uses savestate, SysUtils, Classes;
 
 const
+  { The sizes of a sector, and the shape of the two kinds of disk. }
   BYTES_PER_SECTOR = 512;
   TAG_BYTES = 12;
   TRACKS_PER_SIDE = 80;
@@ -49,10 +50,13 @@ const
   TWIGGY_BLOCKS = 2 * TWIGGY_BLOCKS_PER_SIDE;
 
 type
+  { Raised for a file that is not a usable image. }
   ESonyDisk = class(Exception);
 
   TSonyImage = class
   public
+    { The disk's name from the header, its sectors one after the other, and
+      their tags in the same order. }
     Name: string;
     Data: array of Byte;
     Tags: array of Byte;
@@ -101,6 +105,7 @@ type
     function WriteBlock(Block: Integer; const Buf, Tag: array of Byte): Boolean;
   end;
 
+{ Sectors on a track of a Sony disk. }
 function SectorsPerTrack(Track: Integer): Integer;
 { The DC42 checksum of Len bytes from B[Start]. }
 function DC42Checksum(const B: array of Byte; Start, Len: Integer): LongWord;
@@ -112,6 +117,8 @@ function TwiggyAddressToBlock(Side, Track, Sector: Integer): Integer;
 
 implementation
 
+{ The Twiggy drive turns slower near the edge, where a track is longer and
+  holds more. }
 function TwiggySectorsPerTrack(Track: Integer): Integer;
 begin
   case Track of
@@ -128,6 +135,7 @@ begin
   end;
 end;
 
+{ Blocks count through side 0 from track 0, then through side 1. }
 function TwiggyAddressToBlock(Side, Track, Sector: Integer): Integer;
 var t: Integer;
 begin
@@ -139,6 +147,7 @@ begin
   Inc(Result, Sector);
 end;
 
+{ The Sony's five speed zones of 16 tracks. }
 function SectorsPerTrack(Track: Integer): Integer;
 begin
   if Track <= 15 then Result := 12
@@ -162,6 +171,7 @@ begin
   Inc(Result, Side * SectorsPerTrack(Track) + Sector);
 end;
 
+{ Also used for the header fields of saved images. }
 function DC42Checksum(const B: array of Byte; Start, Len: Integer): LongWord;
 var i: Integer;
 begin
@@ -175,12 +185,15 @@ begin
   end;
 end;
 
+{ A big-endian 32-bit number. }
 function BE32(const B: array of Byte; Off: Integer): LongWord;
 begin
   Result := (LongWord(B[Off]) shl 24) or (LongWord(B[Off + 1]) shl 16) or
             (LongWord(B[Off + 2]) shl 8) or B[Off + 3];
 end;
 
+{ Reads a whole image file: DC42 if the magic number is there, else a raw
+  image recognised by its size. }
 constructor TSonyImage.LoadFromFile(const APath: string);
 var f: TFileStream; raw: array of Byte; dataSize, tagSize: LongWord; n: Int64;
 begin
@@ -194,11 +207,13 @@ begin
   finally
     f.Free;
   end;
+  { The magic word $0100 at offset 82. }
   if (n >= 84) and (raw[82] = 1) and (raw[83] = 0) then
   begin
     if raw[0] > 63 then raise ESonyDisk.Create('DC42: bad name length');
     SetLength(Name, raw[0]);
     if raw[0] > 0 then Move(raw[1], Name[1], raw[0]);
+    { The header's sizes and checksums. }
     dataSize := BE32(raw, 64);
     tagSize := BE32(raw, 68);
     IsDC42 := True;
@@ -208,6 +223,7 @@ begin
     Format := raw[81];
     Move(raw[0], RawHeader[0], 84);
     HaveRawHeader := True;
+    { Keep anything after the tags, to write it back unchanged. }
     if n > 84 + Int64(dataSize) + tagSize then
     begin
       SetLength(Trailer, n - (84 + Int64(dataSize) + tagSize));
@@ -215,6 +231,7 @@ begin
     end;
     if n < 84 + Int64(dataSize) + tagSize then raise ESonyDisk.Create('DC42: truncated');
     if dataSize mod BYTES_PER_SECTOR <> 0 then raise ESonyDisk.Create('DC42: data not sector-aligned');
+    { The sectors follow the header, the tags follow the sectors. }
     SetLength(Data, dataSize);
     Move(raw[84], Data[0], dataSize);
     SetLength(Tags, tagSize);
@@ -230,6 +247,7 @@ begin
   begin
     { raw 400K/800K, optionally followed by 12-byte tags }
     Name := ExtractFileName(Path);
+    { One-sided and two-sided Sony, and Twiggy, each without and with tags. }
     case n of
       409600, 819200: begin dataSize := n; tagSize := 0; end;
       419200: begin dataSize := 409600; tagSize := 9600; end;
@@ -246,6 +264,8 @@ begin
   end;
 end;
 
+{ The tag checksum does not cover block 0's tag; a disk with no other tags has
+  0 there. }
 function TSonyImage.ChecksumsOk: Boolean;
 begin
   if not IsDC42 then Exit(True);
@@ -260,6 +280,8 @@ begin
   B[Off] := V shr 24; B[Off + 1] := V shr 16; B[Off + 2] := V shr 8; B[Off + 3] := V;
 end;
 
+{ Build the header, write everything to a new file, and rename that over the
+  old one. }
 procedure TSonyImage.SaveToFile(const FileName: string);
 var hdr: array[0..83] of Byte; f: TFileStream; tmp: string; n: Integer;
 begin
@@ -269,6 +291,7 @@ begin
     if IsDC42 then
     begin
       FillChar(hdr, SizeOf(hdr), 0);
+      { The old name field is used as it was, unless the name changed. }
       if HaveRawHeader then Move(RawHeader[0], hdr[0], 64);
       n := Length(Name);
       if n > 63 then n := 63;
@@ -278,6 +301,7 @@ begin
         hdr[0] := n;
         if n > 0 then Move(Name[1], hdr[1], n);
       end;
+      { The checksums are made afresh from the contents. }
       DataChecksum := DC42Checksum(Data, 0, Length(Data));
       if Length(Tags) > TAG_BYTES then
         TagChecksum := DC42Checksum(Tags, TAG_BYTES, Length(Tags) - TAG_BYTES)
@@ -302,9 +326,11 @@ begin
     raise ESonyDisk.CreateFmt('cannot replace %s', [FileName]);
   if not RenameFile(tmp, FileName) then
     raise ESonyDisk.CreateFmt('cannot rename %s to %s', [tmp, FileName]);
+  { Only saving to its own file makes the image clean. }
   if FileName = Path then Dirty := False;
 end;
 
+{ Marked as changed, so that a new disk is written to its file. }
 constructor TSonyImage.CreateBlank(ASides: Integer; const AName: string);
 begin
   inherited Create;
@@ -332,6 +358,7 @@ begin
   SetLength(Tags, TWIGGY_BLOCKS * TAG_BYTES);
 end;
 
+{ Side, track and sector to block number, by the kind of disk. }
 function TSonyImage.BlockAt(Side, Track, Sector: Integer): Integer;
 begin
   if Twiggy then Result := TwiggyAddressToBlock(Side, Track, Sector)
@@ -343,6 +370,7 @@ begin
   Result := Length(Data) div BYTES_PER_SECTOR;
 end;
 
+{ One side of a Sony disk is 800 blocks. }
 function TSonyImage.Sides: Integer;
 begin
   if Twiggy then Exit(2);
@@ -364,6 +392,7 @@ begin
     Move(Tags[Block * TAG_BYTES], Buf[0], TAG_BYTES);
 end;
 
+{ Tags are written only if the image has room for them. }
 function TSonyImage.WriteBlock(Block: Integer; const Buf, Tag: array of Byte): Boolean;
 begin
   Result := (Block >= 0) and (Block < BlockCount);
@@ -374,6 +403,7 @@ begin
   Dirty := True;
 end;
 
+{ The whole disk is part of the state, with its file name. }
 procedure TSonyImage.SyncState(S: TStateIO);
 var n: Integer;
 begin

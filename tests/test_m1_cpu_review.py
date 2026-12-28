@@ -11,12 +11,16 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_m1_differential_musashi as diff  # noqa: E402
 
+# Every case begins with the same values, made to meet edge cases: signs,
+# digits that are not decimal, and 0.
 SETUP = ["MOVE.L #$1234A5F9,D0", "MOVE.L #$CAFE0347,D1", "MOVE.L #$00000099,D2",
          "MOVE.L #$80000000,D3", "MOVE.L #$0000007F,D4", "LEA $8000,A0",
          "LEA $8010,A1"]
 
 
 class TestCpuReview(unittest.TestCase):
+    # Borrow the function that compares with Musashi, but not the tests of
+    # that class.
     _compare = diff.TestMusashiDifferential._compare
 
     @classmethod
@@ -24,25 +28,34 @@ class TestCpuReview(unittest.TestCase):
         cls.have = diff.ensure_harness()
 
     def run_case(self, body):
+        """Runs the start values and then the case. Any difference from
+        Musashi fails."""
         prog = SETUP + body + ["NOP"]
         self._compare(prog, steps=len(SETUP) + len(body))
 
     # ABCD/SBCD Dy,Dx wrote the whole register and set Z instead of clearing it.
     def test_abcd_keeps_upper_bytes(self):
+        # $04 sets Z alone.
         self.run_case(["MOVE #4,CCR", "ABCD D1,D0"])
 
     def test_sbcd_keeps_upper_bytes(self):
+        # $14 sets X and Z.
         self.run_case(["MOVE #$14,CCR", "SBCD D1,D0"])
 
     def test_bcd_invalid_digits(self):
+        # A to F are not decimal digits, but the processor does something with
+        # them all the same.
         self.run_case(["MOVE #0,CCR", "ABCD D0,D1", "SBCD D0,D2", "NBCD D0"])
 
     def test_abcd_memory(self):
         self.run_case(["MOVE.W D0,(A0)+", "MOVE.W D1,(A1)+", "MOVE #$14,CCR",
                        "ABCD -(A0),-(A1)", "SVS D6", "SEQ D7", "SBCD -(A0),-(A1)",
+                       # SVS and SEQ turn a flag into a register, so that it
+                       # is compared, too.
                        "MOVE.B (A1),D5"])
 
     def test_nbcd_z_sticky(self):
+        # Z may only be cleared by these instructions and never set.
         self.run_case(["MOVE #4,CCR", "NBCD D3", "SEQ D5", "MOVE #4,CCR", "NBCD D2",
                        "SVS D6", "NBCD D0", "SVS D7"])
 

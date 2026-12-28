@@ -19,6 +19,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 DISK=${1:-build/wf.img}
 T=build/wftest
+# Work on a copy.
 cp "$DISK" $T.img; cp "${DISK%.img}.pram" $T.pram; chmod u+w $T.img $T.pram
 rm -f $T-helper.log
 python3 -I -m http.server 8099 --bind 127.0.0.1 --directory tests/wayfarer >/dev/null 2>&1 &
@@ -91,9 +92,11 @@ raw +300000 button up
 wait 250000000
 screen $T-back.pbm
 EOS
+# Run it.
 build/lisarun --disk '' --no-forcing --hd $T.img --pram $T.pram --port-b modem \
     --input $T.input --steps ${STEPS:-1850000000} > $T.log 2>&1 || true
 for f in open page page2 second back; do python3 -I scripts/pbm-to-png.py $T-$f.pbm || true; done
+# The requests that have to be in the helper's log.
 fail=0
 for want in '< OPT w=544 img=1 bits=28000' '< GET 127.0.0.1:8099/index.html' '< LINK 2' '< BACK'; do
   if grep -q -- "$want" $T-helper.log; then echo "ok   $want"; else echo "FAIL $want"; fail=1; fi

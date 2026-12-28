@@ -20,6 +20,7 @@ var
   Img: TSonyImage;
   Failures: Integer = 0;
 
+{ Reports a check that failed. }
 procedure Check(Cond: Boolean; const What: string);
 begin
   if not Cond then
@@ -65,6 +66,7 @@ begin
   Result := False;
 end;
 
+{ Sets up and starts a disk command on the Sony drive. }
 procedure Rwts(Cmd, Side, Sector, Track: Byte);
 begin
   Poke(IOB_COMMAND, Cmd);
@@ -75,12 +77,14 @@ begin
   Go($81);
 end;
 
+{ Clears every interrupt bit, as the OS does after each command. }
 procedure ClearIst;
 begin
   Poke(IOB_COMMAND, $FF);
   Go($85);
 end;
 
+{ The test disk: a known pattern in every block. }
 function MakeImage: string;
 var s: TFileStream; buf: array of Byte; b, i: Integer;
 begin
@@ -99,6 +103,7 @@ begin
   end;
 end;
 
+{ The same as Rwts with the drive given. }
 procedure RwtsD(Cmd, Drive, Side, Sector, Track: Byte);
 begin
   Poke(IOB_COMMAND, Cmd);
@@ -109,6 +114,7 @@ begin
   Go($81);
 end;
 
+{ A raw Twiggy image: 1702 blocks of data, then their tags. }
 function MakeTwiggyImage(K: Integer): string;
 var s: TFileStream; buf: array of Byte; b, i: Integer;
 begin
@@ -307,6 +313,7 @@ begin
   try
     F.Reset;
     for i := 0 to High(MW_WP) do Poke($200 + i, MW_WP[i]);
+    { Fill the results with something else first. }
     Poke(IOB_ERRSTAT, $55); Poke($06, $55);
     Poke(IOB_COMMAND, $00); Poke(IOB_DRIVE, $02);
     Go($84);
@@ -400,6 +407,7 @@ begin
   end;
 end;
 
+{ The Lisa 1's controller: two drives, each with its own bits. }
 procedure TwiggyTests;
 var p0, p1: string; up, low: TSonyImage; ok: Boolean; i: Integer;
 begin
@@ -507,6 +515,8 @@ var
   path: string;
   i: Integer;
   ok: Boolean;
+{ The main part: the Lisa 2's controller, step by step as the OS uses it. The
+  other tests follow. }
 begin
   path := MakeImage;
   Img := TSonyImage.LoadFromFile(path);

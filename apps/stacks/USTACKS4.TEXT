@@ -5,24 +5,29 @@
 
 {---------------------------------------------------------------- small things}
 
+{ Tells the ToolKit that the document has to be saved. }
 PROCEDURE Changed(win: TStkWindow);
 BEGIN
     win.sView.panel.selection.MarkChanged;
 END;
 
 
+{ The picture that is painted on: the background's, or the card's. }
 FUNCTION CurBits(win: TStkWindow): TStkBits;
 BEGIN
     IF win.bgMode THEN CurBits := win.bgBits ELSE CurBits := win.cardBits;
 END;
 
 
+{ That picture has to be packed. }
 PROCEDURE PicDirty(win: TStkWindow);
 BEGIN
     IF win.bgMode THEN win.bgDirty := TRUE ELSE win.cardDirty := TRUE;
 END;
 
 
+{ Turns a string into one of the Lisa's own, for alerts. Returns become
+  spaces. }
 PROCEDURE StrTo255(VAR s: TStr; VAR t: S255);
     VAR i, n: INTEGER;
         one:  STRING[1];
@@ -39,6 +44,7 @@ BEGIN
 END;
 
 
+{ Draws a constant text at a place in the view. }
 PROCEDURE DrawLAt(h, v: INTEGER; t: S255);
     VAR a: Point;
 BEGIN
@@ -48,6 +54,7 @@ BEGIN
 END;
 
 
+{ Draws a string there. }
 PROCEDURE DrawSAt(h, v: INTEGER; VAR s: TStr);
     VAR a: Point;
 BEGIN
@@ -57,6 +64,7 @@ BEGIN
 END;
 
 
+{ Draws a frame, and makes its inside white first if asked for. }
 PROCEDURE FrameAt(l, t, r, b: INTEGER; erase: BOOLEAN);
     VAR x, q: Rect;
 BEGIN
@@ -67,6 +75,7 @@ BEGIN
 END;
 
 
+{ Whether a point is inside of these edges. }
 FUNCTION InBox(h, v, l, t, r, b: INTEGER): BOOLEAN;
 BEGIN
     InBox := (h >= l) AND (h < r) AND (v >= t) AND (v < b);
@@ -130,6 +139,8 @@ BEGIN
     TopPartAt := 0;
     core := win.core;
     SetPt(pt, h, v);
+    { The card's parts are in front of the background's, and later parts
+      in front of earlier ones. }
     FOR layer := lyCard TO lyBg DO
         IF (layer = lyBg) OR NOT win.bgMode THEN
             FOR i := core.nParts DOWNTO 1 DO
@@ -150,6 +161,7 @@ END;
 
 {---------------------------------------------------------------- running scripts from the user interface}
 
+{ Gets the interpreter ready for a script. }
 PROCEDURE BeginRun(win: TStkWindow);
 BEGIN
     gWin := win;
@@ -164,6 +176,7 @@ END;
 PROCEDURE ReportErr(win: TStkWindow);
     VAR t: S255;
 BEGIN
+    { After an error there can be frames left. }
     rp := RunPtr;
     WHILE rp^.nFr > 0 DO PopFr;
     IF rErr THEN
@@ -186,6 +199,8 @@ BEGIN
 END;
 
 
+{ Shows what the answer command asked for, in an alert with one button or
+  two. }
 PROCEDURE ShowAnswer{(win: TStkWindow)};
     VAR t: S255;
         s: TStr;
@@ -194,6 +209,7 @@ BEGIN
     SClear(rResult);
     StrTo255(s, t);
     process.ArgAlert(1, t);
+    { OK leaves in "it" what the command has put there. }
     IF ansAlt.len > 0 THEN
         BEGIN
         IF NOT process.Caution(phAsk) THEN VarSetLit('it', ansAlt);
@@ -222,6 +238,7 @@ BEGIN
 END;
 
 
+{ Ends the typing. }
 PROCEDURE Unfocus(win: TStkWindow);
     VAR f: INTEGER;
 BEGIN
@@ -243,12 +260,14 @@ PROCEDURE FocusFld(win: TStkWindow; i, pos: INTEGER);
         j, n: INTEGER;
 BEGIN
     Unfocus(win);
+    { Typing works on a copy of the text. }
     core := win.core;
     ReadFld(win, i, win.cur);
     n := fbufLen;
     win.edit.len := n;
     FOR j := 1 TO n DO win.edit.c[j] := fbuf[j];
     IF pos > n THEN pos := n;
+    { A negative place means the end. }
     IF pos < 0 THEN pos := n;
     win.caret := pos;
     win.typeIn := core.part[i].pid;
@@ -256,6 +275,7 @@ BEGIN
 END;
 
 
+{ Puts a character into the edit buffer at pos. }
 PROCEDURE EdIns(win: TStkWindow; VAR pos: INTEGER; ch: CHAR);
     VAR j, n: INTEGER;
         e:    TStkEdit;
@@ -274,6 +294,7 @@ BEGIN
 END;
 
 
+{ Takes the characters after a up to b out. }
 PROCEDURE EdDel(win: TStkWindow; a, b: INTEGER);
     VAR j, n: INTEGER;
         e:    TStkEdit;
@@ -297,6 +318,7 @@ BEGIN
 END;
 
 
+{ Keeps the edit buffer as text (k1, k2). FALSE if the pool is full. }
 FUNCTION EdSave(win: TStkWindow; k1, k2: INTEGER): BOOLEAN;
 BEGIN
     {$H-} EdSave := PutText(win, k1, k2, @win.edit.c, win.edit.len); {$H+}
@@ -305,6 +327,8 @@ END;
 
 {---------------------------------------------------------------- info panels and the script editor}
 
+{ Opens the info panel for an object. The edit buffer holds its name while
+  the panel is open. }
 PROCEDURE OpenInfo(win: TStkWindow; kind, obj: INTEGER);
     VAR n: INTEGER;
 BEGIN
@@ -315,6 +339,7 @@ BEGIN
     win.infoFld := 1;
     EdLoad(win, InfoKey(win), tsName);
     n := win.edit.len;
+    { A name has room for 60 characters. }
     IF n > 60 THEN
         BEGIN
         n := 60;
@@ -325,6 +350,7 @@ BEGIN
 END;
 
 
+{ Opens the script editor for an object. The edit buffer holds the script. }
 PROCEDURE OpenScript(win: TStkWindow; key: INTEGER);
 BEGIN
     Unfocus(win);
@@ -363,6 +389,7 @@ PROCEDURE EdLineOf(win: TStkWindow; pos: INTEGER; VAR ln, start: INTEGER);
         e: TStkEdit;
 BEGIN
     e := win.edit;
+    { Every return before pos begins a line. }
     ln := 1;
     start := 0;
     FOR j := 1 TO pos DO
@@ -400,6 +427,7 @@ BEGIN
 END;
 
 
+{ Where the line that begins after start ends. }
 FUNCTION EdLineEnd(win: TStkWindow; start: INTEGER): INTEGER;
     VAR j: INTEGER;
         e: TStkEdit;
@@ -423,12 +451,15 @@ PROCEDURE EdReveal(win: TStkWindow);
     VAR ln, s, nVis: INTEGER;
 BEGIN
     EdLineOf(win, win.edCaret, ln, s);
+    { How many lines fit. }
     nVis := (viewH - edTopV - 4) DIV edLH;
     IF ln < win.edTop THEN win.edTop := ln;
     IF ln >= win.edTop + nVis THEN win.edTop := ln - nVis + 1;
 END;
 
 
+{ Draws the script editor: a title with a box to close it, and the lines
+  that fit. }
 PROCEDURE DrawScript(win: TStkWindow);
     VAR r, q:   Rect;
         s:      TStr;
@@ -458,6 +489,7 @@ BEGIN
     edLH := fAsc + fDesc + fLead;
     nVis := (viewH - edTopV - 4) DIV edLH;
     e := win.edit;
+    { Go through the text, and draw a line at each return and at the end. }
     {$H-} p := @win.edit.c; {$H+}
     ln := 1;
     start := 0;
@@ -473,6 +505,7 @@ BEGIN
                 PtToPort(6, y + fAsc, a);
                 MoveTo(a.h, a.v);
                 IF j > start THEN DrawText(QDPtr(p), start, j - start);
+                { The insertion point is in this line. }
                 IF (win.edCaret >= start) AND (win.edCaret <= j) THEN
                     BEGIN
                     x := 6 + TextWidth(QDPtr(p), start, win.edCaret - start);
@@ -492,6 +525,7 @@ BEGIN
 END;
 
 
+{ Draws a check box with its text. }
 PROCEDURE DrawCheck(h, v: INTEGER; on: BOOLEAN; t: S255);
     VAR r, q: Rect;
 BEGIN
@@ -508,6 +542,7 @@ BEGIN
 END;
 
 
+{ What a style is called. }
 PROCEDURE StyleName(isBtn: BOOLEAN; st: INTEGER; VAR t: S255);
 BEGIN
     CASE st OF
@@ -523,6 +558,7 @@ BEGIN
 END;
 
 
+{ What the type size in a character style is called. }
 PROCEDURE SizeName(st: INTEGER; VAR t: S255);
 BEGIN
     CASE st MOD 8 OF
@@ -538,6 +574,8 @@ BEGIN
 END;
 
 
+{ Draws the info panel: a title, the name, what can be chosen or counted,
+  and two buttons. }
 PROCEDURE DrawInfo(win: TStkWindow);
     VAR r, q:   Rect;
         core:   TStkCore;
@@ -557,6 +595,7 @@ BEGIN
     FrameRect(q);
     PenNormal;
     PlainFont;
+    { The title says which object it is. }
     SClear(s);
     i := 0;
     CASE win.infoKind OF
@@ -599,6 +638,7 @@ BEGIN
     FrameAt(ipL + 64, ipT + 30, ipR - 16, ipT + 48, TRUE);
     UseSt(4);
     x := ipL + 68;
+    { The name and its insertion point. }
     PtToPort(x, ipT + 43, a);
     MoveTo(a.h, a.v);
     {$H-}
@@ -638,10 +678,12 @@ BEGIN
         DrawCheck(ipL + 200, y + 3 * ipRowH, ODD(p.font DIV bClassic), 'Classic type');
         DrawLAt(ipL + 16, y + 4 * ipRowH + 4, 'Click a choice to change it.');
         END
+    { A card, a background or the stack: only count things. }
     ELSE
         BEGIN
         nb := 0;
         nf := 0;
+        { A card's own buttons and fields. }
         IF win.infoKind = 2 THEN
             BEGIN
             FOR k := 1 TO core.nParts DO
@@ -651,6 +693,7 @@ BEGIN
             SAddInt(s, core.card[win.cur].bg);
             DrawSAt(ipL + 16, y, s);
             END
+        { A background's, and the cards that have it. }
         ELSE IF win.infoKind = 3 THEN
             BEGIN
             n := 0;
@@ -663,6 +706,7 @@ BEGIN
             SAddInt(s, n);
             DrawSAt(ipL + 16, y, s);
             END
+        { All of them, and how full the stack is. }
         ELSE
             BEGIN
             FOR k := 1 TO core.nParts DO
@@ -689,6 +733,7 @@ BEGIN
         END;
 
     {Script and OK}
+    { Without scripting allowed, the button has a gray frame. }
     IF win.level >= 5 THEN PenNormal ELSE PenPat(gray);
     FrameAt(ipL + 16, ipB - 32, ipL + 116, ipB - 12, FALSE);
     PenNormal;
@@ -707,11 +752,13 @@ PROCEDURE InfoClick(win: TStkWindow; h, v: INTEGER);
         isBtn, left: BOOLEAN;
 BEGIN
     core := win.core;
+    { The OK button. }
     IF InBox(h, v, ipR - 112, ipB - 32, ipR - 16, ipB - 12) THEN
         BEGIN
         CloseMode(win);
         EXIT(InfoClick);
         END;
+    { The Script button. }
     IF InBox(h, v, ipL + 16, ipB - 32, ipL + 116, ipB - 12) THEN
         BEGIN
         IF win.level >= 5 THEN
@@ -728,6 +775,7 @@ BEGIN
         PlainFont;
         UseSt(4);
         n := 0;
+        { Past the middle of a character, the place after it is nearer. }
         WHILE (n < win.edit.len) DO
             BEGIN
             {$H-}
@@ -744,6 +792,7 @@ BEGIN
         win.InvalAll;
         EXIT(InfoClick);
         END;
+    { Only a part has choices below its name. Find the row. }
     IF win.infoKind <> 1 THEN EXIT(InfoClick);
     i := PartIdx(win, win.infoObj);
     IF i = 0 THEN EXIT(InfoClick);
@@ -763,6 +812,7 @@ BEGIN
             END
         ELSE IF row = 1 THEN f := fLocked
         ELSE IF row = 2 THEN f := fLines;
+        { A check box on the left: switch the flag. }
         IF f <> 0 THEN
             IF ODD(core.part[i].flags DIV f) THEN
                 core.part[i].flags := core.part[i].flags - f
@@ -772,6 +822,7 @@ BEGIN
     ELSE
         BEGIN
         st := core.part[i].font;
+        { The next style, with the first after the last. }
         IF row = 0 THEN
             BEGIN
             n := core.part[i].style + 1;
@@ -779,6 +830,7 @@ BEGIN
             ELSE IF n > 3 THEN n := 0;
             core.part[i].style := n;
             END
+        { The next type size. }
         ELSE IF row = 1 THEN
             core.part[i].font := st - st MOD 8 + (st MOD 8 + 1) MOD 8
         ELSE IF row = 2 THEN
@@ -801,12 +853,14 @@ END;
 PROCEDURE ScriptClick(win: TStkWindow; h, v: INTEGER);
     VAR ln, s, e, n: INTEGER;
 BEGIN
+    { The Close box. }
     IF InBox(h, v, 380, 3, 444, 18) THEN
         BEGIN
         CloseMode(win);
         EXIT(ScriptClick);
         END;
     IF v < edTopV THEN EXIT(ScriptClick);
+    { Find the line, and then the place in it. }
     ln := win.edTop + (v - edTopV) DIV edLH;
     s := EdLineStart(win, ln);
     IF s < 0 THEN
@@ -834,6 +888,7 @@ END;
 
 {---------------------------------------------------------------- visual effects}
 
+{ Adds a rectangle to the region that is being recorded. }
 PROCEDURE EffRect(l, t, r, b: INTEGER);
     VAR x, q: Rect;
 BEGIN
@@ -850,20 +905,26 @@ PROCEDURE DrawEffect(win: TStkWindow; k: INTEGER);
     VAR step, i, j, n, d: INTEGER;
         t0:   LONGINT;
 BEGIN
+    { The region that shows grows with each step. Recording takes the
+      frames drawn between OpenRgn and CloseRgn as its outline. }
     GetClip(effSave);
     FOR step := 1 TO 8 DO
         BEGIN
         OpenRgn;
         CASE k OF
+            { Wipe left, right, up and down. }
             1: EffRect(cardW - 56 * step, 0, cardW, cardH);
             2: EffRect(0, 0, 56 * step, cardH);
             3: EffRect(0, cardH - 28 * step, cardW, cardH);
             4: EffRect(0, 0, cardW, 28 * step);
+            { Iris open and close. }
             5: EffRect(224 - 28 * step, 112 - 14 * step, 224 + 28 * step, 112 + 14 * step);
             6: BEGIN
+               { Two frames, one in the other, make a ring. }
                EffRect(0, 0, cardW, cardH);
                EffRect(28 * step, 14 * step, cardW - 28 * step, cardH - 14 * step);
                END;
+            { Barn door open and close. }
             7: EffRect(224 - 28 * step, 0, 224 + 28 * step, cardH);
             8: BEGIN
                EffRect(0, 0, 28 * step, cardH);
@@ -876,13 +937,16 @@ BEGIN
                        n := (i * 5 + j * 11 + (i * j) MOD 7) MOD 8 + 1;
                        IF n <= step THEN EffRect(16 * i, 16 * j, 16 * i + 16, 16 * j + 16);
                        END;
+            { Venetian blinds. }
             10: FOR j := 0 TO 13 DO EffRect(0, 16 * j, cardW, 16 * j + 2 * step);
             OTHERWISE EffRect(0, 0, cardW, cardH);
             END;
         CloseRgn(effRgn);
+        { Do not draw outside of what was allowed before. }
         SectRgn(effRgn, effSave, effRgn);
         SetClip(effRgn);
         DrawCardImg(win);
+        { Wait a little, so that each step can be seen. }
         t0 := Timer;
         REPEAT d := 0; UNTIL Timer - t0 >= 30;
         END;
@@ -892,12 +956,15 @@ END;
 
 {---------------------------------------------------------------- the paint bucket}
 
+{ Fills the area around h, v that has the same color with a pattern. mask
+  notes which dots belong to it. }
 PROCEDURE StkBucket(b, mask: TStkBits; h, v, patCmd: INTEGER);
     VAR p, m:   TBitPtr;
         c, sp, x, y, l, r, i, j: INTEGER;
         pat:    Pattern;
         go:     BOOLEAN;
 
+    { Whether a dot has the color c and is not in the mask yet. }
     FUNCTION Like(ph, pv: INTEGER): BOOLEAN;
     BEGIN
         IF (ph < 0) OR (ph >= cardW) OR (pv < 0) OR (pv >= cardH) THEN
@@ -906,6 +973,8 @@ PROCEDURE StkBucket(b, mask: TStkBits; h, v, patCmd: INTEGER);
             Like := (GetBit(p, ph, pv) = c) AND (GetBit(m, ph, pv) = 0);
     END;
 
+    { Notes a place to go on from later. If the list is full, a part of
+      the area stays unfilled. }
     PROCEDURE Push(ph, pv: INTEGER);
     BEGIN
         IF sp < 1200 THEN
@@ -923,6 +992,8 @@ BEGIN
     c := GetBit(p, h, v);
     sp := 0;
     Push(h, v);
+    { Take a place from the list, and mark the whole run of dots beside
+      it. }
     WHILE sp > 0 DO
         BEGIN
         x := stackH[sp];
@@ -935,6 +1006,8 @@ BEGIN
             r := x;
             WHILE Like(r + 1, y) DO r := r + 1;
             FOR i := l TO r DO PutBit(m, i, y, 1);
+            { Look at the lines above and below. Each run of like dots
+              there needs only one place in the list. }
             FOR i := l TO r DO
                 BEGIN
                 IF Like(i, y - 1) THEN
@@ -952,6 +1025,7 @@ BEGIN
                 END;
             END;
         END;
+    { Now paint the pattern on all the marked dots. }
     PatOf(patCmd, pat);
     FOR j := 0 TO cardH - 1 DO
         FOR i := 0 TO cardW - 1 DO
@@ -975,6 +1049,7 @@ BEGIN
 END;
 
 
+{ Exchanges two pictures, for Undo and Redo. }
 PROCEDURE SwapBits(a, b: TStkBits);
     VAR p, q: TBitPtr;
         i, t: INTEGER;
@@ -992,6 +1067,8 @@ END;
 
 {---------------------------------------------------------------- the message box}
 
+{ Runs the line in the message box: a command, a message for a handler, or
+  an expression. }
 PROCEDURE RunMsgBox(win: TStkWindow);
     VAR core:   TStkCore;
         src, v, name: TStr;
@@ -1010,11 +1087,13 @@ BEGIN
         IF F^.nTok > 0 THEN
             BEGIN
             done := FALSE;
+            { A command of Patter's own. }
             IF IsCommand(1) THEN
                 BEGIN
                 rc := RunRange(win, 1, 2);
                 done := TRUE;
                 END
+            { A single word, or one with arguments, can be a message. }
             ELSE IF F^.tkK[1] = tkWord THEN
                 BEGIN
                 IF F^.nTok = 1 THEN done := TRUE
@@ -1035,6 +1114,7 @@ BEGIN
                     done := FALSE;
                     IF NOT rErr THEN done := SendMsg(win, key, name, FALSE, args, n);
                     UseFrame(save);
+                    { No handler for it: try it as an expression. }
                     IF NOT done THEN rErr := FALSE;
                     Tokenize(1);
                     END;
@@ -1054,6 +1134,7 @@ BEGIN
                 END;
             END;
         END;
+    { A script can have changed the text. }
     IF win.caret > win.msg.len THEN win.caret := win.msg.len;
     win.msgFresh := TRUE;
     ReportErr(win);
@@ -1069,6 +1150,7 @@ BEGIN
 END;
 
 
+{ A new card after this one, with the same background or with a new one. }
 PROCEDURE NewCardCmd(win: TStkWindow; newBg: BOOLEAN);
     VAR core: TStkCore;
         c, g: INTEGER;
@@ -1087,6 +1169,7 @@ BEGIN
         core.bg[g].pOff := 0;
         core.bg[g].pLen := 0;
         END;
+    { Pack the pictures before the places of the cards change. }
     SavePics(win);
     c := AddCard(win, win.cur, g);
     IF c = 0 THEN
@@ -1094,6 +1177,7 @@ BEGIN
         process.Stop(phFull);
         EXIT(NewCardCmd);
         END;
+    { Go there, and tell the scripts about it. }
     Changed(win);
     GoCard(win, c, TRUE);
     core := win.core;
@@ -1103,6 +1187,7 @@ BEGIN
 END;
 
 
+{ Deletes the card shown. }
 PROCEDURE DelCardCmd(win: TStkWindow);
     VAR core: TStkCore;
         c:    INTEGER;
@@ -1113,12 +1198,14 @@ BEGIN
         process.Stop(phNoDelete);
         EXIT(DelCardCmd);
         END;
+    { Its script hears of it first. }
     SendSys(win, 1000 + core.card[win.cur].cid, 'deleteCard');
     Unfocus(win);
     SavePics(win);
     c := win.cur;
     DelCardAt(win, c);
     core := win.core;
+    { Show the card after it, or the new last one. }
     IF c > core.nCards THEN c := core.nCards;
     win.cur := c;
     win.selPart := 0;
@@ -1141,6 +1228,8 @@ BEGIN
     i := PartIdx(win, win.selPart);
     IF i = 0 THEN EXIT(Restack);
     j := i + dir;
+    { Look for the next part of the same layer and owner, and change
+      places with it. }
     WHILE (j >= 1) AND (j <= core.nParts) DO
         BEGIN
         IF (core.part[j].layer = core.part[i].layer) AND (core.part[j].owner = core.part[i].owner) THEN
@@ -1157,6 +1246,7 @@ BEGIN
 END;
 
 
+{ A new button or field, which is chosen at once with its tool. }
 PROCEDURE NewPartCmd(win: TStkWindow; kind: INTEGER);
     VAR core: TStkCore;
         i, layer: INTEGER;
@@ -1184,9 +1274,11 @@ FUNCTION DoCmd(win: TStkWindow; cmd: INTEGER): BOOLEAN;
 BEGIN
     DoCmd := TRUE;
     core := win.core;
+    { These need the card, so leave the info panel or the script editor. }
     IF ((cmd >= skNewCard) AND (cmd <= skBgMode)) OR ((cmd >= skBack) AND (cmd <= skLast))
        OR ((cmd >= skBtnInfo) AND (cmd <= skDelPart)) THEN
         IF win.mode <> 0 THEN CloseMode(win);
+    { A tool. }
     IF (cmd >= skBrowse) AND (cmd <= skSpray) THEN
         BEGIN
         IF win.mode <> 0 THEN CloseMode(win);
@@ -1197,6 +1289,7 @@ BEGIN
         END
     ELSE IF (cmd >= skBlack) AND (cmd <= skWhite) THEN
         win.pat := cmd
+    { A user level. Give up what it does not allow. }
     ELSE IF (cmd >= skLevel1) AND (cmd <= skLevel5) THEN
         BEGIN
         win.level := cmd - skLevel1 + 1;
@@ -1209,6 +1302,7 @@ BEGIN
         win.InvalAll;
         END
     ELSE
+        { The rest one by one. }
         CASE cmd OF
             skThin:     win.thick := FALSE;
             skThick:    win.thick := TRUE;
@@ -1229,6 +1323,8 @@ BEGIN
             skNext:     IF win.cur < core.nCards THEN GoPlace(win, win.cur + 1) ELSE GoPlace(win, 1);
             skLast:     GoPlace(win, core.nCards);
             skFind:
+                { Put a find command in the message box, with the
+                  insertion point between the quotation marks. }
                 BEGIN
                 Unfocus(win);
                 win.msgOn := TRUE;
@@ -1240,6 +1336,7 @@ BEGIN
                 win.InvalAll;
                 END;
             skMessage:
+                { Show the message box and type in it, or hide it. }
                 BEGIN
                 win.msgOn := NOT win.msgOn;
                 IF win.msgOn THEN
@@ -1263,6 +1360,7 @@ BEGIN
             skCloser:   Restack(win, 1);
             skFarther:  Restack(win, -1);
             skDelPart:
+                { Delete the chosen part. }
                 BEGIN
                 i := PartIdx(win, win.selPart);
                 IF i > 0 THEN
@@ -1307,6 +1405,7 @@ BEGIN
     ELSE IF SEqLit(n, 'Invert Picture') THEN cmd := skInvPic;
     IF cmd = 0 THEN
         FailS('There is no menu command called ', n)
+    { The pictures are changed without Undo here. }
     ELSE IF (cmd = skClearPic) OR (cmd = skInvPic) THEN
         BEGIN
         ApplyPic(win, cmd);
@@ -1323,8 +1422,10 @@ END;
 
 METHODS OF TStkRun;
 
+    { An interpreter with nothing running. }
     FUNCTION  {TStkRun.}CREATE{(object: TObject; heap: THeap): TStkRun};
     BEGIN
+        { NIL means that nobody has made room for the object yet. }
         IF object = NIL THEN
             object := NewObject(heap, THISCLASS);
         SELF := TStkRun(object);
@@ -1338,6 +1439,7 @@ END;
 
 METHODS OF TStkCore;
 
+    { A stack without cards. BlankStationery adds the first one. }
     FUNCTION  {TStkCore.}CREATE{(object: TObject; heap: THeap): TStkCore};
     BEGIN
         IF object = NIL THEN
@@ -1358,6 +1460,8 @@ END;
 
 METHODS OF TStkText;
 
+    { The pools and the picture are only memory. The records say what is
+      in use. }
     FUNCTION  {TStkText.}CREATE{(object: TObject; heap: THeap): TStkText};
     BEGIN
         IF object = NIL THEN
@@ -1387,6 +1491,7 @@ METHODS OF TStkBits;
         IF object = NIL THEN
             object := NewObject(heap, THISCLASS);
         SELF := TStkBits(object);
+        { A new picture is white. }
         ClearBits(SELF);
     END;
 
@@ -1412,6 +1517,8 @@ METHODS OF TStkProcess;
 
     FUNCTION  {TStkProcess.}CREATE{: TStkProcess};
     BEGIN
+        { The main heap holds what belongs to the application and not to a
+          document. }
         SELF := TStkProcess(TProcess.CREATE(NewObject(mainHeap, THISCLASS), mainHeap));
         run := TStkRun.CREATE(NIL, mainHeap);
         fontSt := -1;
@@ -1426,6 +1533,7 @@ METHODS OF TStkProcess;
         NewDocManager := TStkDocManager.CREATE(NIL, mainHeap, volumePrefix);
     END;
 
+{ The ToolKit runs this once, when the application starts. }
 BEGIN {class initialization}
     InitTables;
     OpenPort(@offPort);
@@ -1470,6 +1578,7 @@ METHODS OF TStkView;
     END;
 
 
+    { The cursor says what a click would do here. }
     FUNCTION  {TStkView.}CursorAt{(mouseLPt: LPoint): TCursorNumber};
         VAR win: TStkWindow;
     BEGIN
@@ -1491,6 +1600,8 @@ METHODS OF TStkView;
     END;
 
 
+    { The ToolKit calls this to draw the window or the paper. Paper only
+      gets the card. }
     PROCEDURE {TStkView.}Draw;
         VAR win: TStkWindow;
             r, q: Rect;
@@ -1504,6 +1615,7 @@ METHODS OF TStkView;
             DrawScript(win)
         ELSE
             BEGIN
+            { An effect works once only. }
             k := win.effect;
             win.effect := 0;
             IF (k <> 0) AND NOT amPrinting THEN
@@ -1524,6 +1636,8 @@ METHODS OF TStkView;
     END;
 
 
+    { A press of the mouse. what and idx tell the selection what to do
+      with the moves and the release. }
     PROCEDURE {TStkView.}MousePress{(mouseLPt: LPoint)};
         VAR win:    TStkWindow;
             core:   TStkCore;
@@ -1558,6 +1672,7 @@ METHODS OF TStkView;
                 Unfocus(win);
                 win.typeIn := -1;
                 win.msgFresh := FALSE;
+                { Find the place in its text. }
                 UseSt(2);
                 n := 0;
                 ms := win.msg;
@@ -1574,6 +1689,7 @@ METHODS OF TStkView;
                 win.InvalAll;
                 END;
             END
+        { Browsing: a click is for the scripts, or for a field to type in. }
         ELSE IF win.tool = skBrowse THEN
             BEGIN
             i := TopPartAt(win, h, v, 0, TRUE);
@@ -1617,6 +1733,8 @@ METHODS OF TStkView;
                 PlainFont;
                 END;
             END
+        { Choose a part. Twice opens its info panel, and the lower right
+          corner resizes it. }
         ELSE IF (win.tool = skButton) OR (win.tool = skField) THEN
             BEGIN
             IF win.tool = skButton THEN i := TopPartAt(win, h, v, pkButton, FALSE)
@@ -1642,8 +1760,10 @@ METHODS OF TStkView;
         ELSE IF win.level >= 3 THEN
             BEGIN
             {paint}
+            { Keep the picture for Undo. }
             cb := CurBits(win);
             before := TStkBits(cb.Clone(SELF.Heap));
+            { The bucket is done with the press. }
             IF win.tool = skBucket THEN
                 BEGIN
                 mask := TStkBits.CREATE(NIL, SELF.Heap);
@@ -1671,6 +1791,8 @@ METHODS OF TStkView;
                 core := win.core;
                 IF i > 0 THEN
                     BEGIN
+                    { Remember whether it was on, and highlight it while
+                      the mouse is down. }
                     sel.ghost := ODD(core.part[i].flags DIV fHilite);
                     IF ODD(core.part[i].flags DIV fAutoHi) AND (core.part[i].style < 5) THEN
                         IF NOT sel.ghost THEN
@@ -1693,6 +1815,7 @@ END;
 
 METHODS OF TStkWindow;
 
+    { A window without a document, browsing, with the highest user level. }
     FUNCTION  {TStkWindow.}CREATE{(object: TObject; heap: THeap; itsWmgrID: TWindowID): TStkWindow};
     BEGIN
         IF object = NIL THEN
@@ -1736,6 +1859,8 @@ METHODS OF TStkWindow;
     END;
 
 
+    { A new document: one empty card with one background, and a panel that
+      can scroll and split, with the view in it. }
     PROCEDURE {TStkWindow.}BlankStationery;
         VAR panel:  TPanel;
             view:   TStkView;
@@ -1769,6 +1894,7 @@ METHODS OF TStkWindow;
         panel := TPanel.CREATE(NIL, SELF.Heap, SELF, 0, 0, [aScroll, aSplit], [aScroll, aSplit]);
         view := TStkView.CREATE(NIL, SELF.Heap, panel);
         SELF.sView := view;
+        { Something must take the keys before the first click. }
         SetLPt(lPt, 0, 0);
         selection := panel.selection.FreedAndReplacedBy(
                         TStkSel.CREATE(NIL, SELF.Heap, view, lPt, wNone, 0));
@@ -1781,6 +1907,9 @@ METHODS OF TStkWindow;
     END;
 
 
+    { The ToolKit asks for each menu item whether it can be chosen and
+      whether it has a check mark. The user level decides over most of
+      them. }
     FUNCTION  {TStkWindow.}CanDoCommand{(cmdNumber: TCmdNumber; VAR checkIt: BOOLEAN): BOOLEAN};
         VAR lv, i: INTEGER;
             core: TStkCore;
@@ -1856,6 +1985,8 @@ METHODS OF TStkWindow;
     END;
 
 
+    { Called when a menu item is chosen. Only changes of a picture can be
+      undone. }
     FUNCTION  {TStkWindow.}NewCommand{(cmdNumber: TCmdNumber): TCommand};
     BEGIN
         NewCommand := NIL;
@@ -1881,6 +2012,7 @@ END;
 
 METHODS OF TStkSel;
 
+    { Remembers where the press was, but always on the card. }
     FUNCTION  {TStkSel.}CREATE{(object: TObject; heap: THeap; itsView: TStkView;
                                 itsAnchorLPt: LPoint; itsWhat, itsIdx: INTEGER): TStkSel};
         VAR p: Point;
@@ -1920,6 +2052,7 @@ METHODS OF TStkSel;
         PenPat(gray);
         dh := SELF.lastPt.h - SELF.startPt.h;
         dv := SELF.lastPt.v - SELF.startPt.v;
+        { A shape. }
         IF SELF.what = wPaint THEN
             BEGIN
             PenPat(black);
@@ -1938,6 +2071,8 @@ METHODS OF TStkSel;
                 END;
             END
         ELSE
+            { A part: moved, or with its lower right corner moved, but
+              never too small. }
             BEGIN
             i := PartIdx(win, SELF.idx);
             IF i > 0 THEN
@@ -1973,6 +2108,7 @@ METHODS OF TStkSel;
     BEGIN
         win := TStkWindow(SELF.window);
         core := win.core;
+        { Stay on the card. }
         p.h := mouseLPt.h;
         p.v := mouseLPt.v;
         IF p.h < 0 THEN p.h := 0;
@@ -1980,6 +2116,7 @@ METHODS OF TStkSel;
         IF p.h >= cardW THEN p.h := cardW - 1;
         IF p.v >= cardH THEN p.v := cardH - 1;
         CASE SELF.what OF
+            { The highlight goes off when the mouse leaves the button. }
             wButton:
                 BEGIN
                 i := PartIdx(win, SELF.idx);
@@ -2007,6 +2144,7 @@ METHODS OF TStkSel;
                 END;
             wClick:
                 SELF.inside := TRUE;
+            { Remove the old outline and draw a new one. }
             wMove, wSize:
                 IF (p.h <> SELF.lastPt.h) OR (p.v <> SELF.lastPt.v) THEN
                     BEGIN
@@ -2019,10 +2157,12 @@ METHODS OF TStkSel;
                 CASE win.tool OF
                     skPencil, skBrush, skEraser, skSpray:
                         BEGIN
+                        { The width of the tool. }
                         IF win.tool = skPencil THEN size := 1
                         ELSE IF win.tool = skEraser THEN size := 12
                         ELSE IF win.thick THEN size := 6
                         ELSE size := 3;
+                        { Draw into the picture, not on the screen. }
                         BeginPicDraw(CurBits(win), savePort);
                         PenSize(size, size);
                         IF win.tool = skEraser THEN
@@ -2039,6 +2179,7 @@ METHODS OF TStkSel;
                         IF win.tool = skSpray THEN
                             BEGIN
                             PenSize(1, 1);
+                            { Some dots at random within a circle. }
                             FOR k := 1 TO 12 DO
                                 BEGIN
                                 q.h := p.h + (Random MOD (2 * size + 4));
@@ -2054,6 +2195,7 @@ METHODS OF TStkSel;
                                        p.h + 2 * size + 7, p.v + 2 * size + 7);
                             END
                         ELSE
+                            { A line from the last place to this one. }
                             BEGIN
                             MoveTo(SELF.lastPt.h - size DIV 2, SELF.lastPt.v - size DIV 2);
                             LineTo(p.h - size DIV 2, p.v - size DIV 2);
@@ -2062,12 +2204,14 @@ METHODS OF TStkSel;
                             END;
                         EndPicDraw(savePort);
                         PicDirty(win);
+                        { Show only the part that has changed. }
                         SetLRect(lr, r.left, r.top, r.right, r.bottom);
                         win.sView.panel.InvalLRect(lr);
                         win.Update(TRUE);
                         SELF.lastPt := p;
                         SELF.ghost := TRUE;
                         END;
+                    { A shape: only its outline moves. }
                     skLine, skRect, skOval, skFRect, skFOval:
                         IF (p.h <> SELF.lastPt.h) OR (p.v <> SELF.lastPt.v) OR NOT SELF.ghost THEN
                             BEGIN
@@ -2096,6 +2240,8 @@ METHODS OF TStkSel;
         win := TStkWindow(SELF.window);
         core := win.core;
         CASE SELF.what OF
+            { A button. A check box changes, a radio button goes on, and
+              any other one goes back to what it was. }
             wButton:
                 BEGIN
                 i := PartIdx(win, SELF.idx);
@@ -2129,6 +2275,7 @@ METHODS OF TStkSel;
                         IF core.part[i].style >= 5 THEN Changed(win);
                         END;
                 SELF.what := wNone;
+                { A click counts only if the mouse is still on it. }
                 IF SELF.inside THEN RunSys(win, 3000 + SELF.idx, 'mouseUp');
                 END;
             wClick:
@@ -2136,6 +2283,7 @@ METHODS OF TStkSel;
                 SELF.what := wNone;
                 RunSys(win, SELF.idx, 'mouseUp');
                 END;
+            { Move or resize the part now. }
             wMove, wSize:
                 BEGIN
                 IF SELF.ghost THEN SELF.XorGhost;
@@ -2192,6 +2340,7 @@ METHODS OF TStkSel;
                     END;
                 IF SELF.ghost THEN SELF.XorGhost;
                 SELF.ghost := FALSE;
+                { Draw the shape into the picture now. }
                 IF (tool = skLine) OR (tool = skRect) OR (tool = skFRect) OR (tool = skOval)
                    OR (tool = skFOval) THEN
                     BEGIN
@@ -2217,6 +2366,7 @@ METHODS OF TStkSel;
                     EndPicDraw(savePort);
                     PicDirty(win);
                     END;
+                { The command keeps the old picture for Undo. }
                 before := SELF.before;
                 SELF.before := NIL;
                 SELF.what := wNone;
@@ -2236,6 +2386,7 @@ METHODS OF TStkSel;
             j:    INTEGER;
     BEGIN
         win := TStkWindow(SELF.window);
+        { To the script. }
         IF win.mode = 2 THEN
             BEGIN
             pos := win.edCaret;
@@ -2244,6 +2395,7 @@ METHODS OF TStkSel;
             EdReveal(win);
             win.InvalAll;
             END
+        { To the name in an info panel. }
         ELSE IF win.mode = 1 THEN
             BEGIN
             IF win.edit.len < 60 THEN
@@ -2266,6 +2418,7 @@ METHODS OF TStkSel;
                 END;
             IF win.typeIn = -1 THEN
                 BEGIN
+                { The text has run, so begin a new one. }
                 IF win.msgFresh THEN
                     BEGIN
                     win.msg.len := 0;
@@ -2280,6 +2433,7 @@ METHODS OF TStkSel;
                     win.caret := win.caret + 1;
                     END;
                 END
+            { To a field. }
             ELSE
                 BEGIN
                 pos := win.caret;
@@ -2293,6 +2447,7 @@ METHODS OF TStkSel;
     END;
 
 
+    { Deletes the character before the insertion point. }
     PROCEDURE {TStkSel.}KeyBack{(fWord: BOOLEAN)};
         VAR win: TStkWindow;
             j:   INTEGER;
@@ -2339,6 +2494,8 @@ METHODS OF TStkSel;
     END;
 
 
+    { Return: a new line, or closes the info panel, or runs the message
+      box. }
     PROCEDURE {TStkSel.}KeyReturn;
         VAR win:  TStkWindow;
             pos, ln, s, j: INTEGER;
@@ -2353,6 +2510,7 @@ METHODS OF TStkSel;
             EdIns(win, pos, CHR(chCR));
             j := s + 1;
             more := j <= win.edCaret;
+            { Copy the spaces from the start of the line. }
             WHILE more DO
                 IF win.edit.c[j] = ' ' THEN
                     BEGIN
@@ -2375,6 +2533,8 @@ METHODS OF TStkSel;
     END;
 
 
+    { Tab: two spaces in a script, and the next field on a card. With
+      Shift it goes back. }
     PROCEDURE {TStkSel.}KeyTab{(fBackward: BOOLEAN)};
         VAR win:  TStkWindow;
             core: TStkCore;
@@ -2424,6 +2584,7 @@ METHODS OF TStkSel;
     BEGIN
         win := TStkWindow(SELF.window);
         core := win.core;
+        { In a script. }
         IF win.mode = 2 THEN
             BEGIN
             IF dh <> 0 THEN
@@ -2432,6 +2593,7 @@ METHODS OF TStkSel;
                 IF win.edCaret < 0 THEN win.edCaret := 0;
                 IF win.edCaret > win.edit.len THEN win.edCaret := win.edit.len;
                 END
+            { Up or down: the same number of characters into the line. }
             ELSE IF dv <> 0 THEN
                 BEGIN
                 EdLineOf(win, win.edCaret, ln, s);
@@ -2446,6 +2608,7 @@ METHODS OF TStkSel;
             EdReveal(win);
             win.InvalAll;
             END
+        { In one line of text: up is its start and down its end. }
         ELSE IF (win.mode = 1) OR (win.typeIn <> 0) THEN
             BEGIN
             IF win.typeIn = -1 THEN ne := win.msg.len ELSE ne := win.edit.len;
@@ -2459,6 +2622,8 @@ METHODS OF TStkSel;
             IF win.caret > ne THEN win.caret := ne;
             win.InvalAll;
             END
+        { Left and right for the cards beside this one, up and down for
+          the first and the last. }
         ELSE
             BEGIN
             BeginRun(win);
@@ -2485,6 +2650,7 @@ END;
 
 METHODS OF TStkCmd;
 
+    { The ToolKit keeps the last command for Undo and Redo. }
     FUNCTION  {TStkCmd.}CREATE{(object: TObject; heap: THeap; itsCmdNumber: TCmdNumber;
                                 itsView: TStkView; itsBefore: TStkBits): TStkCmd};
         VAR win:  TStkWindow;
@@ -2502,6 +2668,7 @@ METHODS OF TStkCmd;
     END;
 
 
+    { Freed with the command: the other picture. }
     PROCEDURE {TStkCmd.}Free;
     BEGIN
         IF SELF.before <> NIL THEN
@@ -2510,6 +2677,7 @@ METHODS OF TStkCmd;
     END;
 
 
+    { Called to do, to undo and to do again. }
     PROCEDURE {TStkCmd.}Perform{(cmdPhase: TCmdPhase)};
         VAR win:  TStkWindow;
             core: TStkCore;
@@ -2520,6 +2688,8 @@ METHODS OF TStkCmd;
         core := win.core;
         CASE cmdPhase OF
             doPhase:
+                { A stroke of paint brings its picture along and is
+                  already done. }
                 IF SELF.before = NIL THEN
                     BEGIN
                     here := CurBits(win);
@@ -2528,6 +2698,8 @@ METHODS OF TStkCmd;
                     ApplyPic(win, SELF.cmdNumber);
                     END;
             undoPhase, redoPhase:
+                { Exchange the pictures, but only if the card is still the
+                  same. }
                 IF (SELF.before <> NIL) AND (core.card[win.cur].cid = SELF.cid) THEN
                     BEGIN
                     IF SELF.onBg THEN here := win.bgBits ELSE here := win.cardBits;

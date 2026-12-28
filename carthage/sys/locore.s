@@ -20,6 +20,7 @@
         .section .text.start,"ax"
         .globl  _start
 _start:
+        | No interrupts until the kernel's Pascal lets them in.
         move.w  #0x2700,%sr
         move.l  %a0,bootlabel           | the boot block, with the disk label
         lea     bootstack_top,%sp
@@ -31,6 +32,7 @@ _start:
         clr.l   (%a0)+
         bra.s   1b
 2:      | the vectors: every one to its stub
+        | Vectors 2 to 47; a stub is 10 bytes long.
         lea     vecstubs,%a0
         movea.w #8,%a1
         moveq   #2,%d0
@@ -45,6 +47,7 @@ _start:
         move.w  #(mmuload_end-mmuload_code)/2-1,%d0
 4:      move.w  (%a0)+,(%a1)+
         dbra    %d0,4b
+        | The compiler's name for the main program in kernel.pas.
         jsr     PASCALMAIN
 5:      stop    #0x2700
         bra.s   5b
@@ -79,11 +82,14 @@ busfault:
         dbra    %d1,1b
         addq.l  #8,%sp
 common:
+        | The user's stack pointer is the last field of the frame, so a0 now
+        | points at a whole TTrapFrame.
         move.l  %usp,%a0
         move.l  %a0,-(%sp)
         movea.l %sp,%a0
         jsr     trap
         .globl  rexit
+| Back to where the exception came from, unwinding the frame.
 rexit:
         movea.l (%sp)+,%a0
         move.l  %a0,%usp
@@ -102,6 +108,8 @@ forkret:
 | TCtx: d2-d7, a2-a7 (48 bytes), sr (word).
         .globl  savectx
 savectx:
+        | The stack pointer saved is the one that still has the return address
+        | on it, which is how resume comes back here.
         movem.l %d2-%d7/%a2-%a7,(%a0)
         move.w  %sr,48(%a0)
         moveq   #0,%d0
@@ -110,6 +118,8 @@ savectx:
 | procedure resume(c: PCtx); returns from c's savectx with 1.
         .globl  resume
 resume:
+        | The new stack pointer makes this return into the other process's
+        | savectx.
         movem.l (%a0),%d2-%d7/%a2-%a7
         move.w  48(%a0),%sr
         moveq   #1,%d0
@@ -117,10 +127,13 @@ resume:
 
 | function splhigh: Word; function spl0: Word; procedure splx(s: Word)
         .globl  splhigh, spl0, splx, spltty
+| Every spl routine returns the old SR for splx. splhigh masks everything.
 splhigh:
         move.w  %sr,%d0
         ori.w   #0x0700,%sr
         rts
+| spltty masks up to level 6, the serial ports', unless more is masked
+| already.
 spltty:
         move.w  %sr,%d0
         move.w  %d0,%d1
@@ -129,6 +142,7 @@ spltty:
         bcc.s   1f
         move.w  #0x2600,%sr
 1:      rts
+| spl0 lets every interrupt in.
 spl0:
         move.w  %sr,%d0
         move.w  #0x2000,%sr
@@ -157,8 +171,11 @@ mmuload:
         jmp     MMUSAFE
 
 mmuload_code:
+        | The caller's interrupt mask comes back at the end.
         move.w  %sr,-(%sp)
         ori.w   #0x0700,%sr
+        | Any access to these addresses sets or clears a context bit: bit 0 of
+        | ctx is SEG1, bit 1 SEG2.
         btst    #0,%d0
         beq.s   1f
         tst.b   0xFCE00A
@@ -170,6 +187,7 @@ mmuload_code:
         bra.s   4f
 3:      tst.b   0xFCE00C
 4:      tst.b   SETUPON
+        | 128 segments, 128 KB apart.
         movea.w #MMUTAB,%a0
         movea.l #0x8000,%a1
         move.w  #127,%d1
@@ -202,6 +220,8 @@ setctx:
 | both are even.
         .globl  bcopy
 bcopy:
+        | Choose the way to copy: longs only if both addresses are even, and
+        | from the end if the areas could overlap upwards.
         tst.l   %d0
         beq.s   9f
         move.l  %a0,%d1
@@ -212,6 +232,7 @@ bcopy:
         bne.s   5f
         cmpa.l  %a1,%a0
         bcs.s   6f                      | dst above src: copy down from the end
+        | 16 bytes a turn, then the rest one by one.
         move.l  %d0,%d1
         lsr.l   #4,%d1
         beq.s   2f
@@ -226,6 +247,7 @@ bcopy:
 3:      move.b  (%a0)+,(%a1)+
 4:      dbra    %d0,3b
 9:      rts
+| An odd address: byte by byte.
 5:      cmpa.l  %a1,%a0
         bcs.s   7f
         subq.l  #1,%d0
@@ -250,6 +272,7 @@ bcopy:
         subq.l  #1,%d1
         bne.s   61b
         rts
+| The same from the end down.
 7:      adda.l  %d0,%a0
         adda.l  %d0,%a1
         subq.l  #1,%d0
@@ -261,6 +284,7 @@ bcopy:
 | procedure bzero(p: Pointer; n: LongInt) (a0, d0)
         .globl  bzero
 bzero:
+        | Longs when the address is even, then the last few bytes.
         tst.l   %d0
         beq.s   3f
         move.l  %a0,%d1
@@ -284,12 +308,14 @@ bzero:
 _haltproc:
         bra.w   halt
 
+        | Filled in at start-up, and at each bus or address error.
         .data
         .globl  bootlabel, faultaddr, faultfc
 bootlabel:  .long 0
 faultaddr:  .long 0
 faultfc:    .word 0
 
+        | The start-up's stack; process 0 goes on using it.
         .bss
         .balign 4
 bootstack:  .space 4096

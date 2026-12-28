@@ -3,8 +3,11 @@
 program tail;
 {$mode objfpc}{$H-}
 uses cunix;
-const MAXL = 200;
+const MAXL = 200;                     { the most lines that can be asked for }
 var ok: Boolean; n, first, fd, k, total: LongInt; a, line: ShortString;
+    { The last MAXL lines, used round and round: line number n is at n mod
+      MAXL. Keeping lines works for a pipe as well, which cannot be read
+      backwards. }
     ring: array[0..MAXL - 1] of ShortString;
     r: TLineReader;
 begin
@@ -35,6 +38,7 @@ begin
     ring[total mod MAXL] := line;
     Inc(total);
   end;
+  { The first line to print, counted from 0. }
   if total < n then k := 0 else k := total - n;
   while k < total do
   begin

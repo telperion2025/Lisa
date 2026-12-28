@@ -32,6 +32,7 @@ begin
   end;
 end;
 
+{ The VIA's registers are 8 bytes apart. }
 function Rd(Reg: Integer): Byte;
 begin
   Result := Byte(IO.Read(BASE + LongWord(Reg) * 8));
@@ -76,6 +77,7 @@ begin
   Wr(ORB, Rd(ORB) or $18);          { dir = in, cmd = false }
 end;
 
+{ The opening handshake and the six command bytes. }
 procedure SendCommand(Cmd: Byte; Block: LongWord);
 begin
   Handshake($01);
@@ -91,6 +93,7 @@ begin
   Wr(DDRA, 0);
 end;
 
+{ A read: status, then the 532 bytes. }
 procedure ReadBlock(Block: LongWord; out Buf: array of Byte);
 var i: Integer;
 begin
@@ -100,6 +103,7 @@ begin
   for i := 0 to PROFILE_BLOCK - 1 do Buf[i] := Rd(IRA);
 end;
 
+{ A write: the block, then the closing handshake and status. }
 procedure WriteBlock(Block: LongWord; const Buf: array of Byte);
 var i: Integer;
 begin
@@ -119,6 +123,7 @@ var
   {$ifdef unix} st: stat; {$endif}
   i: Integer;
   f: TFileStream;
+{ Write, read back, look at the counts, then at the file. }
 begin
   Path := GetTempFileName('', 'profiletest');
   DeleteFile(Path);

@@ -29,6 +29,8 @@ GS=${GS_HEADLESS:-/tmp/ext/granny-smith/build/headless/gs-headless}
 OUT=$(pwd)/build/granny-smith
 mkdir -p "$OUT"
 
+# granny-smith wants the ROM in one file: the high and the low bytes taken in
+# turn.
 python3 - "$OUT/lisa2H.rom" <<'EOF'
 import sys
 lo = open('images/roms/lisa/lisa2_boot_lo_H.bin', 'rb').read()
@@ -36,6 +38,7 @@ hi = open('images/roms/lisa/lisa2_boot_hi_H.bin', 'rb').read()
 open(sys.argv[1], 'wb').write(bytes(b for pair in zip(hi, lo) for b in pair))
 EOF
 cp "$HD" "$OUT/profile.img"; chmod u+w "$OUT/profile.img"
+# Its run is described by a small Lua script.
 cat > "$OUT/boot.lua" <<EOF
 machine.disk.insert("$OUT/profile.img")
 assert(machine.disk.pram_init(2, false), "pram_init failed")
@@ -51,6 +54,7 @@ cp "$HD" "$OUT/lisarun-hd.img"; chmod u+w "$OUT/lisarun-hd.img"
 make -s build/lisarun
 build/lisarun --model 2/5 --ram 1M --hd "$OUT/lisarun-hd.img" --disk '' \
   --steps 150000000 --screen "$OUT/lisarun.pbm" > /dev/null 2>&1
+# Compare the menu bars dot by dot.
 python3 - "$OUT/screen.png" "$OUT/lisarun.pbm" <<'EOF'
 import sys
 from PIL import Image

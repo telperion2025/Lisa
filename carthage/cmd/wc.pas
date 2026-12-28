@@ -3,9 +3,11 @@
 program wc;
 {$mode objfpc}{$H-}
 uses cunix;
+{ the totals }
 var optl, optw, optc: Boolean; tl, tw, tc: LongInt; buf: array[0..4095] of Char;
     status: LongInt;
 
+{ One line of numbers, only the columns asked for. }
 procedure show(l, w, c: LongInt; const name: ShortString);
 var s: ShortString;
 begin
@@ -17,6 +19,8 @@ begin
   outln(s);
 end;
 
+{ Counts one file. Words are what stands between blanks, tabs, line ends and
+  form feeds, also across two blocks. }
 procedure count(fd: LongInt; const name: ShortString);
 var n, i, l, w, c: LongInt; inword: Boolean;
 begin
@@ -47,6 +51,7 @@ begin
       end;
     Inc(first);
   end;
+  { No option means all three. }
   if not (optl or optw or optc) then begin optl := True; optw := True; optc := True; end;
   status := 0;
   if first > ParamCount then count(0, '');

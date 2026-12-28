@@ -33,11 +33,13 @@ uses cons, tty, sysfile, sysproc, ffs;
 type
   TSysFunc = function(var a: TSysArgs; var rv: LongInt): LongInt;
 
+{ The table that turns a system call's number into its routine. }
 var
   sysent_: array[0..NSYSENT - 1] of TSysFunc;
   sysinit: Boolean;
   powersent: Boolean;
 
+{ Fills the table. Numbers without a call of their own give ENOSYS. }
 procedure initsysent;
 var i: LongInt;
 begin
@@ -109,6 +111,8 @@ begin
   sysinit := True;
 end;
 
+{ TRAP #0: the arguments are on the user's stack, past the return address and
+  the number. }
 procedure syscall(fp: PTrapFrame);
 var
   code: LongWord;
@@ -118,14 +122,18 @@ begin
   if not sysinit then initsysent;
   code := fp^.d[0];
   rv := 0;
+  { Six arguments are taken whatever the call needs. Near the top of the stack
+    there may be fewer, so two are tried on their own. }
   bzero(@args, SizeOf(args));
   if copyin(fp^.usp + 8, @args, SizeOf(args)) <> 0 then
     copyin(fp^.usp + 8, @args, 8);
   if code >= NSYSENT then err := ENOSYS
   else err := sysent_[code](args, rv);
+  { sigreturn and exec have already filled in the frame. }
   if err = EJUSTRETURN then Exit;
   if err <> 0 then
   begin
+    { The carry tells the caller whether d0 is an error. }
     fp^.d[0] := LongWord(err);
     fp^.sr := fp^.sr or 1;
   end
@@ -136,14 +144,18 @@ begin
   end;
 end;
 
+{ 60 times a second: the time, the running process's share, timeouts and
+  alarms. }
 procedure clockintr(fp: PTrapFrame);
 var i: LongInt; p, init: PProc;
 begin
   Inc(ticks);
   p := curproc;
+  { Whose time was this tick, by the mode that was interrupted? }
   if (fp^.sr and PSL_S) = 0 then Inc(p^.utime) else Inc(p^.stime);
   Dec(slice);
   if slice <= 0 then runrun := True;
+  { Every process: a timed sleep that is over, an alarm that is due. }
   p := @proc[0];
   for i := 0 to NPROC - 1 do
   begin
@@ -164,6 +176,7 @@ begin
       if p^.alarm = 0 then psignal(p, SIGALRM);
     end;
   end;
+  { Once a second. }
   if (ticks mod HZ) = 0 then
   begin
     p := @proc[0];
@@ -184,6 +197,8 @@ begin
   end;
 end;
 
+{ Level 1. Only the retrace is expected; bit 2 of the status register is low
+  while it is pending. }
 procedure level1(fp: PTrapFrame);
 begin
   if (peekb(STATUSREG) and 4) = 0 then
@@ -194,12 +209,14 @@ begin
   end;
 end;
 
+{ Every way back to user mode goes through here. }
 procedure userret(fp: PTrapFrame);
 var p: PProc; sig: LongInt; s: Word;
 begin
   p := curproc;
   while True do
   begin
+    { Another process has a turn if this one's is over. }
     if runrun then
     begin
       s := splhigh;
@@ -208,13 +225,17 @@ begin
       swtch;
       splx(s);
     end;
+    { Then signals, one at a time, until none is left. }
     sig := issig(p);
     if sig = 0 then Break;
     postsig(sig);
   end;
+  { Last, this process's own memory map. }
   usermmu(p);
 end;
 
+{ An exception that is not an interrupt. In the kernel it is a bug, and the
+  end; in a process it is a signal. }
 procedure fault(vec: LongInt; fp: PTrapFrame; user: Boolean);
 var sig: LongInt;
 begin
@@ -227,6 +248,7 @@ begin
     kputs(' proc '); kputdec(curproc^.pid);
     panic('trap');
   end;
+  { Which signal each vector stands for. }
   case vec of
     2: sig := SIGSEGV;
     3: sig := SIGBUS;
@@ -237,6 +259,7 @@ begin
   else
     sig := SIGTRAP;
   end;
+  { Say so on the console if the process does not catch it. }
   if ((curproc^.sigcatch and sigbit(sig)) = 0) and (vec <= 3) then
   begin
     kputs('pid '); kputdec(curproc^.pid); kputs(' ('); kputs(curproc^.comm);
@@ -247,10 +270,12 @@ begin
   psignal(curproc, sig);
 end;
 
+{ Called by every stub in locore.s. The numbers are the 68000's vectors. }
 procedure trap(vec: LongInt; fp: PTrapFrame); [public, alias: 'trap'];
 var user: Boolean;
 begin
   user := (fp^.sr and PSL_S) = 0;
+  { The signal and system call code finds the user's registers through this. }
   if user then curproc^.tf := fp;
   case vec of
     24: ;                                   { spurious }
@@ -266,6 +291,8 @@ begin
   if user then userret(fp);
 end;
 
+{ Where a forked process first runs. Process 1 has no program yet and gets
+  /sbin/init, or a shell if that is missing. }
 procedure childret(fp: PTrapFrame); [public, alias: 'childret'];
 var p: PProc;
 begin

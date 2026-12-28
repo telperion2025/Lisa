@@ -65,6 +65,8 @@ ACCENTED = {
 
 
 def read_font():
+    """Reads the glyphs: a dictionary from the character to its ten rows, and
+    the order in which they are in the file."""
     font, order = {}, []
     for line in open(FONT, encoding='latin-1'):
         line = line.rstrip('\n')
@@ -75,7 +77,10 @@ def read_font():
 
 
 def main():
+    """Builds the accented letters, writes them back to the font file, and
+    makes the Pascal include file."""
     font, order = read_font()
+    # A letter is drawn from its base with dots added, or entirely by hand.
     for ch, (base, extra) in ACCENTED.items():
         if base is None:
             rows = list(extra)
@@ -91,9 +96,12 @@ def main():
             f.write(bytes(font[ch]).hex() + ' ' + ch + '\n')
 
     def row(rows, name):
+        """One glyph as a line of the Pascal table."""
         return '    (%s), { %s }' % (', '.join('$%02X' % b for b in rows), name)
 
     def name(c):
+        """The character for the comment behind it. Braces would end the
+        comment."""
         return {'{': 'brace', '}': 'brace'}.get(c, c)
 
     out = ['{ iwfont.inc - the ImageWriter\'s text characters for imagewriter.pas,',
@@ -105,11 +113,13 @@ def main():
            '  not the ImageWriter\'s own font [TBD]. }',
            'const',
            '  IwFont: array[32..255, 0..9] of Byte = (']
+    # The table covers 32 to 255. Codes that do not print anything are empty.
     lines = []
     for c in range(32, 256):
         ch = chr(c)
         rows = font.get(ch, [0] * 10) if (c <= 126 or c >= 160) else [0] * 10
         lines.append(row(rows, name(ch) if (c <= 126 or (c >= 160 and ch in font)) else '-'))
+    # The last line must not have a comma.
     for i in range(len(lines) - 1):
         lines[i] = lines[i].replace('), {', '), {', 1)
     body = []
@@ -119,6 +129,7 @@ def main():
         else:
             body.append(l)
     out += body
+    # The second table: what each country prints for the ten codes.
     out.append('  );')
     out.append('')
     out.append('  { The codes # @ [ \\ ] ` and the braces, bar and tilde ($7B-$7E) in')

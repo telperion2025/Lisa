@@ -17,13 +17,22 @@ interface
 uses savestate, floppyctl, cops, profile, scc, speaker, videotiming;
 
 type
+  { A 6522 Versatile Interface Adapter: two 8-bit ports with control lines,
+    two timers and a shift register. The Lisa has two of them, for the
+    parallel port (Via1) and for the keyboard, mouse and speaker (Via2), and
+    each parallel card has two more. }
   TVIA6522 = class
   public
     Name: string;
+    { The last value written to each register, for the few that have no field
+      of their own. }
     Regs: array[0..15] of Byte;
+    { Data direction registers (1 = output), output latches, the input pins as
+      the board drives them, and the interrupt flag and enable registers. }
     DdrA, DdrB, Orb, Ora, IrbIn, IraIn, Ifr, Ier: Byte;
     { [TBD] COPS->VIA2 byte queue: the next byte appears in IRA with CA1 set. }
     InputQueue: array of Byte;
+    { The stub queue goes straight to a port A read, without waiting for CA1. }
     DirectInput: Boolean;
     { [TBD] bring-up: COPS ready line (PB6) toggles every 3 reads of port B. }
     CopsReadyStub: Boolean;
@@ -33,6 +42,7 @@ type
       IFR bit 5 (pulse counting, ACR bit 5, is not modelled). }
     T1Counter, T1Latch, T2Counter: Word;
     T2LatchLo, Acr: Byte;
+    { Armed: the timer was started and has not yet raised its flag. }
     T1Armed, T2Armed: Boolean;
     { The next clock loads the counter instead of counting: after a write
       of the high byte, and after a free-running T1 has passed 0. So a
@@ -46,6 +56,7 @@ type
       clocks) and a bit is shifted out to CB2 on each CB1 cycle [S, 6522
       data sheet]. }
     Sr: Byte;
+    { E clocks to the next CB1 toggle, and which half of the CB1 cycle it is. }
     SrCount: Integer;
     SrPhase: Boolean;
     { The other shift register modes [C, 6522 data sheet, ACR bits 4-2]:
@@ -55,6 +66,7 @@ type
       8 shifts; after the eighth IFR bit 2 is set and shifting stops.
       Shifting in takes the CB2 input line (Cb2In) into bit 0; shifting
       out puts bit 7 on CB2 and rotates it into bit 0. }
+    { How many of the 8 bits have moved, and whether a shift is going on. }
     SrBits: Integer;
     SrRunning: Boolean;
     { CB2 output (shift register out, handshake, pulse or manual). }
@@ -71,8 +83,10 @@ type
     Ca1Line, Ca2Line, Cb1Line, Cb2In: Boolean;
     { CA2 output (handshake, pulse or manual); high when idle. }
     Ca2: Boolean;
+    { A pulse output was started and ends at the next clock. }
     Ca2Pulse, Cb2Pulse: Boolean;
     procedure SyncState(S: TStateIO);
+    { The speaker's mode (ACR bits 4-2 = 100) is selected. }
     function ShiftingOut: Boolean; inline;
     { Control line inputs from outside: a change in the PCR's active
       direction sets the line's IFR flag. }
@@ -88,10 +102,14 @@ type
     procedure Tick;
     { IRQ output: an enabled flag is set. }
     function Irq: Boolean; inline;
+    { Register access by the CPU, with the side effects reads and writes have. }
     function Read(Reg: Integer): Byte;
     procedure Write(Reg: Integer; Value: Byte);
+    { Adds a byte to the bring-up input queue. }
     procedure Push(Value: Byte);
   private
+    { Internal steps: the stub queue, the flag clearing of port accesses, one
+      shift, and the outputs the PCR sets by hand. }
     function Pop: Byte;
     procedure RefreshInputQueue;
     procedure PortAAccess;
@@ -120,6 +138,9 @@ type
     VIAs on one line]. The VIAs run on the E clock [TBD]. }
   TParallelCard = class
   public
+    { Which slot (0-2), where it starts in physical memory, the ID ROM, the
+      two ports' VIAs with the drives on them (nil: nothing there), and each
+      port's BSY line as last seen. }
     Slot: Integer;
     Base: LongWord;
     Rom: array of Byte;
@@ -128,15 +149,19 @@ type
     BusyLine: array[0..1] of Boolean;
     constructor Create(ASlot: Integer; const RomPath: string);
     destructor Destroy; override;
+    { Connects a ProFile (or Widget) image to one of the two ports. }
     procedure Attach(Port: Integer; const Path: string; AWidget: Boolean = False);
     procedure SyncState(S: TStateIO);
+    { Whether an address is inside this card's 16 KB window. }
     function Contains(Phys: LongWord): Boolean; inline;
     function Read(Phys: LongWord): Byte;
     procedure Write(Phys: LongWord; Value: Byte);
     procedure Tick;
+    { The card's interrupt request, and the CPU level its slot gives it. }
     function Irq: Boolean;
     function Level: Integer;
   private
+    { Passes port B's command line on to the drive. }
     procedure Lines(Port: Integer);
   end;
 
@@ -157,20 +182,27 @@ const
   DEFAULT_SERIAL = 1234567;
 
 type
+  { All of the I/O space: it owns the devices, decodes the addresses the bus
+    gives it, runs the devices' clocks and works out the interrupt level. }
   TLisaIO = class
   public
+    { Via1 is the parallel port ($FCD801, $FCD901), Via2 the keyboard's
+      ($FCDD81); then the floppy controller, the keyboard/mouse/clock COPS and
+      the serial controller. }
     Via1, Via2: TVIA6522;
     Fdc: TFloppyController;
     Cops: TCops;
     Scc: TScc;
     { ProFile on the parallel port, or nil (nothing attached). }
     HardDisk: TProFile;
+    { The drive's BSY line as last seen. }
     HdBusyLine: Boolean;
     { False: the floppy controller and the COPS are left out: the floppy
       window reads as the old placeholders did (0, and $FF at $FCC100-
       $FCC1FF) and the keyboard VIA keeps its bring-up stubs, as in the
       Python reference; for lockstep comparisons (lisarun --no-fdc). }
     FdcEnabled: Boolean;
+    { Counts the reads of $FCDD81 for the placeholder answer. }
     Cdd81Polls: Integer;
     { Vertical retrace interrupt [C, manual]: enabled by any access to
       $FCE01A, disabled and cleared by any access to $FCE018, disabled at
@@ -215,6 +247,8 @@ type
       post-Pepsi board (I/O ROM $88) against $27CA on a Lisa 2/5 ($A8)].
       Set by lisarun --model 2/10 and macxl. }
     FastVias: Boolean;
+    { Alternates, so that FastVias gives 2 and 3 VIA clocks in turn (2.5 on
+      average). }
     FViaPhase: Boolean;
     { The speaker, recorded when lisarun --sound is given; else nil. }
     Speaker: TSpeaker;
@@ -263,8 +297,10 @@ type
       burn-in diagnostics' CPUERR test]. Reading the error latch $FCF000
       clears the soft error, bus timeout and retrace bits [C, manual]. }
     SoftOn, Diag1On, SoftError, BusTimeout: Boolean;
+    { The physical address of the last memory error. }
     ErrAddr: LongWord;
     BadParity: array of LongWord;   { word addresses written with WWP on }
+    { The serial number as the stream of bits the PROM sends. }
     SerialBits: array[0..111] of Byte;
     { The 8-digit serial number in the PROM (see InitSerial). }
     SerialNumber: LongWord;
@@ -273,7 +309,10 @@ type
     { System status register $FCF801, active low [C, manual]: bit 0 soft
       error, 1 hard error, 2 vertical retrace, 3 bus timeout. Bits 4-7
       (video bit, sync, serial number) read 0 [TBD]. }
+    { Bit 15 is the next bit of the serial number stream. }
     function SerialWord: Word;
+    { The parity hooks: a RAM word was written, a control port was touched,
+      any write cycle ran, a RAM word was read. }
     procedure RamWritten(Phys: LongWord);
     procedure ParityControl(Phys: LongWord);
     procedure WriteCycle(Phys: LongWord);
@@ -308,7 +347,10 @@ type
     { The card answering at Phys, or nil. }
     function CardAt(Phys: LongWord): TParallelCard;
   private
+    { The Mac XL screen's timing, if it is in use; else nil. }
     FXLVideo: TVideoTiming;
+    { Helpers: the drive's clock and lines, the wait time of an access, and
+      which VIA register an address is. }
     procedure TickHardDisk;
     procedure HardDiskLines;
     procedure AccessWait(Phys: LongWord);
@@ -319,6 +361,8 @@ implementation
 
 uses SysUtils, Classes;
 
+{ The timers' power-on contents are undefined; all ones is what most chips
+  show. The control lines are pulled up. }
 constructor TVIA6522.Create(const AName: string);
 begin
   inherited Create;
@@ -328,6 +372,7 @@ begin
   Ca2 := True;
 end;
 
+{ An outside change of CA1. PCR bit 0 says which edge counts. }
 procedure TVIA6522.SetCA1(Level: Boolean);
 begin
   if Level = Ca1Line then Exit;
@@ -343,6 +388,7 @@ procedure TVIA6522.SetCA2(Level: Boolean);
 begin
   if Level = Ca2Line then Exit;
   Ca2Line := Level;
+  { Only when CA2 is an input (PCR bit 3 clear); PCR bit 2 picks the edge. }
   if ((Pcr and $08) = 0) and (Level = ((Pcr and $04) <> 0)) then
     Ifr := Ifr or $01;
 end;
@@ -367,12 +413,14 @@ procedure TVIA6522.SetCB2(Level: Boolean);
 begin
   if Level = Cb2In then Exit;
   Cb2In := Level;
+  { The same for CB2, with PCR bits 7 and 6. }
   if ((Pcr and $80) = 0) and (Level = ((Pcr and $40) <> 0)) then
     Ifr := Ifr or $08;
 end;
 
 procedure TVIA6522.PulsePB6;
 begin
+  { Only in pulse counting mode. }
   if (Acr and $20) = 0 then Exit;
   Dec(T2Counter);
   if (T2Counter = 0) and T2Armed then
@@ -382,6 +430,7 @@ begin
   end;
 end;
 
+{ Move one bit: in from CB2 for modes 1-3, out to CB2 for the others. }
 procedure TVIA6522.ShiftBit;
 var mode: Integer;
 begin
@@ -394,6 +443,7 @@ begin
     Sr := Byte((Sr shl 1) or (Sr shr 7));
   end;
   Inc(SrBits);
+  { Eight bits make a byte: raise the flag and stop. }
   if SrBits >= 8 then
   begin
     SrRunning := False;
@@ -401,6 +451,8 @@ begin
   end;
 end;
 
+{ CA2 and CB2 as plain outputs, held low (110) or high (111). The shift
+  register has CB2 to itself while it is in use. }
 procedure TVIA6522.UpdateManualOutputs;
 begin
   case (Pcr shr 1) and 7 of
@@ -414,6 +466,8 @@ begin
     end;
 end;
 
+{ Reading or writing SR starts eight shifts, except when the shift register is
+  off or free-running. }
 procedure TVIA6522.StartShift;
 var mode: Integer;
 begin
@@ -437,6 +491,7 @@ begin
   end;
 end;
 
+{ Like PortAAccess for CB1 and CB2. }
 procedure TVIA6522.PortBAccess(IsWrite: Boolean);
 begin
   if (Pcr and $A0) = $20 then Ifr := Ifr and not $10
@@ -480,6 +535,8 @@ begin
         end;
     end;
   end
+  { The speaker's free-running mode: a bit every two time-outs of T2's low
+    byte, round and round, never raising a flag. }
   else if ShiftingOut then
   begin
     if SrCount <= 0 then
@@ -494,6 +551,8 @@ begin
     end
     else Dec(SrCount);
   end;
+  { T1: load, count down, or, on passing 0, raise the flag and (free-running)
+    reload from the latch. }
   if T1Load then
   begin
     T1Counter := T1Latch;
@@ -507,6 +566,7 @@ begin
     T1Counter := $FFFF;
   end
   else Dec(T1Counter);
+  { T2 the same, unless it is counting PB6 pulses instead. }
   if (Acr and $20) = 0 then
   begin
     if T2Load then T2Load := False
@@ -522,6 +582,7 @@ end;
 
 function TVIA6522.Irq: Boolean;
 begin
+  { IFR bits 0-6 against IER bits 0-6; bit 7 is computed on reading. }
   Result := (Ifr and Ier and $7F) <> 0;
 end;
 
@@ -539,6 +600,7 @@ begin
   SetLength(InputQueue, Length(InputQueue) - 1);
 end;
 
+{ Bring-up queue: once CA1's flag has been cleared, offer the next byte. }
 procedure TVIA6522.RefreshInputQueue;
 begin
   if (Length(InputQueue) > 0) and ((Ifr and $02) = 0) then
@@ -548,11 +610,16 @@ begin
   end;
 end;
 
+{ A register read. Several of them have side effects: ports clear their
+  handshake flags, the timers' low bytes clear the timer's flag, and SR starts
+  a shift. }
 function TVIA6522.Read(Reg: Integer): Byte;
 var v: Byte;
 begin
   Reg := Reg and $F;
   case Reg of
+    { Port B: the pins set as outputs read back the output latch, the inputs
+      the board's lines. }
     0:
       begin
         if CopsReadyStub then
@@ -565,6 +632,7 @@ begin
         PortBAccess(False);
         Result := v;
       end;
+    { Port A with handshake. }
     1:
       begin
         if DirectInput and (Length(InputQueue) > 0) then Exit(Pop);
@@ -577,6 +645,7 @@ begin
       end;
     2: Result := DdrB;
     3: Result := DdrA;
+    { Counter low bytes; reading them clears the timer's flag. }
     4: begin Result := Byte(T1Counter); Ifr := Ifr and not $40; end;
     5: Result := T1Counter shr 8;
     6: Result := Byte(T1Latch);
@@ -588,6 +657,7 @@ begin
     12: Result := Pcr;
     { Port A without handshake: no flags change. }
     15: Result := (Ora and DdrA) or (IraIn and not DdrA);
+    { The flag register: bit 7 is set if any enabled flag is. }
     13:
       begin
         RefreshInputQueue;
@@ -595,12 +665,14 @@ begin
         if (v and Ier and $7F) <> 0 then v := v or $80;
         Result := v;
       end;
+    { The enable register reads with bit 7 set. }
     14: Result := (Ier and $7F) or $80;
   else
     Result := Regs[Reg];
   end;
 end;
 
+{ A register write. }
 procedure TVIA6522.Write(Reg: Integer; Value: Byte);
 begin
   Reg := Reg and $F;
@@ -610,6 +682,8 @@ begin
     1: begin Ora := Value; PortAAccess; end;
     2: DdrB := Value;
     3: DdrA := Value;
+    { The low byte only goes to the latch; writing the high byte loads the
+      counter from the latch and starts the timer. }
     4, 6: T1Latch := (T1Latch and $FF00) or Value;
     5:
       begin
@@ -634,6 +708,7 @@ begin
       end;
     10: begin Sr := Value; Ifr := Ifr and not $04; SrCount := T2LatchLo + 1; StartShift; end;
     11:
+      { Changing the mode to off or free-running ends a shift under way. }
       begin
         Acr := Value;
         if ((Acr and $1C) = 0) or ((Acr and $1C) = $10) then SrRunning := False;
@@ -641,7 +716,9 @@ begin
       end;
     12: begin Pcr := Value; UpdateManualOutputs; end;
     15: Ora := Value;
+    { Writing a 1 clears that flag. }
     13: Ifr := Ifr and not (Value and $7F);
+    { Bit 7 says whether the 1 bits enable or disable. }
     14: if (Value and $80) <> 0 then Ier := Ier or (Value and $7F)
         else Ier := Ier and not (Value and $7F);
   end;
@@ -664,39 +741,48 @@ end;
   copy tied to 0 reads as a master still to be copied, so the desktop
   asks to make the first copy again and waits [C, APDM-DOC
   DeflowerMasterTool and the 2026-12-11 worklog]. }
+{ nib: the 24 nibbles; data: the 14 bytes made from them. }
 procedure InitSerial(var Bits: array of Byte; Number: LongWord);
 var nib: array[0..23] of Byte; data: array[0..13] of Byte;
     i, b, sum: Integer;
 begin
   FillChar(nib, SizeOf(nib), 0);
+  { The decimal digits, last one first. }
   for i := 19 downto 12 do
   begin
     nib[i] := Number mod 10;
     Number := Number div 10;
   end;
+  { The checksum, as three decimal digits. }
   sum := 0;
   for i := 0 to 19 do Inc(sum, nib[i]);
   Inc(sum, nib[23]);
   nib[20] := (sum div 100) mod 10;
   nib[21] := (sum div 10) mod 10;
   nib[22] := sum mod 10;
+  { Two nibbles to a byte, then the sync byte that ends each half. }
   for i := 0 to 5 do
   begin
     data[i] := (nib[2 * i] shl 4) or nib[2 * i + 1];
     data[7 + i] := (nib[12 + 2 * i] shl 4) or nib[13 + 2 * i];
   end;
   data[6] := $FF; data[13] := $FF;
+  { The bytes as single bits, most significant first. }
   for i := 0 to 13 do
     for b := 0 to 7 do
       Bits[i * 8 + b] := (data[i] shr (7 - b)) and 1;
 end;
 
+{ Sets the machine's serial number and the PROM bits made from it. }
 procedure TLisaIO.SetSerialNumber(Number: LongWord);
 begin
   SerialNumber := Number;
   InitSerial(SerialBits, Number);
 end;
 
+{ A word was written to RAM. BadParity lists the words that hold wrong parity:
+  writing one properly takes it off the list (the last entry fills its place),
+  and writing with WWP on adds it. }
 procedure TLisaIO.RamWritten(Phys: LongWord);
 var i: Integer;
 begin
@@ -718,6 +804,8 @@ begin
   end;
 end;
 
+{ Any write cycle while an error is being forced and is being checked for
+  raises the error at once. }
 procedure TLisaIO.WriteCycle(Phys: LongWord);
 begin
   if not ((WwpOn and ParityOn) or (Diag1On and SoftOn)) then Exit;
@@ -731,6 +819,8 @@ begin
   if Diag1On and SoftOn then SoftError := True;
 end;
 
+{ The flip-flops at $FCE000-$FCE01E. The address does the work: any access
+  counts, whatever the data. }
 procedure TLisaIO.ParityControl(Phys: LongWord);
 begin
   case Phys of
@@ -745,6 +835,8 @@ begin
   end;
 end;
 
+{ Reading a word with wrong parity while checking is on: latch the address of
+  the first error and ask for an NMI. }
 procedure TLisaIO.RamRead(Phys: LongWord);
 var i: Integer;
 begin
@@ -762,6 +854,7 @@ begin
     end;
 end;
 
+{ The next bit of the serial number, in bit 15; the stream repeats. }
 function TLisaIO.SerialWord: Word;
 begin
   Result := Word(SerialBits[SerialPos]) shl 15;
@@ -775,17 +868,21 @@ begin
   { the Screen Kit's own video PROM is not modelled: the old fixed frame }
   FXLVideo.Free;
   FXLVideo := TVideoTiming.Create;
+  { The old frame of VR_PERIOD E clocks, in states (2.5 to an E clock); 431
+    lines shown and 31 of blanking. }
   FXLVideo.BuildPlain(VR_PERIOD * 5 div 2, 431 + 31);
   Video := FXLVideo;
   FrameTicks := 0;
   FrameIrqDone := False;
 end;
 
+{ FrameTicks counts half states. }
 function TLisaIO.VideoLine: Integer;
 begin
   Result := Video.States[FrameTicks shr 1].Line;
 end;
 
+{ A Lisa 2/5 with nothing attached: the options are applied later by lisarun. }
 constructor TLisaIO.Create;
 begin
   inherited Create;
@@ -804,6 +901,8 @@ begin
   Via2.IrbIn := $00;
 end;
 
+{ Opens the image, then sets the port's lines as an attached, idle drive holds
+  them. }
 procedure TLisaIO.AttachHardDisk(const Path: string; AWidget: Boolean);
 begin
   HardDisk := TProFile.Create;
@@ -818,6 +917,7 @@ begin
   Via1.Ca1Line := True;
 end;
 
+{ Run the drive for one E clock and copy its lines to the VIA. }
 procedure TLisaIO.TickHardDisk;
 var line: Boolean;
 begin
@@ -831,6 +931,7 @@ begin
   HdBusyLine := line;
 end;
 
+{ Called whenever port B's latch or direction changes. }
 procedure TLisaIO.HardDiskLines;
 var reply: Byte;
 begin
@@ -840,6 +941,7 @@ begin
   HardDisk.SetCmd(((Via1.DdrB and $10) <> 0) and ((Via1.Orb and $10) = 0), reply);
 end;
 
+{ Reads the card's ID ROM from a file; each port starts with nothing on it. }
 constructor TParallelCard.Create(ASlot: Integer; const RomPath: string);
 var f: TFileStream; i: Integer;
 begin
@@ -861,6 +963,7 @@ begin
   end;
 end;
 
+{ A drive's image is saved when the card goes, if it was changed. }
 destructor TParallelCard.Destroy;
 var i: Integer;
 begin
@@ -886,8 +989,11 @@ end;
 function TParallelCard.Contains(Phys: LongWord): Boolean;
 begin
   Result := (Phys >= Base) and (Phys < Base + $4000);
+{ Each slot has a window of 16 KB. }
 end;
 
+{ A read from the card: the ID ROM below $2000, the two VIAs from $2000 to
+  $2FFF, and nothing ($FF) elsewhere. }
 function TParallelCard.Read(Phys: LongWord): Byte;
 var off: LongWord; p, reg: Integer; v: TVIA6522;
 begin
@@ -899,22 +1005,28 @@ begin
     Exit($FF);
   end;
   if not Odd(off) or (off >= $3000) then Exit($FF);
+  { Address bit 11 picks the VIA, bits 6-3 its register. }
   p := (off shr 11) and 1;
   v := Via[p];
   reg := (off shr 3) and 15;
   if Drive[p] <> nil then
     case reg of
+      { Port A with handshake: take the drive's next data byte, unless the
+        port is an output, which reads back its own latch. }
       1:
         begin
           v.Read(1);
           if v.DdrA <> 0 then Exit(v.Ora and v.DdrA);
           Exit(Drive[p].TakeByte);
         end;
+      { Port A without handshake: look at the byte without taking it. }
       15: Exit((v.Ora and v.DdrA) or (Drive[p].Bus and not v.DdrA));
     end;
   Result := v.Read(reg);
 end;
 
+{ CMD is asserted when PB4 is an output and low; the byte on port A at that
+  moment is the host's reply. }
 procedure TParallelCard.Lines(Port: Integer);
 var v: TVIA6522; reply: Byte;
 begin
@@ -923,6 +1035,7 @@ begin
   Drive[Port].SetCmd(((v.DdrB and $10) <> 0) and ((v.Orb and $10) = 0), reply);
 end;
 
+{ A write: the ID ROM and the even addresses ignore it. }
 procedure TParallelCard.Write(Phys: LongWord; Value: Byte);
 var off: LongWord; p, reg: Integer; v: TVIA6522;
 begin
@@ -934,6 +1047,8 @@ begin
   v.Write(reg, Value);
   if Drive[p] = nil then Exit;
   case reg of
+    { Port A: a data byte for the drive. Port B or its direction: the drive's
+      reset and command lines may have changed. }
     1: Drive[p].PutByte(Value);
     15: v.Ora := Value;
     0, 2:
@@ -945,6 +1060,8 @@ begin
   end;
 end;
 
+{ One E clock of both ports: the VIA, the drive, and the BSY line between
+  them. }
 procedure TParallelCard.Tick;
 var i: Integer; line: Boolean; v: TVIA6522;
 begin
@@ -969,9 +1086,11 @@ end;
 
 function TParallelCard.Level: Integer;
 begin
+  { Slot index 0, 1, 2 gives level 5, 4, 3. }
   Result := 5 - Slot;
 end;
 
+{ ASlot counts from 1 as the Lisa's manuals do; an old card is replaced. }
 function TLisaIO.AddParallelCard(ASlot: Integer; const RomPath: string): TParallelCard;
 begin
   Cards[ASlot - 1].Free;
@@ -979,6 +1098,7 @@ begin
   Cards[ASlot - 1] := Result;
 end;
 
+{ The card whose window holds Phys. }
 function TLisaIO.CardAt(Phys: LongWord): TParallelCard;
 var i: Integer;
 begin
@@ -987,6 +1107,8 @@ begin
   Result := nil;
 end;
 
+{ The devices, in no particular order; each frees what it owns. Video is
+  shared, and so not freed here. }
 destructor TLisaIO.Destroy;
 var i: Integer;
 begin
@@ -1002,6 +1124,8 @@ begin
   inherited Destroy;
 end;
 
+{ One E clock of the whole I/O board. The order matters little except that the
+  devices' outputs are copied to the VIA inputs after both have run. }
 procedure TLisaIO.Tick;
 begin
   Inc(Ticks);
@@ -1014,6 +1138,7 @@ begin
     if FViaPhase then begin Via1.Tick; Via2.Tick; end;
     FViaPhase := not FViaPhase;
   end;
+  { The speaker hears Via2's CB2; the volume is port B bits 1-3. }
   if Speaker <> nil then
     Speaker.Tick(Via2.ShiftingOut, Via2.Cb2,
       (((Via2.Orb and Via2.DdrB) or (Via2.IrbIn and not Via2.DdrB)) shr 1) and 7);
@@ -1068,6 +1193,8 @@ begin
   end;
 end;
 
+{ The highest level asked for, checked from the top: 7 memory error, 6 serial,
+  5 to 3 the slots, 2 keyboard, 1 the rest. }
 function TLisaIO.IrqLevel: Integer;
 begin
   if NmiPending then Result := 7
@@ -1085,11 +1212,14 @@ begin
   if not FdcEnabled then Exit(False);
   if Phys < $FCC000 then Result := CardAt(Phys) = nil
   else Result := (Phys <= FDC_LAST) and Fdc.KeepsRam;
+  { Nothing answers: the bus timeout costs time as well. }
   if not Result then Exit;
   BusTimeout := True;
   if CycleTiming then Inc(PendingCycles, BUS_TIMEOUT);
 end;
 
+{ Builds the status byte, starting from "no errors" and clearing the bits of
+  the conditions that hold. }
 function TLisaIO.StatusReg: Byte;
 var st, beam: Integer; dots: Byte;
 begin
@@ -1102,6 +1232,8 @@ begin
     4: the dot being shown, 1 a bright one [C, manual Jul81]. The word a
     state fetches is shown during the next one [S: the burn-in diagnostics
     see the line's last dots right up to the sync pulse]. }
+  { The beam's place in half states, with the CPU clocks since the last E
+    clock added. }
   beam := FrameTicks + SubClocks div 2;
   if beam >= 2 * Video.Count then Dec(beam, 2 * Video.Count);
   st := beam shr 1;
@@ -1109,15 +1241,21 @@ begin
   if (VideoMem <> nil) and (st > 0) and Video.States[st - 1].Display and
      (Video.States[st - 1].Line < Video.ShownLines) then
   begin
+    { The byte on show: the frame buffer's page plus the video address, in
+      words, and the half of the word by the half state. }
     dots := VideoMem[(LongWord(VideoLatch and $3F) shl 15) + 2 * LongWord(Video.States[st - 1].Address) +
       LongWord(beam and 1)];
     if (dots and $80) = 0 then Result := Result or $10;
   end;
+  { The error bits are active low. }
   if SoftError then Result := Result and not $01;
   if ParityError then Result := Result and not $02;
   if BusTimeout then Result := Result and not $08;
 end;
 
+{ Which VIA and register an address reaches; Via is nil if none. The table is
+  the bring-up decoding of the Python reference, used with --no-fdc or outside
+  the I/O board's range. }
 function TLisaIO.DecodeVia(Phys: LongWord; out Via: TVIA6522): Integer;
 const
   Bases: array[0..3] of LongWord = ($FCD901, $FCDD01, $FCDD81, $FCD981);
@@ -1151,6 +1289,8 @@ begin
   Result := -1;
 end;
 
+{ Charge the time an I/O access takes beyond an ordinary memory access: fixed
+  clocks, waiting for the E clock, or a whole E clock in Turbo. }
 procedure TLisaIO.AccessWait(Phys: LongWord);
 begin
   if not FdcEnabled or (Phys < $FC0000) or (Phys > $FDFFFF) then Exit;
@@ -1161,6 +1301,8 @@ begin
   else Inc(PendingTicks);
 end;
 
+{ One I/O read: a slot card, a VIA, a control port, the floppy controller, the
+  SCC, and last the bring-up answers. }
 function TLisaIO.Read(Phys: LongWord): Integer;
 var via: TVIA6522; reg: Integer; card: TParallelCard;
 begin
@@ -1176,6 +1318,8 @@ begin
     { Port A without handshake (register 15): no flags change [C, 6522]. }
     if FdcEnabled and (via = Via2) and (reg = 15) then
       Exit((via.Ora and via.DdrA) or (via.IraIn and not via.DdrA));
+    { Port A of the parallel port with a drive attached: the data come from
+      the drive. }
     if (HardDisk <> nil) and (via = Via1) then
       case reg of
         1:
@@ -1189,6 +1333,7 @@ begin
     Exit(via.Read(reg));
   end;
   if (Phys < $FC0000) or (Phys > $FDFFFF) then Exit(-1);
+  { The vertical retrace switch and the status register. }
   case Phys of
     $FCE018: begin VrEnabled := False; VrPending := False; Exit(0); end;
     $FCE01A: begin VrEnabled := True; SerialPos := 0; Exit(0); end;
@@ -1198,12 +1343,15 @@ begin
     case Phys of
       $FCE000..$FCE006, $FCE014, $FCE016, $FCE01C, $FCE01E:
         begin ParityControl(Phys); Exit(0); end;
+      { The memory error address latch; reading it clears the errors (all but
+        the parity one). }
       $FCF000:
         begin
           SoftError := False; BusTimeout := False; VrPending := False;
           Exit((ErrAddr shr 5) and $FFFF);
         end;
     end;
+  { The floppy controller's shared RAM. }
   if (Phys >= FDC_BASE) and (Phys <= FDC_LAST) then
   begin
     if FdcEnabled then Exit(Fdc.Read(Phys - FDC_BASE));
@@ -1231,6 +1379,7 @@ begin
   Result := 0;
 end;
 
+{ One I/O write, tried in the same order as Read. }
 function TLisaIO.Write(Phys: LongWord; Value: LongWord): Boolean;
 var via: TVIA6522; reg: Integer; card: TParallelCard;
 begin
@@ -1248,6 +1397,7 @@ begin
   if via <> nil then
   begin
     via.Write(reg, Byte(Value));
+    { The keyboard VIA: COPS commands on port A, and the ProFile's reset line. }
     if FdcEnabled and (via = Via2) then
       case reg of
         15: via.Ora := Byte(Value);
@@ -1257,6 +1407,7 @@ begin
         0, 2: if (HardDisk <> nil) and ((via.DdrB and $80) <> 0) and ((via.Orb and $80) = 0) then
                 HardDisk.Reset;
       end;
+    { The parallel port: data bytes and the command line. }
     if (HardDisk <> nil) and (via = Via1) then
       case reg of
         1: HardDisk.PutByte(Byte(Value));
@@ -1278,9 +1429,11 @@ begin
     Scc.Write((Phys shr 1) and 3, Byte(Value));
   if FdcEnabled and (Phys >= FDC_BASE) and (Phys <= FDC_LAST) then Fdc.Write(Phys - FDC_BASE, Byte(Value));
   Result := (Phys >= $FC0000) and (Phys <= $FDFFFF);
+  { A write cycle may trip a forced memory error even here. }
   if Result then WriteCycle(Phys);
 end;
 
+{ All of the chip's state. }
 procedure TVIA6522.SyncState(S: TStateIO);
 var n: Integer; b: Byte;
 begin
@@ -1303,6 +1456,8 @@ begin
   S.Bool(Ca2); S.Bool(Ca2Pulse); S.Bool(Cb2Pulse);
 end;
 
+{ Whether each port has a drive must match between the state and this run's
+  options, since the drives are set up by the command line. }
 procedure TParallelCard.SyncState(S: TStateIO);
 var k: Integer; present: Boolean;
 begin
@@ -1321,6 +1476,7 @@ begin
   end;
 end;
 
+{ Everything in the I/O space, device by device. The order is the file format. }
 procedure TLisaIO.SyncState(S: TStateIO);
 var k, n: Integer; present: Boolean; flags: Byte;
 begin
@@ -1339,6 +1495,7 @@ begin
   S.Bool(VrEnabled); S.Bool(VrPending); S.B(VideoLatch);
   S.I(ScreenW); S.I(ScreenH); S.I(ScreenStride); S.Bool(SquarePixels);
   S.I(FrameTicks); S.Bool(FrameIrqDone);
+  { The state may come from a model with another frame length. }
   if (FrameTicks < 0) or (FrameTicks >= 2 * Video.Count) then
     raise EStateError.Create('the state''s video frame does not fit this model''s'); S.Bool(CopsResetHigh); S.Q(Ticks);
   S.Bool(FastVias); S.Bool(FViaPhase);

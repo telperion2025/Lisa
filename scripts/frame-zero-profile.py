@@ -25,6 +25,9 @@ DISASM = os.path.join(ROOT, "docs", "research", "rom-disasm", "lisa2_boot_H_FE00
 
 
 def run(model, steps):
+    """Runs lisarun twice for the same steps: once with the profile, which
+    gives the busiest places, and once without, because the profile would
+    spoil the time."""
     out = subprocess.run([LISARUN, "--model", model, "--disk", "", "--fixed-clock",
                           "--steps", str(steps), "--profile"],
                          capture_output=True, text=True).stdout + \
@@ -34,9 +37,13 @@ def run(model, steps):
 
 
 def parse(out):
+    """Takes the numbers out of what lisarun prints: how often each address
+    ran, the milliseconds, the emulated seconds and the processor's cycles."""
     pcs, ms, emu, cyc = {}, None, None, None
     section = None
     for line in out.splitlines():
+        # The list of addresses goes from its heading to the first line that
+        # is not indented.
         if line.startswith("top PCs"):
             section = "pc"
             continue
@@ -55,6 +62,8 @@ def parse(out):
 
 
 def disasm_lines():
+    """The ROM's disassembly, as a dictionary from the address to the
+    instruction."""
     lines = {}
     if os.path.exists(DISASM):
         with open(DISASM) as f:
@@ -66,6 +75,7 @@ def disasm_lines():
 
 
 def main():
+    """The command line, and one run for each window."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default="2/5")
     ap.add_argument("--steps", type=int, default=12000000)
@@ -78,6 +88,8 @@ def main():
     print("frame zero on the %s: %d steps in windows of %d" % (a.model, a.steps, a.window))
     print("%10s %8s %9s  %s" % ("steps", "host ms", "emu s", "busiest loop"))
     ms = emu = cyc = 0
+    # Each run starts at power-on, so that the difference between two runs is
+    # the window between their ends.
     for end in range(a.window, a.steps + 1, a.window):
         pcs, ms, emu, cyc = parse(run(a.model, end))
         # the top-40 list of a longer run may drop a PC the shorter one had;

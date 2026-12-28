@@ -5,6 +5,7 @@
 # one needs build/apps-hd.img (scripts/install-office.sh, then
 # scripts/install-office-apps.sh). After a deliberate change to what the
 # emulator draws: scripts/golden-session.py record tests/golden/NAME.session
+# Build the emulator if necessary, and check them all.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 make -s build/lisarun

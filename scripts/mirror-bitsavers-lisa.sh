@@ -17,6 +17,7 @@
 
 set -euo pipefail
 
+# Where to put the files, and what to get.
 DEST="${1:-bitsavers-lisa}"
 MODE="${2:---all}"
 
@@ -40,6 +41,7 @@ MIRRORS=(
 mkdir -p "$DEST"
 cd "$DEST"
 
+# Tries the mirrors one after the other until one works.
 rsync_tree() { # rsync_tree <rel-remote-path> <local-dir>
     local rel="$1" localdir="$2" m
     mkdir -p "$localdir"
@@ -55,6 +57,7 @@ rsync_tree() { # rsync_tree <rel-remote-path> <local-dir>
     return 1
 }
 
+# The papers.
 do_pdf() {
     rsync_tree "pdf/apple/lisa" "pdf"
     cat <<'EOF'
@@ -69,6 +72,7 @@ pdf/ tree — key spots for the emulator:
 EOF
 }
 
+# The binaries.
 do_bits() {
     rsync_tree "bits/Apple/Lisa" "bits"
     cat <<'EOF'
@@ -82,6 +86,7 @@ bits/ tree — key spots for the emulator:
 EOF
 }
 
+# Do what was asked for.
 case "$MODE" in
     --all)  do_pdf; do_bits ;;
     --pdf)  do_pdf ;;

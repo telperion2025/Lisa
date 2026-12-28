@@ -5,6 +5,7 @@ UNIT ULedger;
 
 INTERFACE
 
+{ Where the compiler writes its errors, and that it does so. }
 {$E ERRORS}
 {$E+}
 
@@ -15,6 +16,9 @@ USES
     {$U UABC}               UABC;
 
 CONST
+    { The size of the sheet and of its parts, in dots. A sheet has a fixed
+      number of cells and charts, because the data is one block of a fixed
+      size. }
     nRows       = 60;
     nCols       = 16;       {A to P}
     colW        = 72;
@@ -26,16 +30,19 @@ CONST
     sheetW      = 1184;     {headW + nCols * colW}
     sheetH      = 872;      {gridTop + nRows * rowH}
 
-    maxCells    = 240;
+    maxCells    = 240;                  { cells that hold something }
     maxCharts   = 4;
-    maxText     = 40;
+    maxText     = 40;                   { characters in a cell }
 
+    { What a cell can hold. }
     {cell kinds}
     ckEmpty     = 0;        {holds only a format}
     ckNumber    = 1;
     ckText      = 2;
     ckFormula   = 3;
 
+    { The numbers of the menu commands, as in the phrase file PLEDGER. The
+      order within a menu is used for computing with them. }
     {Format menu}
     lgGeneral   = 4001;
     lgFixed     = 4002;
@@ -62,33 +69,39 @@ CONST
     lgEntry     = 4090;     {the command made by typing into a cell}
     lgMoveCh    = 4091;     {the command made by dragging a chart}
 
+    { The numbers of the alerts in the phrase file. }
     phCells     = 1001;
     phCharts    = 1002;
     phPickRng   = 1003;
 
+{ A short text: its length and its characters. }
 TYPE
     TLedText = RECORD
         len:    INTEGER;
         c:      PACKED ARRAY [1..42] OF CHAR;  {room past the end, for unshortened ANDs}
         END;
 
+    { One cell that is in use. Empty cells have no record. }
     TCellRec = RECORD
         row:    INTEGER;
         col:    INTEGER;
         kind:   INTEGER;
         fmt:    INTEGER;    {0 general, 1 fixed, 2 dollars, 3 percent, 4 whole}
         align:  INTEGER;    {0 natural, 1 left, 2 center, 3 right}
-        err:    BOOLEAN;
-        val:    REAL;
+        err:    BOOLEAN;               { a formula that cannot be worked out }
+        val:    REAL;               { the number, or the result of a formula }
         txt:    TLedText;   {what was typed}
         END;
 
+    { A chart shows a range of cells, and changes with them. }
     TChartRec = RECORD
         kind:   INTEGER;    {lgBar, lgLine or lgPie}
-        r1, c1, r2, c2: INTEGER;
+        r1, c1, r2, c2: INTEGER;        { the cells it shows }
         box:    Rect;       {view coordinates}
         END;
 
+    { The document. The cells are in no order, and idx finds the one at a
+      place. }
     TLedData = RECORD
         nCells:  INTEGER;
         cell:    ARRAY [1..maxCells] OF TCellRec;
@@ -97,24 +110,33 @@ TYPE
         chart:   ARRAY [1..maxCharts] OF TChartRec;
         END;
 
+    { Points into a document, and is only good while its heap does not
+      change. }
     TLedPtr = ^TLedData;
 
+    { The application itself. The ToolKit runs its main loop and calls the
+      methods below. A method in braces is one that replaces the ToolKit's
+      own. }
     TLedProcess = SUBCLASS OF TProcess
         FUNCTION  {TLedProcess.}CREATE: TLedProcess;
        {FUNCTION   TLedProcess. NewDocManager(volumePrefix: TFilePath; openAsTool: BOOLEAN): TDocManager;}
         END;
 
+    { Makes a window for every document that is opened. }
     TLedDocManager = SUBCLASS OF TDocManager
         FUNCTION  {TLedDocManager.}CREATE(object: TObject; heap: THeap; itsPathPrefix: TFilePath)
                                       : TLedDocManager;
        {FUNCTION   TLedDocManager. NewWindow(heap: THeap; wmgrID: TWindowID): TWindow;}
         END;
 
+    { Holds the data as an object, so that it is saved and copied with the
+      document. }
     TLedSheet = SUBCLASS OF TObject
         data:       TLedData;
         FUNCTION  {TLedSheet.}CREATE(object: TObject; heap: THeap): TLedSheet;
         END;
 
+    { Shows the sheet and takes the presses of the mouse. }
     TLedView = SUBCLASS OF TView
         sheet:      TLedSheet;
         FUNCTION  {TLedView.}CREATE(object: TObject; heap: THeap; itsPanel: TPanel;
@@ -124,6 +146,7 @@ TYPE
        {PROCEDURE  TLedView. MousePress(mouseLPt: LPoint);}
         END;
 
+    { One window: the document, and what is selected and typed. }
     TLedWindow = SUBCLASS OF TWindow
         sheet:      TLedSheet;
         lView:      TLedView;
@@ -131,24 +154,26 @@ TYPE
         bRow, bCol: INTEGER;    {the other corner of the selected range}
         editing:    BOOLEAN;
         edit:       TLedText;   {what is being typed}
-        selChart:   INTEGER;
-        showForm:   BOOLEAN;
+        selChart:   INTEGER;            { the selected chart, or 0 }
+        showForm:   BOOLEAN;            { show formulas, not results }
         FUNCTION  {TLedWindow.}CREATE(object: TObject; heap: THeap; itsWmgrID: TWindowID): TLedWindow;
        {PROCEDURE  TLedWindow. BlankStationery;}
        {FUNCTION   TLedWindow. CanDoCommand(cmdNumber: TCmdNumber; VAR checkIt: BOOLEAN): BOOLEAN;}
        {FUNCTION   TLedWindow. NewCommand(cmdNumber: TCmdNumber): TCommand;}
+        { put the typed text in its cell }
         PROCEDURE {TLedWindow.}Commit(withUndo: BOOLEAN);
+        { the range, smaller end first }
         PROCEDURE {TLedWindow.}GetRange(VAR r1, c1, r2, c2: INTEGER);
-        PROCEDURE {TLedWindow.}InvalAll;
+        PROCEDURE {TLedWindow.}InvalAll;  { have everything drawn again }
         END;
 
     {The selection: cells picked with the mouse, which also takes typing;
      or a chart being dragged}
     TLedSel = SUBCLASS OF TSelection
         dragging:   BOOLEAN;    {a chart}
-        startPt:    Point;
-        lastPt:     Point;
-        ghost:      BOOLEAN;
+        startPt:    Point;              { where the drag began }
+        lastPt:     Point;              { where it is now }
+        ghost:      BOOLEAN;            { an outline is on the screen }
         FUNCTION  {TLedSel.}CREATE(object: TObject; heap: THeap; itsView: TLedView;
                                    itsAnchorLPt: LPoint; isChart: BOOLEAN): TLedSel;
        {PROCEDURE  TLedSel. MouseMove(mouseLPt: LPoint);}
@@ -158,13 +183,13 @@ TYPE
        {PROCEDURE  TLedSel. KeyReturn;}
        {PROCEDURE  TLedSel. KeyTab(fBackward: BOOLEAN);}
        {PROCEDURE  TLedSel. KeyEnter(dh, dv: INTEGER);}
-        PROCEDURE {TLedSel.}MoveBy(dr, dc: INTEGER);
+        PROCEDURE {TLedSel.}MoveBy(dr, dc: INTEGER);  { go to another cell }
         END;
 
     {Every change to the sheet, so that Undo works}
     TLedCmd = SUBCLASS OF TCommand
         lView:      TLedView;
-        before:     TLedSheet;
+        before:     TLedSheet;          { the sheet before the change }
         FUNCTION  {TLedCmd.}CREATE(object: TObject; heap: THeap; itsCmdNumber: TCmdNumber;
                                    itsView: TLedView; itsBefore: TLedSheet): TLedCmd;
        {PROCEDURE  TLedCmd. Free;}

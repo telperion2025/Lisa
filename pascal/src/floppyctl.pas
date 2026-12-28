@@ -153,10 +153,17 @@ const
   SCAN_PERIOD_E = 311800;
   SCAN_LOW_E = 21;
   SCAN_LOW_TWIGGY_E = 67;
+  { The time a sector takes to pass under the head. The SH_ constants are
+    offsets in the shared parameters: seek delay when the speed changes, head
+    settling, time until the motor is turned off, step delay, motor start. }
   SONY_SECTOR_E = 6345;          { 60 s / 394 rpm / 12, in E clocks }
   TWIGGY_SECTOR_E = 6255;        { 60 s / 218 rpm / 22 }
   SH_SCDLY = 5; SH_HEADELAY = 6; SH_MAXDDLY = 7; SH_STPDLY = 11; SH_MONDLY = 12;
 
+{ Idle: waiting for a go byte. Accepting: the go byte has been seen and is
+  about to be taken. Busy: a disk command is running. WaitRom, WaitRom69:
+  waiting for the two bytes that restart the controller. Dead: the "drop dead"
+  command. }
 type
   TFdcState = (fsIdle, fsAccepting, fsBusy, fsWaitRom, fsWaitRom69, fsDead,
     fsCalled);                      { 6504 code the 68000 loaded is running }
@@ -166,8 +173,10 @@ type
 
   TFloppyController = class
   private
+    { The 6504 core, made only if software hands the controller code to run. }
     Cpu: TCpu6504;
     FTwiggy: Boolean;
+    { The shared defaults come from a loaded ROM and not from the tables here. }
     FShareFromRom: Boolean;
     CpuBudget: Integer;             { 6504 cycles it may still run }
     FDiagLatch, FFdirLatch, FRamLatch: Boolean; { as called 6504 code drives them }
@@ -176,13 +185,18 @@ type
     function GetDisk: TSonyImage;
     procedure SetDisk(ADisk: TSonyImage);
     procedure SetTwiggy(Value: Boolean);
+    { The "call" command and its end. }
     procedure CallRoutine(Addr: Word);
     procedure CallEnded;
+    { Makes the 6504 core if there is none yet. }
     procedure NeedCpu;
+    { Sets FImsk, FOkToGo and FAlive for this kind of controller. }
     procedure PlaceBytes;
+    { The core's two callbacks: a latch written, a ROM routine called. }
     procedure Latch6504(Latch: Integer; High: Boolean);
     function Rom6504(C: TCpu6504; Addr: Word): Boolean;
   public
+    { The RAM shared with the 68000, as the 6504 numbers it. }
     Ram: array[0..FDC_RAM_SIZE - 1] of Byte;
     { the bytes SetRomBootChoice wrote over, which SaveParamMem saves in
       their place, so a parameter memory file never keeps the forcing }
@@ -204,11 +218,13 @@ type
       ChkDrv finds two heads, so the ROM takes side 1. Set it before Reset. }
     DoubleSided: Boolean;
     OnEject: TEjectEvent;
+    { What the controller is doing, and E clocks until it is done. }
     State: TFdcState;
     Countdown: Integer;
     { lisarun --floppy-timing drive: commands take as long as on the
       drive (see E_PER_MS); off, a fixed short time. }
     Timing: Boolean;
+    { E clocks since the last command, for turning the motor off. }
     IdleTicks: QWord;
     TimedMs: QWord;                 { drive time spent, ms (Timing) }
     { Statistics for the runner. }
@@ -269,10 +285,12 @@ type
     property ImskAddr: Integer read FImsk;
     property Twiggy: Boolean read FTwiggy write SetTwiggy;
     function DefaultDrive: Integer;
+    { One E clock. }
     procedure Tick;
     { 68000 side: Offset is Phys - FDC_BASE. Even bytes are not connected. }
     function Read(Offset: LongWord): Byte;
     procedure Write(Offset: LongWord; Value: Byte);
+    { The controller's interrupt request, on the keyboard VIA's PB4. }
     function Fdir: Boolean; inline;
     { Called 6504 code has shut the 68000 out of the RAM (the DIS line: an
       access then ends in a bus timeout [C: hardware manual Sep 1982, 6.2.2;
@@ -284,11 +302,16 @@ type
     function DiskDiag: Boolean; inline;
   private
     Iiob: array[0..7] of Byte;      { internal copy of the IOB }
+    { The ROM's subroutines of the same names: recompute the interrupt lines,
+      look at the disk switches, take a command, end a disk command. }
     procedure UpdInt;
     procedure CheckDip;
     procedure StartCommand;
     procedure FinishDiskCommand;
+    { Checks a command's parameters; 0 or an error code. }
     function Validate(Tests: Byte): Integer;
+    { Where the command's sector is in the image, and how long it takes to
+      reach on a real drive. }
     function CurrentBlock: Integer;
     function DriveTicks: Integer;
     function SectorsOn(Track: Integer): Integer;
@@ -312,6 +335,7 @@ const
   TT_DRIVE = $01; TT_SIDE = $02; TT_SECTOR = $04; TT_TRACK = $08;
   TT_MASK = $10;  TT_CONFIRM = $20; TT_WPROT = $40; TT_FMTVFY = $80;
 
+  { The checks each disk command needs, by command number. }
   RwtsTests: array[0..9] of Byte = (
     TT_DRIVE or TT_SIDE or TT_SECTOR or TT_TRACK,                       { read }
     TT_DRIVE or TT_SIDE or TT_SECTOR or TT_TRACK or TT_WPROT,           { write }
@@ -324,8 +348,10 @@ const
     TT_DRIVE or TT_SIDE or TT_SECTOR or TT_TRACK or TT_WPROT,           { write, no checksum }
     0);                                                                 { clamp }
 
+  { The last track of a side (80 tracks from 0). }
   MAX_TRACK = 79;
 
+{ The Sony disk's speed zone: 0 for tracks 0-15 up to 4 for 64-79. }
 function TrackClass(Track: Integer): Integer;
 begin
   if Track > MAX_TRACK then Track := MAX_TRACK;
@@ -340,6 +366,7 @@ begin
   Reset;
 end;
 
+{ The parameter memory is part of the shared RAM. }
 procedure TFloppyController.RunDownParamMem;
 begin
   FillChar(Ram[PARAM_LO], PARAM_HI - PARAM_LO + 1, $FF);
@@ -354,6 +381,7 @@ begin
   AssignFile(f, Path);
   System.Reset(f, 1);
   try
+    { A file of another size is not a parameter memory. }
     if FileSize(f) <> PARAM_HI - PARAM_LO + 1 then Exit;
     BlockRead(f, Ram[PARAM_LO], PARAM_HI - PARAM_LO + 1, n);
     FChoiceSet := False;
@@ -366,6 +394,8 @@ end;
 procedure TFloppyController.SetRomBootChoice(Device: Byte);
 var i: Integer;
 begin
+  { Turning the forcing off: put the old bytes back, or remove a forcing
+    recognised by its three bytes. }
   if Device = 0 then
   begin
     if FChoiceSet then
@@ -381,6 +411,7 @@ begin
   end
   else
   begin
+    { Remember what was there, once, then write the forcing. }
     if not FChoiceSet then
       for i := 0 to 2 do FChoiceOld[i] := Ram[PARAM_LO + i];
     FChoiceSet := True;
@@ -394,6 +425,7 @@ procedure TFloppyController.SaveParamMem(const Path: string);
 var f: File; b: array[PARAM_LO..PARAM_HI] of Byte; i: Integer;
 begin
   Move(Ram[PARAM_LO], b[PARAM_LO], PARAM_HI - PARAM_LO + 1);
+  { Work on a copy, so that the running Lisa keeps the forcing. }
   { the forcing's bytes, unless something has written there since }
   if FChoiceSet and (b[PARAM_LO] = Ord('S')) and (b[PARAM_LO + 1] in [1..3]) and
     (b[PARAM_LO + 2] = Byte(not b[PARAM_LO + 1])) then
@@ -410,6 +442,7 @@ begin
   inherited Destroy;
 end;
 
+{ The Twiggy and the Sony ROM keep these variables in different places. }
 procedure TFloppyController.PlaceBytes;
 begin
   if FTwiggy then
@@ -422,6 +455,8 @@ begin
   end;
 end;
 
+{ What the ROM does at a cold start: clear the RAM except the parameter
+  memory, copy the defaults into the shared area, and look for disks. }
 procedure TFloppyController.Reset;
 var i: Integer; pm: array[PARAM_LO..PARAM_HI] of Byte;
 begin
@@ -479,11 +514,13 @@ end;
 
 procedure TFloppyController.InsertDisk(ADisk: TSonyImage; Drive: Integer);
 begin
+  { Only a Lisa 1 has a choice of drives. }
   if (Drive < 0) or (Drive > 1) or not FTwiggy then Drive := DefaultDrive;
   Drives[Drive] := ADisk;
   CheckDip;
 end;
 
+{ The button only sets an interrupt bit; the software does the ejecting. }
 function TFloppyController.PressButton(Drive: Integer): Boolean;
 const BtnBit: array[0..1] of Byte = ($02, $20);
       MaskBit: array[0..1] of Byte = ($08, $80);
@@ -500,6 +537,7 @@ begin
   Result := True;
 end;
 
+{ The machine saves the image from OnEject. }
 function TFloppyController.ForceEject(Drive: Integer): Boolean;
 begin
   if (Drive < 0) or (Drive > 1) or not FTwiggy then Drive := DefaultDrive;
@@ -521,10 +559,13 @@ const InBit: array[0..1] of Byte = ($01, $10);
       InAddr: array[0..1] of Integer = (TW_D0IN, TW_D1IN);
 var d, first, addr: Integer;
 begin
+  { A Lisa 2 has only the lower drive (index 1). }
   if FTwiggy then first := 0 else first := 1;
   for d := first to 1 do
   begin
     if FTwiggy then addr := InAddr[d] else addr := ST_CLAMPED;
+    { No disk: unclamped. A disk not yet clamped: clamp it, and report it if
+      the drive's interrupts are on. }
     if Drives[d] = nil then Ram[addr] := 0
     else if Ram[addr] = 0 then
     begin
@@ -553,6 +594,7 @@ begin
   Ram[FOkToGo] := sum and Ram[FImsk];
 end;
 
+{ While called code runs, the line is whatever that code last set. }
 function TFloppyController.Fdir: Boolean;
 begin
   if State = fsCalled then Result := FFdirLatch
@@ -564,11 +606,13 @@ begin
   Result := (State = fsCalled) and FRamLatch;
 end;
 
+{ The drive byte is $00 for the upper drive, $80 for the lower. }
 function TFloppyController.CmdDrive: Integer;
 begin
   if FTwiggy and (Iiob[IOB_DRIVE] = $00) then Result := 0 else Result := 1;
 end;
 
+{ Command done is IST bit 2 for the upper drive, bit 6 for the lower. }
 function TFloppyController.DoneBit: Byte;
 begin
   if CmdDrive = 0 then Result := $04 else Result := $40;
@@ -587,6 +631,7 @@ begin
   end;
 end;
 
+{ The 68000 sees the RAM on odd addresses only. }
 function TFloppyController.Read(Offset: LongWord): Byte;
 begin
   if (Offset and 1) = 0 then Exit(0);     { [S] even bytes: not connected }
@@ -599,10 +644,13 @@ begin
   Ram[(Offset shr 1) and (FDC_RAM_SIZE - 1)] := Value;
 end;
 
+{ One E clock of the controller. }
 procedure TFloppyController.Tick;
 begin
   Inc(Ticks);
   case State of
+    { Idle: a byte of $80 or more in the go byte starts a command. Otherwise
+      keep the "alive" counter going, and the motor's timer. }
     fsIdle:
       if Ram[IOB_GOBYTE] >= $80 then
       begin
@@ -636,6 +684,8 @@ begin
       end;
     { WaitRom (WAITROM.Text): wait for $69 then $96 in the go byte, then
       restart. }
+    { Two bytes in the right order restart the controller; anything else
+      starts the wait again. }
     fsWaitRom: if Ram[IOB_GOBYTE] = $69 then State := fsWaitRom69;
     fsWaitRom69:
       if Ram[IOB_GOBYTE] = $96 then Reset
@@ -674,6 +724,7 @@ begin
       if (Iiob[IOB_DRIVE] <> $80) or (Ram[ST_CLAMPED] = 0) then Exit(GERR_CLAMP);
       if (Ram[FImsk] and $80) = 0 then Exit(GERR_ENABLE);
     end;
+  { Side 1 only exists on a two-sided drive. }
   if (Tests and TT_SIDE) <> 0 then
     if FTwiggy then
     begin
@@ -681,6 +732,7 @@ begin
     end
     else if (Iiob[IOB_SIDE] <> 0) and
        ((Iiob[IOB_SIDE] <> 1) or (Ram[IOB_NOSIDES] <> 2)) then Exit(GERR_SIDE);
+  { The number of sectors depends on the track. }
   if (Tests and TT_SECTOR) <> 0 then
   begin
     if FTwiggy then spt := TwiggySectorsPerTrack(Iiob[IOB_TRACK])
@@ -709,6 +761,7 @@ begin
   Result := 0;
 end;
 
+{ Build the core and connect it to the shared RAM and the callbacks. }
 procedure TFloppyController.NeedCpu;
 begin
   if Cpu <> nil then Exit;
@@ -736,6 +789,7 @@ end;
   the 6504 core (cpu6504.pas), with the ROM routines it calls done here
   (Rom6504). }
 procedure TFloppyController.CallRoutine(Addr: Word);
+{ The log shows the first 16 bytes of the code. }
 var i: Integer; line: string;
 begin
   Ram[ST_MOTORON] := 0;
@@ -753,6 +807,7 @@ begin
     Exit;
   end;
   NeedCpu;
+  { The lines start as the ROM leaves them when it jumps. }
   FDiagLatch := True;
   FRamLatch := False;
   CpuBudget := 0;
@@ -804,6 +859,8 @@ begin
     Result := False;
 end;
 
+{ Take the command: copy the IOB, which the 68000 may change from now on, and
+  act on the go byte. }
 procedure TFloppyController.StartCommand;
 var go, cmd: Byte; err: Integer;
 begin
@@ -818,6 +875,8 @@ begin
   err := 0;
   case go of
     $80: ;                                            { handshake }
+    { A disk command: check it, then either fail at once or be busy for the
+      time it takes. }
     $81:
       begin
         cmd := Iiob[IOB_COMMAND];
@@ -848,6 +907,7 @@ begin
           Ram[ST_CURCLASS] := TrackClass(Iiob[IOB_TRACK]);
         end;
       end;
+    { $84: the address is in the command and drive bytes, low byte first. }
     $84:                                              { call }
       begin
         Ram[IOB_ERRSTAT] := 0;
@@ -855,6 +915,8 @@ begin
         CallRoutine(Iiob[1] or (Word(Iiob[2]) shl 8));
         Exit;
       end;
+    { $85 clears interrupt bits, $86 enables a drive's interrupts, $87
+      disables them. }
     $85: begin Ram[ST_IST] := Ram[ST_IST] and not Iiob[IOB_COMMAND]; UpdInt; end;
     $86: begin Ram[FImsk] := Ram[FImsk] or Iiob[IOB_COMMAND]; CheckDip; end;
     $87: begin Ram[FImsk] := Ram[FImsk] and not Iiob[IOB_COMMAND]; UpdInt; end;
@@ -868,10 +930,12 @@ begin
   else
     err := GERR_CMD;
   end;
+  { The commands that finish at once report here. }
   Ram[IOB_ERRSTAT] := err;
   Ram[IOB_GOBYTE] := 0;
 end;
 
+{ Sectors on a track, for either kind of disk. }
 function TFloppyController.SectorsOn(Track: Integer): Integer;
 begin
   if FTwiggy then Result := TwiggySectorsPerTrack(Track)
@@ -885,13 +949,17 @@ function TFloppyController.DriveTicks: Integer;
 var t, cur, steps, spt, slot, half, sec, s: Integer; e, rev, at: QWord;
 begin
   e := 0;
+  { Start from where the head is now. }
   t := Iiob[IOB_TRACK];
   cur := Ram[ST_CURTRACK];
+  { The motor is off: starting it takes MONDLY x 5 ms. }
   if Ram[ST_MOTORON] = 0 then
   begin
     Inc(e, QWord(Ram[SHARE_RAM + SH_MONDLY]) * 5 * E_PER_MS);
     Ram[ST_MOTORON] := $FF;
   end;
+  { Move the head: a time per step, then time to settle, longer if the new
+    track turns at another speed. }
   if t <> cur then
   begin
     steps := Abs(t - cur);
@@ -903,6 +971,8 @@ begin
   end;
   if FTwiggy then sec := TWIGGY_SECTOR_E else sec := SONY_SECTOR_E;
   case Iiob[IOB_COMMAND] of
+    { Where the disk is by then, and how far it is to the sector's place in
+      the 2:1 interleave. }
     0, 1, 7, 8:                     { a sector: wait for it, then read it }
       begin
         spt := SectorsOn(t);
@@ -920,6 +990,7 @@ begin
     5, 6: Inc(e, QWord(SectorsOn(t)) * sec * 2);
     2: Inc(e, 750 * E_PER_MS);      { eject: 3/4 s (ROM 88 UnClamp) }
   end;
+  { Statistics, and a limit to fit the counter. }
   Inc(TimedMs, e div E_PER_MS);
   if e > High(Integer) then Result := High(Integer) else Result := e;
 end;
@@ -932,6 +1003,8 @@ begin
   Result := d.BlockAt(Iiob[IOB_SIDE], Iiob[IOB_TRACK], Iiob[IOB_SECTOR]);
 end;
 
+{ The disk command's time is up: do the work on the image, set the status and
+  raise the interrupt. }
 procedure TFloppyController.FinishDiskCommand;
 var block, i, t, d, maxTrack, spt: Integer; buf: array[0..BYTES_PER_SECTOR - 1] of Byte;
     tag: array[0..TAG_BYTES - 1] of Byte; err: Integer; img: TSonyImage;
@@ -940,6 +1013,7 @@ begin
   d := CmdDrive;
   img := Drives[d];
   case Iiob[IOB_COMMAND] of
+    { The sector's tag and data go into the shared RAM. }
     0, 7:                                             { read }
       begin
         block := CurrentBlock;
@@ -953,6 +1027,7 @@ begin
           Inc(DiskReads);
         end;
       end;
+    { And the other way round for a write. }
     1, 8:                                             { write }
       begin
         block := CurrentBlock;
@@ -962,6 +1037,7 @@ begin
         else Inc(DiskWrites);
       end;
     2:                                                { unclamp: disk ejected }
+      { The disk is gone for good only once OnEject has seen it. }
       begin
         if FTwiggy then
         begin
@@ -971,6 +1047,7 @@ begin
         if (img <> nil) and Assigned(OnEject) then OnEject(d, img);
         Drives[d] := nil;
       end;
+    { Formatting fills the tracks with empty sectors. }
     3, 5:                                             { format, format track }
       if img <> nil then
       begin
@@ -1002,6 +1079,7 @@ begin
         else Ram[TW_D1IN] := $FF;
       end;
   end;
+  { The head is now on the command's track. }
   if Iiob[IOB_COMMAND] in [0, 1, 7, 8] then
   begin
     Ram[ST_CURTRACK] := Iiob[IOB_TRACK];
@@ -1011,6 +1089,7 @@ begin
   if Log then
     WriteLn(StdErr, Format('fdc: tick %d done cmd %.2x drive %.2x error %d',
       [Ticks, Iiob[IOB_COMMAND], Iiob[IOB_DRIVE], err]));
+  { Done: free for the next command, with the done bit set. }
   State := fsIdle;
   Ram[ST_IST] := Ram[ST_IST] or DoneBit;
   UpdInt;
@@ -1030,6 +1109,7 @@ begin
   end;
   { The 6504 reset vector at $1FFC [C, ROM 88 HIMEM: RstJmp; the
     vectors at $1FFA-$1FFF]. }
+  { The vector is stored low byte first. }
   rv := Image[$FFC] or (Image[$FFD] shl 8);
   if (rv < $1000) or (rv > $1FFF) then
   begin
@@ -1040,6 +1120,7 @@ begin
   { Restart: LDA table,X ($BD lo hi) / STA $10,X ($95 $10) [C, ROM 88
     LOOP Restart2; 341-0138-D/E at $1333, -F at $1332]. }
   at := -1;
+  { Look for the two instructions that copy the table. }
   for i := 0 to Length(Image) - 5 do
     if (Image[i] = $BD) and (Image[i + 3] = $95) and (Image[i + 4] = SHARE_RAM) then
     begin
@@ -1053,12 +1134,14 @@ begin
   end;
   { The id's high bit says which board: set on the Lisa 2's Sony
     boards ($88, $A8), clear on the Lisa 1's ($40, $52). }
+  { Refuse a ROM made for the other kind of controller. }
   if ((Image[at + ROM_ID - SHARE_RAM] and $80) <> 0) = FTwiggy then
   begin
     if FTwiggy then Error := Format('ROM id $%.2x is a Lisa 2 Sony ROM, not a Twiggy one', [Image[at + ROM_ID - SHARE_RAM]])
     else Error := Format('ROM id $%.2x is a Lisa 1 Twiggy ROM, not a Sony one', [Image[at + ROM_ID - SHARE_RAM]]);
     Exit;
   end;
+  { Everything fits: keep the image and take its id. }
   IoRom := Copy(Image);
   FShareAt := at;
   FShareFromRom := True;

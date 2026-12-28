@@ -13,6 +13,8 @@ NAMES = ['D%d' % i for i in range(8)] + ['A%d' % i for i in range(8)]
 
 
 def system(args):
+    """The name of the system that a run started, from its command line. The
+    first key that fits wins, so that the more special ones come first."""
     a = args.lower()
     for key, name in (('carthage', 'Carthage'), ('models-upgrade', 'Office 1.0 on a Lisa 2 (upgrade check)'),
                       ('models-macxl', 'MacWorks XL'), ('xenix', 'Xenix'), ('macworksplus', 'MacWorks Plus'),
@@ -24,6 +26,7 @@ def system(args):
 
 
 def ranges(addrs):
+    """A list of addresses as text, with neighbours put together."""
     a = sorted(addrs); out = []; st = pr = a[0]
     for x in a[1:]:
         if x == pr + 1:
@@ -34,7 +37,11 @@ def ranges(addrs):
 
 
 def main(d):
+    """Reads all logs of a directory, collects, and prints the report."""
     logs = sorted(glob.glob(os.path.join(d, '*.log')))
+    # What is collected: the calls by entry, system and caller; the state of
+    # the registers around them; the reads from the ROM; and the reads of low
+    # memory.
     entries = collections.defaultdict(lambda: collections.defaultdict(collections.Counter))
     conv = collections.defaultdict(lambda: {'n': 0, 'carry': collections.Counter(),
                                              'changed': collections.Counter(), 'in': collections.defaultdict(set)})
@@ -49,6 +56,8 @@ def main(d):
             p = line.split()
             if not p or p[0].startswith('#'):
                 continue
+            # A jump into the ROM. When the call goes through its table,
+            # remember it until the return.
             if p[0] == 'ENTER':
                 if pend and not p[3].startswith('table'):
                     # back into the ROM while a call is still open: an RTE
@@ -60,6 +69,7 @@ def main(d):
                     kind += ' (exception %s)' % p[p.index('exception') + 1]
                 entries[kind][sysname][p[p.index('from') + 1]] += 1
                 pend = (kind, int(p[p.index('ret') + 1], 16), p[p.index('regs') + 1:]) if kind.startswith('table') else None
+            # The return that belongs to it: compare the registers.
             elif p[0] == 'LEAVE' and pend and int(p[2], 16) == pend[1] & 0xFFFFFF:
                 kind, _, rin = pend
                 rout = p[p.index('regs') + 1:]
@@ -70,13 +80,16 @@ def main(d):
                         c['changed'][n] += 1
                     c['in'][n].add(rin[i])
                 pend = None
+            # A read from the ROM or the serial number by code outside.
             elif p[0] == 'READ':
                 a = int(p[3], 16)
                 key = 'serial number ($FE8000-$FEBFFF)' if (a & 0xFFC000) == 0xFE8000 else '$%06X (%d bytes)' % (a, int(p[4]))
                 romreads[key][sysname].add('%s=%s' % (p[2], p[5]))
+            # A read of low memory that only the ROM had written.
             elif p[0] == 'LOWREAD':
                 low[sysname][p[2]].add(int(p[3], 16))
                 lowval[int(p[3], 16)][p[4]] += 1
+    # The report.
     print('# ROM census: %d lisarun runs' % len(logs))
     print('\n## Calls into the boot ROM (entry, system, callers:count)')
     for k in sorted(entries):
@@ -92,6 +105,7 @@ def main(d):
         c = conv[k]
         print('%s: %d returns, carry %s; registers changed: %s' % (
             k, c['n'], dict(c['carry']), ' '.join('%s(%d)' % (n, c['changed'][n]) for n in NAMES if c['changed'][n]) or 'none but A7'))
+        # A register that had the same value in every call.
         fixed = ['%s=%s' % (n, next(iter(c['in'][n]))) for n in NAMES if len(c['in'][n]) == 1]
         if fixed:
             print('   always on entry: ' + ' '.join(fixed))

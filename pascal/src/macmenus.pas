@@ -98,6 +98,9 @@ implementation
 
 {$ifdef darwin}
 
+{ The Cocoa object the menus call: one method for every item, one that greys
+  and checks them, and one that fills Insert Recent when it is about to be
+  shown. }
 type
   TLisaMenuTarget = objcclass(NSObject, NSMenuDelegateProtocol)
     procedure doCommand(sender: id); message 'doCommand:';
@@ -106,11 +109,14 @@ type
   end;
 
 var
+  { The one target object, the commands chosen but not taken yet (as tags),
+    and the recent disks shown. }
   Target: TLisaMenuTarget;
   Queue: array of Integer;
   RecentMenu: NSMenu;
   Recent: TStringList;
 
+{ Strings to and from Cocoa's. }
 function S2NS(const S: string): NSString;
 begin
   Result := NSString.stringWithUTF8String(PChar(S));
@@ -121,6 +127,7 @@ begin
   if S = nil then Result := '' else Result := StrPas(S.UTF8String);
 end;
 
+{ An item was chosen: queue its tag. }
 procedure TLisaMenuTarget.doCommand(sender: id);
 var n: Integer;
 begin
@@ -129,13 +136,16 @@ begin
   Queue[n] := NSMenuItem(sender).tag;
 end;
 
+{ Cocoa asks this for each item just before a menu is shown. }
 function TLisaMenuTarget.validateMenuItem(item: NSMenuItem): ObjCBOOL;
 var cmd, arg: Integer; ok, on_: Boolean;
 begin
+  { A tag is the command times 100 plus its argument. }
   cmd := item.tag div 100;
   arg := item.tag mod 100;
   ok := True;
   on_ := False;
+  { ok: can be chosen now. on_: has a check mark. }
   with MenuState do
     case cmd of
       MC_NEW_MACHINE, MC_OPEN_MACHINE, MC_SHOW_FOLDER: ok := AppMode;
@@ -167,6 +177,7 @@ begin
   if ok then Result := ObjCBOOL(1) else Result := ObjCBOOL(0);
 end;
 
+{ Build Insert Recent afresh from the list on disk. }
 procedure TLisaMenuTarget.menuNeedsUpdate(menu: NSMenu);
 var i: Integer; it: NSMenuItem;
 begin
@@ -199,12 +210,14 @@ begin
   if (Recent <> nil) and (Arg >= 0) and (Arg < Recent.Count) then Result := Recent[Arg];
 end;
 
+{ A menu whose items are greyed by validateMenuItem. }
 function NewMenu(const Title: string): NSMenu;
 begin
   Result := NSMenu.alloc.initWithTitle(S2NS(Title));
   Result.setAutoenablesItems(True);
 end;
 
+{ Adds an item; the tag says what it does. }
 procedure Item(Menu: NSMenu; const Title: string; Cmd: Integer; Arg: Integer = 0);
 var it: NSMenuItem;
 begin
@@ -221,6 +234,7 @@ begin
   Menu.addItem(NSMenuItem.separatorItem);
 end;
 
+{ Puts a menu into the menu bar at a place. }
 procedure AddToBar(Bar: NSMenu; Menu: NSMenu; At: Integer);
 var it: NSMenuItem;
 begin
@@ -235,9 +249,11 @@ end;
 procedure InstallMenus;
 var pool: NSAutoreleasePool; bar, m, sub: NSMenu; it: NSMenuItem; at: Integer;
 begin
+  { Cocoa's temporary objects are freed with this pool. }
   pool := NSAutoreleasePool.alloc.init;
   try
     Target := TLisaMenuTarget.alloc.init;
+    { SDL2 has made the bar already; make one if it has not. }
     bar := NSApplication.sharedApplication.mainMenu;
     if bar = nil then
     begin
@@ -262,6 +278,7 @@ begin
     Item(m, 'Paste Text as Keystrokes', MC_PASTE);
     AddToBar(bar, m, at); Inc(at);
 
+    { Insert Recent is a submenu, so it is put together by hand. }
     m := NewMenu('Disks');
     Item(m, 'Insert Floppy...', MC_INSERT);
     sub := NewMenu('Insert Recent');
@@ -321,6 +338,7 @@ begin
   end;
 end;
 
+{ Takes the oldest command off the queue. }
 function NextCommand(out Cmd, Arg: Integer): Boolean;
 var t: Integer;
 begin
@@ -345,6 +363,7 @@ begin
     p.setAllowsMultipleSelection(False);
     if (StartDir <> '') and DirectoryExists(StartDir) then
       p.setDirectoryURL(NSURL.fileURLWithPath(S2NS(StartDir)));
+    { 1 is the OK button (NSModalResponseOK). }
     Result := p.runModal = 1;
     if Result then Path := NS2S(p.URL.path) else Path := '';
   finally
@@ -416,6 +435,8 @@ begin
       'Office System or the Workshop onto it from their floppies.'));
     a.addButtonWithTitle(S2NS('Create'));
     a.addButtonWithTitle(S2NS('Cancel'));
+    { The alert gets a small view of its own: a text field for the name and,
+      under it, a pop-up menu of the models. }
     v := NSView.alloc.initWithFrame(NSMakeRect(0, 0, 300, 58));
     pop := NSPopUpButton.alloc.initWithFrame_pullsDown(NSMakeRect(0, 0, 300, 26), False);
     for i := 0 to High(MODEL_KEYS) do pop.addItemWithTitle(S2NS(ModelTitle(MODEL_KEYS[i])));
@@ -446,6 +467,7 @@ begin
     img := NSImage.alloc.initWithContentsOfFile(S2NS(PngPath));
     Result := img <> nil;
     if Result then
+    { Replace what is on the clipboard with the picture. }
     begin
       pb := NSPasteboard.generalPasteboard;
       pb.clearContents;
@@ -457,6 +479,7 @@ begin
   end;
 end;
 
+{ Everywhere but on a Mac: nothing to do. }
 {$else}
 
 procedure InstallMenus;

@@ -13,8 +13,11 @@ begin
   for i := first to ParamCount - 1 do
   begin
     d := dest;
+    { Into a directory: the link keeps the file's own name. }
     if (stat(dest, st) >= 0) and ((st.st_mode and S_IFMT) = S_IFDIR) then
       d := dest + '/' + basename(ParamStr(i));
+    { A symbolic link just holds the text of the target, which need not exist;
+      an ordinary link is a second name for the same inode. }
     if sym then r := symlink(ParamStr(i), d) else r := link(ParamStr(i), d);
     if r < 0 then begin progerr(d + ': ' + strerror(errno)); status := 1; end;
   end;

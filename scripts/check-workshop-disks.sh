@@ -27,6 +27,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# The installed Workshop, and the diskettes.
 HD=${1:-build/workshop-hd.img}
 WS="$HOME/mirrors/bitsavers-lisa/bits/workshop_3.0"
 OUT=build/workshop-disks
@@ -36,6 +37,7 @@ mkdir -p "$OUT"
 
 type_text() { python3 -I scripts/lisa-type.py "$1"; }
 
+# All eight disks at the same time, each with its own copy of the hard disk.
 for n in 2 3 4 5 6 7 8 9; do
   disk=$(ls "$WS"/688-00*_Pascal_Workshop_3.0_$n.dc42)
   cp "$HD" "$OUT/hd-$n.img"
@@ -57,6 +59,7 @@ for n in 2 3 4 5 6 7 8 9; do
 done
 wait
 
+# Read the screens and compare them with what is on the images.
 python3 -I - "$OUT" "$WS" <<'EOF'
 import glob, importlib.util, os, re, sys
 out, ws = sys.argv[1], sys.argv[2]

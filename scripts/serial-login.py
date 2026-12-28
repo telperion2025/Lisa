@@ -21,19 +21,23 @@ import tty
 
 
 def main():
+    """Logs in, runs the command and prints what comes back."""
     link, user, command = sys.argv[1:4]
     timeout = float(sys.argv[4]) if len(sys.argv) > 4 else 300.0
     end = time.time() + timeout
+    # lisarun makes the link when it starts, which can take a moment.
     while not os.path.exists(link):
         if time.time() > end:
             sys.exit('serial-login: no %s' % link)
         time.sleep(0.5)
     fd = os.open(link, os.O_RDWR | os.O_NOCTTY)
     tty.setraw(fd)
+    # Forget what came before.
     termios.tcflush(fd, termios.TCIFLUSH)
     seen = bytearray()
 
     def read_for(secs):
+        """Reads and prints for so many seconds."""
         stop = time.time() + secs
         while time.time() < stop:
             r, _, _ = select.select([fd], [], [], 0.2)
@@ -47,6 +51,7 @@ def main():
                 sys.stdout.flush()
 
     def send(s):
+        """Types a text."""
         for ch in s.encode():
             try:
                 os.write(fd, bytes([ch]))
@@ -55,6 +60,8 @@ def main():
             time.sleep(0.05)        # one key at a time, as a person types
 
     def wait_for(token, nudge=None, every=5.0, start=None):
+        """Waits until token comes. nudge is typed again and again while
+        nothing comes, to wake up the login program."""
         if start is None:
             start = len(seen)
         last = 0.0
@@ -81,6 +88,7 @@ def main():
     if not wait_for(b'# ', start=mark):
         sys.exit('\nserial-login: no shell prompt')
     read_for(3)
+    # From here on, only what the command prints counts.
     mark = len(seen)
     send(command + '\r')
     if not wait_for(b'# '):

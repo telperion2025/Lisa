@@ -21,6 +21,7 @@ var
   Checks: Integer = 0;
   Section: string;
 
+{ Counts a check and reports it if it failed. }
 procedure Check(Cond: Boolean; const What: string);
 begin
   Inc(Checks);
@@ -31,6 +32,7 @@ begin
   end;
 end;
 
+{ Takes a frame of the screen as the window would show it. }
 procedure Frame;
 begin
   SetLength(Px, IO.ScreenW * IO.ScreenH);
@@ -49,6 +51,7 @@ begin
   for i := 0 to High(Px) do if Px[i] = PIXEL_BLACK then Inc(Result);
 end;
 
+{ Fills a piece of RAM with one byte. }
 procedure Fill(Base: LongWord; Len: Integer; V: Byte);
 begin
   FillChar(Bus.Mem[Base], Len, V);
@@ -59,6 +62,7 @@ begin
   IO.Write(LATCH, V);
 end;
 
+{ Where each byte of the frame ends up on the screen. }
 procedure StrideMath;
 begin
   Section := 'stride math';
@@ -83,6 +87,7 @@ begin
   IO.SquarePixels := False;
 end;
 
+{ The latch moves the screen to another 32 KB page of RAM. }
 procedure PageSwitch;
 begin
   Section := 'page register switch';
@@ -101,6 +106,7 @@ begin
   Check(CountBlack = 720 * 364, 'switching back shows page $2F again, unchanged');
 end;
 
+{ Only six bits of the latch are the address. }
 procedure LatchBehaviour;
 begin
   Section := 'latch behaviour';
@@ -150,6 +156,7 @@ begin
   Check((PIXEL_BLACK = $FF000000) and (PIXEL_WHITE = $FFFFFFFF), 'two colours only: 1 black, 0 white');
 end;
 
+{ Every one of the 262,080 dots. }
 procedure FullFrame;
 var i, x, y: Integer; ok: Boolean; b: Byte;
 begin
@@ -172,6 +179,7 @@ begin
   Check(CountBlack = 0, 'bytes 32760-32767 of the page are off screen');
 end;
 
+{ Single writes change only their own dots. }
 procedure PartialLine;
 begin
   Section := 'partial-line writes';

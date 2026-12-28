@@ -56,9 +56,12 @@ for d in 1 2 3 4 5; do cp build/disks/tosec/LisaOffice-Disk${d}of5.image $W/offi
   echo "+10000000 mouseto 600 70"     # Off
   echo "+500000 click"
 } > $W/install.input
+# The run has to end with the Lisa turning itself off.
 log=$(build/lisarun --disk $W/office-1.image --hd $W/hd.img --save-floppies \
         --input $W/install.input --steps 1500000000 2>&1 | grep -v '^input:')
 grep -q 'powered off by the OS' <<<"$log" || { echo "$log"; fail "the install did not end with the power off"; }
+# Compare each disk with the original, and work out the two checksums of its
+# DC42 file again.
 python3 -I - "$W" <<'PY' || fail "floppy images not saved back as good DC42 images"
 import struct, sys, os
 w = sys.argv[1]
@@ -82,6 +85,7 @@ if changed == 0:
 PY
 echo "check-disk-swap: installed by swapping five disks; disks saved back"
 
+# The hard disk alone: start up, take a picture, and press the power button.
 printf '60000000 screen %s\n+1 power\n' $W/desktop.pbm > $W/boot.input
 log=$(build/lisarun --disk '' --hd $W/hd.img --input $W/boot.input --steps 300000000 2>&1 | grep -v '^input:')
 grep -q 'powered off by the OS' <<<"$log" || { echo "$log"; fail "the hard disk did not start up and turn off"; }

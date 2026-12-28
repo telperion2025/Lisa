@@ -19,6 +19,8 @@ class TestROMMMUProgramming(unittest.TestCase):
         ssp, pc = m.reset_vectors()
         # Execute through MMU programming + setup-off.
         m.run_trace(pc, max_steps=12, ssp=ssp)
+        # Segment 0 is memory now, segment 127 the special one, and setup is
+        # off.
         self.assertEqual(m.mmu.get_regs(0, 0), (0x0000, 0x0700))
         self.assertEqual(m.mmu.get_regs(0, 127), (0x0000, 0x0F00))
         self.assertFalse(m.mmu.setup)

@@ -6,6 +6,7 @@ UNIT USwbd;
 
 INTERFACE
 
+{ Where the compiler writes its errors, and that it does so. }
 {$E ERRORS}
 {$E+}
 
@@ -14,6 +15,7 @@ USES
     {$U QuickDraw}          QuickDraw,
     {$U UDraw}              UDraw,
     {$U UABC}               UABC,
+    { The interface to the Lisa OS, which is needed for the serial port. }
     {$U -#BOOT-Syscall}     Syscall;
 
 CONST
@@ -27,6 +29,7 @@ CONST
     swUnder     = 2;
     swInverse   = 4;
 
+    { The numbers of the menu commands, as in the phrase file PSWBD. }
     {Connection menu}
     swPortB     = 4101;
     swPortA     = 4102;
@@ -44,15 +47,20 @@ CONST
     swAppCtl    = 4125;
     swCRLF      = 4126;
 
+    { The number of the alert in the phrase file. }
     phNoPort    = 1001;
 
 TYPE
+    { The application itself. The ToolKit runs its main loop and calls the
+      methods below. A method in braces is one that replaces the ToolKit's
+      own. }
     TSwProcess = SUBCLASS OF TProcess
         FUNCTION  {TSwProcess.}CREATE: TSwProcess;
        {FUNCTION   TSwProcess. NewDocManager(volumePrefix: TFilePath; openAsTool: BOOLEAN): TDocManager;}
        {PROCEDURE  TSwProcess. Complete(allIsWell: BOOLEAN);}
         END;
 
+    { Makes a window for every document that is opened. }
     TSwDocManager = SUBCLASS OF TDocManager
         FUNCTION  {TSwDocManager.}CREATE(object: TObject; heap: THeap; itsPathPrefix: TFilePath)
                                     : TSwDocManager;
@@ -69,6 +77,8 @@ TYPE
         FUNCTION  {TSwScreen.}CREATE(object: TObject; heap: THeap): TSwScreen;
         END;
 
+    { Shows the lines of text, all 120 of them, so that the window can be
+      scrolled back. }
     TSwView = SUBCLASS OF TView
         scr:        TSwScreen;
         charW:      INTEGER;    {the font's cell}
@@ -80,9 +90,11 @@ TYPE
        {FUNCTION   TSwView. CursorAt(mouseLPt: LPoint): TCursorNumber;}
        {PROCEDURE  TSwView. Draw;}
        {PROCEDURE  TSwView. MousePress(mouseLPt: LPoint);}
-        PROCEDURE {TSwView.}DrawRange(fromD, toD: INTEGER);
+        PROCEDURE {TSwView.}DrawRange(fromD, toD: INTEGER);  { draw some of the lines }
         END;
 
+    { One terminal: its text, everything a VT100 has to remember, and the
+      settings from the menus. }
     TSwWindow = SUBCLASS OF TWindow
         scr:        TSwScreen;
         tView:      TSwView;
@@ -110,17 +122,17 @@ TYPE
         telnet:     BOOLEAN;    {telnet is on for this call}
         tnMode:     INTEGER;    {swTnAuto, swTnOn or swTnOff}
         wantTn:     BOOLEAN;    {the last dial was ATDT}
-        portA:      BOOLEAN;
-        localEcho:  BOOLEAN;
-        bsDel:      BOOLEAN;
-        appleCtl:   BOOLEAN;
-        crlf:       BOOLEAN;
+        portA:      BOOLEAN;            { port A, and not B }
+        localEcho:  BOOLEAN;            { show what is typed }
+        bsDel:      BOOLEAN;            { the Backspace key sends DEL }
+        appleCtl:   BOOLEAN;            { the Apple key is Control }
+        crlf:       BOOLEAN;            { Return sends CR and LF }
         typed:      STRING[40]; {the line being typed, to see a dial command}
         matchC:     INTEGER;    {how much of CONNECT has arrived}
         matchN:     INTEGER;    {and of NO CARRIER}
         hangState:  INTEGER;    {0, or the steps of +++ ATH}
-        hangTime:   LONGINT;
-        lastSent:   LONGINT;
+        hangTime:   LONGINT;            { when +++ was sent }
+        lastSent:   LONGINT;            { when anything was sent }
         dirtyLo:    INTEGER;    {screen rows to draw, or dirtyLo > dirtyHi}
         dirtyHi:    INTEGER;
         allDirty:   BOOLEAN;    {the screen scrolled: draw every line}
@@ -131,24 +143,25 @@ TYPE
        {FUNCTION   TSwWindow. CanDoCommand(cmdNumber: TCmdNumber; VAR checkIt: BOOLEAN): BOOLEAN;}
        {FUNCTION   TSwWindow. NewCommand(cmdNumber: TCmdNumber): TCommand;}
        {PROCEDURE  TSwWindow. IdleContinue(centiSeconds: LONGINT);}
-        PROCEDURE {TSwWindow.}ResetTerm;
-        PROCEDURE {TSwWindow.}Dirty(r: INTEGER);
-        PROCEDURE {TSwWindow.}ShowChanges;
+        PROCEDURE {TSwWindow.}ResetTerm;  { as after switching it on }
+        PROCEDURE {TSwWindow.}Dirty(r: INTEGER);  { screen row r has to be drawn }
+        PROCEDURE {TSwWindow.}ShowChanges;  { draw what has changed }
         PROCEDURE {TSwWindow.}EraseCells(r, c1, c2: INTEGER);
-        PROCEDURE {TSwWindow.}ScrollUp(top, bot: INTEGER);
-        PROCEDURE {TSwWindow.}ScrollDn(top, bot: INTEGER);
+        PROCEDURE {TSwWindow.}ScrollUp(top, bot: INTEGER);  { move rows, clear the last }
+        PROCEDURE {TSwWindow.}ScrollDn(top, bot: INTEGER);  { or the first }
         PROCEDURE {TSwWindow.}LineFeed;
-        PROCEDURE {TSwWindow.}PutChar(ch: CHAR);
-        PROCEDURE {TSwWindow.}Feed(b: INTEGER);
-        PROCEDURE {TSwWindow.}DoEsc(ch: CHAR);
-        PROCEDURE {TSwWindow.}DoCSI(ch: CHAR);
-        PROCEDURE {TSwWindow.}TelnetIn(b: INTEGER);
-        PROCEDURE {TSwWindow.}Incoming(b: INTEGER);
-        PROCEDURE {TSwWindow.}Say(s: S255);
+        PROCEDURE {TSwWindow.}PutChar(ch: CHAR);  { a character at the cursor }
+        PROCEDURE {TSwWindow.}Feed(b: INTEGER);  { a byte for the terminal }
+        PROCEDURE {TSwWindow.}DoEsc(ch: CHAR);  { what follows ESC }
+        PROCEDURE {TSwWindow.}DoCSI(ch: CHAR);  { what follows ESC and [ }
+        PROCEDURE {TSwWindow.}TelnetIn(b: INTEGER);  { a byte of a telnet call }
+        PROCEDURE {TSwWindow.}Incoming(b: INTEGER);  { a byte from the port }
+        PROCEDURE {TSwWindow.}Say(s: S255);  { a message of the program }
+        { a key was pressed }
         PROCEDURE {TSwWindow.}KeyIn(ascii: CHAR; shiftKey, appleKey, optionKey: BOOLEAN);
-        PROCEDURE {TSwWindow.}SendCh(b: INTEGER);
+        PROCEDURE {TSwWindow.}SendCh(b: INTEGER);  { send a byte }
         PROCEDURE {TSwWindow.}SendStr(s: S255);
-        PROCEDURE {TSwWindow.}OpenLine;
+        PROCEDURE {TSwWindow.}OpenLine;  { open the port }
         PROCEDURE {TSwWindow.}ClearAll;
         END;
 

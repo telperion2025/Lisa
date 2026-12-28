@@ -13,6 +13,7 @@ LISARUN = os.path.join(ROOT, 'build', 'lisarun')
 
 class TestEasyStart(unittest.TestCase):
     def test_roms_found_from_another_folder(self):
+        # Start in an empty folder.
         with tempfile.TemporaryDirectory() as d:
             r = subprocess.run([LISARUN, '--model', '2/5', '--disk', '', '--fixed-clock',
                                 '--steps', '200000'],

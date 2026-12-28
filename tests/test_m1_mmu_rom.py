@@ -28,6 +28,7 @@ class TestROMMMUPattern(unittest.TestCase):
             "STOP #$2700",
         ],0x5000)
         mem[0x5000:0x5000+len(code)]=code
+        # The data segment works through the registers that the program wrote.
         self.assertEqual(Emu68k(mem, lisa_mmu=mmu).run(0x5000), 0x01020304)
 
 if __name__ == "__main__":

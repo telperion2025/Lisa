@@ -44,6 +44,7 @@ implementation
 uses machdep, sysent;
 
 const
+  { The VIA's registers, 8 bytes apart. }
   ORB = PVIA + $00;
   ORA = PVIA + $08;      { with handshake }
   DDRB = PVIA + $10;
@@ -55,11 +56,13 @@ const
 
   BSY = 2;
   OCD = 1;
+  { Polls before the driver gives up. }
   TIMEOUT = 2000000;
 
 var
   nblocks: LongInt;
 
+{ Change some bits of port B and keep the others. }
 procedure orb_and(v: Byte); inline;
 begin
   pokeb(ORB, peekb(ORB) and v);
@@ -70,6 +73,8 @@ begin
   pokeb(ORB, peekb(ORB) or v);
 end;
 
+{ Both waits return False if the drive never answers. Being ready can take a
+  whole seek, so that wait is longer. }
 function waitbusy: Boolean;
 var n: LongInt;
 begin
@@ -86,6 +91,7 @@ begin
   Result := False;
 end;
 
+{ The port as the drive expects it at rest. }
 procedure portinit;
 begin
   pokeb(KBORB, peekb(KBORB) or $A0);
@@ -111,6 +117,8 @@ begin
   r := peekb(PORTA);
   orb_and($E7);              { dir = out, cmd = true }
   pokeb(DDRA, $FF);
+  { A wrong response is not answered with $55, and the drive drops the
+    command. }
   if r = expect then pokeb(PORTA, $55) else pokeb(PORTA, 0);
   orb_or($10);               { cmd = false }
   Result := (r = expect) and waitready;
@@ -118,6 +126,8 @@ begin
   orb_or($18);
 end;
 
+{ Waits for the drive, sends the command and takes its answer. A drive that
+  was left in the middle of something gets a second chance. }
 function startcmd(cmd: Byte; block: LongInt): Boolean;
 var i: LongInt; c: array[0..5] of Byte;
 begin
@@ -128,6 +138,7 @@ begin
     if not waitready then Exit;
     if not handshake($01) then Exit;
   end;
+  { The six command bytes. }
   c[0] := cmd;
   c[1] := (block shr 16) and $FF;
   c[2] := (block shr 8) and $FF;
@@ -142,6 +153,8 @@ begin
   Result := handshake(cmd + 2);
 end;
 
+{ Reads one sector. Interrupts are masked, as nothing may touch the port
+  halfway. }
 function hdread(sector: LongInt; buf: Pointer): LongInt;
 var i: LongInt; st: array[0..3] of Byte; p: PByte; s: Word;
 begin
@@ -153,6 +166,7 @@ begin
     splx(s);
     Exit(EIO);
   end;
+  { Status, the header that is not used, then the data. }
   for i := 0 to 3 do st[i] := peekb(ORA);
   for i := 0 to 19 do peekb(ORA);
   p := buf;
@@ -162,6 +176,7 @@ begin
     Inc(p);
   end;
   splx(s);
+  { The status bits that mean the read went wrong. }
   if ((st[0] and $C1) or (st[1] and $40)) <> 0 then
   begin
     Inc(hderrors);
@@ -170,6 +185,8 @@ begin
   Result := 0;
 end;
 
+{ Writes one sector: the command, 20 zero bytes of header, the data, then a
+  last handshake. }
 function hdwrite(sector: LongInt; buf: Pointer): LongInt;
 var i: LongInt; st: array[0..3] of Byte; p: PByte; s: Word;
 begin
@@ -203,10 +220,12 @@ begin
   Result := 0;
 end;
 
+{ Is there a drive, and which kind is it? }
 function hdinit: Boolean;
 var buf: array[0..531] of Byte; i: LongInt; st: array[0..3] of Byte; s: Word;
 begin
   portinit;
+  { The cable's line is low when a drive is connected. }
   Result := (peekb(ORB) and OCD) = 0;
   if not Result then Exit;
   { the status block ($FFFFFF): name, device number (middle byte 0 for

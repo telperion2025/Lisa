@@ -43,6 +43,7 @@ type
   TIwPage = array of Byte;
   TIwPages = array of TIwPage;
 
+{ The pages printed by the bytes in Data. }
 function RenderImageWriter(const Data: TBytes): TIwPages;
 { Writes PREFIX-1.png, PREFIX-2.png, ...; returns how many. }
 function SaveImageWriterPNGs(const Pages: TIwPages; const Prefix: string): Integer;
@@ -50,6 +51,8 @@ procedure SaveImageWriterPDF(const Pages: TIwPages; const FileName: string);
 { Renders Data and saves it as FileName says: .pdf one PDF, .png PNG
   pages beside it (FILE-1.png ...). Returns a line saying what was saved. }
 function SavePrinterOutput(const Data: TBytes; const FileName: string): string;
+{ True for the file names that get pictures of the pages (.png, .pdf); others
+  get the bytes as they were sent. }
 function PrinterWantsPages(const FileName: string): Boolean;
 
 implementation
@@ -58,13 +61,20 @@ uses zstream, crc;
 
 {$I iwfont.inc}
 
+{ The interpreter: goes through the bytes once, moving a print head over a
+  page. x and margin are in 1/160 inch, y and lf (the line feed) in 1/144
+  inch; dpi is the dots per inch the pitch gives. }
 function RenderImageWriter(const Data: TBytes): TIwPages;
 var
   page: TIwPage;
   x, margin: Double;
   y, lf, dpi, i, n, k, b, len, sw1: Integer;
+  { The feed direction, whether the page has any ink, and whether a pitch code
+    was seen; sw1 holds option switch 1. }
   forward, inked, pitchSet: Boolean;
 
+  { Finishes a page, keeping it only if something was printed, and starts an
+    empty one. }
   procedure NewPage;
   begin
     if inked then
@@ -78,6 +88,7 @@ var
     inked := False;
   end;
 
+  { Ink at one place of the page; outside it is ignored. }
   procedure Dot(px, yy: Integer);
   begin
     if (px >= 0) and (px < IwWidth) and (yy >= 0) and (yy < IwHeight) then
@@ -87,6 +98,8 @@ var
     end;
   end;
 
+  { One graphics byte: eight dots one above the other, then the head moves one
+    dot to the right. }
   procedure Column(v: Byte);
   var px, bit, fill, wide: Integer;
   begin
@@ -98,6 +111,7 @@ var
       if wide < 1 then wide := 1;
       for fill := 0 to wide - 1 do
         for bit := 0 to 7 do
+          { The rows are 1/72 inch apart, two rows of the 1/144 inch page. }
           if v and (1 shl bit) <> 0 then
           begin
             Dot(px + fill, y + bit * 2);
@@ -107,6 +121,8 @@ var
     x := x + 160 / dpi;
   end;
 
+  { One character from the built-in font. In a national character set ten
+    codes print other letters. }
   procedure Character(c: Byte);
   var row, col, fill, wide, px, cdpi, j: Integer;
   begin
@@ -119,6 +135,7 @@ var
     if pitchSet then cdpi := dpi else cdpi := 96;
     wide := Trunc(160 / cdpi + 0.999);
     for row := 0 to 9 do
+      { Each of the font's 10 rows of 8 dots, bit 7 at the left. }
       for col := 0 to 7 do
         if IwFont[c, row] and ($80 shr col) <> 0 then
         begin
@@ -129,9 +146,11 @@ var
             Dot(px + fill, y + row * 2 + 1);
           end;
         end;
+    { Every character is 8 dots wide. }
     x := x + 8 * 160 / cdpi;
   end;
 
+  { The decimal number in the count characters at position at. }
   function Num(at, count: Integer): Integer;
   var s: string; j: Integer;
   begin
@@ -152,6 +171,7 @@ var
   end;
 
 begin
+  { The printer's power-on settings, and the first page. }
   Result := nil;
   len := Length(Data);
   x := 0; margin := 0; lf := 24; dpi := 160;
@@ -161,23 +181,27 @@ begin
   i := 0;
   while i < len do
   begin
+    { ESC: the next character is the command. i then points at its parameters. }
     if (Data[i] = 27) and (i + 1 < len) then
     begin
       k := Data[i + 1];
       Inc(i, 2);
       case Chr(k) of
+        { Graphics: so many bytes of columns. }
         'G', 'S':
           begin
             n := Num(i, 4); Inc(i, 4);
             for b := i to i + n - 1 do if b < len then Column(Data[b]);
             Inc(i, n);
           end;
+        { The same with the count in units of 8 bytes. }
         'g':
           begin
             n := Num(i, 3) * 8; Inc(i, 3);
             for b := i to i + n - 1 do if b < len then Column(Data[b]);
             Inc(i, n);
           end;
+        { One column, repeated. }
         'V':
           begin
             n := Num(i, 4);
@@ -185,6 +209,7 @@ begin
             Inc(i, 5);
             for k := 1 to n do Column(b);
           end;
+        { Move the head; set the line feed; set the left margin. }
         'F': begin x := margin + Num(i, 4) * 160 / dpi; Inc(i, 4); end;
         'T': begin lf := Num(i, 2); Inc(i, 2); end;
         'L': begin margin := Num(i, 3) * 160 / dpi; Inc(i, 3); end;
@@ -213,6 +238,7 @@ begin
           end;
         'f': forward := True;
         'r': forward := False;
+        { The pitch codes. }
         'n': begin dpi := 72; pitchSet := True; end;
         'N': begin dpi := 80; pitchSet := True; end;
         'E': begin dpi := 96; pitchSet := True; end;
@@ -225,7 +251,9 @@ begin
       { Others (< > direction and so on) draw nothing. }
       Continue;
     end;
+    { Not an escape sequence: a control code or a character. }
     case Data[i] of
+      { LF: down, or up after ESC r. Past the bottom is the next page. }
       10:
         begin
           if forward then Inc(y, lf) else Dec(y, lf);
@@ -237,6 +265,7 @@ begin
     end;
     Inc(i);
   end;
+  { The last page needs no form feed. }
   NewPage;
 end;
 
@@ -246,11 +275,13 @@ end;
 function PackPage(const P: TIwPage; Filter: Boolean): TBytes;
 var row, col, stride, at: Integer;
 begin
+  { The bytes in a row of the page. }
   stride := (IwWidth + 7) div 8;
   if Filter then Inc(stride);
   Result := nil;
   SetLength(Result, stride * IwHeight);
   FillChar(Result[0], Length(Result), $FF);
+  { Start with all white and clear a bit for each dot with ink. }
   for row := 0 to IwHeight - 1 do
   begin
     at := row * stride;
@@ -261,6 +292,7 @@ begin
   end;
 end;
 
+{ Compress Raw as both PNG and PDF want it. }
 function Deflate(const Raw: TBytes): TBytes;
 var
   m: TMemoryStream;
@@ -282,6 +314,7 @@ begin
   end;
 end;
 
+{ PNG numbers are big-endian. }
 procedure PutBE32(S: TStream; V: LongWord);
 var b: array[0..3] of Byte;
 begin
@@ -289,6 +322,7 @@ begin
   S.WriteBuffer(b, 4);
 end;
 
+{ A PNG chunk: length, type, data, and a CRC over type and data. }
 procedure Chunk(S: TStream; const Kind: string; const D: TBytes);
 var c: LongWord; t: array[0..3] of Byte; j: Integer;
 begin
@@ -302,6 +336,7 @@ begin
   PutBE32(S, c);
 end;
 
+{ The smallest useful PNG: signature, header, one data chunk, end. }
 procedure SavePNG(const P: TIwPage; const FileName: string);
 const Sig: array[0..7] of Byte = ($89, $50, $4E, $47, $0D, $0A, $1A, $0A);
 var
@@ -310,6 +345,7 @@ var
 begin
   hdr := nil;
   SetLength(hdr, 13);
+  { Width and height, in four bytes each. }
   hdr[0] := 0; hdr[1] := 0; hdr[2] := IwWidth shr 8; hdr[3] := IwWidth and $FF;
   hdr[4] := 0; hdr[5] := 0; hdr[6] := IwHeight shr 8; hdr[7] := IwHeight and $FF;
   hdr[8] := 1;  { bit depth }
@@ -334,6 +370,8 @@ begin
   Result := Length(Pages);
 end;
 
+{ A PDF made by hand: a catalog, the list of pages, and for each page its
+  description, a line that draws the image, and the image. }
 procedure SaveImageWriterPDF(const Pages: TIwPages; const FileName: string);
 var
   f: TFileStream;
@@ -342,6 +380,8 @@ var
   img: TBytes;
   kids, content: string;
 
+  { Write text, and start an object, noting where it is for the table at the
+    end. }
   procedure W(const S: string);
   begin
     if S <> '' then f.WriteBuffer(S[1], Length(S));
@@ -360,6 +400,7 @@ begin
   SetLength(offs, 3 + 3 * count);
   f := TFileStream.Create(FileName, fmCreate);
   try
+    { The second line's odd bytes tell programs that the file is binary. }
     W('%PDF-1.4'#10'%'#$E2#$E3#$CF#$D3#10);
     StartObj(1);
     W('<< /Type /Catalog /Pages 2 0 R >>'#10'endobj'#10);
@@ -389,6 +430,7 @@ begin
       if Length(img) > 0 then f.WriteBuffer(img[0], Length(img));
       W(#10'endstream'#10'endobj'#10);
     end;
+    { The cross-reference table: each object's place in the file. }
     j := f.Position;
     W(Format('xref'#10'0 %d'#10'0000000000 65535 f '#10, [Length(offs)]));
     for n := 1 to High(offs) do
@@ -400,6 +442,7 @@ begin
   end;
 end;
 
+{ Decided by the ending of the file name. }
 function PrinterWantsPages(const FileName: string): Boolean;
 var e: string;
 begin
@@ -407,6 +450,7 @@ begin
   Result := (e = '.png') or (e = '.pdf');
 end;
 
+{ Render, then save as one PDF or as numbered PNG files. }
 function SavePrinterOutput(const Data: TBytes; const FileName: string): string;
 var
   pages: TIwPages;

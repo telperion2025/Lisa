@@ -19,6 +19,7 @@
 mmu_test:
         suba.l  %a4,%a4
         moveq   #1,%d3                  | the context
+| Select the context: bit 0 is SEG1, bit 1 SEG2.
 1:      tst.b   SEG1OFF
         tst.b   SEG2OFF
         btst    #0,%d3
@@ -29,10 +30,13 @@ mmu_test:
         tst.b   SEG2ON
 3:      | limits get a number that differs for each register, origins
         | its complement
+        | The first number depends on the context, so that contexts that are
+        | really one another show up.
         move.w  %d3,%d0
         mulu    #0x155,%d0
         move.w  %d0,%d2
         movea.l #0x8000,%a0
+| Write all 128 pairs of registers, then read them back.
 4:      move.w  %d2,%d1
         andi.w  #0xFFF,%d1
         move.w  %d1,(%a0)
@@ -44,6 +48,7 @@ mmu_test:
         bne.s   4b
         movea.l #0x8000,%a0
 5:      move.w  (%a0),%d1
+        | Any difference leaves a bit set.
         eor.w   %d0,%d1
         andi.w  #0xFFF,%d1
         bne.s   6f
@@ -52,7 +57,9 @@ mmu_test:
         not.w   %d1
         andi.w  #0xFFF,%d1
         beq.s   7f
+| This register pair is wrong.
 6:      movea.w #TEST_MMU,%a4
+| Leave every segment of the context invalid.
 7:      move.w  #SLIM_INVALID,(%a0)
         move.w  #0,8(%a0)
         add.w   #0x25,%d0
@@ -73,6 +80,7 @@ self_test:
         movem.l %d2-%d4/%a2-%a3,-(%sp)
         moveq   #0,%d4
         move.w  V_TESTS.w,%d4
+        | The sum of all 8192 words, as finish.py makes it 0.
         | this ROM: its checksum word makes the sum 0 (finish.py)
         lea     romstart,%a0
         move.w  #0x2000-1,%d0
@@ -96,6 +104,7 @@ self_test:
         ori.w   #TEST_PVIA,%d4
 4:      | the floppy controller is idle: its go byte reads 0
         lea     FDC,%a0
+        | Idle within so many polls.
         move.l  #100000,%d0
 5:      tst.b   (%a0)
         beq.s   6f
@@ -110,6 +119,7 @@ self_test:
         | the video: a vertical retrace comes within a few frames
         tst.b   VRON
         move.w  #60000,%d0
+| The bit is low during the retrace.
 7:      btst    #2,STATUS
         beq.s   8f
         subq.w  #1,%d0
@@ -123,6 +133,7 @@ self_test:
 | latches: a0 timer 1's low latch, d0 the distance between registers. Z
 | when both latches hold $5A, $A5 and back; what was there is put back.
 latches:
+        | Two registers next to each other; keep what they hold.
         lea     (%a0,%d0.w),%a1
         move.b  (%a0),%d2
         move.b  (%a1),%d3
@@ -142,6 +153,7 @@ latches:
         bne.s   1f
         not.b   %d1
         cmp.b   (%a1),%d1
+| MOVEM leaves the flags, which are the result, alone.
 1:      movem.l %d0,-(%sp)              | (keeps the flags)
         sne     %d0
         move.b  %d2,(%a0)
@@ -152,6 +164,7 @@ latches:
 
 | baud: a0 a serial channel's control port. Sets TEST_SCC in d4 if its
 | register 12 does not hold $A6 and $59; leaves it 0.
+| Two patterns, one in each half of d1.
 baud:
         tst.b   (%a0)                   | the register pointer back to 0
         move.w  #0xA659,%d1
@@ -177,6 +190,7 @@ baud:
         .globl  cops_command
 cops_command:
         lea     KVIA,%a0
+        | The value on port A, not driven out yet.
         move.b  %d0,VIA_ORANH*2(%a0)
         move.w  #20000,%d1
 1:      btst    #6,(%a0)                | high
@@ -188,6 +202,7 @@ cops_command:
         beq.s   4f
         subq.w  #1,%d1
         bne.s   3b
+| Drive port A out long enough for the COPS to read it.
 4:      move.b  #0xFF,VIA_DDRA*2(%a0)
         moveq   #8,%d1
 5:      dbra    %d1,5b
@@ -202,6 +217,7 @@ xor_pointer:
         movea.l PROM_SCREEN.w,%a0
         mulu    #ROWBYTES,%d1
         adda.l  %d1,%a0
+        | 16 dots to a word; the rest of x shifts the shape.
         move.w  %d0,%d1
         lsr.w   #4,%d1
         add.w   %d1,%d1
@@ -209,6 +225,8 @@ xor_pointer:
         andi.w  #15,%d0
         lea     pointer,%a1
         moveq   #(pointer_end-pointer)/2-1,%d3
+| Each line of the shape, shifted across two words, is exclusive-ored into the
+| screen.
 1:      move.w  (%a1)+,%d2
         swap    %d2
         clr.w   %d2

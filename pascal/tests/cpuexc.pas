@@ -11,6 +11,7 @@ program cpuexc;
 uses SysUtils, m68k;
 
 type
+  { 16 MB of plain RAM; addresses wrap at 24 bits. }
   TRamBus = class(TM68kBus)
   public
     Mem: array of Byte;
@@ -55,6 +56,7 @@ begin
   Mem[(Addr + 1) and $FFFFFF] := Byte(Value);
 end;
 
+{ Counts a check and reports it if it failed. }
 procedure Check(Cond: Boolean; const What: string);
 begin
   Inc(Checks);
@@ -65,6 +67,7 @@ begin
   end;
 end;
 
+{ Shorthands for poking programs and vectors into memory. }
 procedure W16(Addr: LongWord; V: Word);
 begin
   Bus.Write16(Addr, V, True);
@@ -81,10 +84,13 @@ begin
   Result := (LongWord(Bus.Read16(Addr, True)) shl 16) or Bus.Read16(Addr + 2, True);
 end;
 
+{ Every level against every mask: taken when the level is above the mask, and
+  level 7 always. }
 procedure Autovectors;
 var level, mask: Integer; taken, want: Boolean; sr: Word;
 begin
   Section := 'interrupt autovectors, levels 1-7';
+  { A different handler address for each level. }
   for level := 1 to 7 do W32((24 + level) * 4, $10000 + LongWord(level) * $100);
   for level := 1 to 7 do
     for mask := 0 to 7 do
@@ -131,6 +137,7 @@ begin
     'level 2 wakes it, returning after the STOP');
 end;
 
+{ The 68000 has 24 address lines, so addresses past the top come round to 0. }
 procedure PCWrap;
 begin
   Section := 'PC wrap at 16MB for PC-relative';
@@ -169,6 +176,7 @@ begin
   Check((Cpu.PC and $FFFFFF) = $000000, 'a NOP at $FFFFFE runs on to $000000');
 end;
 
+{ The T bit, and word accesses at odd addresses. }
 procedure TraceAndAddressError;
 begin
   Section := 'trace and address error';

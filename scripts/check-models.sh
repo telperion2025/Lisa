@@ -52,6 +52,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# What to check: the names given, or all.
 TWIGGY_DIR=${TWIGGY_DIR:-$HOME/mirrors/bitsavers-lisa/bits/twiggy}
 CHECKS=("$@")
 [ ${#CHECKS[@]} -eq 0 ] && CHECKS=(memory 2/5 2/10 macxl card floppy ram lisa1 upgrade)
@@ -99,9 +100,12 @@ office() {                  # office NAME MODEL IMAGE: start up, screen, power o
   echo "ok: $2 starts the Office System from its hard disk (build/models-$1.png)"
 }
 
+# One check after the other.
 for check in "${CHECKS[@]}"; do
   case $check in
     memory)
+      # Start only as far as the memory test, and read what the ROM found out
+      # from low memory.
       for model in lisa1 2/5 2/10 macxl; do
         case $model in
           lisa1) want_rom=40; want_type=00 ;;
@@ -124,6 +128,7 @@ for check in "${CHECKS[@]}"; do
         done
       done
       ;;
+    # These two only need to start up and turn off.
     2/5) office 2_5 2/5 build/office-2_5.img ;;
     2/10) office 2_10 2/10 build/office-2_10.img ;;
     macxl)
@@ -154,6 +159,7 @@ for check in "${CHECKS[@]}"; do
       } | run card-init --model 2/5 --disk '' --hd build/models-card.img \
             --card-hd build/models-card2.img --pram build/models-card.pram \
             --no-forcing --fixed-clock --steps 300000000
+      # The second start-up: both disks have to be read.
       powered_off card-init
       printf '70000000 screen build/models-card.pbm\n+1 power\n' |
         run card --model 2/5 --disk '' --hd build/models-card.img \
@@ -202,6 +208,8 @@ for check in "${CHECKS[@]}"; do
         powered_off "ram$ram"
         reads "ram$ram" 200
       done
+      # Compare how much was read from the disk with little and with much
+      # memory.
       small=$(sed -n 's/^profile: \([0-9]*\) blocks read.*/\1/p' build/models-ram512K.log)
       big=$(sed -n 's/^profile: \([0-9]*\) blocks read.*/\1/p' build/models-ram1M.log)
       [ "$small" -gt $((2 * big)) ] ||
@@ -231,6 +239,7 @@ for check in "${CHECKS[@]}"; do
         reads lisa1 200
         echo "ok: lisa1 starts the Office System 1.0 from its ProFile (build/models-lisa1.png)"
       else
+        # The number of blocks tells how far it came.
         n=$(sed -n 's/^profile: \([0-9]*\) blocks read.*/\1/p' build/models-upgrade.log | head -1)
         [ "${n:-0}" -ge 1 ] && [ "$n" -lt 10 ] ||
           fail "upgrade: want the boot ROM to read the boot block and stop, got ${n:-no} blocks"

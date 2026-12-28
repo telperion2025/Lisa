@@ -91,13 +91,15 @@ SMALL_W = 320                # pictures at a real Lisa's speed: smaller, and few
 SMALL_BUDGET = 12000
 VIDEO_W = (224, 448)         # the video screen's width: small, large (turbo)
 VIDEO_FPS = 12               # frames taken from the video a second (most are skipped)
-MAX_FETCH = 3 * 1024 * 1024
-MAX_PICS = 12
+MAX_FETCH = 3 * 1024 * 1024  # bytes of a page or picture that are read at most
+MAX_PICS = 12                           # pictures on a page
 USER_AGENT = 'Mozilla/5.0 (compatible; Wayfarer/1.0; Apple Lisa via wayfarer-helper)'
 SEARCH = 'https://html.duckduckgo.com/html/?q='
 
+# The styles are bits, so that text can be bold and italic at once.
 BOLD, ITALIC, HEAD1, HEAD2, MONO = 1, 2, 4, 8, 16
 
+# The page that the Lisa shows first. It is made here and not fetched.
 HOME_PAGE = """<html><head><title>Wayfarer home</title></head><body>
 <h1>Wayfarer</h1>
 <p>Type an address in the Go To box, or words to search for, and press Return.
@@ -114,6 +116,8 @@ Pages come through the helper on the Mac, a little at a time at 9600 baud.</p>
 <p>Browse &gt; Show Pictures turns pictures off for faster pages.</p>
 </body></html>"""
 
+# Characters outside ASCII that have a good replacement. All others lose their
+# accents or become a question mark.
 ASCII_MAP = {
     '‘': "'", '’': "'", '‚': "'", '‛': "'", '′': "'",
     '“': '"', '”': '"', '„': '"', '″': '"', '«': '"', '»': '"',
@@ -141,6 +145,8 @@ def to_ascii(s):
         elif ch in '\t\n\r':
             out.append(' ')
         else:
+            # Take the character apart into a letter and its accents, and keep
+            # what is ASCII.
             d = unicodedata.normalize('NFKD', ch)
             d = ''.join(c for c in d if 32 <= ord(c) < 127)
             out.append(d if d else ('?' if unicodedata.category(ch)[0] in 'LNS' else ''))
@@ -151,6 +157,8 @@ def encode_row(row):
     """One picture row (bytes) as the protocol's six-bit characters"""
     if not any(row):
         return '-'
+    # Three bytes become four characters. Fill the row up to a multiple of
+    # three, and leave zeros at the end away.
     b = bytes(row) + b'\0' * (-len(row) % 3)
     chars = []
     for i in range(0, len(b), 3):
@@ -182,7 +190,8 @@ def picture_lines(data, max_w, room):
         im.seek(0)
         im.load()
     except Exception:
-        return None, 0
+        return None, 0    # not a picture, or a kind that Pillow does not know
+    # Put transparent pictures on white paper.
     if im.mode in ('RGBA', 'LA', 'PA') or (im.mode == 'P' and 'transparency' in im.info):
         im = im.convert('RGBA')
         bg = Image.new('RGBA', im.size, (255, 255, 255, 255))
@@ -191,6 +200,7 @@ def picture_lines(data, max_w, room):
     w0, h0 = im.size
     if w0 < 24 or h0 < 16:
         return None, 0                      # icons and tracking pixels
+    # No wider than the page and no taller than 300 rows.
     w = min(w0, max_w)
     h = max(1, round(h0 * w / w0 * 2 / 3))  # Lisa pixels are 1.5 times as tall as wide
     if h > 300:
@@ -198,12 +208,15 @@ def picture_lines(data, max_w, room):
         h = 300
 
     def size(w, h):
+        """The bytes a picture takes on the Lisa: whole words in each row."""
         return ((w + 15) // 16) * 2 * h
+    # Make it smaller until it fits.
     while size(w, h) > room and w > 48:
         w = int(w * 0.85)
         h = max(1, round(h0 * w / w0 * 2 / 3))
     if size(w, h) > room or w < 48:
         return None, 0
+    # Scale it, use the full range from black to white, and turn it into dots.
     im = im.resize((w, h), Image.LANCZOS)
     im = ImageOps.autocontrast(im, cutoff=1)
     bw = im.convert('1')                    # Floyd-Steinberg; 0 is black
@@ -216,6 +229,7 @@ def picture_lines(data, max_w, room):
         for x in range(w):
             if px[x, y] == 0:               # black: a 1 bit in QuickDraw
                 row[x >> 3] |= 0x80 >> (x & 7)
+        # A row like the one above costs a single character.
         if row == prev:
             lines.append('!')
         else:
@@ -247,6 +261,8 @@ class PageWriter:
         self.space = False          # a space waits for the next words
 
     def add_link(self, href):
+        """Notes the address of a link, made complete with the page's own, and
+        gives its number."""
         url = urllib.parse.urljoin(self.base, href.strip())
         url = unwrap_redirect(url)
         self.links.append(url)
@@ -263,12 +279,15 @@ class PageWriter:
         self.at_start = True
 
     def hard_break(self):
+        """A line break that was asked for, which is sent even on an empty
+        line."""
         self.space = False
         self.flush_break()
         self.emit('n')
         self.at_start = True
 
     def flush_break(self):
+        """Sends the break that is waiting, and a change of the indent."""
         if self.pending and self.lines:
             self.emit(self.pending)
             self.items += 1
@@ -278,9 +297,12 @@ class PageWriter:
             self.sent_indent = self.indent
 
     def emit(self, line):
+        """Adds a line of the protocol."""
         self.lines.append(line)
 
     def text(self, s, pre=False):
+        """Adds words. Outside of preformatted text all spaces together count
+        as one, and none begins a line."""
         if self.full:
             return
         s = to_ascii(s)
@@ -297,6 +319,8 @@ class PageWriter:
                 self.space = not self.at_start or bool(s)
         if not s:
             return
+        # Send what has to come before the words: breaks, and changes of style
+        # and link.
         self.flush_break()
         if s.startswith(' ') and not pre and (self.style != self.sent_style or self.link != self.sent_link):
             # the space between words goes with the words before, not into a link
@@ -310,11 +334,14 @@ class PageWriter:
             self.emit('a%d' % self.link)
             self.sent_link = self.link
             self.items += 1
+        # Stop when the page has as much as the Lisa can keep.
         if self.chars + len(s) > TEXT_BUDGET or self.items > ITEM_BUDGET:
             s = s[:max(0, TEXT_BUDGET - self.chars)]
             self.full = True
         self.chars += len(s)
         self.items += 1 + len(s) // 70
+        # Long texts go in pieces of 200 characters, cut at a space if
+        # possible.
         while s:
             cut = s if len(s) <= 200 else s[:200]
             if len(s) > 200:
@@ -324,6 +351,7 @@ class PageWriter:
             self.emit('x' + cut)
             s = s[len(cut):]
         self.at_start = False
+        # Say at the end of the page that something is missing.
         if self.full:
             self.style = self.link = 0
             self.pending = 'p'
@@ -333,6 +361,7 @@ class PageWriter:
             self.emit('x[The rest of this page is too long for the Lisa.]')
 
     def rule(self):
+        """A line across the page."""
         if self.full:
             return
         self.pending = ''
@@ -341,6 +370,7 @@ class PageWriter:
         self.at_start = True
 
     def picture(self, src, alt):
+        """Keeps a place for a picture, which is fetched later."""
         if self.full:
             return
         self.flush_break()
@@ -362,11 +392,14 @@ def unwrap_redirect(url):
 class Simplifier(html.parser.HTMLParser):
     """HTML to a PageWriter. Pass 1 (find_main) decides whether to keep only
     the <main> or <article>; pass 2 writes."""
+    # Elements whose contents are never shown.
     SKIP = {'script', 'style', 'noscript', 'template', 'svg', 'iframe', 'object',
             'canvas', 'select', 'textarea', 'head', 'math', 'video', 'audio'}
+    # Elements that begin on a line of their own.
     BLOCK = {'p', 'div', 'section', 'article', 'main', 'header', 'footer', 'nav', 'aside',
              'figure', 'figcaption', 'form', 'fieldset', 'address', 'center', 'details',
              'summary', 'dl', 'table', 'caption', 'tbody', 'thead', 'tfoot'}
+    # Elements without an end tag.
     VOID = {'br', 'hr', 'img', 'input', 'meta', 'link', 'area', 'base', 'col', 'embed',
             'source', 'track', 'wbr', 'param'}
 
@@ -385,14 +418,18 @@ class Simplifier(html.parser.HTMLParser):
         self.stack = []
 
     def keeping(self):
+        """Whether this place belongs to the part of the page that is kept."""
         return self.only is None or self.only_depth > 0
 
     def handle_starttag(self, tag, attrs):
+        """An opening tag: change the style, the link or the indent, or break
+        the line."""
         a = dict(attrs)
         if tag == 'title':
             # the page's title, not an SVG's
             self.in_title = not self.title and 'svg' not in self.stack and 'body' not in self.stack
             return
+        # Remember what is open, to find the end again.
         if tag not in self.VOID:
             self.stack.append(tag)
         if self.skip:
@@ -402,6 +439,7 @@ class Simplifier(html.parser.HTMLParser):
         if tag in self.SKIP:
             self.skip = 1
             return
+        # Leave out what a browser would not show either.
         if a.get('hidden') is not None or a.get('aria-hidden') == 'true' or \
                 'display:none' in a.get('style', '').replace(' ', ''):
             if tag not in self.VOID:
@@ -413,6 +451,8 @@ class Simplifier(html.parser.HTMLParser):
         if not self.keeping():
             return
         w = self.w
+        # A style is kept with the one before it, which comes back at the end
+        # tag.
         if tag in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6'):
             w.brk('p')
             self.styles.append((tag, w.style))
@@ -427,6 +467,8 @@ class Simplifier(html.parser.HTMLParser):
             w.brk('p')
             self.styles.append((tag, w.style)); w.style |= MONO
             self.pre += 1
+        # A link, but not one to a script, to mail or to a place on the same
+        # page.
         elif tag == 'a' and a.get('href') and not a['href'].startswith(('javascript:', 'mailto:', '#')):
             self.links.append(w.link)
             w.link = w.add_link(a['href'])
@@ -437,6 +479,8 @@ class Simplifier(html.parser.HTMLParser):
         elif tag == 'hr':
             w.rule()
         elif tag == 'img':
+            # Some pages keep the picture's address in other attributes until
+            # it is wanted.
             src = a.get('src') or a.get('data-src') or ''
             if not src and a.get('srcset'):
                 src = a['srcset'].split(',')[0].split()[0]
@@ -445,6 +489,7 @@ class Simplifier(html.parser.HTMLParser):
                 w.picture(urllib.parse.urljoin(w.base, src), alt)
             elif alt:
                 w.text('[%s] ' % alt)
+        # Lists: the depth is the indent.
         elif tag in ('ul', 'ol', 'menu'):
             w.brk('n' if self.lists else 'p')
             self.lists.append([tag, 0])
@@ -474,12 +519,14 @@ class Simplifier(html.parser.HTMLParser):
                 w.text('  ')
             if tag == 'th':
                 self.styles.append((tag, w.style)); w.style |= BOLD
+        # A field to fill in can only be shown.
         elif tag == 'input' and a.get('type', 'text') in ('text', 'search'):
             w.text('[%s] ' % (a.get('placeholder') or a.get('name') or 'text'))
         elif tag in self.BLOCK:
             w.brk('p' if tag in ('p', 'figure', 'table', 'section', 'article') else 'n')
 
     def handle_endtag(self, tag):
+        """A closing tag: take back what the opening tag did."""
         if tag == 'title':
             self.in_title = False
             return
@@ -524,12 +571,14 @@ class Simplifier(html.parser.HTMLParser):
             w.brk('p' if tag in ('p', 'figure', 'table', 'section', 'article') else 'n')
 
     def handle_data(self, data):
+        """The text between the tags."""
         if self.in_title:
             self.title += data
             return
         if self.skip or not self.keeping():
             return
         if self.pre:
+            # Preformatted text keeps its lines and spaces.
             parts = data.replace('\t', '        ').replace('\r', '').split('\n')
             for i, part in enumerate(parts):
                 if i:
@@ -544,24 +593,29 @@ class MainFinder(html.parser.HTMLParser):
     """Is there a <main> or <article> with most of the text?"""
 
     def __init__(self):
+        """Counts how much text there is, on the whole and inside the two
+        elements."""
         super().__init__(convert_charrefs=True)
         self.depth = {'main': 0, 'article': 0}
         self.count = {'main': 0, 'article': 0, 'all': 0}
         self.skip = 0
 
     def handle_starttag(self, tag, attrs):
+        """Enters an element."""
         if tag in ('script', 'style', 'noscript', 'template'):
             self.skip += 1
         if tag in self.depth:
             self.depth[tag] += 1
 
     def handle_endtag(self, tag):
+        """Leaves an element."""
         if tag in ('script', 'style', 'noscript', 'template') and self.skip:
             self.skip -= 1
         if tag in self.depth and self.depth[tag]:
             self.depth[tag] -= 1
 
     def handle_data(self, data):
+        """Counts the text for every element it is in."""
         if self.skip:
             return
         n = len(data.strip())
@@ -579,6 +633,7 @@ def simplify(html_text, base_url):
         f.close()
     except Exception:
         pass
+    # Keep only such a part when it holds a fair share of the page.
     only = None
     for t in ('main', 'article'):
         if f.count[t] > 200 and f.count[t] > 0.3 * f.count['all']:
@@ -597,6 +652,7 @@ def simplify(html_text, base_url):
 
 def fetch(url, limit=MAX_FETCH):
     """(final url, content type, bytes)"""
+    # The data can also be in the address itself.
     if url.startswith('data:'):
         head, _, body = url.partition(',')
         data = base64.b64decode(body) if ';base64' in head else urllib.parse.unquote_to_bytes(body)
@@ -606,12 +662,16 @@ def fetch(url, limit=MAX_FETCH):
         'Accept': 'text/html,application/xhtml+xml,text/plain;q=0.9,image/*;q=0.8,*/*;q=0.5',
         'Accept-Language': 'en',
     })
+    # Read one byte more than allowed, so that a page that is too long can be
+    # told.
     with urllib.request.urlopen(req, timeout=25) as r:
         data = r.read(limit + 1)
         return r.geturl(), r.headers.get_content_type(), data, r.headers.get_content_charset()
 
 
 def decode_text(data, charset):
+    """The bytes as text. When the server does not name the character set, the
+    page itself may."""
     if not charset:
         m = re.search(rb'<meta[^>]+charset=["\']?([A-Za-z0-9_-]+)', data[:4096], re.I)
         charset = m.group(1).decode() if m else 'utf-8'
@@ -622,6 +682,8 @@ def decode_text(data, charset):
 
 
 def address_to_url(text):
+    """Turns what was typed into an address: a video search, a full address, a
+    name with a dot, a numeric address, or else words to search for."""
     t = text.strip()
     m = re.match(r'^(yt|youtube)(:\s*|\s+)(\S.*)$', t, re.I)
     if m and not re.match(r'^youtube\.', t, re.I):
@@ -639,6 +701,8 @@ class Session:
     """One call from a Lisa"""
 
     def __init__(self, conn, args, log):
+        """Starts with an empty history and the options that the Lisa has
+        until it sends its own."""
         self.conn = conn
         self.args = args
         self.log = log
@@ -657,9 +721,12 @@ class Session:
 
     # -------------------------------------------------- sending, paced
     def send_line(self, line):
+        """Sends a line, not faster than the serial port can carry it."""
         data = (line + '\n').encode('ascii', 'replace')
         self.conn.sendall(data)
         self.sent += len(data)
+        # How far ahead of the serial line this is, in seconds. Half a second
+        # is allowed.
         cps = self.args.cps
         if cps > 0:
             ahead = self.sent / cps - (time.time() - self.t0)
@@ -668,6 +735,7 @@ class Session:
             elif ahead < -1:                    # idle a while: start the clock again
                 self.t0 = time.time()
                 self.sent = len(data)
+        # STOP can have come in the meantime.
         self.poll_stop()
         if self.stopped:
             raise StopPage()
@@ -690,10 +758,13 @@ class Session:
                 return
 
     def message(self, text):
+        """Shows a text in the Lisa's status line."""
         self.send_line('m' + to_ascii(text)[:100])
 
     # -------------------------------------------------- the commands
     def run(self):
+        """Greets the Lisa and carries out its commands until the call
+        ends."""
         self.send_line('*WAYFARER %d' % VERSION)
         while not self.closed:
             line = self.read_line()
@@ -710,6 +781,8 @@ class Session:
                 break
 
     def read_line(self):
+        """The next line from the Lisa that is not empty, or None when it has
+        hung up."""
         while True:
             m = re.search(rb'[\r\n]', self.inbuf)
             if m:
@@ -728,10 +801,13 @@ class Session:
             self.inbuf += d
 
     def command(self, line):
+        """Carries out one command."""
         word, _, rest = line.partition(' ')
         word = word.upper()
         if word == 'HELLO' or word.startswith('AT'):
             self.send_line('*WAYFARER %d' % VERSION)
+        # The Lisa's options: the width, whether it wants pictures, its memory
+        # for them, and large ones.
         elif word == 'OPT':
             for kv in rest.split():
                 k, _, v = kv.partition('=')
@@ -746,6 +822,7 @@ class Session:
         elif word == 'GET':
             if rest.strip():
                 self.show(address_to_url(rest))
+        # A link can also be the Play link of a video.
         elif word == 'LINK':
             n = int(rest) if rest.strip().isdigit() else 0
             if 1 <= n <= len(self.links):
@@ -756,6 +833,8 @@ class Session:
                     self.show(target)
             else:
                 self.message('There is no link %s on this page.' % rest.strip())
+        # The history ends with the page shown. Showing a page puts it there
+        # again.
         elif word == 'BACK':
             if len(self.history) >= 2:
                 self.history.pop()
@@ -776,6 +855,7 @@ class Session:
 
     # -------------------------------------------------- a page
     def show(self, url):
+        """Gets the page behind an address and sends it."""
         if url.startswith(('yt:', 'youtube:')) or is_youtube(url) or is_video_file(url):
             return self.video_page(url)
         self.message('Fetching %s' % url)
@@ -795,7 +875,10 @@ class Session:
             final, ctype, charset = url, e.headers.get_content_type(), e.headers.get_content_charset()
         except Exception as e:
             return self.error_page(url, 'Cannot fetch the page: %s' % (getattr(e, 'reason', None) or e))
+        # What the server led to is kept, so that Back does not go through the
+        # redirection again.
         self.history.append(final if final != url and not url.startswith('about:') else url)
+        # Decide by the kind of the data what to do with it.
         looks_html = data[:300].lstrip().lower().startswith((b'<!doctype html', b'<html'))
         if ctype in ('text/html', 'application/xhtml+xml') or looks_html:
             w = simplify(decode_text(data[:MAX_FETCH], charset), final)
@@ -806,7 +889,7 @@ class Session:
             w = PageWriter(final)
             w.picture(final, 'picture')
             w.title = final.rsplit('/', 1)[-1][:80]
-            self.prefetched = {final: data}
+            self.prefetched = {final: data}  # not fetched again when the page is sent
         elif ctype.startswith('text/'):
             w = PageWriter(final)
             for i, ln in enumerate(decode_text(data[:TEXT_BUDGET * 2], charset).split('\n')):
@@ -821,9 +904,12 @@ class Session:
         self.send_page(final if not url.startswith('about:') else url, w)
 
     def send_page(self, url, w):
+        """Sends a page: the address, the title, the lines with the pictures
+        in their places, and a summary."""
         self.send_line('b' + to_ascii(url)[:200])
         if w.title:
             self.send_line('t' + w.title)
+        # How much room and width there is for pictures.
         room = self.bits if self.big else min(self.bits, SMALL_BUDGET)
         width = self.width if self.big else min(self.width, SMALL_W)
         npics = 0
@@ -834,6 +920,8 @@ class Session:
             if line is not None:
                 self.send_line(line)
                 continue
+            # This place is for a picture. Without it, its alternative text is
+            # shown.
             src, alt, link = pic_at[i]
             lines = None
             if self.images and Image is not None and npics < MAX_PICS and room >= 400:
@@ -865,6 +953,8 @@ class Session:
 
     # -------------------------------------------------- video
     def send_raw(self, lines):
+        """Sends lines at once, without waiting for the serial line. Used for
+        video, where the Lisa answers after every picture."""
         data = ''.join(l + '\n' for l in lines).encode('ascii', 'replace')
         self.conn.sendall(data)
 
@@ -899,11 +989,14 @@ class Session:
             search = url.split(':', 1)[1]
         elif is_youtube(url) and urllib.parse.urlparse(url).path.startswith('/results'):
             search = urllib.parse.parse_qs(urllib.parse.urlparse(url).query).get('search_query', [''])[0]
+        # Words to search for, and not one video.
         if search is not None:
             return self.video_search(search)
         self.message('Looking the video up')
         info = video_info(url)
         self.history.append(url)
+        # The page: title, facts, the Play link, the screen, and the
+        # description.
         w, h = screen_size(info, self.big)
         title = to_ascii(info.get('title') or 'Video')[:80]
         self.video = (url, w, h, info)
@@ -937,6 +1030,8 @@ class Session:
                     para = para[200:]
         self.send_lines_paced(lines)
         # the thumbnail on the screen
+        # What is on the Lisa's screen now. Only rows that differ from it are
+        # sent.
         shown = [bytes(((w + 15) // 16) * 2)] * h
         self.shown = shown
         thumb = info.get('thumbnail')
@@ -965,10 +1060,12 @@ class Session:
         self.send_line('e%s - click Play' % ('video' if not info.get('duration') else fmt_duration(info['duration'])))
 
     def send_lines_paced(self, lines):
+        """Sends lines at the speed of the serial line."""
         for l in lines:
             self.send_line(l)
 
     def args_audio(self):
+        """Whether sound is wanted and can be played."""
         return not getattr(self.args, 'no_audio', False) and bool(tool('ffplay'))
 
     def video_search(self, words):
@@ -990,6 +1087,7 @@ class Session:
         w.text('YouTube: ' + words)
         w.style = 0
         w.brk('p')
+        # Every result is a link with a line about it.
         for e in entries:
             url = e.get('url') or ('https://www.youtube.com/watch?v=' + str(e.get('id')))
             if not url.startswith('http'):
@@ -1015,6 +1113,7 @@ class Session:
         downloaded with yt-dlp for YouTube, else fetched as it is"""
         cache = getattr(self, 'cache', {})
         self.cache = cache
+        # Every video is fetched only once in a call.
         if url in cache and os.path.exists(cache[url]):
             return cache[url]
         if not is_youtube(url):
@@ -1030,6 +1129,7 @@ class Session:
             raise RuntimeError('the helper needs yt-dlp for YouTube: pip3 install yt-dlp')
         d = tempfile.mkdtemp(prefix='wayfarer-')
         self.send_raw(['mDownloading the video (smallest size)...'])
+        # The smallest version is good enough for this screen.
         r = subprocess.run(ytd + ['--no-playlist', '--no-warnings', '-q', '-f',
                                   'worst[vcodec!=none][acodec!=none]/worst*[height>=144]/worst',
                                   '-o', os.path.join(d, 'v.%(ext)s'), url],
@@ -1053,6 +1153,8 @@ class Session:
             src = self.media_source(url)
         except Exception as e:
             return self.send_raw(['m' + to_ascii('Cannot get the video: %s' % e)[:100]])
+        # One thread reads the pictures of the video in the background, and
+        # the sound plays by itself.
         reader = FrameReader(src, w, h)
         reader.start()
         audio = None
@@ -1069,6 +1171,7 @@ class Session:
         try:
             last = -1
             while True:
+                # The picture that is due now. Those in between are left out.
                 i = int((time.time() - t0) * VIDEO_FPS)
                 if i == last:
                     # the Lisa is ahead of the video: wait for the next frame
@@ -1087,7 +1190,7 @@ class Session:
                     if c is None:
                         raise StopVideo('the Lisa stopped answering')
                     if c.upper() == 'K':
-                        break
+                        break           # the Lisa has drawn it
                     pending = c
                     raise StopVideo('stopped')
             secs = time.time() - t0
@@ -1095,15 +1198,18 @@ class Session:
         except StopVideo as e:
             self.send_raw(['FVideo %s after %d frames.' % (e, sent)])
         finally:
+            # Whatever happened, stop the reader and the sound.
             reader.stop()
             if audio:
                 audio.kill()
             self.log('video: %d frames drawn, %.1f a second' % (sent, sent / max(0.1, time.time() - t0)))
+        # The Lisa sent a command while the video was playing. Do it now.
         if pending and pending.upper() not in ('STOP', 'K'):
             self.log('< ' + pending)
             self.command(pending)
 
     def error_page(self, url, text):
+        """A page that says what went wrong."""
         self.links = []
         self.send_line('b' + to_ascii(url)[:200])
         self.send_line('s4')
@@ -1117,6 +1223,8 @@ class Session:
 # ------------------------------------------------------------------ video
 
 def is_youtube(url):
+    """Whether an address belongs to YouTube and leads to a video or a
+    search."""
     p = urllib.parse.urlparse(url)
     host = p.netloc.lower().split(':')[0]
     if host in ('youtu.be', 'www.youtu.be'):
@@ -1127,15 +1235,19 @@ def is_youtube(url):
 
 
 def is_video_file(url):
+    """Whether an address ends like a video file."""
     path = urllib.parse.urlparse(url).path.lower()
     return path.endswith(('.mp4', '.m4v', '.webm', '.mov', '.mkv', '.avi', '.ogv', '.mpg', '.mpeg'))
 
 
 def tool(name):
+    """The path of a program, or None when it is not installed."""
     return shutil.which(name)
 
 
 def yt_dlp_cmd():
+    """How to call yt-dlp: as a program or as a Python module. None when it is
+    not there."""
     if tool('yt-dlp'):
         return ['yt-dlp']
     try:
@@ -1152,6 +1264,7 @@ def video_info(url):
         return {}
     ytd = yt_dlp_cmd()
     if ytd and (is_youtube(url) or not is_video_file(url)):
+        # Ask yt-dlp first, which knows everything about a video.
         try:
             r = subprocess.run(ytd + ['-J', '--no-playlist', '--no-warnings', url],
                                capture_output=True, timeout=90)
@@ -1160,6 +1273,7 @@ def video_info(url):
         except Exception:
             pass
     if is_youtube(url):
+        # Without it YouTube at least gives the title and the picture.
         try:
             data = fetch('https://www.youtube.com/oembed?format=json&url=' +
                          urllib.parse.quote(url, safe=''), 100000)[2]
@@ -1170,6 +1284,7 @@ def video_info(url):
         except Exception:
             return {}
     if tool('ffprobe'):
+        # A plain file: its size and length.
         try:
             r = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries',
                                 'stream=width,height:format=duration', '-of', 'json', url],
@@ -1192,6 +1307,7 @@ def screen_size(info, big):
     return w, h
 
 
+# The order in which the dots of a 4 by 4 square turn black.
 BAYER4 = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
 
 
@@ -1200,6 +1316,7 @@ def dither_rows(gray, w, h):
     black), dithered with a 4 x 4 Bayer matrix: still pictures stay still
     from frame to frame, so fewer rows change than with error diffusion."""
     rb = ((w + 15) // 16) * 2
+    # The same as limits between 0 and 255.
     thr = [[(BAYER4[y][x] * 16 + 8) for x in range(4)] for y in range(4)]
     rows = []
     for y in range(h):
@@ -1236,6 +1353,7 @@ def picture_gray(data, w, h):
         im = Image.open(io.BytesIO(data)).convert('L')
     except Exception:
         return None
+    # Fit the width, and put it in the middle of a black screen.
     im = im.resize((w, max(1, round(im.size[1] * w / im.size[0] * 2 / 3))), Image.LANCZOS)
     canvas = Image.new('L', (w, h), 0)
     canvas.paste(im, (0, (h - im.size[1]) // 2))
@@ -1243,6 +1361,7 @@ def picture_gray(data, w, h):
 
 
 def fmt_duration(sec):
+    """Seconds as minutes and seconds, with hours if there are any."""
     sec = int(sec or 0)
     if not sec:
         return ''
@@ -1254,6 +1373,8 @@ class FrameReader(threading.Thread):
     """ffmpeg's frames of a video, VIDEO_FPS a second, grey; keeps the newest few"""
 
     def __init__(self, src, w, h):
+        """Starts ffmpeg, which writes one grey picture after the other to a
+        pipe."""
         super().__init__(daemon=True)
         self.w, self.h = w, h
         sw = h * 3 // 2           # the picture as square pixels, then squeezed
@@ -1263,12 +1384,15 @@ class FrameReader(threading.Thread):
              'scale=%d:%d,format=gray' % (VIDEO_FPS, w, sw, w, sw, w, h),
              '-f', 'rawvideo', '-pix_fmt', 'gray', 'pipe:1'],
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        # The pictures by number, how many have come, and whether that was
+        # all. The lock is needed because two threads use them.
         self.frames = {}
         self.count = 0
         self.done = False
         self.lock = threading.Condition()
 
     def run(self):
+        """The thread: reads pictures and throws away old ones."""
         size = self.w * self.h
         while True:
             buf = self.proc.stdout.read(size)
@@ -1287,9 +1411,11 @@ class FrameReader(threading.Thread):
             self.done = True
             self.lock.notify_all()
 
+    # The picture that was asked for last.
     want = 0
 
     def wanted(self):
+        """The number of that picture."""
         return self.want
 
     def get(self, i):
@@ -1301,12 +1427,14 @@ class FrameReader(threading.Thread):
                 self.lock.wait(0.5)
             if i >= self.count:
                 return None
+            # Look back for up to three seconds.
             for k in range(i, max(-1, i - 3 * VIDEO_FPS), -1):
                 if k in self.frames:
                     return self.frames[k]
             return None
 
     def stop(self):
+        """Ends the thread and ffmpeg."""
         self.done = True
         try:
             self.proc.kill()
@@ -1315,18 +1443,23 @@ class FrameReader(threading.Thread):
 
 
 class StopVideo(Exception):
+    """Raised to end a video."""
     pass
 
 
 class StopPage(Exception):
+    """Raised to end a page in the middle."""
     pass
 
 
 def serve(args):
+    """Waits for calls, and starts a thread for each."""
     logf = open(args.log, 'a') if args.log else sys.stderr
     lock = threading.Lock()
 
     def log(s):
+        """Writes a line with the time. The lock keeps the lines of several
+        calls apart."""
         with lock:
             print(time.strftime('%H:%M:%S ') + s, file=logf, flush=True)
 
@@ -1338,6 +1471,8 @@ def serve(args):
         '' if Image else ' (no Pillow: pictures are shown as their alt text)'))
 
     def handle(conn, addr):
+        """One call from its beginning to its end. An error ends only this
+        call."""
         log('call from %s:%d' % addr)
         try:
             Session(conn, args, log).run()
@@ -1354,6 +1489,7 @@ def serve(args):
 
 
 def main():
+    """The command line."""
     ap = argparse.ArgumentParser(description='The host side of Wayfarer, the Lisa web browser.')
     ap.add_argument('--port', type=int, default=8023)
     ap.add_argument('--bind', default='127.0.0.1',
@@ -1368,6 +1504,7 @@ def main():
     ap.add_argument('--dump', metavar='ADDRESS',
                     help='print the protocol lines for one page and exit')
     args = ap.parse_args()
+    # Send one page to the screen instead of to a Lisa.
     if args.dump:
         class Out:
             def sendall(self, d):

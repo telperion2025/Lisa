@@ -31,6 +31,7 @@ interface
 uses savestate, SysUtils, Classes, m68k, lisammu, lisaio, floppyctl;
 
 const
+  { The 68000's 24-bit address space, and where the boot ROM starts in it. }
   PHYS_SIZE = $1000000;
   ROM_BASE = $FE0000;
 
@@ -41,10 +42,12 @@ type
     function GetRamBytes: LongWord;
   public
     Mem: array of Byte;          { 16 MB, indexed by physical address }
+    { The bus owns the MMU and the I/O devices. }
     Mmu: TLisaMMU;
     IO: TLisaIO;
     RamLo, RamHi: LongWord;   { the RAM fitted: physical RamLo .. RamHi - 1 }
     Rom: array of Byte;          { boot ROM image, also the overlay at 0 }
+    { One flag per overlay byte: written since power-on, so RAM shows. }
     OverlayDirty: array of Boolean;
     { --watch: report writes to logical addresses WatchLo..WatchHi }
     WatchLo, WatchHi: LongWord;
@@ -72,14 +75,20 @@ type
     RelocSlim: array[0..3, 0..127] of Word;  { SLIM when the SORG was last set }
     RelocMapChecks, RelocBeyond, RelocOverlaps, RelocEmpty: QWord;
     RelocSeen: TStringList;
+    { The two checks of --reloc-check: one at each new origin, one of a
+      context's whole map. }
     procedure CheckRelocation(Addr: LongWord; NewSorg: Word);
     procedure CheckMaps(Ctx: Integer);
     constructor Create(ARamBytes: LongWord);
+    { Frees the MMU and the devices. }
     destructor Destroy; override;
     { How much RAM is fitted: 512K, 1M, 1.5M or 2M. }
     property RamBytes: LongWord read GetRamBytes write SetRamBytes;
+    { Installs a ROM image, with its mirrors and the overlay at 0. }
     procedure LoadRom(const Image: array of Byte);
     procedure SyncState(S: TStateIO);
+    { The general access routines; N is 1, 2 or 4 bytes. All the overridden
+      methods below come down to these two. }
     function ReadN(Addr: LongWord; N: Integer; Sup: Boolean; Fetch: Boolean): LongWord;
     procedure WriteN(Addr: LongWord; N: Integer; Value: LongWord; Sup: Boolean);
     { Hook writes: translate, then store to RAM directly (no I/O, ROM or
@@ -93,6 +102,8 @@ type
     procedure Write16(Addr: LongWord; Value: Word; Sup: Boolean); override;
     procedure Write32(Addr: LongWord; Value: LongWord; Sup: Boolean); override;
   private
+    { The MMU control ports and mapping registers. True if the access was one
+      of them (V is then what a read gives). }
     function Ctrl(Phys: LongWord; IsWrite: Boolean; Value: LongWord; out V: LongWord): Boolean;
   end;
 
@@ -106,6 +117,7 @@ begin
   VersionOverride := -1;
   Mmu := TLisaMMU.Create;
   IO := TLisaIO.Create;
+  { The video and memory error circuits look at RAM directly. }
   IO.VideoMem := @Mem[0];
 end;
 
@@ -135,6 +147,8 @@ end;
 procedure TLisaBus.LoadRom(const Image: array of Byte);
 var off: LongWord;
 begin
+  { Keep the image, mark no overlay byte as written, then copy the ROM all
+    through $FE0000-$FFFFFF (it is mirrored every 16 KB). }
   SetLength(Rom, Length(Image));
   Move(Image[0], Rom[0], Length(Image));
   SetLength(OverlayDirty, Length(Image));
@@ -153,18 +167,25 @@ var off: LongWord;
 begin
   V := 0;
   Result := True;
+  { The address alone matters: a read or a write of these ports flips the
+    latch. }
   case Phys of
+    { Setup mode on, and off again: the map takes effect at the latter, so
+      that is when a new one is checked. }
     $FCE010: Mmu.Setup := True;
     $FCE012:
       begin
         Mmu.Setup := False;
         if RelocCheck and (Mmu.Context <> 0) then CheckMaps(Mmu.Context);
       end;
+    { SEG1 is bit 0 of the context number, SEG2 bit 1. }
     $FCE008: Mmu.Context := Mmu.Context and not 1;
     $FCE00A: Mmu.Context := Mmu.Context or 1;
     $FCE00C: Mmu.Context := Mmu.Context and not 2;
     $FCE00E: Mmu.Context := Mmu.Context or 2;
   else
+    { In setup mode, offset $8000 of a segment is its SLIM register and $8008
+      its SORG. }
     if Mmu.Setup then
     begin
       off := Phys and $1FFFF;
@@ -198,6 +219,8 @@ begin
     (IO.CardAt(Phys) <> nil));
 end;
 
+{ A word read of the I/O space, put together from its two byte lanes if the
+  device needs that. -1 means that nothing models the address. }
 function IoReadWord(IO: TLisaIO; Phys: LongWord): Integer;
 var hi, lo: Integer;
 begin
@@ -208,6 +231,7 @@ begin
   Result := ((hi and $FF) shl 8) or (lo and $FF);
 end;
 
+{ The same for a word write; False if nothing takes it. }
 function IoWriteWord(IO: TLisaIO; Phys, Value: LongWord): Boolean;
 begin
   if not ByteLane(IO, Phys) then Exit(IO.Write(Phys, Value));
@@ -215,16 +239,23 @@ begin
   Result := IO.Write(Phys + 1, Value and $FF);
 end;
 
+{ One read: tell the traces, translate, then try the possible answers in the
+  order given at the top of the file. Fetch is True for instruction fetches,
+  which never reach the I/O devices. }
 function TLisaBus.ReadN(Addr: LongWord; N: Integer; Sup: Boolean; Fetch: Boolean): LongWord;
 var phys, mask, v: LongWord; i: Integer; iov: Integer; dirty: Boolean;
 begin
   if Assigned(LowAccess) and Sup and not Fetch and ((Addr and $FFFFFF) < $800) then
     LowAccess(Addr and $FFFFFF, N, False);
+  { May raise a bus error, which goes straight on to the CPU. }
   phys := Mmu.Translate(Addr, False, Sup);
+  { The bits a read of N bytes can return. }
   if N = 4 then mask := $FFFFFFFF else mask := (LongWord(1) shl (8 * N)) - 1;
+  { $FC0000 and up: control ports, devices, then the ROM area. }
   if phys >= $FC0000 then
   begin
     if Ctrl(phys, False, 0, v) then Exit(v and mask);
+    { An empty expansion slot and the like. }
     if IO.NoAnswer(phys) then raise EM68kBusError.Create(Addr, False);
     if not Fetch then
     begin
@@ -246,14 +277,18 @@ begin
       { --rom-trace: reads of a slot card's window (its ID ROM, its VIAs) }
       if Assigned(RomRead) and (iov >= 0) and (phys < $FCC000) then
         RomRead(Addr, N, LongWord(iov) and mask);
+      { A device answered; otherwise fall through to memory. }
       if iov >= 0 then Exit(LongWord(iov) and mask);
     end;
   end
+  { The mapping registers are also reached below $FC0000: in setup mode the
+    MMU passes their addresses through untranslated. }
   else if Mmu.Setup and (((phys and $1FFFF) = $8000) or ((phys and $1FFFF) = $8008)) then
   begin
     Ctrl(phys, False, 0, v);
     Exit(v and mask);
   end;
+  { Empty RAM sockets read as all ones. }
   if ((phys >= RamHi) or (phys < RamLo)) and (phys < $200000) then Exit(mask);
   { Serial number bits at $FE8000-$FEBFFF of the special space (lisaio). }
   if IO.FdcEnabled and not Fetch and ((phys and $FFC000) = $FE8000) then
@@ -263,6 +298,8 @@ begin
     if Assigned(RomRead) then RomRead(Addr, N, v and mask);
     Exit(v and mask);
   end;
+  { The overlay at 0: the ROM's bytes, as long as none of those asked for has
+    been written. }
   if (phys + LongWord(N) - 1 < LongWord(Length(Rom))) then
   begin
     dirty := False;
@@ -276,10 +313,15 @@ begin
       Exit(v);
     end;
   end;
+  { With parity checking on, reading a word that was written with bad parity
+    raises a memory error. }
   if IO.ParityOn and (Length(IO.BadParity) > 0) and (phys < RamHi) then
     for i := 0 to (N - 1) div 2 do IO.RamRead(phys + LongWord(2 * i));
+  { The plain case, RAM or ROM: big-endian bytes from Mem. }
   v := 0;
   for i := 0 to N - 1 do v := (v shl 8) or Mem[(phys + LongWord(i)) and $FFFFFF];
+  { --version-read: replace the ROM's version word at $FE3FFC, for readers
+    outside the ROM only, whichever part of it the read covers. }
   if (VersionOverride >= 0) and (phys >= $FE0000) and ((phys and $3FFE) = $3FFC) and
      (VersionCpu <> nil) and ((VersionCpu.OpPC and $FFFFFF) < $FE0000) then
   begin
@@ -295,9 +337,11 @@ begin
   Result := v;
 end;
 
+{ One write, in the same order as ReadN. }
 procedure TLisaBus.WriteN(Addr: LongWord; N: Integer; Value: LongWord; Sup: Boolean);
 var phys, v: LongWord; i: Integer;
 begin
+  { Report a write that touches the watched range. }
   if (WatchCpu <> nil) and ((Addr and $FFFFFF) <= WatchHi) and
      ((Addr and $FFFFFF) + LongWord(N) - 1 >= WatchLo) then
     WriteLn(StdErr, Format('watch: step %d pc %.6x write.%d %.6x := %x',
@@ -305,9 +349,12 @@ begin
   if Assigned(LowAccess) and Sup and ((Addr and $FFFFFF) < $800) then
     LowAccess(Addr and $FFFFFF, N, True);
   phys := Mmu.Translate(Addr, True, Sup);
+  { Drop bits above the operand's size. }
   if N < 4 then Value := Value and ((LongWord(1) shl (8 * N)) - 1);
   if Ctrl(phys, True, Value, v) then Exit;
   if (phys >= $FC0000) and IO.NoAnswer(phys) then raise EM68kBusError.Create(Addr, True);
+  { A long write is two word cycles; the first one tells whether a device is
+    there at all. }
   if (N = 4) and IO.FdcEnabled and (phys >= $FC0000) then
   begin
     if IoWriteWord(IO, phys, Value shr 16) then
@@ -318,6 +365,8 @@ begin
   end
   else if (N = 2) and IoWriteWord(IO, phys, Value) then Exit
   else if (N <> 2) and IO.Write(phys, Value) then Exit;
+  { Writes to empty RAM sockets are lost. With the relocation check on, count
+    them if a process (not the OS) made them. }
   if ((phys >= RamHi) or (phys < RamLo)) and (phys < $200000) then
   begin
     if RelocCheck and (Mmu.Context <> 0) then Inc(RelocEmpty);
@@ -325,11 +374,15 @@ begin
   end;
   { ROM: each 16 KB mirror from $FE0000 is write-protected as a whole. }
   if (phys >= ROM_BASE) and ((phys and $3FFF) + LongWord(N) - 1 <= $3FFF) then Exit;
+  { Writing uncovers the RAM under the ROM overlay. }
   if phys + LongWord(N) - 1 < LongWord(Length(Rom)) then
     for i := 0 to N - 1 do OverlayDirty[phys + LongWord(i)] := True;
+  { The parity bookkeeping: note words written while bad parity is forced, and
+    clear those written properly. }
   if (IO.WwpOn or (Length(IO.BadParity) > 0)) and (phys < RamHi) then
     for i := 0 to (N - 1) div 2 do IO.RamWritten(phys + LongWord(2 * i));
   if IO.WwpOn or IO.Diag1On then IO.WriteCycle(phys);
+  { Store big-endian: the last byte first, shifting the value down. }
   for i := N - 1 downto 0 do
   begin
     Mem[(phys + LongWord(i)) and $FFFFFF] := Byte(Value);
@@ -347,6 +400,7 @@ begin
   if phys < LongWord(Length(Rom)) then OverlayDirty[phys] := True;
 end;
 
+{ The TM68kBus interface, each in terms of ReadN and WriteN. }
 function TLisaBus.Read8(Addr: LongWord; Sup: Boolean): Byte;
 begin Result := Byte(ReadN(Addr, 1, Sup, False)); end;
 
@@ -375,6 +429,7 @@ begin
   { The size, plus 1 when the RAM starts at $80000. A state from before it
     did has bit 0 clear, and keeps its RAM at 0. }
   size := RamHi - RamLo;
+  { The size is a multiple of 512K, so bit 0 is free to say this. }
   if RamLo <> 0 then size := size or 1;
   S.L(size);
   if not S.Saving then
@@ -382,6 +437,7 @@ begin
     if (size and 1) <> 0 then RamLo := $80000 else RamLo := 0;
     RamHi := RamLo + (size and not LongWord(1));
   end;
+  { All 16 MB go into the file; compression makes the empty part cheap. }
   n := S.Len(Length(Mem));
   if n <> Length(Mem) then raise EStateError.Create('bus: memory size differs');
   S.Block(Mem[0], n);
@@ -398,6 +454,7 @@ end;
 { The bytes a segment maps, from its SLIM: Start and Count in bytes from
   the origin, or False for a segment that maps no RAM (invalid, I/O or
   special space). }
+{ Used by the relocation checks only. }
 function SegmentSpan(Slim: Word; out Start, Count: LongWord): Boolean;
 var limit, typ, pages: Integer;
 begin
@@ -413,6 +470,7 @@ begin
   end
   else
   begin
+    { SLIM holds minus the number of pages, with 0 meaning all 256. }
     pages := (-limit) and $FF;
     if pages = 0 then pages := 256;
     Start := 0;
@@ -420,6 +478,9 @@ begin
   end;
 end;
 
+{ Called at each write of a SORG register, before it takes effect. ctx and seg
+  name the register, r is its content, st and n are the span the old and the
+  new SLIM map. }
 procedure TLisaBus.CheckRelocation(Addr: LongWord; NewSorg: Word);
 var ctx, seg: Integer; r: TSegReg; st0, n0, st1, n1, n, oldBase, newBase, i, bad: LongWord;
   oldOrg, newOrg, oldSlim: Word; wasKnown: Boolean;
@@ -430,6 +491,7 @@ begin
   r := Mmu.Regs[ctx, seg];
   oldOrg := r.Sorg and $FFF;
   newOrg := NewSorg and $FFF;
+  { The SLIM that went with the old origin, remembered from last time. }
   oldSlim := RelocSlim[ctx, seg];
   RelocSlim[ctx, seg] := r.Slim;
   wasKnown := RelocKnown[newOrg];
@@ -453,8 +515,10 @@ begin
   { origin 0 is what the boot code leaves in registers it has not yet
     given a segment }
   if (oldOrg = 0) or not RelocKnown[oldOrg] then Exit;
+  { Compare the smaller of the two sizes. }
   n := n0;
   if n1 < n then n := n1;
+  { A data segment: compare from its bottom. A stack: from its top. }
   if st0 = 0 then
   begin
     oldBase := LongWord(oldOrg) shl 9;
@@ -465,9 +529,11 @@ begin
     oldBase := ((LongWord(oldOrg) shl 9) + st0 + n0 - n) and $1FFFFF;
     newBase := ((LongWord(newOrg) shl 9) + st1 + n1 - n) and $1FFFFF;
   end;
+  { Leave out what is not in RAM. }
   if (oldBase < RamLo) or (newBase < RamLo) or (oldBase + n > RamHi) or (newBase + n > RamHi) then Exit;
   Inc(Relocations);
   Inc(RelocBytes, n);
+  { Count the bytes that differ; the event counts as one mismatch. }
   bad := 0;
   for i := 0 to n - 1 do
     if Mem[oldBase + i] <> Mem[newBase + i] then Inc(bad);
@@ -484,6 +550,8 @@ procedure TLisaBus.CheckMaps(Ctx: Integer);
 var a, b, typ: Integer; sa, na, sb, nb, lo1, hi1, lo2, hi2: LongWord;
   oa, ob: Word;
 
+  { True the first time a key is seen, so that a problem that lasts is counted
+    once and not at every process switch. }
   function Fresh(const Key: string): Boolean;
   begin
     if RelocSeen = nil then
@@ -495,6 +563,7 @@ var a, b, typ: Integer; sa, na, sb, nb, lo1, hi1, lo2, hi2: LongWord;
     if Result then RelocSeen.Add(Key);
   end;
 
+  { Keep a message for the report, at most 40 different ones. }
   procedure Note(const Msg: string);
   begin
     if not Fresh(Msg) then Exit;
@@ -509,10 +578,12 @@ begin
   Inc(RelocMapChecks);
     for a := 0 to 127 do
     begin
+      { Take each RAM segment, and work out the physical bytes it maps. }
       if not SegmentSpan(Mmu.Regs[ctx, a].Slim, sa, na) then Continue;
       oa := Mmu.Regs[ctx, a].Sorg and $FFF;
       lo1 := ((LongWord(oa) shl 9) + sa) and $1FFFFF;   { the MMU adds modulo 2 MB }
       hi1 := lo1 + na;
+      { It must lie inside the fitted RAM. }
       if (lo1 < RamLo) or (hi1 > RamHi) then
       begin
         if Fresh(Format('b%d.%d.%x.%x', [ctx, a, oa, Mmu.Regs[ctx, a].Slim])) then Inc(RelocBeyond);
@@ -520,17 +591,21 @@ begin
           [ctx, a, oa, hi1]));
         Continue;
       end;
+      { Only writable segments ($6 stack, $7 data) can harm each other. }
       typ := (Mmu.Regs[ctx, a].Slim shr 8) and $F;
       if not (typ in [6, 7]) then Continue;
+      { Compare it with every later segment of the same map. }
       for b := a + 1 to 127 do
       begin
         if not SegmentSpan(Mmu.Regs[ctx, b].Slim, sb, nb) then Continue;
         typ := (Mmu.Regs[ctx, b].Slim shr 8) and $F;
         if not (typ in [6, 7]) then Continue;
         ob := Mmu.Regs[ctx, b].Sorg and $FFF;
+        { The same origin means one segment mapped twice, which is allowed. }
         if ob = oa then Continue;
         lo2 := ((LongWord(ob) shl 9) + sb) and $1FFFFF;
         hi2 := lo2 + nb;
+        { Two ranges overlap if each starts before the other ends. }
         if (lo1 < hi2) and (lo2 < hi1) then
         begin
           if Fresh(Format('o%d.%d.%d.%x.%x', [ctx, a, b, oa, ob])) then Inc(RelocOverlaps);

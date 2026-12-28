@@ -93,6 +93,8 @@ class LisaBusError(Exception):
 
 @dataclass
 class SegmentReg:
+    """What the MMU holds for one segment: where it begins (SORG) and how long
+    it is and what may be done with it (SLIM)."""
     sorg: int = 0  # 12-bit
     slim: int = 0  # 12-bit used (len+type)
 
@@ -101,11 +103,13 @@ class SegmentReg:
 class LisaMMU:
     """4-context x 128-segment Lisa MMU."""
 
+    # Four complete sets of 128 registers, so that the system can change from
+    # one program to another by changing two bits.
     contexts: list[list[SegmentReg]] = field(
         default_factory=lambda: [[SegmentReg() for _ in range(128)] for _ in range(4)]
     )
     setup: bool = True  # power-on: setup set (map disabled)
-    context: int = 0
+    context: int = 0                    # 0 to 3, from the SEG1 and SEG2 ports
     supervisor: bool = True
     # [TBD] Bring-up fallback (see translate): pass invalid segments through
     # instead of raising a bus error, until the CPU's bus-error stack frame is
@@ -120,10 +124,13 @@ class LisaMMU:
         return self.context & 3
 
     def get_regs(self, context: int, segment: int) -> tuple[int, int]:
+        """The two registers of one segment, (SORG, SLIM)."""
         seg = self.contexts[context & 3][segment & SEG_MASK]
         return seg.sorg & SORG_MASK, seg.slim & 0x0FFF
 
     def set_regs(self, context: int, segment: int, sorg: int, slim: int) -> None:
+        """Sets both registers. Bits that the hardware does not have are
+        dropped."""
         seg = self.contexts[context & 3][segment & SEG_MASK]
         seg.sorg = sorg & SORG_MASK
         seg.slim = slim & 0x0FFF
@@ -136,6 +143,9 @@ class LisaMMU:
         return sorg if is_sorg else slim
 
     def write_reg(self, phys_addr: int, value: int) -> None:
+        """Writes one register in setup mode. The address says which: the
+        segment in its top bits, and SORG or SLIM in bit 3. The context is the
+        current one."""
         seg = (phys_addr >> SEG_SHIFT) & SEG_MASK
         is_sorg = bool(phys_addr & 0x8)
         sorg, slim = self.get_regs(self.current_context(), seg)
@@ -170,6 +180,7 @@ class LisaMMU:
         # keeps running through context 0 (the Workshop loader relies on it).
         ctx = 0 if supervisor else self.current_context()
         segno = (logical_addr >> SEG_SHIFT) & SEG_MASK
+        # Of the 17 bits within the segment, the upper 8 are the page.
         offset = logical_addr & OFFSET_MASK
         page = (offset >> PAGE_SHIFT) & 0xFF
         sorg, slim = self.get_regs(ctx, segno)

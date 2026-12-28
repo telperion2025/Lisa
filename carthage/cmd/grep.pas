@@ -5,9 +5,11 @@
 program grep;
 {$mode objfpc}{$H-}
 uses cunix, cregex;
+{ several files: put their names in front }
 var re: TRegex; opti, optv, optn, optc, optl: Boolean; found: Boolean;
     many: Boolean;
 
+{ Goes through one file. }
 procedure search(fd: LongInt; const name: ShortString);
 var r: TLineReader; line: ShortString; ln, cnt, s, e: LongInt; m: Boolean;
 begin
@@ -18,9 +20,11 @@ begin
   begin
     Inc(ln);
     m := rexec(re, line, 1, s, e);
+    { With -v, a line that matches is the one to leave out. }
     if m = optv then Continue;
     Inc(cnt);
     found := True;
+    { -l: one match is enough. }
     if optl then begin outln(name); Exit; end;
     if optc then Continue;
     if many then out(name + ':');
@@ -37,6 +41,7 @@ end;
 var i, j, fd, status: LongInt; a: ShortString;
 begin
   i := 1;
+  { The options; they can be written together. }
   while (i <= ParamCount) and (Copy(ParamStr(i), 1, 1) = '-') and (Length(ParamStr(i)) > 1) do
   begin
     a := ParamStr(i);
@@ -50,9 +55,11 @@ begin
   if i > ParamCount then begin errputs('usage: grep [-icnlv] pattern [file ...]' + #10); Halt(2); end;
   if not recomp(ParamStr(i), opti, re) then begin progerr('bad pattern'); Halt(2); end;
   Inc(i);
+  { The exit code: 0 when something was found, 1 when not, 2 for an error. }
   found := False;
   status := 0;
   many := ParamCount - i + 1 > 1;
+  { No files: the standard input. }
   if i > ParamCount then search(0, '(standard input)');
   for j := i to ParamCount do
   begin

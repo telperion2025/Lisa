@@ -1,5 +1,7 @@
 {USwbd2: the implementation of USwbd}
 
+{ The font, and the numbers of the telnet protocol: first the commands,
+  then the options. }
 CONST
     swFont      = 8;        {p12Tile in FontMgr: Modern, 12 characters an inch}
     tnIAC       = 255;      {telnet, RFC 854}
@@ -9,11 +11,13 @@ CONST
     tnWILL      = 251;
     tnSB        = 250;
     tnSE        = 240;
-    tnEcho      = 1;
-    tnSGA       = 3;
-    tnTType     = 24;
-    tnNAWS      = 31;
+    tnEcho      = 1;                    { the far end echoes }
+    tnSGA       = 3;                    { no go-ahead needed }
+    tnTType     = 24;                   { kind of terminal }
+    tnNAWS      = 31;                   { size of the window }
 
+{ Variables of the program and not of a document. The buffers are here,
+  because the system needs an address that does not move. }
 VAR
     portOpen:   BOOLEAN;    {one serial port for the whole process}
     portTried:  BOOLEAN;    {opening it failed: wait for Open Serial Port Again}
@@ -29,6 +33,8 @@ VAR
 
 {---------------------------------------------------------------- the serial port}
 
+{ Sends a control call to the driver of the serial port: a code and up to
+  three values. }
 PROCEDURE PortCtl(code: INTEGER; d0, d1, d2: LONGINT);
     VAR dc:     dctype;
         err:    INTEGER;
@@ -42,6 +48,7 @@ BEGIN
 END;
 
 
+{ Closes the port, and gives the device back. }
 PROCEDURE ShutPort;
     VAR err: INTEGER;
 BEGIN
@@ -56,12 +63,14 @@ END;
 
 {---------------------------------------------------------------- the text}
 
+{ The row in the ring for row r of the screen. }
 FUNCTION Phys(scr: TSwScreen; r: INTEGER): INTEGER;
 BEGIN
     Phys := (scr.first + swHist + r) MOD swLines;
 END;
 
 
+{ Copies a row of the screen to another, with its attributes. }
 PROCEDURE CopyRow(scr: TSwScreen; src, dst: INTEGER);
     VAR c, ps, pd: INTEGER;
 BEGIN
@@ -87,6 +96,7 @@ BEGIN
 END;
 
 
+{ Brings x into the range from lo to hi. }
 FUNCTION Clamp(x, lo, hi: INTEGER): INTEGER;
 BEGIN
     IF x < lo THEN Clamp := lo
@@ -95,6 +105,7 @@ BEGIN
 END;
 
 
+{ A number as text. The digits come from the right. }
 PROCEDURE NumStr(n: INTEGER; VAR s: S255);
     VAR d: STRING[1];
 BEGIN
@@ -132,6 +143,8 @@ METHODS OF TSwProcess;
 
     FUNCTION  {TSwProcess.}CREATE{: TSwProcess};
     BEGIN
+        { The main heap holds what belongs to the application and not to a
+          document. }
         SELF := TSwProcess(TProcess.CREATE(NewObject(mainHeap, THISCLASS), mainHeap));
     END;
 
@@ -142,10 +155,12 @@ METHODS OF TSwProcess;
 
     PROCEDURE {TSwProcess.}Complete{(allIsWell: BOOLEAN)};
     BEGIN
+        { The port must be free again for other programs. }
         ShutPort;
         SUPERSELF.Complete(allIsWell);
     END;
 
+{ Runs once at the start of the program. }
 BEGIN {class initialization}
     portOpen := FALSE;
     portTried := FALSE;
@@ -161,6 +176,7 @@ METHODS OF TSwDocManager;
     FUNCTION  {TSwDocManager.}CREATE{(object: TObject; heap: THeap; itsPathPrefix: TFilePath)
                                      : TSwDocManager};
     BEGIN
+        { NIL means that nobody has made room for the object yet. }
         IF object = NIL THEN
             object := NewObject(heap, THISCLASS);
         SELF := TSwDocManager(TDocManager.CREATE(object, heap, itsPathPrefix));
@@ -184,6 +200,7 @@ METHODS OF TSwScreen;
         IF object = NIL THEN
             object := NewObject(heap, THISCLASS);
         SELF := TSwScreen(object);
+        { Fill it with spaces that have no attributes. }
         FOR r := 0 TO swLines - 1 DO
             FOR c := 0 TO swCols - 1 DO
                 BEGIN
@@ -207,6 +224,7 @@ METHODS OF TSwView;
     BEGIN
         IF object = NIL THEN
             object := NewObject(heap, THISCLASS);
+        { The view is as large as all the lines together. }
         SetLRect(extent, 0, 0, swCols * itsCharW, swLines * itsLineH);
         SELF := TSwView(itsPanel.NewView(object, extent, TPrintManager.CREATE(NIL, heap),
                                          stdMargins, TRUE));
@@ -219,6 +237,7 @@ METHODS OF TSwView;
 
     FUNCTION  {TSwView.}CursorAt{(mouseLPt: LPoint): TCursorNumber};
     BEGIN
+        { There is nothing to point at. }
         CursorAt := arrowCursor;
     END;
 
@@ -229,6 +248,7 @@ METHODS OF TSwView;
     END;
 
 
+    { Called by the ToolKit whenever a part of the window has to be drawn. }
     PROCEDURE {TSwView.}Draw;
     BEGIN
         SELF.DrawRange(0, swLines - 1);
@@ -250,6 +270,7 @@ METHODS OF TSwView;
         cw := SELF.charW;
         lh := SELF.lineH;
         asc := SELF.ascent;
+        { Only the lines that can be seen. }
         vTop := thePad.visLRect.top DIV lh;
         vBot := (thePad.visLRect.bottom - 1) DIV lh;
         IF fromD < vTop THEN fromD := vTop;
@@ -259,11 +280,14 @@ METHODS OF TSwView;
         TextFont(swFont);
         TextFace([]);
         PenNormal;
+        { Each line is cleared and then drawn in runs of characters that
+          look the same. }
         FOR d := fromD TO toD DO
             BEGIN
             row := (scr.first + d) MOD swLines;
             SetLRect(lr, 0, d * lh, swCols * cw, (d + 1) * lh);
             EraseLRect(lr);
+            { Copy the row out of the heap for QuickDraw. }
             FOR c := 0 TO swCols - 1 DO
                 lineBuf[c] := scr.chars[row, c];
             c := 0;
@@ -279,6 +303,7 @@ METHODS OF TSwView;
                     IF c >= swCols THEN more := FALSE
                     ELSE IF scr.attrs[row, c] <> a THEN more := FALSE
                     ELSE c := c + 1;
+                { Bold and underlined, in all combinations. }
                 IF (a MOD 2) = 1 THEN
                     BEGIN
                     IF ((a DIV swUnder) MOD 2) = 1 THEN TextFace([bold, underline])
@@ -288,6 +313,7 @@ METHODS OF TSwView;
                     TextFace([underline])
                 ELSE
                     TextFace([]);
+                { Draw the run, and turn it over if it is inverse. }
                 MoveToL(c0 * cw, d * lh + asc);
                 DrawLText(@lineBuf, c0, c - c0);
                 IF ((a DIV swInverse) MOD 2) = 1 THEN
@@ -296,6 +322,7 @@ METHODS OF TSwView;
                     InvrtLRect(lr);
                     END;
                 END;
+            { The cursor is a black cell, or a white one on black. }
             IF win.showCur AND (d = swHist + win.curRow) THEN
                 BEGIN
                 c := win.curCol;
@@ -313,6 +340,8 @@ END;
 
 METHODS OF TSwWindow;
 
+    { The settings of a new document. The terminal itself is set by
+      ResetTerm. }
     FUNCTION  {TSwWindow.}CREATE{(object: TObject; heap: THeap; itsWmgrID: TWindowID): TSwWindow};
     BEGIN
         IF object = NIL THEN
@@ -335,7 +364,7 @@ METHODS OF TSwWindow;
         SELF.hangTime := 0;
         SELF.lastSent := 0;
         SELF.tnState := 0;
-        SELF.dirtyLo := 1;
+        SELF.dirtyLo := 1;              { 1 to 0: nothing to draw }
         SELF.dirtyHi := 0;
         SELF.allDirty := FALSE;
         SELF.drawnRow := 0;
@@ -343,6 +372,8 @@ METHODS OF TSwWindow;
     END;
 
 
+    { A new document: the text, a panel with the view, and the selection
+      that takes the keys. }
     PROCEDURE {TSwWindow.}BlankStationery;
         VAR panel:      TPanel;
             screen:     TSwScreen;
@@ -353,6 +384,7 @@ METHODS OF TSwWindow;
             cw, lh:     INTEGER;
             lp:         LPoint;
     BEGIN
+        { Measure the font. All its characters have the same width. }
         oldFont := thePort^.txFont;
         TextFont(swFont);
         TextFace([]);
@@ -367,6 +399,7 @@ METHODS OF TSwWindow;
         SELF.tView := view;
         lp.h := 0;
         lp.v := 0;
+        { The first message shows what to do. }
         selection := panel.selection.FreedAndReplacedBy(TSwSelection.CREATE(NIL, SELF.Heap, view, lp));
         SELF.ResetTerm;
         SELF.Say('Switchboard, a terminal for the Lisa.');
@@ -376,6 +409,7 @@ METHODS OF TSwWindow;
     END;
 
 
+    { Puts the terminal into the state it has when it is switched on. }
     PROCEDURE {TSwWindow.}ResetTerm;
     BEGIN
         SELF.attr := 0;
@@ -397,6 +431,7 @@ METHODS OF TSwWindow;
     END;
 
 
+    { Clears the screen. The history stays. }
     PROCEDURE {TSwWindow.}ClearAll;
         VAR r: INTEGER;
     BEGIN
@@ -408,6 +443,7 @@ METHODS OF TSwWindow;
     END;
 
 
+    { Notes that a row has to be drawn: makes the range larger. }
     PROCEDURE {TSwWindow.}Dirty{(r: INTEGER)};
     BEGIN
         IF SELF.dirtyLo > SELF.dirtyHi THEN
@@ -428,18 +464,23 @@ METHODS OF TSwWindow;
             lr:     LRect;
             moved:  BOOLEAN;
 
+        { Called for every part of a window that is split. }
         PROCEDURE DrawIt;
         BEGIN
             SELF.tView.DrawRange(lo, hi);
         END;
 
     BEGIN
+        { When the cursor moved, both its old and its new row have
+          changed. }
         moved := (SELF.drawnRow <> SELF.curRow) OR (SELF.drawnCol <> SELF.curCol);
         IF moved THEN
             BEGIN
             SELF.Dirty(SELF.drawnRow);
             SELF.Dirty(SELF.curRow);
             END;
+        { Everything, or the range of rows on the screen. Lines are
+          counted with the history here. }
         IF SELF.allDirty THEN
             BEGIN
             lo := 0;
@@ -454,6 +495,7 @@ METHODS OF TSwWindow;
             revealed := FALSE;
         IF lo <= hi THEN
             SELF.tView.panel.OnAllPadsDo(DrawIt);
+        { Nothing is left to do. }
         SELF.allDirty := FALSE;
         SELF.dirtyLo := 1;
         SELF.dirtyHi := 0;
@@ -473,6 +515,7 @@ METHODS OF TSwWindow;
     END;
 
 
+    { Clears the cells from c1 to c2 in row r. }
     PROCEDURE {TSwWindow.}EraseCells{(r, c1, c2: INTEGER)};
         VAR p, c: INTEGER;
     BEGIN
@@ -493,10 +536,13 @@ METHODS OF TSwWindow;
     BEGIN
         IF (top = 0) AND (bot = swRows - 1) THEN
             BEGIN
+            { Moving the start of the ring moves the whole screen, and
+              costs nothing. }
             SELF.scr.first := (SELF.scr.first + 1) MOD swLines;
             SELF.allDirty := TRUE;
             END
         ELSE
+            { Only a part of the screen: copy the rows. }
             FOR r := top TO bot - 1 DO
                 BEGIN
                 CopyRow(SELF.scr, r + 1, r);
@@ -506,6 +552,8 @@ METHODS OF TSwWindow;
     END;
 
 
+    { Moves rows down by one. It begins at the bottom, so that no row is
+      lost. }
     PROCEDURE {TSwWindow.}ScrollDn{(top, bot: INTEGER)};
         VAR r: INTEGER;
     BEGIN
@@ -518,6 +566,8 @@ METHODS OF TSwWindow;
     END;
 
 
+    { One row down. At the end of the scrolling region the text moves
+      instead. }
     PROCEDURE {TSwWindow.}LineFeed;
     BEGIN
         IF SELF.curRow = SELF.scrBot THEN
@@ -527,6 +577,9 @@ METHODS OF TSwWindow;
     END;
 
 
+    { Puts a character at the cursor and moves on. After the last column
+      the cursor waits there: only the next character begins a new line,
+      as on a real VT100. }
     PROCEDURE {TSwWindow.}PutChar{(ch: CHAR)};
         VAR p: INTEGER;
     BEGIN
@@ -553,24 +606,26 @@ METHODS OF TSwWindow;
             v:  INTEGER;
     BEGIN
         ch := CHR(b);
+        { The state says what the byte is part of. }
         CASE SELF.escState OF
+            { Plain text, and control characters. }
             0:  IF b < 32 THEN
                     CASE b OF
-                        8:  BEGIN
+                        8:  BEGIN       { backspace }
                             IF SELF.curCol > 0 THEN SELF.curCol := SELF.curCol - 1;
                             SELF.pendWrap := FALSE;
                             END;
-                        9:  BEGIN
+                        9:  BEGIN       { tab: every 8 columns }
                             BEGIN v := Clamp((SELF.curCol DIV 8 + 1) * 8, 0, swCols - 1); SELF.curCol := v; END;
                             SELF.pendWrap := FALSE;
                             END;
-                        10, 11, 12:
+                        10, 11, 12:     { line feed }
                             SELF.LineFeed;
-                        13: BEGIN
+                        13: BEGIN       { carriage return }
                             SELF.curCol := 0;
                             SELF.pendWrap := FALSE;
                             END;
-                        27: SELF.escState := 1;
+                        27: SELF.escState := 1;  { ESC: a sequence begins }
                         OTHERWISE ;
                         END
                 ELSE IF b = 127 THEN
@@ -581,10 +636,12 @@ METHODS OF TSwWindow;
                     {the rest of one}
                 ELSE
                     SELF.PutChar(ch);
-            1:  BEGIN
+            1:  BEGIN                   { the character after ESC }
                 SELF.escState := 0;
                 SELF.DoEsc(ch);
                 END;
+            { In a CSI sequence: digits make up numbers, and semicolons
+              part them. }
             2:  IF (ch >= '0') AND (ch <= '9') THEN
                     BEGIN
                     IF SELF.nParams = 0 THEN
@@ -592,7 +649,7 @@ METHODS OF TSwWindow;
                         SELF.nParams := 1;
                         SELF.params[1] := 0;
                         END;
-                    IF SELF.params[SELF.nParams] < 1000 THEN
+                    IF SELF.params[SELF.nParams] < 1000 THEN  { no overflow }
                         SELF.params[SELF.nParams] := SELF.params[SELF.nParams] * 10 + b - ORD('0');
                     END
                 ELSE IF ch = ';' THEN
@@ -610,20 +667,22 @@ METHODS OF TSwWindow;
                     END
                 ELSE IF ch = '?' THEN
                     SELF.privMark := TRUE
-                ELSE IF (b >= 64) AND (b <= 126) THEN
+                ELSE IF (b >= 64) AND (b <= 126) THEN  { a letter ends it }
                     BEGIN
                     SELF.escState := 0;
                     SELF.DoCSI(ch);
                     END
-                ELSE IF b = 27 THEN
+                ELSE IF b = 27 THEN     { a new sequence begins }
                     SELF.escState := 1
+                { A control character in the middle is carried out at
+                  once. }
                 ELSE IF b < 32 THEN
                     BEGIN
                     SELF.escState := 0;
                     SELF.Feed(b);
                     SELF.escState := 2;
                     END;
-            3:  SELF.escState := 0;
+            3:  SELF.escState := 0;     { one character is left out }
             END;
     END;
 
@@ -636,28 +695,28 @@ METHODS OF TSwWindow;
                     SELF.nParams := 0;
                     SELF.privMark := FALSE;
                     END;
-            '7':    BEGIN
+            '7':    BEGIN               { save the cursor }
                     SELF.savRow := SELF.curRow;
                     SELF.savCol := SELF.curCol;
                     SELF.savAttr := SELF.attr;
                     END;
-            '8':    BEGIN
+            '8':    BEGIN               { and take it back }
                     SELF.curRow := SELF.savRow;
                     SELF.curCol := SELF.savCol;
                     SELF.attr := SELF.savAttr;
                     SELF.pendWrap := FALSE;
                     END;
-            'D':    SELF.LineFeed;
-            'E':    BEGIN
+            'D':    SELF.LineFeed;      { down a row }
+            'E':    BEGIN               { start of the next row }
                     SELF.curCol := 0;
                     SELF.LineFeed;
                     END;
-            'M':    IF SELF.curRow = SELF.scrTop THEN
+            'M':    IF SELF.curRow = SELF.scrTop THEN  { up a row, or scroll down }
                         SELF.ScrollDn(SELF.scrTop, SELF.scrBot)
                     ELSE IF SELF.curRow > 0 THEN
                         SELF.curRow := SELF.curRow - 1;
-            'c':    SELF.ResetTerm;
-            '(', ')', '#', '%':
+            'c':    SELF.ResetTerm;     { reset }
+            '(', ')', '#', '%':         { character sets: skip the next one }
                     SELF.escState := 3;
             OTHERWISE ;
             END;
@@ -665,6 +724,8 @@ METHODS OF TSwWindow;
     END;
 
 
+    { Carries out a sequence. ch is the letter it ends with, and n its
+      first number, 1 if there is none. }
     PROCEDURE {TSwWindow.}DoCSI{(ch: CHAR)};
         VAR n, i, r, c, p, v: INTEGER;
             on:         BOOLEAN;
@@ -673,28 +734,33 @@ METHODS OF TSwWindow;
         n := Param(SELF, 1, 1);
         SELF.pendWrap := FALSE;
         CASE ch OF
+            { Moving the cursor: up, down, right and left, always within
+              the screen. }
             'A':    BEGIN v := Clamp(SELF.curRow - n, 0, swRows - 1); SELF.curRow := v; END;
             'B', 'e':
                     BEGIN v := Clamp(SELF.curRow + n, 0, swRows - 1); SELF.curRow := v; END;
             'C', 'a':
                     BEGIN v := Clamp(SELF.curCol + n, 0, swCols - 1); SELF.curCol := v; END;
             'D':    BEGIN v := Clamp(SELF.curCol - n, 0, swCols - 1); SELF.curCol := v; END;
-            'E':    BEGIN
+            'E':    BEGIN               { start of a row below }
                     BEGIN v := Clamp(SELF.curRow + n, 0, swRows - 1); SELF.curRow := v; END;
                     SELF.curCol := 0;
                     END;
-            'F':    BEGIN
+            'F':    BEGIN               { or above }
                     BEGIN v := Clamp(SELF.curRow - n, 0, swRows - 1); SELF.curRow := v; END;
                     SELF.curCol := 0;
                     END;
-            'G', '`':
+            'G', '`':                   { to a column }
                     BEGIN v := Clamp(n - 1, 0, swCols - 1); SELF.curCol := v; END;
+            { to a row }
             'd':    BEGIN v := Clamp(n - 1, 0, swRows - 1); SELF.curRow := v; END;
-            'H', 'f':
+            'H', 'f':                   { to a row and a column }
                     BEGIN
                     BEGIN v := Clamp(n - 1, 0, swRows - 1); SELF.curRow := v; END;
                     BEGIN v := Clamp(Param(SELF, 2, 1) - 1, 0, swCols - 1); SELF.curCol := v; END;
                     END;
+            { Clear the screen: from the cursor on, up to the cursor, or
+              all of it. }
             'J':    BEGIN
                     IF SELF.nParams = 0 THEN p := 0 ELSE p := SELF.params[1];
                     IF p = 0 THEN
@@ -713,6 +779,7 @@ METHODS OF TSwWindow;
                         FOR r := 0 TO swRows - 1 DO
                             SELF.EraseCells(r, 0, swCols - 1);
                     END;
+            { The same for the cursor's row. }
             'K':    BEGIN
                     IF SELF.nParams = 0 THEN p := 0 ELSE p := SELF.params[1];
                     IF p = 0 THEN
@@ -722,16 +789,20 @@ METHODS OF TSwWindow;
                     ELSE
                         SELF.EraseCells(SELF.curRow, 0, swCols - 1);
                     END;
+            { Insert rows at the cursor, or take them away. }
             'L':    IF (SELF.curRow >= SELF.scrTop) AND (SELF.curRow <= SELF.scrBot) THEN
                         FOR i := 1 TO Clamp(n, 1, swRows) DO
                             SELF.ScrollDn(SELF.curRow, SELF.scrBot);
             'M':    IF (SELF.curRow >= SELF.scrTop) AND (SELF.curRow <= SELF.scrBot) THEN
                         FOR i := 1 TO Clamp(n, 1, swRows) DO
                             SELF.ScrollUp(SELF.curRow, SELF.scrBot);
+            { Scroll up or down. }
             'S':    FOR i := 1 TO Clamp(n, 1, swRows) DO
                         SELF.ScrollUp(SELF.scrTop, SELF.scrBot);
             'T':    FOR i := 1 TO Clamp(n, 1, swRows) DO
                         SELF.ScrollDn(SELF.scrTop, SELF.scrBot);
+            { Insert characters, delete them, or clear them. The rest of
+              the row moves. }
             '@', 'P', 'X':
                     BEGIN
                     p := Phys(SELF.scr, SELF.curRow);
@@ -757,6 +828,8 @@ METHODS OF TSwWindow;
                     ELSE
                         SELF.EraseCells(SELF.curRow, SELF.curCol, SELF.curCol + n - 1);
                     END;
+            { How characters look. Each attribute is only added or taken
+              away if that changes something. }
             'm':    BEGIN
                     IF SELF.nParams = 0 THEN
                         SELF.attr := 0;
@@ -776,6 +849,8 @@ METHODS OF TSwWindow;
                             OTHERWISE ;     {colours: the Lisa has none}
                             END;
                     END;
+            { Set the scrolling region. The cursor goes to the upper left
+              corner. }
             'r':    BEGIN
                     r := Clamp(Param(SELF, 1, 1) - 1, 0, swRows - 1);
                     p := Clamp(Param(SELF, 2, swRows) - 1, 0, swRows - 1);
@@ -787,6 +862,8 @@ METHODS OF TSwWindow;
                         SELF.curCol := 0;
                         END;
                     END;
+            { Switch modes on and off: the keys for the cursor, the wrap,
+              and the cursor itself. }
             'h', 'l':
                     IF SELF.privMark THEN
                         BEGIN
@@ -799,6 +876,8 @@ METHODS OF TSwWindow;
                                 OTHERWISE ;
                                 END;
                         END;
+            { The far end asks where the cursor is, or whether all is
+              well. }
             'n':    IF n = 6 THEN
                         BEGIN
                         NumStr(SELF.curRow + 1, s);
@@ -811,11 +890,13 @@ METHODS OF TSwWindow;
                         Seq(u, 27, ORD('['), -1);
                         SELF.SendStr(CONCAT(u, '0n'));
                         END;
+            { It asks what kind of terminal this is: a VT100. }
             'c':    IF NOT SELF.privMark THEN
                         BEGIN
                         Seq(u, 27, ORD('['), -1);
                         SELF.SendStr(CONCAT(u, '?1;2c'));
                         END;
+            { Save and restore the cursor, in another way of writing it. }
             's':    BEGIN
                     SELF.savRow := SELF.curRow;
                     SELF.savCol := SELF.curCol;
@@ -835,7 +916,9 @@ METHODS OF TSwWindow;
         VAR s: S255;
     BEGIN
         CASE SELF.tnState OF
+            { data, or a command begins }
             0:  IF b = tnIAC THEN SELF.tnState := 1 ELSE SELF.Feed(b);
+            { Twice 255 stands for the character 255. }
             1:  IF b = tnIAC THEN
                     BEGIN
                     SELF.Feed(b);
@@ -853,6 +936,9 @@ METHODS OF TSwWindow;
                     END
                 ELSE
                     SELF.tnState := 0;
+            { The far end offers or asks for something. Agree to echo, to
+              the window size and to the kind of terminal, and refuse the
+              rest. }
             2:  BEGIN
                 SELF.tnState := 0;
                 IF SELF.tnVerb = tnWILL THEN
@@ -887,6 +973,7 @@ METHODS OF TSwWindow;
                     END;
                 {WONT and DONT need no answer: the option stays off}
                 END;
+            { Inside of a longer request. Only its first two bytes matter. }
             3:  IF b = tnIAC THEN
                     SELF.tnState := 4
                 ELSE
@@ -895,6 +982,7 @@ METHODS OF TSwWindow;
                     ELSE IF SELF.tnSbLen = 1 THEN SELF.tnSb1 := b;
                     SELF.tnSbLen := SELF.tnSbLen + 1;
                     END;
+            { The end of it. If it asks for the kind of terminal, tell it. }
             4:  IF b = tnSE THEN
                     BEGIN
                     SELF.tnState := 0;
@@ -931,6 +1019,8 @@ METHODS OF TSwWindow;
         ncStr := 'NO CARRIER';
         done := FALSE;
         ch := CHR(b);
+        { Compare the text as it comes, a character at a time. When one
+          does not fit, it can still be the first of the word. }
         IF ch = conStr[SELF.matchC + 1] THEN
             SELF.matchC := SELF.matchC + 1
         ELSE IF ch = 'C' THEN
@@ -939,6 +1029,8 @@ METHODS OF TSwWindow;
             SELF.matchC := 0;
         IF SELF.matchC = LENGTH(conStr) THEN
             BEGIN
+            { The modem is connected. Telnet is on if it is set so, or if
+              the call was one for telnet. }
             SELF.matchC := 0;
             SELF.telnet := (SELF.tnMode = swTnOn) OR ((SELF.tnMode = swTnAuto) AND SELF.wantTn);
             SELF.tnState := 0;
@@ -952,11 +1044,13 @@ METHODS OF TSwWindow;
             SELF.matchN := 0;
         IF SELF.matchN = LENGTH(ncStr) THEN
             BEGIN
+            { The call is over. }
             SELF.matchN := 0;
             SELF.telnet := SELF.tnMode = swTnOn;
             SELF.tnState := 0;
             done := TRUE;
             END;
+        { The last letter of these words is text in any case. }
         IF done THEN
             SELF.Feed(b)
         ELSE IF SELF.telnet THEN
@@ -970,6 +1064,7 @@ METHODS OF TSwWindow;
     PROCEDURE {TSwWindow.}Say{(s: S255)};
         VAR i: INTEGER;
     BEGIN
+        { Begin on a line of its own. }
         IF SELF.curCol > 0 THEN
             BEGIN
             SELF.Feed(13);
@@ -982,6 +1077,7 @@ METHODS OF TSwWindow;
     END;
 
 
+    { Sends one byte. }
     PROCEDURE {TSwWindow.}SendCh{(b: INTEGER)};
         VAR err:    INTEGER;
             actual: LONGINT;
@@ -991,7 +1087,7 @@ METHODS OF TSwWindow;
             BEGIN
             outBuf[0] := CHR(b);
             n := 1;
-            IF SELF.telnet AND (b = tnIAC) THEN
+            IF SELF.telnet AND (b = tnIAC) THEN  { 255 is sent twice in telnet }
                 BEGIN
                 outBuf[1] := CHR(b);
                 n := 2;
@@ -1002,6 +1098,8 @@ METHODS OF TSwWindow;
     END;
 
 
+    { Sends a text as it is. The first byte of a string is its length, so
+      the text begins after it. }
     PROCEDURE {TSwWindow.}SendStr{(s: S255)};
         VAR err:    INTEGER;
             actual: LONGINT;
@@ -1023,6 +1121,7 @@ METHODS OF TSwWindow;
             s:          S255;
     BEGIN
         b := ORD(ascii);
+        { The code of a control character is that of its letter less 64. }
         IF appleKey THEN
             BEGIN
             IF (ascii >= 'a') AND (ascii <= 'z') THEN b := b - 96
@@ -1030,10 +1129,11 @@ METHODS OF TSwWindow;
             ELSE IF (ascii = ' ') OR (ascii = '2') THEN b := 0
             ELSE IF ascii = '6' THEN b := 30
             ELSE IF ascii = '-' THEN b := 31
-            ELSE b := -1;
+            ELSE b := -1;               { no such character }
             END
         ELSE
             CASE b OF
+                { The arrows send ESC, then [ or O, then a letter. }
                 ascArwUp, ascArwDown, ascArwRight, ascArwLeft:
                     BEGIN
                     IF b = ascArwUp THEN u := ORD('A')
@@ -1048,7 +1148,7 @@ METHODS OF TSwWindow;
                     b := -1;
                     END;
                 ascBackspace:
-                    IF SELF.bsDel THEN b := 127;
+                    IF SELF.bsDel THEN b := 127;  { DEL and not backspace }
                 ascEnter:
                     b := 13;
                 OTHERWISE ;
@@ -1059,6 +1159,7 @@ METHODS OF TSwWindow;
         t := SELF.typed;
         IF b = 13 THEN
             BEGIN
+            { In capitals, so that small letters work, too. }
             FOR i := 1 TO LENGTH(t) DO
                 IF (t[i] >= 'a') AND (t[i] <= 'z') THEN
                     t[i] := CHR(ORD(t[i]) - 32);
@@ -1066,6 +1167,7 @@ METHODS OF TSwWindow;
                 SELF.wantTn := (POS('ATDS', t) <> 1) AND (POS('ATD SSH', t) <> 1);
             t := '';
             END
+        { Take the last character away again. }
         ELSE IF (b = 8) OR (b = 127) THEN
             BEGIN
             IF LENGTH(t) > 0 THEN
@@ -1078,11 +1180,13 @@ METHODS OF TSwWindow;
             t := CONCAT(t, k);
             END;
         SELF.typed := t;
+        { The far end does not show what is typed. }
         IF SELF.localEcho THEN
             BEGIN
             SELF.Feed(b);
             IF (b = 13) THEN SELF.Feed(10);
             END;
+        { Return: CR and LF, or CR and 0 as telnet wants it, or CR alone. }
         IF b = 13 THEN
             BEGIN
             IF SELF.crlf THEN
@@ -1107,6 +1211,7 @@ METHODS OF TSwWindow;
     END;
 
 
+    { Opens the serial port and sets it up. }
     PROCEDURE {TSwWindow.}OpenLine;
         VAR err:        INTEGER;
             vname, pw:  e_name;
@@ -1115,6 +1220,8 @@ METHODS OF TSwWindow;
         ShutPort;
         portTried := TRUE;
         IF SELF.portA THEN
+            { The name of the device: the slot of the ports, then the
+              port. }
             BEGIN
             portDev := '#10#1';
             name := 'A';
@@ -1126,6 +1233,7 @@ METHODS OF TSwWindow;
             END;
         portPath := CONCAT('-', portDev, '-xxx');
         pw := '';
+        { A device is mounted first, and then opened like a file. }
         MOUNT(err, vname, pw, portDev);
         OPEN(err, portPath, portRef, [dread, dwrite, private]);
         IF err > 0 THEN
@@ -1137,6 +1245,7 @@ METHODS OF TSwWindow;
         ELSE
         BEGIN
         portOpen := TRUE;
+        { The codes of the driver for each setting. }
         PortCtl(1, 0, 0, 0);            {8 bits, no parity, bit 7 kept}
         PortCtl(11, 0, 0, 0);           {no output handshake}
         PortCtl(5, 9600, 0, 0);         {9600 baud}
@@ -1154,6 +1263,8 @@ METHODS OF TSwWindow;
     END;
 
 
+    { The ToolKit calls this again and again while nothing else happens.
+      Here the port is read. }
     PROCEDURE {TSwWindow.}IdleContinue{(centiSeconds: LONGINT)};
         VAR err, i, n:  INTEGER;
             actual:     LONGINT;
@@ -1162,17 +1273,22 @@ METHODS OF TSwWindow;
         nowCs := centiSeconds;
         IF (SELF.scr <> NIL) AND (SELF.tView <> NIL) THEN
             BEGIN
+            { Only try once by itself. After a failure the user has to ask
+              for it. }
             IF NOT portOpen AND NOT portTried THEN
                 SELF.OpenLine;
             IF portOpen THEN
                 BEGIN
                 actual := 0;
+                { Take what has come. Nothing is a good answer as well. }
                 READ_DATA(err, portRef, ORD(@inBuf), 256, actual, sequential, 0);
                 IF (err > 0) AND (err <> 643) THEN     {643: input was lost}
                     actual := 0;
                 n := actual;
                 FOR i := 0 TO n - 1 DO
                     SELF.Incoming(ORD(inBuf[i]));
+                { Hanging up takes three steps: silence for more than a
+                  second, then +++, silence again, and then ATH. }
                 CASE SELF.hangState OF
                     1:  IF nowCs - SELF.lastSent >= 120 THEN
                             BEGIN
@@ -1196,6 +1312,8 @@ METHODS OF TSwWindow;
     END;
 
 
+    { The ToolKit asks for each menu item whether it can be chosen and
+      whether it has a check mark. }
     FUNCTION  {TSwWindow.}CanDoCommand{(cmdNumber: TCmdNumber; VAR checkIt: BOOLEAN): BOOLEAN};
     BEGIN
         CASE cmdNumber OF
@@ -1217,11 +1335,15 @@ METHODS OF TSwWindow;
     END;
 
 
+    { Called when a menu item is chosen. None of them can be undone, so
+      there is never a command to give back. }
     FUNCTION  {TSwWindow.}NewCommand{(cmdNumber: TCmdNumber): TCommand};
     BEGIN
         NewCommand := NIL;
         CASE cmdNumber OF
             swPortB, swPortA:
+                { The other port: close this one. The next idle call opens
+                  the new one. }
                 IF SELF.portA <> (cmdNumber = swPortA) THEN
                     BEGIN
                     SELF.portA := cmdNumber = swPortA;
@@ -1277,6 +1399,8 @@ METHODS OF TSwSelection;
     END;
 
 
+    { With Apple as the Control key the terminal gets all keys. Otherwise
+      Apple means the menus. }
     PROCEDURE {TSwSelection.}DoKey{(ascii: CHAR; keycap: Byte; shiftKey, appleKey, optionKey: BOOLEAN)};
         VAR win: TSwWindow;
     BEGIN

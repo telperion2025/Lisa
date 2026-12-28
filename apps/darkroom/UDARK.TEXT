@@ -5,6 +5,7 @@ UNIT UDark;
 
 INTERFACE
 
+{ Where the compiler writes its errors, and that it does so. }
 {$E ERRORS}
 {$E+}
 
@@ -14,12 +15,15 @@ USES
     {$U UDraw}              UDraw,
     {$U UABC}               UABC;
 
+{ The size of the picture never changes. One bit is one dot: 1 is black. }
 CONST
     picWidth    = 512;      {the picture, in pixels}
     picHeight   = 320;
     picRowBytes = 64;
     picBytes    = 20480;    {picRowBytes * picHeight}
 
+    { The numbers of the menu commands. They are the same as in the phrase
+      file, PDARK, which has the texts. }
     {Tools menu}
     drPencil     = 4001;
     drBrush      = 4002;
@@ -62,17 +66,24 @@ CONST
 
     drPaint      = 4090;     {the command made by a stroke of the mouse}
 
+    { The number of the alert in the phrase file. }
     phTooBig    = 1001;
 
+{ The bytes of the picture, reached through a pointer because an object's
+  fields may move with the heap. }
 TYPE
     TPicBytes = PACKED ARRAY [0..20479] OF 0..255;
     TPicPtr   = ^TPicBytes;
 
+    { The application itself. The ToolKit runs its main loop and calls the
+      methods below. A method in braces is one that replaces the ToolKit's
+      own, and is declared there. }
     TDarkProcess = SUBCLASS OF TProcess
         FUNCTION  {TDarkProcess.}CREATE: TDarkProcess;
        {FUNCTION   TDarkProcess. NewDocManager(volumePrefix: TFilePath; openAsTool: BOOLEAN): TDocManager;}
         END;
 
+    { Makes a window for every document that is opened. }
     TDarkDocManager = SUBCLASS OF TDocManager
         FUNCTION  {TDarkDocManager.}CREATE(object: TObject; heap: THeap; itsPathPrefix: TFilePath)
                                       : TDarkDocManager;
@@ -85,6 +96,7 @@ TYPE
         FUNCTION  {TDarkImage.}CREATE(object: TObject; heap: THeap): TDarkImage;
         END;
 
+    { Shows the picture in the window and takes the presses of the mouse. }
     TDarkView = SUBCLASS OF TView
         pic:        TDarkImage;
         FUNCTION  {TDarkView.}CREATE(object: TObject; heap: THeap; itsPanel: TPanel;
@@ -92,16 +104,18 @@ TYPE
        {FUNCTION   TDarkView. CursorAt(mouseLPt: LPoint): TCursorNumber;}
        {PROCEDURE  TDarkView. Draw;}
        {PROCEDURE  TDarkView. MousePress(mouseLPt: LPoint);}
-        PROCEDURE {TDarkView.}ShowPixels(r: Rect);
+        PROCEDURE {TDarkView.}ShowPixels(r: Rect);  { draw one part of the picture again }
         END;
 
+    { One window, with the settings chosen in its menus. The settings are
+      kept in the document. }
     TDarkWindow = SUBCLASS OF TWindow
         pic:        TDarkImage;
         dView:      TDarkView;
         tool:       INTEGER;    {a Tools menu command number}
         ink:        INTEGER;    {an Ink menu command number}
         brush:      INTEGER;    {pen size in pixels}
-        zoom:       INTEGER;
+        zoom:       INTEGER;            { 1, 2, 4 or 8 times }
         FUNCTION  {TDarkWindow.}CREATE(object: TObject; heap: THeap; itsWmgrID: TWindowID): TDarkWindow;
        {PROCEDURE  TDarkWindow. BlankStationery;}
        {FUNCTION   TDarkWindow. CanDoCommand(cmdNumber: TCmdNumber; VAR checkIt: BOOLEAN): BOOLEAN;}
@@ -118,14 +132,14 @@ TYPE
                                             itsAnchorLPt: LPoint): TStrokeSelection;
        {PROCEDURE  TStrokeSelection. MouseMove(mouseLPt: LPoint);}
        {PROCEDURE  TStrokeSelection. MouseRelease;}
-        PROCEDURE {TStrokeSelection.}XorShape(p: Point);
+        PROCEDURE {TStrokeSelection.}XorShape(p: Point);  { draw or erase the outline }
         END;
 
     {Every change to the picture, so that Undo works: a stroke (already
      drawn when the command is made) or a Retouch menu command}
     TDarkCmd = SUBCLASS OF TCommand
         dView:      TDarkView;
-        before:     TDarkImage;
+        before:     TDarkImage;         { the picture before the change }
         FUNCTION  {TDarkCmd.}CREATE(object: TObject; heap: THeap; itsCmdNumber: TCmdNumber;
                                     itsView: TDarkView; itsBefore: TDarkImage): TDarkCmd;
        {PROCEDURE  TDarkCmd. Free;}

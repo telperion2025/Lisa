@@ -53,6 +53,7 @@ begin
   end;
 end;
 
+{ Big-endian long words in RAM. }
 procedure Poke32(M: TLisaMachine; A, V: LongWord);
 begin
   M.Bus.Mem[A] := V shr 24; M.Bus.Mem[A + 1] := V shr 16;
@@ -86,6 +87,7 @@ begin
   Result.PowerOn;
 end;
 
+{ How many E clocks the devices get for the instructions run. }
 procedure CycleBudget;
 var M: TLisaMachine;
 begin
@@ -121,6 +123,7 @@ begin
   Result := LisaVideoTiming.Count * 2 div 5;
 end;
 
+{ The retrace interrupt must come 60 times in a second of the Lisa's time. }
 procedure RefreshRate;
 var M: TLisaMachine; n: QWord;
 begin
@@ -185,6 +188,7 @@ begin
   M.Free;
 end;
 
+{ While the CPU is stopped the devices go on. }
 procedure IdleCatchUp;
 var M: TLisaMachine; t: QWord;
 begin
@@ -238,6 +242,7 @@ begin
   M.Free;
 end;
 
+{ Two runs of the same program must end the same to the last clock. }
 procedure LongRun;
 var A, B: TLisaMachine; i: Integer; same: Boolean; clocks: Int64;
 begin
@@ -275,6 +280,7 @@ begin
   A.Free;
 end;
 
+{ A reset must start the program again, but not turn time back. }
 procedure ResetMidRun;
 var M: TLisaMachine; t: QWord;
 begin
@@ -292,6 +298,7 @@ begin
   M.Free;
 end;
 
+{ The CPU and the floppy controller side by side. }
 procedure TwoCpuInterleave;
 var M: TLisaMachine; i, d, d0: Integer; steady: Boolean;
 begin
@@ -323,6 +330,7 @@ begin
   M.Free;
 end;
 
+{ The VIAs' clock against the E clock, on both I/O boards. }
 procedure ClockRatio;
 var M: TLisaMachine; IO: TLisaIO; i: Integer; c0: Word;
 begin

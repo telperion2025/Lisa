@@ -16,6 +16,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from lisa_emu import Asm68k  # noqa: E402
 
+# LISARUN in the environment can name another program to test.
 LISARUN = os.environ.get('LISARUN', os.path.join(ROOT, 'build', 'lisarun'))
 
 
@@ -26,8 +27,11 @@ def stand_in(entry: int = 0xFE0040) -> bytes:
     img = bytearray(16384)
     img[0:8] = (0x480).to_bytes(4, 'big') + entry.to_bytes(4, 'big')
     off = entry - 0xFE0000
+    # The loop at the entry.
     img[off:off + len(code)] = code
+    # The byte that names the version of the ROM.
     img[0x3FFC:0x3FFE] = b'\x02\x80'
+    # The same sum as lisarun computes. The last word makes it 0.
     d = 0
     for i in range(0, 0x3FFE, 2):
         d = (d + int.from_bytes(img[i:i + 2], 'big')) & 0xFFFF
@@ -38,12 +42,14 @@ def stand_in(entry: int = 0xFE0040) -> bytes:
 
 def write_pair(d: str, prefix: str, img: bytes) -> None:
     with open(os.path.join(d, prefix + '_hi.bin'), 'wb') as f:
+        # The high chip has the even addresses, and the low one the odd.
         f.write(img[0::2])
     with open(os.path.join(d, prefix + '_lo.bin'), 'wb') as f:
         f.write(img[1::2])
 
 
 def run(*args):
+    """Runs lisarun for 3000 instructions without a disk."""
     return subprocess.run([LISARUN, '--disk', '', '--steps', '3000', *args],
                           capture_output=True, text=True, cwd=ROOT)
 
@@ -55,6 +61,7 @@ class TestSynthRomOption(unittest.TestCase):
             write_pair(d, 'synth_boot', stand_in(0xFE0040))
             r = run('--model', '2/5', '--boot-rom', 'S', '--synth-rom-dir', d)
             self.assertEqual(r.returncode, 0, r.stderr[-1000:])
+            # Where the machine was at the end: still in the loop.
             pc = int(re.search(r'PC=([0-9A-F]+)', r.stderr + r.stdout).group(1), 16)
             self.assertIn(pc, range(0xFE0040, 0xFE0044))
             self.assertNotIn('checksum', r.stderr)
@@ -68,6 +75,7 @@ class TestSynthRomOption(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr[-1000:])
             pc = int(re.search(r'PC=([0-9A-F]+)', r.stderr + r.stdout).group(1), 16)
             self.assertIn(pc, range(0xFE0100, 0xFE0104))
+            # The size of the picture is that of the Mac XL's screen.
             with open(pbm, 'rb') as f:
                 self.assertEqual(f.read().split(b'\n')[1], b'608 431')
 
@@ -91,6 +99,7 @@ class TestSynthRomOption(unittest.TestCase):
 
     def test_bad_checksum_is_reported(self):
         with tempfile.TemporaryDirectory() as d:
+            # One bit wrong in the checksum.
             img = bytearray(stand_in())
             img[0x3FFE] ^= 1
             write_pair(d, 'synth_boot', bytes(img))

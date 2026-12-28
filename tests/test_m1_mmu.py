@@ -11,6 +11,7 @@ class TestLisaMMU(unittest.TestCase):
     def test_setup_a14_clear_reaches_boot_rom(self):
         mmu = LisaMMU()  # setup=True by default
         # A14 and A15 clear: map off, 16 KB boot ROM at $FE0000.
+        # Whatever the upper bits are, the low 14 select a place in the ROM.
         self.assertEqual(mmu.translate(0x000008), 0xFE0008)
         self.assertEqual(mmu.translate(0xFE00F6), 0xFE00F6)
         self.assertEqual(mmu.translate(0x7A3FFF), 0xFE3FFF)
@@ -33,11 +34,13 @@ class TestLisaMMU(unittest.TestCase):
         self.assertEqual(mmu.translate(0x000000), 0x000200)
         self.assertEqual(mmu.translate(0x000123), 0x000323)
 
+    # The offset is kept.
     def test_segment_selects_register(self):
         mmu = LisaMMU(setup=False)
         # segment 1 (A23..A17 = 1) => logical base 0x20000
         mmu.set_regs(context=0, segment=1, sorg=0x010, slim=0x0700)
         self.assertEqual(mmu.translate(0x020000), 0x002000)  # 0x10*512
+        # And the last byte of its first page.
         self.assertEqual(mmu.translate(0x0201FF), 0x0021FF)
 
     def test_full_length_allows_all_pages(self):
@@ -65,8 +68,10 @@ class TestLisaMMU(unittest.TestCase):
         mmu.set_regs(context=1, segment=0, sorg=0x100, slim=0x0700)
         self.assertEqual(mmu.translate(0x000010), 0x020010)  # 0x100*512 + 0x10
 
+    # The length is counted as a negative number of pages, so $FF is one page.
     def test_register_read_write_roundtrip(self):
         mmu = LisaMMU()
+        # Bit 3 of the address chooses between the two registers of a segment.
         mmu.write_reg(0x00008000, 0x0705)  # seg0 SLIM
         mmu.write_reg(0x00008008, 0x00AB)  # seg0 SORG
         self.assertEqual(mmu.read_reg(0x00008000) & 0x0FFF, 0x0705)
@@ -77,6 +82,7 @@ class TestLisaMMU(unittest.TestCase):
         # segment 126 = 0x7E => addr base 0x7E<<17 = 0xFC0000, +0x8000 => 0xFC8000
         mmu.write_reg(0x00FC8000, 0x0900)
         mmu.write_reg(0x00FC8008, 0x0000)
+        # What was written through the addresses must be in the registers.
         sorg, slim = mmu.get_regs(mmu.current_context(), 126)
         self.assertEqual(slim, 0x0900)
         self.assertEqual(sorg, 0x0000)
@@ -97,6 +103,7 @@ class TestLisaMMUCPUIntegration(unittest.TestCase):
             "STOP #$2700",
         ], 0x1000)
         mem[0x1000:0x1000+len(code)] = code
+        # Without the right translation the opcode would not even be found.
         emu = Emu68k(mem, lisa_mmu=mmu)
         self.assertEqual(emu.run(0x1000), 0x12345678)
 
@@ -209,6 +216,8 @@ class TestLisaMMUFaultsCPU(unittest.TestCase):
         handler, _, _ = Asm68k().assemble(["MOVEQ #77, D0", "STOP #$2700"], 0x2000)
         mem[0x2000:0x2000+len(handler)] = handler
         emu = Emu68k(mem, lisa_mmu=mmu)
+        # The handler was reached, and nothing after the faulty access was
+        # run.
         d0 = emu.run(0x1000)
         self.assertEqual(d0, 77)
 

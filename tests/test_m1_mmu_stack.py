@@ -29,6 +29,7 @@ class TestStackLimit(unittest.TestCase):
     def test_nonstack_twos_complement_unchanged(self):
         mmu = LisaMMU(setup=False, context=0)
         # RW type $7, limit 0xFF => 1 page
+        # The same length has the other meaning for ordinary memory: one page.
         mmu.set_regs(0, 0, sorg=0x0000, slim=0x07FF)
         self.assertEqual(mmu.translate(0x0001FF), 0x0001FF)
         with self.assertRaises(LisaBusError):

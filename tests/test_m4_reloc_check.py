@@ -18,6 +18,7 @@ APPS_HD = os.path.join(ROOT, 'build', 'apps-hd.img')
 
 
 def run(*args):
+    """Runs lisarun with the check, and gives everything it wrote."""
     r = subprocess.run([LISARUN, '--fixed-clock', '--reloc-check'] + list(args),
                        capture_output=True, text=True, cwd=ROOT)
     return r.stdout + r.stderr
@@ -30,6 +31,8 @@ class TestRelocCheck(unittest.TestCase):
         self.assertRegex(out, r'relocation check: \d+ segments mapped to a new place \(\d+ KB\), 0 of them not')
         self.assertIn('map check: 0 process maps checked', out)
 
+    # The hard disk with the Office System takes long to make, so it is only
+    # used when it is there.
     @unittest.skipUnless(os.path.exists(APPS_HD), 'scripts/install-office-apps.sh first')
     def test_office_start_up(self):
         with tempfile.TemporaryDirectory() as d:
@@ -41,6 +44,7 @@ class TestRelocCheck(unittest.TestCase):
                       r'(\d+) segments past the end of RAM, (\d+) pairs of overlapping '
                       r'writable segments, (\d+) writes to empty RAM sockets', out)
         self.assertTrue(m, out[-2000:])
+        # Many maps were checked, and none had anything wrong.
         self.assertGreater(int(m.group(1)), 1000)
         self.assertEqual((m.group(2), m.group(3), m.group(4)), ('0', '0', '0'))
         self.assertGreater(int(re.search(r'relocation check: (\d+) segments', out).group(1)), 0)

@@ -50,6 +50,7 @@ begin
   for i := 0 to High(Result) do Result[i] := StrToInt('$' + Copy(S, 2 * i + 1, 2));
 end;
 
+{ The table must be the one in Apple's own ROMs. }
 procedure Vector1Table;
 const ROMS: array[0..3] of string = (
   'images/roms/lisa/lisa2_5_disk_rom_290B.bin',
@@ -94,6 +95,7 @@ begin
   Check((Denibble($D5) < 0) and (Denibble($AA) < 0), 'the marks $D5 and $AA are not data codes');
 end;
 
+{ Known address fields, and every address there and back. }
 procedure Vector2Address;
 var c: TBytes; t, s, sd, f, tr, sec, side, n: Integer; ok: Boolean;
 const T0: array[0..9] of Byte = ($D5, $AA, $96, $96, $96, $96, $9A, $9A, $DE, $AA);
@@ -129,6 +131,8 @@ begin
   Check(DecodeAddress(c, 0, t, s, sd, f) = grCode, 'a byte that is no code is caught');
 end;
 
+{ The Python reference made the codes; ours must be the same, and decode to
+  the same data. }
 procedure DataVectors;
 var lines: TStringList; i, k, sec, dsec: Integer; name: string; want, got: TBytes;
     buf, back: TGcrSector; x: LongWord; ok: Boolean;
@@ -150,6 +154,7 @@ begin
       if name = 'zero' then FillChar(buf, SizeOf(buf), 0)
       else if name = 'ones' then FillChar(buf, SizeOf(buf), $FF)
       else if name = 'ramp' then for x := 0 to 523 do buf[x] := Byte(x)
+      { A simple generator for bytes without a pattern. }
       else if name = 'lcg' then
       begin
         x := 1984;
@@ -176,6 +181,7 @@ begin
   end;
 end;
 
+{ Any change to a code must be found when the field is read. }
 procedure Vector7Corruption;
 var buf, back: TGcrSector; c: TBytes; i, p, sec, caught, tried, old: Integer; r: TGcrResult;
 begin
@@ -207,6 +213,7 @@ begin
   Check(DecodeData(c, 0, sec, back) = grMarks, 'a bad data mark is caught');
 end;
 
+{ A whole disk to codes and back again. }
 procedure RoundTripDisk(Img: TSonyImage; const What: string);
 var blank: TSonyImage; side, tr, n, total: Integer; codes: TBytes; ok: Boolean;
     order: array[0..11] of Integer;

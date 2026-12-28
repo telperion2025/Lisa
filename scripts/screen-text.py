@@ -29,14 +29,17 @@ Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
 import os
 import sys
 
-CELL_W, CELL_H, TOP = 8, 10, 38
+CELL_W, CELL_H, TOP = 8, 10, 38         # of the Workshop's console
 FONT = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                     "workshop-font.txt")
 
 
 def read_pbm(path):
+    """Reads a binary black and white picture. Returns the width, the height,
+    the bits, and the bytes in a row."""
     data = open(path, "rb").read()
     fields, pos = [], 0
+    # The three fields of the header, with comments skipped.
     while len(fields) < 3:
         while data[pos:pos + 1].isspace():
             pos += 1
@@ -68,6 +71,8 @@ def cells(path):
 
 
 def load_font(path=None):
+    """Reads a glyph table: from the 20 hexadecimal digits of a cell to its
+    character."""
     path = FONT if path is None else path
     font = {}
     if os.path.exists(path):
@@ -86,6 +91,8 @@ def load_font(path=None):
 
 
 def text(path, font=None):
+    """The lines of text on a screen, without spaces and empty lines at the
+    end."""
     font = load_font() if font is None else font
     blank = "00" * CELL_H
     lines = []
@@ -98,6 +105,8 @@ def text(path, font=None):
 
 
 def learn(font_path, pairs):
+    """Adds the glyphs of screens whose text is known. A glyph that already
+    means another character is an error."""
     font = load_font(font_path)
     for pbm, txt in pairs:
         want = open(txt, encoding="utf-8").read().split("\n")
@@ -140,6 +149,8 @@ def carthage_font():
     return font
 
 
+# The command line. The other consoles only change where the lines begin, how
+# high they are, and which font is used.
 if __name__ == "__main__":
     args = sys.argv[1:]
     if args and args[0] == "--carthage":

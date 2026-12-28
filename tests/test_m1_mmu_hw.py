@@ -30,11 +30,14 @@ class TestSorgAndWrap(unittest.TestCase):
         # Workshop 3.0 loader sets seg $54 to SORG $FFF4: logical $A84000 is
         # physical $2800 (where its TRAP #6 handler lives).
         mmu = LisaMMU(setup=False)
+        # The origin is so high that the sum goes past 2 MB, and starts again
+        # at 0.
         mmu.set_regs(0, 0x54, sorg=0xFFF4, slim=0x0700)
         self.assertEqual(mmu.translate(0xA84000), 0x002800)
 
     def test_memory_never_lands_in_io_or_rom_space(self):
         mmu = LisaMMU(setup=False)
+        # Whatever the origin is, memory stays below 2 MB.
         for sorg in (0x0000, 0x0FFF, 0x7E00, 0xFFFF):
             mmu.set_regs(0, 3, sorg=sorg, slim=0x0700)
             for off in (0, 0x1FFFF):
@@ -44,16 +47,19 @@ class TestSorgAndWrap(unittest.TestCase):
 class TestIOSpace(unittest.TestCase):
     def test_io_segment_maps_to_io_space(self):
         mmu = LisaMMU(setup=False)
+        # Code 9 is I/O.
         mmu.set_regs(0, 0x7E, sorg=0x0000, slim=0x0900)
         self.assertEqual(mmu.translate(0xFCD901), 0xFCD901)
 
     def test_special_segment_maps_to_rom_space(self):
         mmu = LisaMMU(setup=False)
+        # Code $F is the special segment.
         mmu.set_regs(0, 0x7F, sorg=0x0000, slim=0x0F00)
         self.assertEqual(mmu.translate(0xFE00F6), 0xFE00F6)
 
     def test_lisa_io_ignores_main_memory_addresses(self):
         io = LisaIO()
+        # These addresses are like those of the I/O chips, but in main memory.
         for phys in (0x00C000, 0x00C100, 0x00D901, 0x00DD81, 0x0CD902, 0x0FFFFF):
             self.assertIsNone(io.read(phys, 1), hex(phys))
             self.assertFalse(io.write(phys, 1, 0x55), hex(phys))
@@ -61,6 +67,7 @@ class TestIOSpace(unittest.TestCase):
 
     def test_ram_at_e010_is_not_an_mmu_control_port(self):
         # Writing RAM at $E010 must store a byte, not turn setup mode on.
+        # With setup off this is plain memory.
         mmu = LisaMMU(setup=False)
         mmu.set_regs(0, 0, sorg=0x0000, slim=0x0700)
         mem = bytearray(0x100000)
@@ -73,6 +80,7 @@ class TestIOSpace(unittest.TestCase):
         cpu = Emu68k(mem, lisa_mmu=mmu)
         d0 = cpu.run(0x1000)
         self.assertEqual(d0 & 0xFF, 0x5A)
+        # And setup must still be off.
         self.assertFalse(mmu.setup)
 
 

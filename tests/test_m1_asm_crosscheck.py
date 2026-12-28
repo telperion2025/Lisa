@@ -38,10 +38,14 @@ FAMILY_EXTRAS = {"BFCHG", "BFCLR", "BFSET", "BFINS", "BFTST", "BFEXTU", "BFEXTS"
                  "BFFFO", "CALLM", "RTM", "CAS", "CAS2", "CMP2", "CHK2", "PSAVE",
                  "PRESTORE", "PTESTW", "PTESTR", "PLPAW", "PLPAR", "HALT", "PULSE",
                  "ILLEGAL"}
+# The two disassemblers write the size of a branch in different ways, and use
+# different names for the same condition.
 _BRANCHES = {"bra", "bsr", "bhi", "bls", "bcc", "bcs", "bne", "beq", "bvc", "bvs",
              "bpl", "bmi", "bge", "blt", "bgt", "ble", "bhs", "blo"}
 _ALIASES = {"blo": "bcs", "bhs": "bcc"}
 
+# The collected programs. They are kept, because running all those tests takes
+# a while.
 _fixtures = None
 
 
@@ -51,6 +55,8 @@ def kat_fixtures():
     if _fixtures is not None:
         return _fixtures
     progs = []
+    # Put a function in place of the assembler that notes every program, then
+    # run the tests.
     orig = asm_m68k.Asm68k.assemble
 
     def record(self, lines, origin=0, *a, **k):
@@ -64,6 +70,7 @@ def kat_fixtures():
         suite = unittest.TestSuite()
         for name in KAT_MODULES:
             suite.addTests(unittest.defaultTestLoader.loadTestsFromModule(importlib.import_module(name)))
+        # The results of these tests do not matter here, so nothing is shown.
         unittest.TextTestRunner(stream=io.StringIO()).run(suite)
     finally:
         asm_m68k.Asm68k.assemble = orig
@@ -73,6 +80,7 @@ def kat_fixtures():
 
 def split(code, start):
     """Our disassembly of code, as (address, length, text) rows."""
+    # Leave some space after the code, as the disassembler may look beyond it.
     mem = bytearray(max(0x20000, start + len(code) + 64))
     mem[start:start + len(code)] = code
     rows, done = [], 0
@@ -86,6 +94,7 @@ def split(code, start):
 
 def musashi(requests, cpu="68000"):
     """Musashi's (length, text) for each (address, bytes) request."""
+    # 22 bytes are as long as an instruction can get.
     inp = "".join("%x %s\n" % (a, (b + bytes(22))[:22].hex()) for a, b in requests)
     out = subprocess.run([str(DASM), cpu], input=inp, capture_output=True, text=True, check=True)
     res = []
@@ -96,6 +105,8 @@ def musashi(requests, cpu="68000"):
 
 
 def norm(mnemonic):
+    """Makes the names of an instruction comparable: small letters, no size
+    where it is written differently, and one name for each condition."""
     m = mnemonic.lower()
     base = m.split(".")[0]
     if base in _BRANCHES:
@@ -107,17 +118,22 @@ def norm(mnemonic):
 
 class TestKatFixtures(unittest.TestCase):
     def test_fixtures_collected(self):
+        # Without fixtures the other tests would pass without testing
+        # anything.
         self.assertGreater(len(kat_fixtures()), 100)
 
     def test_every_fixture_round_trips(self):
         for lines, start, code in kat_fixtures():
             rows = split(code, start)
             texts = [t for _, _, t in rows]
+            # Assemble our own text again.
             again, _, _ = Asm68k().assemble(texts, start)
             self.assertEqual(bytes(again), code, "%s -> %s" % (lines, texts))
 
     @unittest.skipUnless(DASM.exists(), "build/musashi_dasm not built (make build/musashi_dasm)")
     def test_musashi_reads_every_fixture_the_same(self):
+        # Ask Musashi about all instructions at once: starting it for each
+        # would take long.
         requests, ours = [], []
         for lines, start, code in kat_fixtures():
             for addr, n, text in split(code, start):
@@ -128,12 +144,15 @@ class TestKatFixtures(unittest.TestCase):
         self.assertEqual(len(theirs), len(ours))
         checked = 0
         for (n1, t1, lines), (n2, t2) in zip(ours, theirs):
+            # Our text says that it is no instruction, so there is nothing to
+            # compare.
             if t1.startswith(".word") or t1 == "ILLEGAL":
                 continue
             self.assertFalse(t2.startswith("dc.w"), "Musashi rejects %s (%s)" % (t1, lines))
             self.assertEqual(n1, n2, "length of %s: Musashi %s" % (t1, t2))
             self.assertEqual(norm(t1.split()[0]), norm(t2.split()[0]), "%s vs Musashi %s" % (t1, t2))
             checked += 1
+        # Be sure that not everything was skipped.
         self.assertGreater(checked, 500)
 
 
@@ -141,6 +160,8 @@ class TestKatFixtures(unittest.TestCase):
 class TestOpcodeSpace(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        # Every opcode with random extension words. A fixed start value makes
+        # every run the same.
         rnd = random.Random(1)
         mem = bytearray(0x20000)
         cls.ours, cls.requests = {}, []
@@ -152,6 +173,8 @@ class TestOpcodeSpace(unittest.TestCase):
             cls.requests.append((0x1000, op.to_bytes(2, "big") + ext))
 
     def test_unknown_opcodes_fall_back_to_word(self):
+        # What Musashi rejects must not look like an instruction here, except
+        # in the families above.
         theirs = musashi(self.requests, "68040")
         wrong = [(op, self.ours[op]) for op, (_, t) in enumerate(theirs)
                  if t.startswith("dc.w") and not self.ours[op].startswith(".word")
@@ -159,6 +182,7 @@ class TestOpcodeSpace(unittest.TestCase):
         self.assertEqual(wrong[:20], [], "%d opcodes Musashi rejects are decoded" % len(wrong))
 
     def test_every_68000_instruction_is_decoded(self):
+        # And what it knows on a 68000 must not be missing here.
         theirs = musashi(self.requests, "68000")
         missing = [(op, t) for op, (_, t) in enumerate(theirs)
                    if not t.startswith("dc.w") and self.ours[op].startswith(".word")
@@ -181,11 +205,12 @@ class TestWholeOpcodeSpaceRoundTrip(unittest.TestCase):
             mem[0x1000:0x1002] = op.to_bytes(2, "big")
             mem[0x1002:0x100C] = ext
             _, raw, text = disassemble_68k(mem, 0x1000, 1)[0]
-            if text.startswith(".word"):
+            if text.startswith(".word"):  # not an instruction
                 continue
             try:
                 obj = bytes(asm.assemble([text], 0x1000)[0])
             except Exception as e:
+                # Floating point and later processors are refused on purpose.
                 if (op & 0xF000) == 0xF000 or "or later" in str(e):
                     continue
                 wrong.append((hex(op), text, str(e)))
@@ -202,6 +227,7 @@ class TestFuzz(unittest.TestCase):
     def test_random_words_never_crash(self):
         rnd = random.Random(7)
         for _ in range(3000):
+            # An even address anywhere in the memory, with random bytes.
             start = rnd.randrange(0, 0x1FF00) & ~1
             mem = bytearray(rnd.getrandbits(8) for _ in range(0x100))
             big = bytearray(0x20000)
@@ -209,7 +235,9 @@ class TestFuzz(unittest.TestCase):
             rows = disassemble_68k(big, start, 16)
             pc = start
             for addr, raw, text in rows:
+                # Each row begins where the last ended.
                 self.assertEqual(addr, pc)
+                # A length is 2 to 22 bytes, and even.
                 self.assertTrue(2 <= len(raw) <= 22 and len(raw) % 2 == 0, (text, raw.hex()))
                 self.assertTrue(text)
                 pc = (pc + len(raw)) & 0xFFFFFF

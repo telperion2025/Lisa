@@ -35,12 +35,14 @@ class TestMMUSegmentSweepCPU(unittest.TestCase):
 
     def test_sweep_all_segments_translate_distinct(self):
         mmu = LisaMMU(setup=False)
+        # A different origin for each segment.
         for seg in range(128):
             mmu.set_regs(0, seg, sorg=seg, slim=0x0700)
         seen = set()
         for seg in range(128):
             p = mmu.translate(seg << 17)
             seen.add(p)
+        # No two may land at the same place.
         self.assertEqual(len(seen), 128)
 
 if __name__ == "__main__":

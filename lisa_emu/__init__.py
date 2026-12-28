@@ -11,6 +11,8 @@ Per docs/design-spec.md: the core is the Lisa emulator's CPU layer; the
 tools build and inspect test fixtures.  A Lisa-specific MMU slots behind
 Emu68k's ``_translate`` seam in ``core/cpu.py``.
 """
+# What most users of the package need, so that they can write "from lisa_emu
+# import Machine" without knowing the layers.
 from .defs import AsmError
 from .core import Emu68k
 from .tools.asm_common import Assembler

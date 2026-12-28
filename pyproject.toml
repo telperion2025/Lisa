@@ -1,7 +1,9 @@
+# How to build the Python package: with setuptools.
 [build-system]
 requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
+# What the package is called and what it needs.
 [project]
 name = "lisa-emu"
 version = "0.1.0"
@@ -19,8 +21,10 @@ classifiers = [
 [project.urls]
 Homepage = "https://github.com/telperion2025/lisa"
 
+# The command that is installed with it, and the function it calls.
 [project.scripts]
 lisa-emu = "lisa_emu.cli:main"
 
+# Only the emulator's package is installed, not the tests or the scripts.
 [tool.setuptools.packages.find]
 include = ["lisa_emu*"]

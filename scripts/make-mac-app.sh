@@ -33,6 +33,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# What to build with, and where.
 SDL2_VERSION=${SDL2_VERSION:-2.32.10}
 BUNDLE_ID=${BUNDLE_ID:-io.github.telperion2025.lisa}
 FPC=${FPC:-fpc}
@@ -45,6 +46,7 @@ if [ "$(uname)" != Darwin ]; then
   exit 2
 fi
 
+# ROM S has to be there, or to be built.
 SYNTH_DIR=${SYNTH_DIR:-build/synth}
 if [ ! -f "$SYNTH_DIR/synth_boot_hi.bin" ]; then
   if [ -x build/carthage-tools/fpc/lib/fpc/3.2.2/ppcross68k ]; then
@@ -56,6 +58,8 @@ if [ ! -f "$SYNTH_DIR/synth_boot_hi.bin" ]; then
   fi
 fi
 
+# The version comes from the last tag, and the number of the build from the
+# number of commits.
 if [ -z "${VERSION:-}" ]; then
   VERSION=$(git describe --tags --match 'v[0-9]*' --abbrev=0 2>/dev/null || true)
   VERSION=${VERSION#v}
@@ -84,6 +88,7 @@ if ld -v 2>&1 | grep -q 'PROJECT:ld-[0-9]'; then
 fi
 LDCLASSIC=${FPC_LD_CLASSIC-$LDCLASSIC}
 
+# Compile once for each processor.
 bins=()
 for a in $ARCHS; do
   case $a in
@@ -100,6 +105,7 @@ for a in $ARCHS; do
   grep -E 'lines compiled' "$OUT/$a/build.log" || true
   bins+=("$OUT/$a/lisarun")
 done
+# Join the programs into one that runs on both.
 if [ ${#bins[@]} -gt 1 ]; then
   lipo -create "${bins[@]}" -output "$OUT/lisarun"
 else
@@ -121,6 +127,7 @@ if [ ! -d "$fw" ]; then
 fi
 
 echo "== $APP"
+# Put the bundle together: program, library, description, icon and papers.
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
 cp "$OUT/lisarun" "$APP/Contents/MacOS/lisarun"
@@ -135,6 +142,7 @@ cp packaging/macos/Lisa.icns "$APP/Contents/Resources/Lisa.icns"
 cp LICENSE NOTICE ACKNOWLEDGEMENTS.md "$APP/Contents/Resources/"
 cp docs/mac-app.md "$APP/Contents/Resources/Lisa app guide.md"
 echo "$COMMIT" > "$APP/Contents/Resources/commit"
+# The project's own ROM goes in always.
 mkdir -p "$APP/Contents/Resources/roms-synth"
 cp "$SYNTH_DIR"/synth_boot_hi.bin "$SYNTH_DIR"/synth_boot_lo.bin \
    "$SYNTH_DIR"/synth_xl_boot_hi.bin "$SYNTH_DIR"/synth_xl_boot_lo.bin \
@@ -160,6 +168,7 @@ echo "signed: ${SIGN_ID:-ad hoc}"
 
 [ "${NO_DMG:-}" = 1 ] && exit 0
 
+# The disk image: the app beside a link to the Applications folder.
 echo "== DMG"
 dmg="build/Lisa-$VERSION.dmg"
 stage=$(mktemp -d)
@@ -168,6 +177,7 @@ ln -s /Applications "$stage/Applications"
 rm -f "$dmg"
 hdiutil create -volname "Lisa $VERSION" -srcfolder "$stage" -ov -format UDZO "$dmg" >/dev/null
 rm -rf "$stage"
+# Sign it, and have it checked by Apple, when the names for that are given.
 if [ -n "${SIGN_ID:-}" ]; then
   codesign --force --timestamp --sign "$SIGN_ID" "$dmg"
 fi

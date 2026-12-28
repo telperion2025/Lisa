@@ -23,6 +23,7 @@ interface
 uses lisaio;
 
 const
+  { The two values a dot can have in an ARGB pixel, both fully opaque. }
   PIXEL_BLACK = $FF000000;
   PIXEL_WHITE = $FFFFFFFF;
 
@@ -38,6 +39,7 @@ implementation
 
 function FrameBase(IO: TLisaIO): LongWord;
 begin
+  { Latch bits 5-0 are physical address bits 20-15: a page of 32 KB. }
   Result := LongWord(IO.VideoLatch and $3F) shl 15;
 end;
 
@@ -47,16 +49,22 @@ begin
 end;
 
 procedure FrameToPixels(IO: TLisaIO; const Mem: array of Byte; var Pixels: array of LongWord);
+{ base: the frame's first byte; row: this line's first byte; p: the next pixel
+  to write; bits: the byte being shifted out. }
 var base, row, y, x, p: LongWord; bits: Byte; b: Integer;
 begin
   base := FrameBase(IO);
   p := 0;
   for y := 0 to LongWord(IO.ScreenH) - 1 do
   begin
+    { Lines follow each other without padding, ScreenStride bytes apart. }
     row := base + y * LongWord(IO.ScreenStride);
     for x := 0 to LongWord(IO.ScreenW) div 8 - 1 do
     begin
+      { The mask keeps a latch set to the top of memory inside Mem. }
       bits := Mem[(row + x) and $FFFFFF];
+      { Eight dots per byte, bit 7 first: test the top bit, then shift the
+        next one into its place. }
       for b := 0 to 7 do
       begin
         if (bits and $80) <> 0 then Pixels[p] := PIXEL_BLACK else Pixels[p] := PIXEL_WHITE;

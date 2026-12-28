@@ -13,12 +13,15 @@ const
   MAXW = 96;
 
 type
+  { The registers as a vector file holds them, before and after. }
   TState = record
     D: array[0..7] of LongWord;
     A: array[0..6] of LongWord;
     USP, SSP, SR, PC: LongWord;
   end;
 
+  { Memory as musashi_vectors.c has it: the code, then what was written, else
+    a value made from the address. }
   TVecBus = class(TM68kBus)
   public
     CodePC: LongWord;
@@ -39,6 +42,7 @@ begin
   NW := 0;
 end;
 
+{ Where address A was written before, or -1. }
 function TVecBus.FindW(A: LongWord): Integer;
 var i: Integer;
 begin
@@ -47,6 +51,7 @@ begin
   Result := -1;
 end;
 
+{ The same hash as in musashi_vectors.c. }
 function MemHash(A: LongWord): Byte;
 var x: LongWord;
 begin
@@ -113,6 +118,7 @@ var
   gotPairs: array of array[0..1] of LongWord;
   tmp0, tmp1: LongWord;
 
+{ The file is little-endian whatever the host. }
 function ReadU32: LongWord;
 var b: array[0..3] of Byte;
 begin
@@ -144,6 +150,7 @@ begin
   Result := Result + Format('USP=%.8x SSP=%.8x SR=%.4x PC=%.8x', [S.USP, S.SSP, S.SR, S.PC]);
 end;
 
+{ DIVU or DIVS. }
 function IsDiv(o: Word): Boolean;
 begin
   Result := ((o and $F1C0) = $80C0) or ((o and $F1C0) = $81C0);
@@ -162,6 +169,7 @@ begin
   cpu := TM68000.Create(bus);
   total := 0; fails := 0; skipped := 0; cycFails := 0;
   FillChar(failByGroup, SizeOf(failByGroup), 0);
+  { One vector at a time: load the state, run one instruction, compare. }
   while F.Position < F.Size do
   begin
     ReadState(inS);
@@ -191,6 +199,7 @@ begin
     cpu.PC := inS.PC;
     cpu.Run(1);
 
+    { What our core made of it. }
     for i := 0 to 7 do gotS.D[i] := cpu.D[i];
     for i := 0 to 6 do gotS.A[i] := cpu.A[i];
     gotS.USP := cpu.GetUSP; gotS.SSP := cpu.GetSSP;
@@ -215,6 +224,7 @@ begin
       Continue;
     end;
 
+    { Bits the 68000's manual leaves undefined are not compared. }
     { undefined flags }
     ccrMask := $1F;
     if ((op and $F1F0) = $C100) or ((op and $F1F0) = $8100) or ((op and $FFC0) = $4800) then
@@ -230,6 +240,7 @@ begin
       Continue;
     end;
 
+    { The names of all that differs; empty when everything is right. }
     msg := '';
     for i := 0 to 7 do if gotS.D[i] <> expS.D[i] then msg := msg + Format(' D%d', [i]);
     for i := 0 to 6 do if gotS.A[i] <> expS.A[i] then msg := msg + Format(' A%d', [i]);
@@ -249,6 +260,7 @@ begin
     { writes: sort ours, compare with Musashi's (first MAXW) }
     SetLength(gotPairs, bus.NW);
     for i := 0 to bus.NW - 1 do begin gotPairs[i][0] := bus.WAddr[i]; gotPairs[i][1] := bus.WVal[i]; end;
+    { An insertion sort by address, as Musashi's writes are sorted. }
     for i := 1 to bus.NW - 1 do
     begin
       tmp0 := gotPairs[i][0]; tmp1 := gotPairs[i][1]; j := i - 1;
@@ -270,6 +282,7 @@ begin
     if msg <> '' then
     begin
       Inc(fails);
+      { Counted by the opcode's first digit, to see which group is wrong. }
       Inc(failByGroup[op shr 12]);
       if fails <= maxReport then
       begin

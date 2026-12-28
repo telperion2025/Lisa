@@ -12,8 +12,10 @@ class TestLisa2BootROM(unittest.TestCase):
         hi = root / 'images/roms/lisa/lisa2_boot_hi_H.bin'
         if not lo.exists() or not hi.exists():
             self.skipTest('Lisa 2 boot ROM H not present')
+        # The two chips hold every other byte each.
         img = interleave_rom_pairs(lo.read_bytes(), hi.read_bytes())
         self.assertEqual(len(img), 16384)
+        # The first long is the stack pointer, the second the start address.
         ssp = int.from_bytes(img[0:4], 'big')
         pc = int.from_bytes(img[4:8], 'big')
         self.assertEqual(ssp, 0x00000480)

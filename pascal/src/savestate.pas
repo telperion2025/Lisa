@@ -18,21 +18,32 @@ interface
 uses SysUtils, Classes;
 
 const
+  { The first section tag of a state file, and the format's version. }
   STATE_MAGIC = 'LISASTATE';
   STATE_VERSION = 1;
 
 type
+  { Raised when a state file does not match this build or is damaged. }
   EStateError = class(Exception);
 
+  { The stream wrapper every device's SyncState is given. All its field
+    routines take var parameters: they read V when saving and overwrite it
+    when loading, so one SyncState body serves both directions. }
   TStateIO = class
   private
+    { The (zlib) stream underneath, owned by the caller. }
     FStream: TStream;
+    { The direction: True writes the fields, False reads them back. }
     FSaving: Boolean;
   public
     constructor Create(AStream: TStream; ASaving: Boolean);
+    { For the few devices that must do something extra after a load. }
     property Saving: Boolean read FSaving;
     { The raw bytes of a fixed-size field or record. }
     procedure Block(var Buf; Size: Integer);
+    { One routine per type: byte, word, long word, quad word, signed 32-bit
+      and 64-bit integers, Boolean and string. Values are in the host's byte
+      order. }
     procedure B(var V: Byte);
     procedure W(var V: Word);
     procedure L(var V: LongWord);
@@ -44,6 +55,7 @@ type
     { A length: saves N, or returns the length read (the caller then sets
       its array's length and calls Block for its contents). }
     function Len(N: Integer): Integer;
+    { A dynamic byte array: its length, then its contents. }
     procedure Bytes(var A: TBytes);
     { Writes a tag, or reads one and stops if it is not Name. }
     procedure Section(const Name: string);
@@ -58,6 +70,9 @@ begin
   FSaving := ASaving;
 end;
 
+{ The one place where bytes move; everything else is built on it. A size of 0
+  is allowed, for empty arrays. WriteBuffer and ReadBuffer raise if the whole
+  of Buf cannot be moved. }
 procedure TStateIO.Block(var Buf; Size: Integer);
 begin
   if Size <= 0 then Exit;
@@ -72,6 +87,8 @@ procedure TStateIO.Q(var V: QWord); begin Block(V, SizeOf(V)); end;
 procedure TStateIO.I(var V: Integer); begin Block(V, SizeOf(V)); end;
 procedure TStateIO.I64(var V: Int64); begin Block(V, SizeOf(V)); end;
 
+{ A Boolean is stored as one byte, 0 or 1, and read back as "not zero" so that
+  the variable never holds an odd bit pattern. }
 procedure TStateIO.Bool(var V: Boolean);
 var x: Byte;
 begin
@@ -80,6 +97,8 @@ begin
   V := x <> 0;
 end;
 
+{ Checked against 64 MB so that a damaged file raises an error here instead of
+  asking for a huge array. }
 function TStateIO.Len(N: Integer): Integer;
 begin
   Result := N;
@@ -88,6 +107,8 @@ begin
     raise EStateError.CreateFmt('bad length %d in the state file', [Result]);
 end;
 
+{ The length first, then the characters. On loading the string is made the
+  right length before its bytes are read into it. }
 procedure TStateIO.Str(var S: string);
 var n: Integer;
 begin
@@ -104,6 +125,9 @@ begin
   if n > 0 then Block(A[0], n);
 end;
 
+{ Saving writes Name. Loading reads whatever string is there, which is this
+  device's tag if the devices before it read exactly what they had written,
+  and stops if it is another. }
 procedure TStateIO.Section(const Name: string);
 var s: string;
 begin

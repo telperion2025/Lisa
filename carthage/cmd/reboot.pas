@@ -8,10 +8,12 @@ program reboot_;
 uses cunix;
 var how: LongInt; n: ShortString;
 begin
+  { The one program has three names in /sbin. }
   n := basename(ParamStr(0));
   how := RB_AUTOBOOT;
   if (n = 'halt') or (ParamStr(1) = '-h') then how := RB_HALT;
   if (n = 'poweroff') or (ParamStr(1) = '-p') then how := RB_POWEROFF;
   sync;
+  { Only comes back when it was not allowed. }
   if reboot(how) < 0 then begin perror(n); Halt(1); end;
 end.

@@ -12,6 +12,8 @@ from lisa_emu.machine import Machine
 
 
 def main() -> int:
+    """Loads the two halves of a boot ROM, runs the number of steps, and
+    prints a line for each with the registers that matter most."""
     ap = argparse.ArgumentParser()
     ap.add_argument('--lo', required=True)
     ap.add_argument('--hi', required=True)
@@ -27,6 +29,7 @@ def main() -> int:
     base = int(args.base, 0)
     m = Machine(args.model, use_mmu=True)
     m.mmu.setup = True
+    # The first descriptor that the ROM would write by itself.
     if args.bootstrap_seg126:
         m.mmu.set_regs(0, 126, sorg=0x0000, slim=0x0901)
     img = m.load_boot_rom_pair(args.lo, args.hi, base=base)
@@ -35,12 +38,14 @@ def main() -> int:
     m.mirror_rom(img, addr=0)
     ssp, pc = m.reset_vectors()
 
+    # Bytes that the keyboard processor should appear to have sent.
     if args.cops_bytes.strip():
         raw = args.cops_bytes.replace(',', ' ').replace('0x', ' ').split()
         m.io.push_cops_bytes(int(x, 16) for x in raw)
         print(f"COPS queued bytes: {[hex(b) for b in m.io.via2.input_queue]}")
     print(f"ROM={Path(args.lo).name}+{Path(args.hi).name} base={base:#x} SSP={ssp:#x} PC={pc:#x}")
 
+    # Run, and then print what was collected.
     records = m.run_trace(pc, max_steps=args.steps, ssp=ssp)
     for i, r in enumerate(records):
         if 'event' in r:
@@ -50,6 +55,7 @@ def main() -> int:
         ctx = r.get('mmu_ctx')
         mmu = f" mmu={int(setup)}/{ctx}" if setup is not None else ""
         print(f"{i:4d} {r['pc']:06x} {r['op']:04x}  {r['text']:<40} A7={r['a7']:06x} D0={r['d0']:08x} SR={r['sr']:04x}{mmu}")
+    # What the program did with the hardware, the last 200 entries.
     if m.io.log:
         print('--- IO LOG ---')
         for e in m.io.log[-200:]:

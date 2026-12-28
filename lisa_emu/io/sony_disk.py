@@ -41,6 +41,7 @@ _SONY_ZONES_TOP = [
 
 # Derived per-track sectors for a normal 80-track side (tracks 0-79).
 # From SONYASM: tracks 0-15:12, 16-31:11, 32-47:10, 48-63:9, 64-79:8.
+# The outer tracks are longer and hold more sectors.
 SECTORS_PER_TRACK_BY_TRACK: tuple[int, ...] = tuple(
     12 if t <= 15 else 11 if t <= 31 else 10 if t <= 47 else 9 if t <= 63 else 8
     for t in range(TRACKS_PER_SIDE)
@@ -57,6 +58,7 @@ class SonyAddress:
 
 
 def sectors_per_track(track: int) -> int:
+    """How many sectors this track has."""
     if not (0 <= track < TRACKS_PER_SIDE):
         raise ValueError(f"track out of range: {track}")
     return SECTORS_PER_TRACK_BY_TRACK[track]
@@ -85,6 +87,7 @@ def block_to_address(block: int, sides: int = 2) -> SonyAddress:
         side = 0
 
     # Reconstruct using explicit per-track table (equivalent and clearer).
+    # Count off whole tracks until the block is within one.
     b = block - (BLOCKS_PER_SIDE if side == 1 else 0)
     t = 0
     remaining = b
@@ -98,6 +101,8 @@ def block_to_address(block: int, sides: int = 2) -> SonyAddress:
 
 
 def address_to_block(side: int, track: int, sector: int, sides: int = 2) -> int:
+    """The reverse of block_to_address: the number of the block at this
+    place."""
     if side not in (0, 1):
         raise ValueError("side must be 0 or 1")
     if sides == 1 and side != 0:
@@ -124,19 +129,23 @@ class DC42Image:
 
     @property
     def block_count(self) -> int:
+        """The number of blocks, from the size of the data."""
         return self.data_size // BYTES_PER_SECTOR
 
     @property
     def sides(self) -> int:
+        """1 for a 400K disk, 2 for an 800K one."""
         return 2 if self.block_count > BLOCKS_PER_SIDE else 1
 
     def read_block(self, block: int) -> bytes:
+        """The 512 data bytes of a block."""
         if block < 0 or block >= self.block_count:
             raise ValueError(f"block out of range: {block}")
         off = block * BYTES_PER_SECTOR
         return self.data[off:off + BYTES_PER_SECTOR]
 
     def read_tag(self, block: int) -> bytes:
+        """The 12 tag bytes of a block; zeros when the image has none."""
         if self.tag_size == 0:
             return b"\x00" * TAG_BYTES_PER_SECTOR
         if block < 0 or block >= self.block_count:
@@ -150,6 +159,7 @@ def dc42_checksum(data: bytes) -> int:
     then rotate the sum right one bit. The tag checksum is taken from the
     13th tag byte on (block 0's tag is left out)."""
     s = 0
+    # Word by word, as the DiskCopy program does it.
     for i in range(0, len(data) - 1, 2):
         s = (s + ((data[i] << 8) | data[i + 1])) & 0xFFFFFFFF
         s = ((s >> 1) | ((s & 1) << 31)) & 0xFFFFFFFF
@@ -170,6 +180,8 @@ def parse_dc42(data: bytes) -> DC42Image:
       81: 1  format
       82: 2  magic ($0100)
     """
+    # Everything that can be wrong with the header is an error here; only the
+    # checksums are just noted, in checksums_ok.
     if len(data) < 84:
         raise ValueError("DC42 image too small")
     name_len = data[0]
@@ -203,6 +215,7 @@ def parse_dc42(data: bytes) -> DC42Image:
 
 
 def load_dc42(path: str | Path) -> DC42Image:
+    """Reads a DiskCopy 4.2 file."""
     return parse_dc42(Path(path).read_bytes())
 
 
@@ -212,6 +225,8 @@ def parse_raw_400k(data: bytes, name: str = "") -> DC42Image:
     Accepts 409600 bytes (400K) or 819200 bytes (800K), optionally followed by
     12-byte tags per block.
     """
+    # The size alone says which kind it is: one side or two, without tags or
+    # with them.
     if len(data) in (BLOCKS_PER_SIDE * BYTES_PER_SECTOR,):
         data_size = len(data)
         tag_size = 0
@@ -236,6 +251,9 @@ def load_sony_image(path: str | Path) -> DC42Image:
     """Load DC42 or raw Sony 400K/800K image."""
     p = Path(path)
     data = p.read_bytes()
+    # The two magic bytes at the end of the DiskCopy header are $01 $00 (the
+    # string holds a real control character for the first). Anything else is
+    # taken for bare sectors.
     if len(data) >= 84 and data[82:84] == b"\x00":
         return parse_dc42(data)
     return parse_raw_400k(data, name=p.name)
@@ -252,11 +270,14 @@ class SonyDisk:
 
     @property
     def block_count(self) -> int:
+        """The number of blocks on the disk."""
         return self.image.block_count
 
     def read_block(self, block: int) -> bytes:
+        """One block, by its number."""
         return self.image.read_block(block)
 
     def read_sector(self, side: int, track: int, sector: int) -> bytes:
+        """One block, by its place on the disk."""
         block = address_to_block(side, track, sector, sides=self.image.sides)
         return self.read_block(block)

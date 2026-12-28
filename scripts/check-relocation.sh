@@ -29,6 +29,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Run the everyday session with the check switched on, and then read the
+# results from its logs.
 DAILY_ARGS=--reloc-check scripts/check-office-daily.sh "$@"
 fail=0
 for n in 1 2 3; do
@@ -36,6 +38,7 @@ for n in 1 2 3; do
   moved=$(grep '^relocation check:' "build/daily-$n.log" || true)
   echo "start-up $n: $line"
   echo "  $moved"
+  # Zero in the two places that count, whatever the number of overlaps is.
   case "$line" in
     *"; 0 segments past the end of RAM, "*" pairs of overlapping writable segments, 0 writes to empty RAM sockets")
       grep -A40 '^map check:' "build/daily-$n.log" | grep 'overlap$' || true ;;

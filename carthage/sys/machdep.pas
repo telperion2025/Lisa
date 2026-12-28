@@ -35,6 +35,8 @@ const
   PSL_IPL = $0700;
 
 type
+  { The registers as locore.s pushes them on a trap; a change here must be
+    made there too. }
   PTrapFrame = ^TTrapFrame;
   TTrapFrame = packed record
     usp: LongWord;
@@ -44,6 +46,7 @@ type
     pc: LongWord;
   end;
 
+  { What savectx keeps: only the registers a Pascal call must preserve. }
   PCtx = ^TCtx;
   TCtx = packed record
     d: array[2..7] of LongWord;
@@ -51,9 +54,11 @@ type
     sr: Word;
   end;
 
+  { One segment's limit and origin, in the order the loader reads them. }
   TSegTab = packed array[0..127] of packed record slim, sorg: Word; end;
   PSegTab = ^TSegTab;
 
+{ The routines in locore.s. }
 function savectx(c: PCtx): LongInt; external name 'savectx';
 procedure resume(c: PCtx); external name 'resume';
 function splhigh: Word; external name 'splhigh';
@@ -67,6 +72,7 @@ procedure setctx(ctx: LongInt); external name 'setctx';
 procedure bcopy(src, dst: Pointer; n: LongInt); external name 'bcopy';
 procedure bzero(p: Pointer; n: LongInt); external name 'bzero';
 
+{ Its variables, and two addresses for a new process's first return. }
 var
   bootlabel: Pointer; external name 'bootlabel';
   faultaddr: LongWord; external name 'faultaddr';
@@ -74,6 +80,7 @@ var
   forkret_addr: Byte; external name 'forkret';
   rexit_addr: Byte; external name 'rexit';
 
+{ Reading and writing the hardware's fixed addresses. }
 function peekb(a: LongWord): Byte; inline;
 procedure pokeb(a: LongWord; v: Byte); inline;
 function peekw(a: LongWord): Word; inline;

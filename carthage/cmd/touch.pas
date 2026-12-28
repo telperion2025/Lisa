@@ -19,6 +19,8 @@ begin
         fdseek(fd, 0, SEEK_SET);
         fdwrite(fd, c, 1);
       end
+      { An empty file has no byte to write back, but emptying it again sets
+        the time too. }
       else if st.st_size = 0 then
       begin
         fdclose(fd);
@@ -28,6 +30,7 @@ begin
     end
     else
     begin
+      { 438 is octal 666, less the umask. }
       fd := fdopen(ParamStr(i), O_WRONLY or O_CREAT, 438);
       if fd < 0 then begin progerr(ParamStr(i) + ': ' + strerror(errno)); status := 1; Continue; end;
       fdclose(fd);

@@ -17,6 +17,8 @@ trap 'rm -rf "$W"' EXIT
 BITS=${BITS:-$HOME/mirrors/bitsavers-lisa/bits}
 fail=0
 
+# The run without a stop is the reference. The other one stops at SPLIT, and a
+# new lisarun goes on from there.
 # round SPLIT TOTAL HD|- lisarun options...
 round() {
   local split=$1 total=$2 hd=$3; shift 3
@@ -27,9 +29,11 @@ round() {
   fi
   build/lisarun --fixed-clock "$@" "${hdargs[@]}" --steps "$split" --save-state "$W/s.state" 2>/dev/null
   local r1 r2
+  # The last registers of both runs.
   r1=$(build/lisarun --fixed-clock "$@" "${hdb[@]}" --steps "$total" --screen "$W/ref.pbm" 2>&1 | grep -o 'PC=.*ctx=[0-9]')
   r2=$(build/lisarun --fixed-clock "$@" "${hdc[@]}" --load-state "$W/s.state" --steps $((total - split)) \
        --screen "$W/got.pbm" 2>&1 | grep -o 'PC=.*ctx=[0-9]')
+  # Registers, screen and disk have to be the same.
   if [ "$r1" = "$r2" ] && cmp -s "$W/ref.pbm" "$W/got.pbm" && { [ "$hd" = - ] || cmp -s "$W/b.img" "$W/c.img"; }; then
     echo "ok    split at $split of $total ($*): $r2"
   else
@@ -38,6 +42,7 @@ round() {
   fi
 }
 
+# The three systems, as far as their disks are there.
 if [ -f build/apps-hd.img ]; then
   for s in 15000000 20000000 25000000; do
     round $s 60000000 build/apps-hd.img --model 2/5 --disk '' --no-forcing

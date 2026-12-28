@@ -23,6 +23,7 @@ program twiggytest;
 
 uses SysUtils, sonydisk, floppyctl;
 
+{ Added to every byte, so that the two disks differ. }
 const
   KUP = 0;
   KLOW = 101;
@@ -34,6 +35,7 @@ var
   Checks: Integer = 0;
   Failures: Integer = 0;
 
+{ Counts a check and reports it if it failed. }
 procedure Check(Cond: Boolean; const What: string);
 begin
   Inc(Checks);
@@ -54,6 +56,7 @@ begin
   F.Write(1 + 2 * N, V);
 end;
 
+{ Gives a go byte and waits until it is taken. }
 function Go(Cmd: Byte): Boolean;
 var i: Integer;
 begin
@@ -98,6 +101,7 @@ begin
   ClearIst;
 end;
 
+{ A disk with a known pattern in every block. }
 function MakeDisk(K: Integer): TSonyImage;
 var b, i: Integer;
 begin
@@ -120,6 +124,7 @@ begin
     if Peek(BUF_DATA + i) <> Byte(B * 3 + i + K) then Exit(False);
 end;
 
+{ The image itself still holds the pattern in block B. }
 function ImageBlockIs(Img: TSonyImage; B, K: Integer): Boolean;
 var i: Integer;
 begin
@@ -128,6 +133,7 @@ begin
     if Img.Data[B * BYTES_PER_SECTOR + i] <> Byte(B * 3 + i + K) then Exit(False);
 end;
 
+{ A new controller with both disks in and both drives enabled. }
 procedure Restart;
 begin
   F.Free;
@@ -145,6 +151,7 @@ end;
 
 { ---------------------------------------------------------------- }
 
+{ The addresses are spread by simple arithmetic on n. }
 procedure SectorTests;
 var n, drive, side, track, sector, spt, b, k, i, err: Integer;
     img: TSonyImage; ok: Boolean; zones: set of Byte;
@@ -202,6 +209,7 @@ end;
 
 { ---------------------------------------------------------------- }
 
+{ The controller's commands and errors, one at a time. }
 procedure CommandTests;
 var i, t, b: Integer; ok: Boolean;
 begin

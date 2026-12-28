@@ -212,21 +212,27 @@ uses SysUtils, Classes, DateUtils, Math, ArgParse, imagewriter, debugcon, m68k, 
   cops, settings, display, seriallink, hdinstall, profile, appdirs, sdl2lib, Process{$ifdef unix}, BaseUnix, Unix{$endif};
 
 var
+  { The machine, and how many steps to run and how many were run. }
   M: TLisaMachine;
   steps, done: QWord;
+  { Files and names from the options; '' means not given. }
   ioRomFile, ioRomMsg, cardRom, romSet, disk, disk2, romDir, screenFile, saveStateFile, loadStateFile, inputFile, hdFile, clockArg, bootRom, romLo, romHi, soundFile, speed: string;
+  { Which kind of Lisa it is. }
   lisa1, diskGiven, doubleSided, widget: Boolean;
   model: string;
   hdLog, fixedClock, debugMode: Boolean;
   useWindow, noAudio, stepsGiven: Boolean;
   scale: Integer;
+  { The live window, or nil. }
   win: TLisaWindow;
   winErr, diskErr: string;
+  { Boot forcing with hooks (ROM H) or through parameter memory (ROM S). }
   script: TInputScript;
   forcing, synthForce: Boolean;
   i, k: Integer;
   t0: TDateTime;
   ms: Int64;
+  { A large output buffer: --trace writes millions of lines. }
   outBuf: array[0..1 shl 20 - 1] of Char;
   dumps: array of string;
   printerFile, pramFile: string;
@@ -240,10 +246,12 @@ var
   startupErrors: string = '';
   bigScale: Integer;
   restart: Boolean;
+  { --install: the system now, those still to come, and its diskettes. }
   installSys, installRest, installDir: string;
   installDisks: TDiskList;
   installBlank: Boolean;
   installLines: TStringList;
+  { An install chosen in the window's menu, for the next lisarun. }
   installReq, installReqDir: string;
   winQuit: Boolean;
   { Opened as the app (Lisa.app from the Finder, or --app): the arguments
@@ -260,12 +268,15 @@ begin
   Flush(Output);
   Flush(StdErr);
   {$ifdef unix}
+  { The C library wants the arguments as a list that ends with nil, the
+    program's name first. }
   argv := nil;
   SetLength(argv, Length(args) + 2);
   self_ := ParamStr(0);
   argv[0] := PChar(self_);
   for i := 0 to High(args) do argv[i + 1] := PChar(args[i]);
   argv[High(argv)] := nil;
+  { This does not return unless it failed. }
   FpExecv(PChar(self_), @argv[0]);
   WriteLn(StdErr, 'lisarun: could not start again: error ', fpGetErrno);
   Halt(1);
@@ -291,6 +302,7 @@ procedure StartAgain(const SettingsPath, RomDir: string; const Install: string =
 var args: array of AnsiString;
 begin
   args := nil;
+  { The same window, settings and ROM folders again. }
   SetLength(args, 7);
   args[0] := '--window'; args[1] := '--settings'; args[2] := SettingsPath;
   args[3] := '--rom-dir'; args[4] := RomDir;
@@ -358,6 +370,7 @@ var
   L: TStringList;
 begin
   Result := False;
+  { The drive's size in blocks. }
   if Widget then size := '19456' else size := '9728';
   if not (FileExists(B + 'tools/mkroot') and FileExists(B + 'boot/boot.bin') and
           FileExists(B + 'sys/kernel.bin') and FileExists(B + 'proto')) then
@@ -383,6 +396,7 @@ begin
       Exit;
     end;
   end;
+  { mkroot puts the boot block, the kernel and the files of proto on the disk. }
   if not RunCommand(B + 'tools/mkroot', ['-s', size,
        B + 'boot/boot.bin', B + 'sys/kernel.bin', B + 'proto', HdPath], outp,
        [poStderrToOutPut]) then
@@ -390,6 +404,7 @@ begin
     Err := 'mkroot failed: ' + Trim(outp);
     Exit;
   end;
+  { Pass on what mkroot said. }
   Write(outp);
   m := Model;
   if m = '' then m := '2/5';
@@ -412,6 +427,7 @@ procedure InstallNext(const Rest: string);
   --install REST (each installer starts the Lisa afresh from its disk 1). }
 var args: array of AnsiString; i, n: Integer; p: string;
 begin
+  { Copy the arguments one by one, replacing --install's. }
   args := nil;
   i := 1;
   while i <= ParamCount do
@@ -439,6 +455,8 @@ begin
   StartWith(args);
 end;
 
+{ For the debugger: the same as --save-state and --load-state, with an error
+  message instead of an exception. }
 function SaveStateTo(M: TLisaMachine; const FileName: string; out Error: string): Boolean;
 begin
   Error := '';
@@ -465,6 +483,7 @@ procedure DumpMemory(const Spec: string);
 { ADDR:LEN in hex, logical (supervisor, current MMU state); 16 bytes a line }
 var p: Integer; addr, len, a, i: LongWord; line: string;
 begin
+  { The two hex numbers; ParseCommandLine has checked them. }
   p := Pos(':', Spec);
   addr := StrToInt('$' + Copy(Spec, 1, p - 1));
   len := StrToInt('$' + Copy(Spec, p + 1, 255));
@@ -485,6 +504,7 @@ begin
   end;
 end;
 
+{ The four contexts of 128 segments each. $C00 is "invalid". }
 procedure DumpMmu;
 var ctx, seg: Integer; r: TSegReg;
 begin
@@ -497,6 +517,7 @@ begin
     end;
 end;
 
+{ The 40 busiest places, kept sorted while going through the counts. }
 procedure DumpProfile;
 var i, j, best: Integer; pcs: array[0..39] of LongWord; counts: array[0..39] of LongWord;
     c: LongWord; k: Integer;
@@ -507,6 +528,7 @@ begin
     c := M.PCCount[i];
     if c <= counts[39] then Continue;
     k := 39;
+    { Move the smaller ones down to make room. }
     while (k > 0) and (counts[k - 1] < c) do
     begin
       counts[k] := counts[k - 1]; pcs[k] := pcs[k - 1]; Dec(k);
@@ -539,6 +561,7 @@ var
   lo, len: LongWord;
   L: TStringList;
 
+  { Defines an option that takes a value. }
   procedure Opt(const Name, Metavar, Help: string; Kind: TArgumentType = atString);
   var A: TArgument;
   begin
@@ -546,6 +569,7 @@ var
     A.Metavar := Metavar; A.HelpText := Help; A.ArgType := Kind;
   end;
 
+  { Defines an option that is only there or not. }
   procedure Flag(const Name, Help: string);
   var A: TArgument;
   begin
@@ -553,6 +577,7 @@ var
     A.Action := aaStoreTrue; A.HelpText := Help;
   end;
 
+  { Ends lisarun with an error, as ArgParse does for its own. }
   procedure Fail(const Msg: string);
   begin
     if appMode then AppFatal(Msg);
@@ -585,6 +610,7 @@ begin
     'The comment at the top of pascal/lisarun.pas describes each option in full.',
     '', '-', True, False);
   try
+    { The definitions, in the order --help shows them. }
     with P.AddArgument('--model') do
     begin
       Choices := Strings(['lisa1', '2/5', '2/10', 'macxl']);
@@ -687,6 +713,7 @@ begin
     Flag('--fdc-log', 'print each floppy controller command');
     Flag('--cops-log', 'print each COPS command');
 
+    { The arguments: the app's, or those of the command line. }
     argv := nil;
     if appArgs <> nil then
     begin
@@ -805,9 +832,12 @@ begin
         Halt(0);
       end;
 
+      { Everything is in Cfg now. From here on the settings are turned into
+        the machine and the variables above. }
       lisa1 := Cfg['model'] = 'lisa1';
       model := Cfg['model'];
       if model = 'default' then model := '';
+      { The model decides the I/O board's ROM and how fast its VIAs run. }
       if model = '2/5' then M.Bus.IO.Fdc.SonyRomId := SONY_ROM_ID_2_5
       else if (model = '2/10') or (model = 'macxl') then
       begin
@@ -817,6 +847,7 @@ begin
         if model = 'macxl' then bootRom := '3A';
       end;
       M.Bus.IO.Fdc.Reset;   { takes the new ROM id }
+      { 1M is the bus's own default. }
       s := Cfg['ram'];
       if s = '512K' then M.Bus.RamBytes := $80000
       else if s = '1.5M' then M.Bus.RamBytes := $180000
@@ -892,6 +923,7 @@ begin
         M.Bus.VersionOverride := StrToIntDef('$' + Args.GetString('version_read'), -1) and $FFFF;
         M.Bus.VersionCpu := M.Cpu;
       end;
+      { The options for looking inside, checked here before the run starts. }
       dumps := Args.GetList('dump');
       for s in dumps do HexRange('--dump', s, lo, len);
       if Args.IsSet('watch') then
@@ -932,11 +964,14 @@ begin
         else installDir := 'build/disks';
         if not FindInstallDisks(installSys, installDir, installDisks, s) then Fail('--install: ' + s);
         installBlank := HardDiskBlank(hdFile);
+        { Start from the installer's disk 1, with the script at the Lisa's
+          keyboard and mouse. }
         disk := installDisks[0];
         diskGiven := True;
         BootFromHardDisk := False;
         if not Args.IsSet('speed') then speed := 'turbo';
         if not stepsGiven then begin steps := INSTALL_STEPS; stepsGiven := True; end;
+        { The script is made now that it is known which disks there are. }
         installLines := TStringList.Create;
         InstallScript(installSys, installDisks, installBlank, installLines);
       end;
@@ -956,6 +991,7 @@ procedure StartAsApp;
   is said in a message box, not only on stderr, which the Finder hides. }
 var err, note: string;
 begin
+  { Anything else is an ordinary command line. }
   if not ((ParamCount = 0) and InAppBundle) and
      not ((ParamCount = 1) and ((ParamStr(1) = '--app') or (Copy(ParamStr(1), 1, 5) = '-psn_'))) then Exit;
   appMode := True;
@@ -969,6 +1005,8 @@ begin
   appMachine := CurrentMachine;
 end;
 
+{ The main program: defaults, options, the machine, the run, and then
+  everything that is saved or reported afterwards. }
 begin
   StartAsApp;
   steps := 8000000;
@@ -977,11 +1015,13 @@ begin
   romDir := 'images/roms/lisa';
   forcing := True;
   M := TLisaMachine.Create;
+  { The settings start with their defaults. }
   Cfg := TLisaSettings.Create;
   ParseCommandLine;
   romDir := FindBesideProgram(romDir);
   SynthRomDir := FindBesideProgram(SynthRomDir);
   SetTextBuf(Output, outBuf, SizeOf(outBuf));
+  { In the window the run has no end unless --steps gives one. }
   if useWindow then
   begin
     if speed = '' then speed := 'lisa';
@@ -992,6 +1032,7 @@ begin
     M.CycleTiming := True; M.RealTime := True; M.PaceFactor := SpeedFactor(speed);
   end
   else if speed = 'cycles' then M.CycleTiming := True;
+  { An installer runs too fast for its sounds to make sense. }
   if installLines <> nil then noAudio := True;
   if (soundFile <> '') or (useWindow and not noAudio) then
   begin
@@ -1009,6 +1050,8 @@ begin
     M.Bus.IO.UseMacXLScreen;   { the replacement's Mac XL build }
   if useWindow then
   begin
+    { The window opens before the ROM is loaded, so that errors can be shown
+      in it. }
     win := TLisaWindow.Create;
     win.Cfg := Cfg;
     win.SettingsPath := settingsFile;
@@ -1037,6 +1080,7 @@ begin
     end;
   end;
 
+  { Which boot ROM, and how it is told what to start up from. }
   if bootRom = '' then bootRom := 'H';
   { ROM S takes its start-up device from lisarun through its own part of
     parameter memory (below), not through hooks. }
@@ -1048,6 +1092,7 @@ begin
     WriteLn(StdErr, 'boot ROM ', bootRom, ': no boot forcing (its hooks are for ROM H)');
     forcing := False;
   end;
+  { The two halves of the boot ROM. }
   romLo := BootRomFile(romDir, bootRom, model, False);
   romHi := BootRomFile(romDir, bootRom, model, True);
   try
@@ -1158,6 +1203,8 @@ begin
   { with no floppy in a drive, the forcing starts up from the hard disk }
   if (disk = '') and (disk2 = '') and ((hdFile <> '') or (cardHd <> '')) then BootFromHardDisk := True;
   if forcing then InstallBootForcing(M);
+  { The devices that only exist with the I/O board modelled: keyboard, clock,
+    printer, serial ports and hard disks. }
   if M.Bus.IO.FdcEnabled then
   begin
     { The COPS model replaces the ready-line stub. }
@@ -1190,6 +1237,7 @@ begin
       WriteLn(StdErr, 'lisarun: --port-a and --printer both want serial port A');
       Halt(2);
     end;
+    { What is plugged into the two serial ports. }
     try
       M.Bus.IO.Scc.Link[0] := OpenSerialLink(Cfg['port-a']);
       M.Bus.IO.Scc.Link[1] := OpenSerialLink(Cfg['port-b']);
@@ -1236,6 +1284,7 @@ begin
         Drive[i].Log := hdLog;
       end;
   end;
+  { Parameter memory: from the file, or as a run-down battery leaves it. }
   if M.Bus.IO.FdcEnabled then
   begin
     if pramFile <> '' then
@@ -1259,6 +1308,7 @@ begin
     else if (bootRom = 'S') or (bootRom = 'SXL') then
       M.Bus.IO.Fdc.SetRomBootChoice(0);
   end;
+  { Reset: the 68000 takes its first PC and SP from the ROM. }
   M.PowerOn;
   if loadStateFile <> '' then
   try
@@ -1272,6 +1322,8 @@ begin
     end;
   end;
 
+  { The run itself, in one of four ways: a script, the window, the debugger,
+    or straight on. The time is for the speed report. }
   t0 := Now;
   if installLines <> nil then
     WriteLn(StdErr, Format('install: %s onto %s (%s), from %s', [InstallSystemName(installSys), hdFile,
@@ -1305,6 +1357,7 @@ begin
     done := 0;
   end
   else done := M.Run(steps);
+  { The summary goes to standard error; scripts read some of it. }
   ms := MilliSecondsBetween(Now, t0);
   Flush(Output);
   WriteLn(StdErr, Format('%d steps in %d ms (%.2fM/s); PC=%.6x SR=%.4x setup=%d ctx=%d',
@@ -1314,6 +1367,7 @@ begin
   WriteLn(StdErr, Format('emulated time %.2f s (%d E clocks); %d CPU cycles, %.1fx a real Lisa',
     [M.Bus.IO.Ticks / E_CLOCK_HZ, M.Bus.IO.Ticks, M.Cpu.Cycles,
      M.Cpu.Cycles / (E_CLOCK_HZ * 10.0) * 1000 / Max(ms, 1)]));
+  { Take what is needed from the window before it goes. }
   if win <> nil then
   begin
     WriteLn(StdErr, Format('window: %d frames', [win.Frames]));
@@ -1347,6 +1401,7 @@ begin
       [Commands, DiskReads, DiskWrites, Ram[ST_IST], Ram[ImskAddr]]));
   if M.Bus.IO.Fdc.Timing then
     WriteLn(StdErr, Format('floppy drive time: %d ms', [M.Bus.IO.Fdc.TimedMs]));
+  { Finish the printer's file: draw the pages now, or say how long it is. }
   if printer <> nil then
   begin
     if printer is TMemoryStream then
@@ -1384,6 +1439,7 @@ begin
   except
     on E: Exception do begin WriteLn(StdErr, 'lisarun: --save-state: ', E.Message); ExitCode := 1; end;
   end;
+  { The reports asked for with options. }
   if M.Profile then DumpProfile;
   for i := 0 to High(dumps) do DumpMemory(dumps[i]);
   if showMmu then DumpMmu;
@@ -1395,6 +1451,8 @@ begin
       [M.Bus.RelocMapChecks, M.Bus.RelocBeyond, M.Bus.RelocOverlaps, M.Bus.RelocEmpty]));
     for i := 0 to High(M.Bus.RelocLog) do WriteLn(StdErr, '  ', M.Bus.RelocLog[i]);
   end;
+  { The hard disks last, and each on its own, so that one that cannot be saved
+    does not stop the others. }
   Flush(Output);
   if M.Bus.IO.HardDisk <> nil then
   begin
@@ -1419,6 +1477,7 @@ begin
               on E: Exception do begin WriteLn(StdErr, 'lisarun: could not save a card hard disk: ', E.Message); ExitCode := 1; end;
             end;
           end;
+  { An installer that finished has turned the Lisa off. }
   if installLines <> nil then
   begin
     installLines.Free;
@@ -1444,6 +1503,8 @@ begin
       restart := True;
     end;
   end;
+  { Start again: the window's Start up again, a new model or machine, or after
+    an install. }
   if restart then
   begin
     { Start up again: the settings as they now stand, with the disks that
