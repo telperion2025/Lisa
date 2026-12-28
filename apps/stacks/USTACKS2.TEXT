@@ -1,7 +1,10 @@
 {UStacks2: the stack's data, its pictures, and drawing a card}
 
+{ The name of the code segment for what follows. }
 {$S SStkData}
 
+{ These only serve to look at memory as an array of characters or bytes. A
+  pointer to one is passed where the text may be in any of several places. }
 TYPE
     TCharArr = PACKED ARRAY [1..maxEdit] OF CHAR;
     TCharPtr = ^TCharArr;
@@ -9,6 +12,7 @@ TYPE
     TPoolPtr = ^TPoolArr;
 
 CONST
+    { Each flag is one bit of a part's flags. ODD(flags DIV f) tests it. }
     {part flags}
     fVisible    = 1;
     fShowName   = 2;
@@ -23,12 +27,12 @@ CONST
     bItalic     = 32;
     bUnder      = 64;
 
-    chCR        = 13;
-    maxFLines   = 80;
+    chCR        = 13;                   { the return character }
+    maxFLines   = 80;                   { lines laid out in a field }
 
 VAR
     offPort:    GrafPort;   {draws into a picture's bits}
-    bitOf:      ARRAY [0..7] OF INTEGER;
+    bitOf:      ARRAY [0..7] OF INTEGER;  { the bit for a dot in its byte }
     stackH:     ARRAY [1..1200] OF INTEGER;     {the paint bucket's seeds}
     stackV:     ARRAY [1..1200] OF INTEGER;
     fbuf:       TCharArr;   {a field's text, read for drawing or searching}
@@ -41,6 +45,8 @@ VAR
     flH:        INTEGER;    {line height}
     flA:        INTEGER;    {ascent}
 
+    { The style the font is set to now, or -1 if it is not known, and its
+      measures. }
     fontSt:     INTEGER;
     fAsc:       INTEGER;
     fDesc:      INTEGER;
@@ -53,12 +59,14 @@ VAR
 
 {---------------------------------------------------------------- strings}
 
+{ Makes a string empty. }
 PROCEDURE SClear(VAR s: TStr);
 BEGIN
     s.len := 0;
 END;
 
 
+{ Adds a character. What does not fit is left out. }
 PROCEDURE SAddCh(VAR s: TStr; c: CHAR);
 BEGIN
     IF s.len < maxStr THEN
@@ -69,6 +77,7 @@ BEGIN
 END;
 
 
+{ Adds a constant text. }
 PROCEDURE SAddLit(VAR s: TStr; t: S255);
     VAR i: INTEGER;
 BEGIN
@@ -77,6 +86,7 @@ BEGIN
 END;
 
 
+{ Sets a string to a constant text. }
 PROCEDURE SLit(VAR s: TStr; t: S255);
 BEGIN
     s.len := 0;
@@ -84,6 +94,7 @@ BEGIN
 END;
 
 
+{ Adds another string. }
 PROCEDURE SAddS(VAR s: TStr; VAR t: TStr);
     VAR i: INTEGER;
 BEGIN
@@ -92,6 +103,7 @@ BEGIN
 END;
 
 
+{ The character as a capital. }
 FUNCTION UpC(c: CHAR): CHAR;
 BEGIN
     IF (c >= 'a') AND (c <= 'z') THEN
@@ -101,6 +113,7 @@ BEGIN
 END;
 
 
+{ Whether two strings are equal, with capitals and small letters the same. }
 FUNCTION SEqCI(VAR a, b: TStr): BOOLEAN;
     VAR i: INTEGER;
 BEGIN
@@ -112,6 +125,7 @@ BEGIN
 END;
 
 
+{ The same for a string and a constant. }
 FUNCTION SEqLit(VAR a: TStr; t: S255): BOOLEAN;
     VAR i: INTEGER;
 BEGIN
@@ -123,6 +137,8 @@ BEGIN
 END;
 
 
+{ Adds a number. The digits come from the right and are kept, because they
+  are added from the left. }
 PROCEDURE SAddInt(VAR s: TStr; n: LONGINT);
     VAR d:  ARRAY [1..12] OF CHAR;
         i:  INTEGER;
@@ -146,6 +162,7 @@ BEGIN
 END;
 
 
+{ Whether a character is a digit. }
 FUNCTION IsDig(c: CHAR): BOOLEAN;
 BEGIN
     IsDig := (c >= '0') AND (c <= '9');
@@ -160,6 +177,7 @@ FUNCTION SToNum(VAR s: TStr; VAR v: REAL): BOOLEAN;
 BEGIN
     SToNum := FALSE;
     v := 0;
+    { Skip the spaces at the start and at the end. }
     n := s.len;
     i := 1;
     more := i <= n;
@@ -181,6 +199,7 @@ BEGIN
         ELSE
             more := FALSE;
     IF i > n THEN EXIT(SToNum);
+    { The sign. }
     neg := FALSE;
     IF s.c[i] = '-' THEN
         BEGIN
@@ -189,6 +208,7 @@ BEGIN
         END
     ELSE IF s.c[i] = '+' THEN
         i := i + 1;
+    { The digits before the point. any tells that there was one at all. }
     any := FALSE;
     more := i <= n;
     WHILE more DO
@@ -201,6 +221,7 @@ BEGIN
             END
         ELSE
             more := FALSE;
+    { The point and the digits after it. }
     IF i <= n THEN
         IF s.c[i] = '.' THEN
             BEGIN
@@ -219,12 +240,15 @@ BEGIN
                 ELSE
                     more := FALSE;
             END;
+    { There is something else in it, or no digit. }
     IF (i <= n) OR NOT any THEN EXIT(SToNum);
     IF neg THEN v := -v;
     SToNum := TRUE;
 END;
 
 
+{ Writes a number with up to six decimal places, but without zeros at the
+  end. }
 PROCEDURE NumToS(v: REAL; VAR s: TStr);
     VAR a, scale: REAL;
         n, ip, fp: LONGINT;
@@ -238,6 +262,8 @@ BEGIN
         SLit(s, 'INF');
         EXIT(NumToS);
         END;
+    { Work with a whole number: the value times a power of ten. Give up
+      decimal places if it would not fit in a LONGINT. }
     dp := 6;
     scale := 1000000;
     WHILE (dp > 0) AND (a * scale >= 2.0E9) DO
@@ -246,10 +272,12 @@ BEGIN
         scale := scale / 10;
         END;
     n := ROUND(a * scale);
+    { The part before the point, and the part after it. }
     ip := TRUNC(n / scale);
     fp := n - ROUND(ip * scale);
     IF (v < 0) AND (n > 0) THEN SAddCh(s, '-');
     SAddInt(s, ip);
+    { The digits after the point, from the right. }
     FOR i := dp DOWNTO 1 DO
         BEGIN
         fd[i] := CHR(ORD('0') + fp MOD 10);
@@ -264,6 +292,7 @@ END;
 
 {---------------------------------------------------------------- the text pool}
 
+{ The place of text (k1, k2) in the index, or 0 if there is none. }
 FUNCTION TextIdx(win: TStkWindow; k1, k2: INTEGER): INTEGER;
     VAR core: TStkCore;
         i:    INTEGER;
@@ -279,6 +308,7 @@ BEGIN
 END;
 
 
+{ Takes text t out of the pool and the index. }
 PROCEDURE DelTextAt(win: TStkWindow; t: INTEGER);
     VAR core:   TStkCore;
         pool:   TStkText;
@@ -288,12 +318,15 @@ BEGIN
     pool := win.tPool;
     off := core.text[t].off;
     n := core.text[t].len;
+    { Move the characters after it down, so that no gap is left. }
     FOR i := off + n TO core.textUsed DO
         pool.c[i - n] := pool.c[i];
     core.textUsed := core.textUsed - n;
+    { Close the gap in the index, too. }
     FOR i := t TO core.nTexts - 1 DO
         core.text[i] := core.text[i + 1];
     core.nTexts := core.nTexts - 1;
+    { The texts that were behind it have moved. }
     FOR i := 1 TO core.nTexts DO
         IF core.text[i].off > off THEN
             core.text[i].off := core.text[i].off - n;
@@ -307,6 +340,7 @@ FUNCTION PutText(win: TStkWindow; k1, k2: INTEGER; src: TCharPtr; n: INTEGER): B
         t, i, off: INTEGER;
 BEGIN
     PutText := TRUE;
+    { The new text takes the place of the old one. }
     t := TextIdx(win, k1, k2);
     IF t > 0 THEN DelTextAt(win, t);
     IF n <= 0 THEN EXIT(PutText);
@@ -316,6 +350,7 @@ BEGIN
         PutText := FALSE;
         EXIT(PutText);
         END;
+    { It goes to the end of the pool. }
     off := core.textUsed + 1;
     {$H-} dst := @win.tPool.c; {$H+}
     FOR i := 1 TO n DO
@@ -330,6 +365,8 @@ BEGIN
 END;
 
 
+{ Copies text (k1, k2) to dst, but no more than max characters. n is how
+  many there were, and 0 if there is no such text. }
 PROCEDURE GetTextP(win: TStkWindow; k1, k2: INTEGER; dst: TCharPtr; max: INTEGER;
                    VAR n: INTEGER);
     VAR core:   TStkCore;
@@ -349,6 +386,7 @@ BEGIN
 END;
 
 
+{ Text (k1, k2) as a string. }
 PROCEDURE GetStr(win: TStkWindow; k1, k2: INTEGER; VAR s: TStr);
     VAR n: INTEGER;
 BEGIN
@@ -357,6 +395,7 @@ BEGIN
 END;
 
 
+{ Keeps a string as text (k1, k2). FALSE if the pool is full. }
 FUNCTION PutStr(win: TStkWindow; k1, k2: INTEGER; VAR s: TStr): BOOLEAN;
 BEGIN
     PutStr := PutText(win, k1, k2, @s.c, s.len);
@@ -381,6 +420,7 @@ END;
 
 {---------------------------------------------------------------- pictures}
 
+{ The leftmost dot of a byte is its highest bit. }
 PROCEDURE InitTables;
     VAR i, k: INTEGER;
 BEGIN
@@ -393,12 +433,15 @@ BEGIN
 END;
 
 
+{ The address of a picture. H- allows taking the address of something in
+  the heap. }
 FUNCTION BitsPtr(b: TStkBits): TBitPtr;
 BEGIN
     {$H-} BitsPtr := @b.bits; {$H+}
 END;
 
 
+{ The dot at h, v: 1 for black. Outside of the picture all is white. }
 FUNCTION GetBit(p: TBitPtr; h, v: INTEGER): INTEGER;
 BEGIN
     IF (h < 0) OR (h >= cardW) OR (v < 0) OR (v >= cardH) THEN
@@ -410,6 +453,7 @@ BEGIN
 END;
 
 
+{ Sets one dot, if it has not that value already. }
 PROCEDURE PutBit(p: TBitPtr; h, v, value: INTEGER);
     VAR i, b: INTEGER;
 BEGIN
@@ -424,6 +468,7 @@ BEGIN
 END;
 
 
+{ Makes a picture white. }
 PROCEDURE ClearBits(b: TStkBits);
     VAR p: TBitPtr;
         i: INTEGER;
@@ -433,6 +478,8 @@ BEGIN
 END;
 
 
+{ Describes a picture to QuickDraw, so that it can be copied and drawn
+  into. }
 PROCEDURE BitsMap(b: TStkBits; VAR bm: BitMap);
 BEGIN
     bm.baseAddr := QDPtr(BitsPtr(b));
@@ -447,6 +494,8 @@ PROCEDURE BeginPicDraw(b: TStkBits; VAR savePort: GrafPtr);
     VAR bm: BitMap;
         r:  Rect;
 BEGIN
+    { Remember where drawing goes now, and send it to the picture instead,
+      without scrolling or clipping. }
     GetPort(savePort);
     SetPort(@offPort);
     BitsMap(b, bm);
@@ -459,12 +508,14 @@ BEGIN
 END;
 
 
+{ Send drawing to where it went before. }
 PROCEDURE EndPicDraw(savePort: GrafPtr);
 BEGIN
     SetPort(savePort);
 END;
 
 
+{ The pattern for a command of the Paint menu. }
 PROCEDURE PatOf(cmd: INTEGER; VAR pat: Pattern);
 BEGIN
     CASE cmd OF
@@ -489,12 +540,15 @@ BEGIN
     PackPic := TRUE;
     off := 0;
     len := 0;
+    { Look for a dot first. }
     src := BitsPtr(b);
     blank := TRUE;
     FOR i := 0 TO bitBytes - 1 DO
         IF src^[i] <> 0 THEN blank := FALSE;
     IF blank THEN EXIT(PackPic);
     core := win.core;
+    { w is the next free byte in the pool. Nothing counts as used until
+      all has gone well. }
     w := core.paintUsed + 1;
     {$H-} dst := @win.pPool.b; {$H+}
     i := 0;
@@ -557,6 +611,9 @@ BEGIN
 END;
 
 
+{ Unpacks a picture, the reverse of PackPic. A first byte from 128 up
+  means that the next byte is repeated, and one below it that single bytes
+  follow. }
 PROCEDURE UnpackPic(win: TStkWindow; off, len: INTEGER; b: TStkBits);
     VAR dst:    TBitPtr;
         src:    TPoolPtr;
@@ -605,9 +662,11 @@ BEGIN
     IF len <= 0 THEN EXIT(DelPaint);
     core := win.core;
     {$H-} p := @win.pPool.b; {$H+}
+    { Move the pictures after it down. }
     FOR i := off + len TO core.paintUsed DO
         p^[i - len] := p^[i];
     core.paintUsed := core.paintUsed - len;
+    { Those pictures have a new place now. }
     FOR i := 1 TO core.nCards DO
         IF core.card[i].pOff > off THEN
             core.card[i].pOff := core.card[i].pOff - len;
@@ -626,6 +685,8 @@ BEGIN
     IF win.cardDirty THEN
         BEGIN
         c := win.cur;
+        { Pack the new one first, and only then take the old one away. If
+          there is no room the old one stays. }
         IF PackPic(win, win.cardBits, off, len) THEN
             BEGIN
             oOff := core.card[c].pOff;
@@ -675,6 +736,7 @@ END;
 
 {---------------------------------------------------------------- cards and parts}
 
+{ The place in the stack of the card with this id, or 0. }
 FUNCTION CardIdx(win: TStkWindow; cid: INTEGER): INTEGER;
     VAR core: TStkCore;
         i:    INTEGER;
@@ -690,6 +752,7 @@ BEGIN
 END;
 
 
+{ The place of the part with this id, or 0. }
 FUNCTION PartIdx(win: TStkWindow; pid: INTEGER): INTEGER;
     VAR core: TStkCore;
         i:    INTEGER;
@@ -789,6 +852,7 @@ BEGIN
     NewPart := 0;
     core := win.core;
     IF core.nParts >= maxParts THEN EXIT(NewPart);
+    { Every part gets its own id, which is never used again. }
     pid := core.nextPid;
     core.nextPid := pid + 1;
     p.pid := pid;
@@ -798,7 +862,11 @@ BEGIN
         p.owner := core.card[win.cur].bg
     ELSE
         p.owner := core.card[win.cur].cid;
+    { Each new part lies a little beside the last one, so that it is not
+      hidden. }
     k := core.nParts MOD 6;
+    { A button begins as a round rectangle with a name, and a field as a
+      plain rectangle. }
     IF kind = pkButton THEN
         BEGIN
         SetRect(p.r, 170 + 8 * k, 90 + 8 * k, 278 + 8 * k, 112 + 8 * k);
@@ -825,6 +893,7 @@ BEGIN
 END;
 
 
+{ Removes part i with its texts. }
 PROCEDURE DelPartAt(win: TStkWindow; i: INTEGER);
     VAR core: TStkCore;
         j:    INTEGER;
@@ -846,6 +915,7 @@ BEGIN
     AddCard := 0;
     core := win.core;
     IF core.nCards >= maxCards THEN EXIT(AddCard);
+    { Make room after place c. }
     FOR j := core.nCards DOWNTO c + 1 DO
         core.card[j + 1] := core.card[j];
     core.nCards := core.nCards + 1;
@@ -886,6 +956,7 @@ BEGIN
             DelOwner(win, 3000 + core.part[i].pid, tsText + 4 * cid);
             core := win.core;
             END;
+    { Close the gap. }
     FOR j := c TO core.nCards - 1 DO
         core.card[j] := core.card[j + 1];
     core.nCards := core.nCards - 1;
@@ -894,6 +965,9 @@ END;
 
 {---------------------------------------------------------------- type}
 
+{ Sets the font for a character style, and remembers its measures. Style
+  is the size less one in the lowest three bits, and the b constants
+  above. }
 PROCEDURE UseSt(st: INTEGER);
     VAR ts:     TTypeStyle;
         info:   FontInfo;
@@ -902,6 +976,7 @@ PROCEDURE UseSt(st: INTEGER);
 BEGIN
     IF st = fontSt THEN EXIT(UseSt);
     fontSt := st;
+    { Classic is not there in the two smallest sizes. }
     size := st MOD 8 + 1;
     IF ODD(st DIV bClassic) AND (size > 2) THEN fam := famClassic ELSE fam := famModern;
     MakeTypeStyle(fam, size, [], ts);
@@ -919,6 +994,7 @@ BEGIN
 END;
 
 
+{ Sets the system's font again, and forgets what was set. }
 PROCEDURE PlainFont;
 BEGIN
     SetQDTypeStyle(sysTypeStyle);
@@ -929,6 +1005,7 @@ END;
 
 {---------------------------------------------------------------- coordinates}
 
+{ From the card to the dots of the window, with scrolling and zoom. }
 PROCEDURE ToPort(r: Rect; VAR q: Rect);
     VAR lr: LRect;
 BEGIN
@@ -937,6 +1014,7 @@ BEGIN
 END;
 
 
+{ The same for one point. }
 PROCEDURE PtToPort(h, v: INTEGER; VAR q: Point);
     VAR lp: LPoint;
 BEGIN
@@ -956,10 +1034,16 @@ BEGIN
     flH := fAsc + fDesc + fLead;
     flA := fAsc;
     flN := 0;
+    { Four dots are free on either side. }
     avail := r.right - r.left - 8;
     pos := 1;
+    { One line each time. The empty line after the last character counts,
+      too: the insertion point can be there. }
     WHILE (pos <= n + 1) AND (flN < maxFLines) DO
         BEGIN
+        { i is the character that is looked at, w the width so far, and
+          brk the last space. last is the end of the line, and next the
+          start of the one after it. }
         i := pos;
         w := 0;
         brk := 0;
@@ -968,6 +1052,7 @@ BEGIN
         WHILE (next = 0) AND (i <= n) DO
             BEGIN
             c := p^[i];
+            { A return ends the line. }
             IF ORD(c) = chCR THEN
                 BEGIN
                 last := i - 1;
@@ -976,6 +1061,8 @@ BEGIN
             ELSE
                 BEGIN
                 cw := CharWidth(c);
+                { It does not fit any more. Break at the last space, or
+                  within the word if there is none. }
                 IF (w + cw > avail) AND (i > pos) THEN
                     BEGIN
                     IF brk > 0 THEN
@@ -997,6 +1084,7 @@ BEGIN
                     END;
                 END;
             END;
+        { The text is at its end. }
         IF next = 0 THEN
             BEGIN
             last := n;
@@ -1033,6 +1121,8 @@ BEGIN
     WHILE k < flS[l] + flL[l] DO
         BEGIN
         cw := CharWidth(p^[k]);
+        { Before the middle of a character the place in front of it is
+          nearer. }
         IF x + cw DIV 2 > h THEN
             BEGIN
             FPosAt := k - 1;
@@ -1052,6 +1142,7 @@ PROCEDURE ReadFld(win: TStkWindow; i, c: INTEGER);
 BEGIN
     core := win.core;
     k2 := tsText;
+    { A background field has a text for every card. }
     IF core.part[i].layer = lyBg THEN
         k2 := tsText + 4 * core.card[c].cid;
     GetTextP(win, 3000 + core.part[i].pid, k2, @fbuf, maxEdit, n);
@@ -1059,6 +1150,7 @@ BEGIN
 END;
 
 
+{ The slot for the text of field i on the card at place c. }
 FUNCTION FldKey2(win: TStkWindow; i, c: INTEGER): INTEGER;
     VAR core: TStkCore;
 BEGIN
@@ -1072,6 +1164,8 @@ END;
 
 {---------------------------------------------------------------- drawing}
 
+{ Draws a button's name, from the left or centered, and at half the
+  height. }
 PROCEDURE DrawName(VAR s: TStr; r: Rect; st: INTEGER; center: BOOLEAN);
     VAR w, x, y, n: INTEGER;
         q:  Point;
@@ -1080,6 +1174,7 @@ BEGIN
     UseSt(st);
     n := s.len;
     w := TextWidth(@s.c, 0, n);
+    { Leave characters off at the end until it fits. }
     WHILE (n > 0) AND (w > r.right - r.left - 4) DO
         BEGIN
         n := n - 1;
@@ -1096,6 +1191,7 @@ BEGIN
 END;
 
 
+{ Draws button i in its style, and turns it over if it is highlighted. }
 PROCEDURE DrawBtn(win: TStkWindow; i: INTEGER);
     VAR core:   TStkCore;
         p:      TPartRec;
@@ -1116,6 +1212,7 @@ BEGIN
     CASE p.style OF
         1:  EraseRect(q);
         2:  BEGIN EraseRect(q); FrameRect(q); END;
+        { The shadow is a line below and one to the right. }
         3:  BEGIN
             EraseRect(q);
             FrameRect(q);
@@ -1123,6 +1220,8 @@ BEGIN
             MoveTo(q.right, q.top + 2);    LineTo(q.right, q.bottom);
             END;
         4:  BEGIN EraseRoundRect(q, 14, 10); FrameRoundRect(q, 14, 10); END;
+        { A check box or a radio button, with the name beside it.
+          Highlighted means that it is on. }
         5, 6:
             BEGIN
             SetRect(b, r.left + 2, (r.top + r.bottom) DIV 2 - 5,
@@ -1164,6 +1263,8 @@ BEGIN
 END;
 
 
+{ Draws field i: its frame, its text, and the insertion point if it is
+  being typed in. }
 PROCEDURE DrawFld(win: TStkWindow; i: INTEGER);
     VAR core:   TStkCore;
         p:      TPartRec;
@@ -1191,6 +1292,7 @@ BEGIN
             END;
         OTHERWISE ;
         END;
+    { The text being typed is not in the pool yet. }
     focused := win.typeIn = p.pid;
     IF focused THEN
         BEGIN
@@ -1209,10 +1311,12 @@ BEGIN
     InsetRect(q, 1, 1);
     GetClip(clipSave);
     box := clipSave^^.rgnBBox;
+    { Do not draw outside of what was allowed before. }
     IF SectRect(q, box, q) THEN ;
     ClipRect(q);
     FOR l := 1 TO flN DO
         BEGIN
+        { Dotted lines like on writing paper. }
         IF ODD(p.flags DIV fLines) THEN
             BEGIN
             PenPat(gray);
@@ -1263,6 +1367,7 @@ PROCEDURE DrawLayer(win: TStkWindow; layer: INTEGER);
 BEGIN
     core := win.core;
     n := core.nParts;
+    { From back to front. }
     FOR i := 1 TO n DO
         BEGIN
         core := win.core;
@@ -1286,9 +1391,12 @@ BEGIN
     SetRect(r, 0, 0, cardW, cardH);
     ToPort(r, q);
     EraseRect(q);
+    { srcOr adds the black dots and leaves the rest, so both pictures and
+      the parts show. }
     BitsMap(win.bgBits, bm);
     CopyBits(bm, thePort^.portBits, r, q, srcOr, NIL);
     DrawLayer(win, lyBg);
+    { While the background is edited the card is not shown. }
     IF NOT win.bgMode THEN
         BEGIN
         BitsMap(win.cardBits, bm);
@@ -1311,6 +1419,8 @@ BEGIN
                     PenPat(gray);
                     FrameRect(q);
                     PenNormal;
+                    { The chosen part has a thick frame, and a corner to
+                      resize it with. }
                     IF core.part[i].pid = win.selPart THEN
                         BEGIN
                         PenSize(2, 2);
@@ -1341,6 +1451,8 @@ BEGIN
 END;
 
 
+{ The message box over the foot of the card, with its text and insertion
+  point. }
 PROCEDURE DrawMsg(win: TStkWindow);
     VAR r, q:   Rect;
         s:      TStr;

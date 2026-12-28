@@ -10,6 +10,7 @@ UNIT UStacks;
 
 INTERFACE
 
+{ Where the compiler writes its errors, and that it does so. }
 {$E ERRORS}
 {$E+}
 
@@ -19,6 +20,7 @@ USES
     {$U UDraw}              UDraw,
     {$U UABC}               UABC;
 
+{ The sizes of a card and of the view. A picture has one bit for each dot. }
 CONST
     cardW       = 448;      {the card, in screen dots}
     cardH       = 224;
@@ -26,21 +28,24 @@ CONST
     bitBytes    = 12544;    {rowB * cardH}
     msgTop      = 204;      {the message box, over the foot of the card}
     msgH        = 18;
+    { The view is a little higher than the card, for the frame. }
     viewW       = 448;
     viewH       = 226;
 
-    maxCards    = 64;
-    maxBgs      = 8;
-    maxParts    = 96;
-    maxTexts    = 320;
-    textPool    = 20000;
-    paintPool   = 24000;
+    { How much a stack can hold. The limits are fixed, because its data is
+      in blocks of a fixed size. }
+    maxCards    = 64;                   { cards in a stack }
+    maxBgs      = 8;                    { backgrounds }
+    maxParts    = 96;                   { buttons and fields, on all cards }
+    maxTexts    = 320;                  { names, scripts and field texts }
+    textPool    = 20000;                { characters in all of them }
+    paintPool   = 24000;                { bytes for all packed pictures }
     maxStr      = 255;      {characters in a Patter value}
     maxEdit     = 4000;     {characters being edited: a script or a field}
 
     {the Patter interpreter}
     maxFrames   = 8;        {handlers running at once}
-    maxVars     = 40;
+    maxVars     = 40;                   { variables of all handlers }
     maxLn       = 200;      {lines of one script}
     maxTok      = 60;       {tokens of one line}
     xSize       = 8000;     {the scripts of the running handlers}
@@ -56,6 +61,8 @@ CONST
     tsScript    = 1;
     tsText      = 2;        {a field's text; a background field adds 4 * the card's id}
 
+    { The numbers of the menu commands, as in the phrase file PSTACKS. The
+      order within a menu is used for computing with them. }
     {Edit menu}
     skNewCard   = 4001;
     skDelCard   = 4002;
@@ -71,17 +78,17 @@ CONST
     skMessage   = 4017;
 
     {Tools menu}
-    skBrowse    = 4021;
-    skButton    = 4022;
-    skField     = 4023;
+    skBrowse    = 4021;                 { uses the card }
+    skButton    = 4022;                 { chooses and moves buttons }
+    skField     = 4023;                 { and fields }
     skPencil    = 4024;
     skBrush     = 4025;
     skEraser    = 4026;
     skLine      = 4027;
     skRect      = 4028;
     skOval      = 4029;
-    skFRect     = 4030;
-    skFOval     = 4031;
+    skFRect     = 4030;                 { filled rectangle }
+    skFOval     = 4031;                 { filled oval }
     skBucket    = 4032;
     skSpray     = 4033;
 
@@ -116,13 +123,16 @@ CONST
 
     skPaintCmd  = 4090;     {the command made by a stroke of paint}
 
+    { The numbers of the alerts in the phrase file. }
     phFull      = 1001;
-    phScript    = 1002;
-    phAnswer    = 1003;
-    phAsk       = 1004;
-    phNoDelete  = 1005;
+    phScript    = 1002;                 { a script went wrong }
+    phAnswer    = 1003;                 { for the answer command }
+    phAsk       = 1004;                 { for the ask command }
+    phNoDelete  = 1005;                 { the last card has to stay }
 
 TYPE
+    { An unpacked picture: a byte holds eight dots, with the leftmost in
+      its highest bit. }
     TBitBytes = PACKED ARRAY [0..12543] OF 0..255;
     TBitPtr   = ^TBitBytes;
 
@@ -139,6 +149,8 @@ TYPE
         pLen:   INTEGER;
         END;
 
+    { A background has a number for its id, and only a picture. Its parts
+      and texts name it as their owner. }
     TBgRec = RECORD
         pOff:   INTEGER;
         pLen:   INTEGER;
@@ -161,7 +173,7 @@ TYPE
         k1:     INTEGER;    {the owner: 1000 + a card's id, 2000 + a background,
                              3000 + a part's id, 4000 for the stack}
         k2:     INTEGER;    {the slot}
-        off:    INTEGER;
+        off:    INTEGER;                { its place in the pool }
         len:    INTEGER;
         END;
 
@@ -172,14 +184,14 @@ TYPE
         base:   INTEGER;    {its script: x[base + 1 .. base + len]}
         len:    INTEGER;
         nLn:    INTEGER;
-        lnS:    ARRAY [1..maxLn] OF INTEGER;
-        lnL:    ARRAY [1..maxLn] OF INTEGER;
+        lnS:    ARRAY [1..maxLn] OF INTEGER;  { where each line begins }
+        lnL:    ARRAY [1..maxLn] OF INTEGER;  { its length }
         me:     INTEGER;    {the object whose script it is, as a text key}
         nTok:   INTEGER;
         tp:     INTEGER;    {the next token}
         tkK:    ARRAY [1..maxTok] OF INTEGER;   {1 word, 2 number, 3 string, 4 symbol}
-        tkS:    ARRAY [1..maxTok] OF INTEGER;
-        tkL:    ARRAY [1..maxTok] OF INTEGER;
+        tkS:    ARRAY [1..maxTok] OF INTEGER;  { where each token begins }
+        tkL:    ARRAY [1..maxTok] OF INTEGER;  { its length }
         END;
 
     TVarRec = RECORD
@@ -190,12 +202,14 @@ TYPE
         val:    TStr;
         END;
 
+    { Everything the interpreter needs: a buffer for scripts, the running
+      handlers and their variables. Frames and scripts are used as stacks. }
     TRunData = RECORD
-        xUsed:  INTEGER;
+        xUsed:  INTEGER;                { characters of x in use }
         x:      PACKED ARRAY [1..xSize] OF CHAR;
-        nFr:    INTEGER;
+        nFr:    INTEGER;                { frames in use }
         fr:     ARRAY [1..maxFrames] OF TFrame;
-        nVars:  INTEGER;
+        nVars:  INTEGER;                { variables in use }
         v:      ARRAY [1..maxVars] OF TVarRec;
         END;
 
@@ -207,27 +221,33 @@ TYPE
         FUNCTION  {TStkRun.}CREATE(object: TObject; heap: THeap): TStkRun;
         END;
 
+    { The records of the stack: its cards in their order, its backgrounds,
+      its parts from back to front, and the index of its texts. The texts
+      and pictures themselves are in two pools, which are objects of their
+      own because one block would be too large. }
     TStkCore = SUBCLASS OF TObject
         nCards:     INTEGER;
         card:       ARRAY [1..maxCards] OF TCardRec;
-        nextCid:    INTEGER;
+        nextCid:    INTEGER;            { the id for the next new card }
         nBgs:       INTEGER;
         bg:         ARRAY [1..maxBgs] OF TBgRec;
         nParts:     INTEGER;
         part:       ARRAY [1..maxParts] OF TPartRec;
-        nextPid:    INTEGER;
+        nextPid:    INTEGER;            { the id for the next new part }
         nTexts:     INTEGER;
         text:       ARRAY [1..maxTexts] OF TTextRec;
-        textUsed:   INTEGER;
-        paintUsed:  INTEGER;
+        textUsed:   INTEGER;            { characters used in the text pool }
+        paintUsed:  INTEGER;            { bytes used in the paint pool }
         FUNCTION  {TStkCore.}CREATE(object: TObject; heap: THeap): TStkCore;
         END;
 
+    { The pool of texts. They lie one after the other without gaps. }
     TStkText = SUBCLASS OF TObject
         c:          PACKED ARRAY [1..textPool] OF CHAR;
         FUNCTION  {TStkText.}CREATE(object: TObject; heap: THeap): TStkText;
         END;
 
+    { The pool of packed pictures, in the same way. }
     TStkPaint = SUBCLASS OF TObject
         b:          PACKED ARRAY [1..paintPool] OF 0..255;
         FUNCTION  {TStkPaint.}CREATE(object: TObject; heap: THeap): TStkPaint;
@@ -246,17 +266,22 @@ TYPE
         FUNCTION  {TStkEdit.}CREATE(object: TObject; heap: THeap): TStkEdit;
         END;
 
+    { The application itself. The ToolKit runs its main loop and calls the
+      methods below. A method in braces is one that replaces the ToolKit's
+      own. }
     TStkProcess = SUBCLASS OF TProcess
         FUNCTION  {TStkProcess.}CREATE: TStkProcess;
        {FUNCTION   TStkProcess. NewDocManager(volumePrefix: TFilePath; openAsTool: BOOLEAN): TDocManager;}
         END;
 
+    { Makes a window for every document that is opened. }
     TStkDocManager = SUBCLASS OF TDocManager
         FUNCTION  {TStkDocManager.}CREATE(object: TObject; heap: THeap; itsPathPrefix: TFilePath)
                                       : TStkDocManager;
        {FUNCTION   TStkDocManager. NewWindow(heap: THeap; wmgrID: TWindowID): TWindow;}
         END;
 
+    { Shows the card and takes the presses of the mouse. }
     TStkView = SUBCLASS OF TView
         FUNCTION  {TStkView.}CREATE(object: TObject; heap: THeap; itsPanel: TPanel): TStkView;
        {FUNCTION   TStkView. CursorAt(mouseLPt: LPoint): TCursorNumber;}
@@ -264,13 +289,15 @@ TYPE
        {PROCEDURE  TStkView. MousePress(mouseLPt: LPoint);}
         END;
 
+    { One window: the document, and everything about what is shown and
+      being done in it. }
     TStkWindow = SUBCLASS OF TWindow
-        core:       TStkCore;
-        tPool:      TStkText;
-        pPool:      TStkPaint;
+        core:       TStkCore;           { the records }
+        tPool:      TStkText;           { the texts }
+        pPool:      TStkPaint;          { the packed pictures }
         cardBits:   TStkBits;   {the picture of the card shown}
         bgBits:     TStkBits;   {and of its background}
-        edit:       TStkEdit;
+        edit:       TStkEdit;           { the text being edited }
         sView:      TStkView;
         cur:        INTEGER;    {the card shown: its place in the stack}
         shownBg:    INTEGER;    {the background whose picture is in bgBits}
@@ -279,7 +306,7 @@ TYPE
         bgMode:     BOOLEAN;    {editing the background}
         tool:       INTEGER;    {a Tools menu command}
         pat:        INTEGER;    {a Paint menu pattern command}
-        thick:      BOOLEAN;
+        thick:      BOOLEAN;            { wide lines and brush }
         level:      INTEGER;    {user level, 1 to 5}
         msgOn:      BOOLEAN;    {the message box shows}
         msg:        TStr;       {the message box's text}
@@ -292,31 +319,31 @@ TYPE
         infoObj:    INTEGER;    {its part id, card id or background number}
         infoFld:    INTEGER;    {what typing edits in the info panel: 1 the name}
         edK1:       INTEGER;    {the script being edited}
-        edK2:       INTEGER;
-        edCaret:    INTEGER;
+        edK2:       INTEGER;            { and its slot }
+        edCaret:    INTEGER;            { the insertion point in it }
         edTop:      INTEGER;    {the first line of the script showing}
         back:       ARRAY [1..16] OF INTEGER;   {card ids, for Go Back}
-        nBack:      INTEGER;
+        nBack:      INTEGER;            { how many of them }
         effect:     INTEGER;    {the visual effect for the next card change}
         foundPid:   INTEGER;    {what Find found}
-        foundPos:   INTEGER;
-        foundLen:   INTEGER;
+        foundPos:   INTEGER;            { where in the field's text }
+        foundLen:   INTEGER;            { and how many characters }
         FUNCTION  {TStkWindow.}CREATE(object: TObject; heap: THeap; itsWmgrID: TWindowID): TStkWindow;
        {PROCEDURE  TStkWindow. BlankStationery;}
        {FUNCTION   TStkWindow. CanDoCommand(cmdNumber: TCmdNumber; VAR checkIt: BOOLEAN): BOOLEAN;}
        {FUNCTION   TStkWindow. NewCommand(cmdNumber: TCmdNumber): TCommand;}
-        PROCEDURE {TStkWindow.}InvalAll;
+        PROCEDURE {TStkWindow.}InvalAll;  { have everything drawn again }
         END;
 
     {The mouse, and the keys, on the card: browsing, the authoring tools,
      the info panels and the script editor}
     TStkSel = SUBCLASS OF TSelection
         what:       INTEGER;    {what the mouse went down on}
-        idx:        INTEGER;
-        startPt:    Point;
-        lastPt:     Point;
-        ghost:      BOOLEAN;
-        inside:     BOOLEAN;
+        idx:        INTEGER;            { which one; depends on what }
+        startPt:    Point;              { where the mouse went down }
+        lastPt:     Point;              { where it is now }
+        ghost:      BOOLEAN;            { an outline is on the screen }
+        inside:     BOOLEAN;            { the mouse is on the button }
         before:     TStkBits;   {a stroke of paint: the picture before it}
         FUNCTION  {TStkSel.}CREATE(object: TObject; heap: THeap; itsView: TStkView;
                                    itsAnchorLPt: LPoint; itsWhat, itsIdx: INTEGER): TStkSel;
@@ -327,14 +354,14 @@ TYPE
        {PROCEDURE  TStkSel. KeyReturn;}
        {PROCEDURE  TStkSel. KeyTab(fBackward: BOOLEAN);}
        {PROCEDURE  TStkSel. KeyEnter(dh, dv: INTEGER);}
-        PROCEDURE {TStkSel.}XorGhost;
+        PROCEDURE {TStkSel.}XorGhost;   { draw or remove the outline }
         END;
 
     {A stroke of paint, so that Undo works}
     TStkCmd = SUBCLASS OF TCommand
         sView:      TStkView;
-        before:     TStkBits;
-        onBg:       BOOLEAN;
+        before:     TStkBits;           { the other picture, for Undo }
+        onBg:       BOOLEAN;            { it is a background's picture }
         cid:        INTEGER;    {the card painted on}
         FUNCTION  {TStkCmd.}CREATE(object: TObject; heap: THeap; itsCmdNumber: TCmdNumber;
                                    itsView: TStkView; itsBefore: TStkBits): TStkCmd;
@@ -344,6 +371,8 @@ TYPE
 
 IMPLEMENTATION
 
+  { The code: the data and drawing, the language Patter, and the windows
+    with their editing. Each part is a segment of its own, or several. }
   {$I UStacks2.text}
   {$I UStacks3.text}
   {$I UStacks4.text}
