@@ -3,21 +3,20 @@
 # stage 2 on) into build/synth: synth_boot_hi.bin and synth_boot_lo.bin for
 # the Lisa models, synth_xl_boot_hi.bin and synth_xl_boot_lo.bin for the
 # Macintosh XL, each with its whole image and its similarity map.
-# Needs the m68k cross tools of scripts/carthage-tools.sh (make
-# carthage-tools).
+# Needs the m68k cross tools of scripts/m68k-tools.sh (make m68k-tools).
 #
 #   roms/synth/build.sh        (make synth-rom runs it)
 #
 # Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
 set -eo pipefail
 cd "$(dirname "$0")/../.."
-TOOLS=build/carthage-tools
+TOOLS=build/m68k-tools
 T=$TOOLS/fpc/lib/fpc/3.2.2
 PC=$T/ppcross68k
 # The cross tools' prefix, unless the tools' build wrote another down.
 X=m68k-linux-gnu-
 [ -f $TOOLS/binutils-prefix ] && X=$(cat $TOOLS/binutils-prefix)
-[ -x $PC ] || { echo "roms/synth: run make carthage-tools first" >&2; exit 1; }
+[ -x $PC ] || { echo "roms/synth: run make m68k-tools first" >&2; exit 1; }
 S=${SYNTH_SRC:-roms/synth}
 B=${SYNTH_OUT:-build/synth}   # SYNTH_OUT: another output directory
 mkdir -p $B

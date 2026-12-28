@@ -3,13 +3,18 @@
 Status: **ROM S implemented (2026-12-16), stages 2-6 in progress.** The
 replacement boot ROM and card ROM are in [roms/synth](../roms/synth/README.md)
 (`make synth-rom`, `lisarun --boot-rom S`). They start the Office System,
-the Workshop, Xenix, MacWorks and Carthage on every model, and pass the
+the Workshop, Xenix and MacWorks on every model, and pass the
 similarity check; the plan table (section 11) has the state of each stage.
 Apple's ROMs stay in `images/roms/` until the switch-over (section 12).
 
 Conventions as in `docs/research/hardware-notes.md`: [C] confirmed from a
 primary source, [S] supported by observation or a secondary source, [TBD]
 to be found out.
+
+Carthage, named below, was this project's own Pascal Unix, and the first
+system that ROM S started. It was removed from the repository on 2026-12-28
+(it is in the history up to commit 1cd62e9); the results found with it stand,
+but are no longer rechecked.
 
 ## 1. Why "independently written", not "clean room"
 
@@ -193,7 +198,7 @@ hardware), so the Mac XL is its own build.
 | Floppy | two Twiggy, 860K | one Sony 400K (800K with `--double-sided`) | one Sony | one Sony |
 | Hard disk | ProFile on the parallel port | ProFile, external parallel port | Widget, internal (`dev_type` 3) | Widget |
 | Screen | 720x364 | 720x364 | 720x364 | 608x431 square dots |
-| Runs | Office 1.0, Workshop | Office 3.0, Workshop, Xenix, MacWorks, Carthage | same | MacWorks, Carthage (the Lisa OS does not run on ROM 3A [C, LisaFAQ 3.14.5]) |
+| Runs | Office 1.0, Workshop | Office 3.0, Workshop, Xenix, MacWorks | same | MacWorks (the Lisa OS does not run on ROM 3A [C, LisaFAQ 3.14.5]) |
 | VIAs | E clock | E clock | CPU/4 | CPU/4 |
 
 The Lisa 1 build needs the Twiggy read routine (two drives, its own
@@ -207,8 +212,8 @@ The ROM is 16 KB, mirrored through $FE0000-$FFFFFF; the last four bytes
 are the version and checksum words. Nothing can be bigger.
 
 **Recommended: a 68000 assembly core with the rest in Free Pascal**, built
-with the cross toolchain Carthage already uses (`make carthage-tools`:
-Free Pascal 3.2.2 for m68k with `-Cp68000`, GNU `as` and `ld`).
+with the cross toolchain of `make m68k-tools`
+(Free Pascal 3.2.2 for m68k with `-Cp68000`, GNU `as` and `ld`).
 
 - **Assembly** (about 3 KB): the vectors, the jump table, the start-up
   until RAM is known good (no stack exists yet, so the first RAM test runs
@@ -217,8 +222,7 @@ Free Pascal 3.2.2 for m68k with `-Cp68000`, GNU `as` and `ld`).
 - **Pascal** (about 9 KB): memory sizing results, the self-test sequence,
   parameter memory, device discovery, the Startup From menu, the boot
   logic, the text and number display, the COPS conversation. Compiled
-  without the RTL, as Carthage's kernel is (its own minimal `system`
-  unit), linked at $FE0000 with globals in $180-$200 and $240-$300.
+  without the RTL, linked at $FE0000 with globals in $180-$200 and $240-$300.
 - **Data** (about 2 KB): an original 8-pixel bitmap font (only the
   characters the menus use), original device icons, the strings.
 - A build script (`roms/synth/Makefile`) makes the 16 KB image, fills in
@@ -272,7 +276,6 @@ The existing regression scripts, run with `--boot-rom S` as well as H/3A:
 
 | Script | Checks |
 |---|---|
-| `make carthage-check` | Carthage on 2/5, 2/10, Mac XL: boot, login, power off, fsck. The first target: our own code, the smallest dependency surface (PROREAD, $110, $1B3). |
 | `scripts/check-models.sh` | each model boots its system, including the Lisa 1 to Lisa 2 upgrade |
 | Office System install and start | desktop, LisaCalc, Preferences (parameter memory), the master-tool first copy (serial number) |
 | Workshop install and HD boot | loader's version check, `prom_monitor` on failure |
@@ -343,7 +346,7 @@ from Apple:
 
 | Sample | Result |
 |---|---|
-| Carthage's kernel (51 KB of 68000 code, this project's own), keyboard tables exempted (`scripts/rom-similarity-carthage.sh`) | pass. Longest shared byte run 14 bytes: three `TST.B` instructions on the same soft switches at $FCE00x, which the hardware fixes. Shared 4-instruction sequences 92, 6-instruction 0, 8-instruction 0. Longest shared strings: `" parallel "` (10) and `"bus error"` (9). |
+| Carthage's kernel (51 KB of 68000 code, this project's own), keyboard tables exempted (its script went with Carthage) | pass. Longest shared byte run 14 bytes: three `TST.B` instructions on the same soft switches at $FCE00x, which the hardware fixes. Shared 4-instruction sequences 92, 6-instruction 0, 8-instruction 0. Longest shared strings: `" parallel "` (10) and `"bus error"` (9). |
 | The public-domain font8x8 (`pascal/src/font8x8.inc`) | pass; its closest glyph is 4 pixels from an Apple glyph |
 | Carthage's kernel with 100 bytes of ROM H's reset code spliced in | fails: a 100-byte run, and 8-instruction sequences against all six boot ROMs |
 | The same routine re-addressed (every constant changed, reassembled) | passes the byte check, fails the instruction check |

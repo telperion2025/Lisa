@@ -525,14 +525,14 @@ add("M9-Xenix", [
 
 # ---------------------------------------------------------------
 # N. M9: Unix - Carthage, our own Pascal Unix for the Lisa (21)
-#    A BSD-style Unix written entirely in Free Pascal (kernel, runtime
-#    library, shell and commands) for the Lisa's 68000 and segment MMU. It swaps whole processes rather than
-#    paging, because a 68000 cannot restart an instruction after a bus
-#    error. See docs/carthage.md.
+#    Built, then removed from the project on 2026-12-28. Its steps keep
+#    their numbers, because the worklogs and the steps after them are
+#    known by number, but they are withdrawn (WITHDRAWN below) and do not
+#    count as done. Only the cross compiler stays, for ROM S.
 # ---------------------------------------------------------------
 add("M9-Carthage", [
     "Carthage: design note docs/carthage.md (all-Pascal layout, swapping not paging, one MMU context per process, sources and their licences)",
-    "Carthage: Free Pascal cross toolchain for the 68000 (m68k-embedded, -Cp68000) set up by make carthage-tools",
+    "Free Pascal cross toolchain for the 68000 (m68k-embedded, -Cp68000) set up by make m68k-tools; ROM S is built with it",
     "Carthage: boot block on the ProFile that the boot ROM loads, which loads the kernel",
     "Carthage: kernel sets up the MMU (SORG/SLIM for the kernel and a user context)",
     "Carthage: console driver prints text on the Lisa screen, with scrolling",
@@ -554,8 +554,8 @@ add("M9-Carthage", [
     "Checkpoint: commit+push+byte-verify after the first Carthage login, with a worklog and screenshots",
 ])
 add("M9-wrap", [
-    "Unix: README section on running Xenix and Carthage",
-    "Unix: both systems share the hard disk and serial code with Office System (no Unix-only hacks)",
+    "Unix: README section on running Xenix",
+    "Unix: Xenix shares the hard disk and serial code with Office System (no Unix-only hacks)",
 ])
 
 # ---------------------------------------------------------------
@@ -747,8 +747,8 @@ EVIDENCE = {
     "asmround": "tests/test_m1_asm_crosscheck.py TestWholeOpcodeSpaceRoundTrip (every opcode word $0000-$FFFF the disassembler decodes and Asm68k('68000') accepts, 45,831, reassembles to the same bytes; the assembler gained d16(PC), the one 68000 mode it lacked), docs/worklog/2026-12-12-m1-asm-bcd-review.md",
     "looseends": "docs/worklog/2026-12-13-loose-ends.md",
     "xenixserial": "scripts/xenix.sh serial: getty on tty0b in /etc/ttys, root logs in over lisarun --port-b pty: with scripts/serial-login.py; /dev/lp and /dev/slp on tty0a, lpr prints banner and listings to the ImageWriter (text drawn by imagewriter.pas); docs/worklog/2026-12-13-xenix-serial-printer.md",
-    "carthage": "carthage/ (boot block, kernel, runtime library, cunix/cpwd/cregex, 42 commands, mkroot), scripts/carthage-tools.sh and carthage-build.sh (make carthage-tools, make carthage), lisarun --install carthage with the HD.settings preset, scripts/carthage.sh check (make carthage-check: boot to login, commands, poweroff, clean fsck after restart on the 2/5, 2/10 and Macintosh XL) and serial (login on port B through lisarun --port-b exec:, a pty), lpr through --printer; docs/carthage.md, docs/worklog/2026-12-14-carthage.md with screenshots",
-    "unixreadme": "README.md: the Unix section, Xenix (scripts/xenix.sh) and Carthage (scripts/carthage.sh, lisarun --install carthage)",
+    "m68ktools": "scripts/m68k-tools.sh (make m68k-tools), roms/synth/build.sh, the ROM S step of CI",
+    "unixreadme": "README.md: the Unix section, Xenix (scripts/xenix.sh)",
     "m0close": "docs/research/hardware-notes.md (section 7a: the OS boot unit's hardware touches from LDEQU/LDASM/starasm/STARTUP; section 8 slots; Q1-Q8 closed or reassigned), docs/worklog/2026-12-13-loose-ends.md",
     "lisaem": "LisaEm built locally (arcanebyte lisaem, plus a --with-tracelog build) and scripts/lisaem-diff.py: ROM H POST, 5,654,364 instructions matched, 36 divergences all explained (power-on MMU warm-start path, polling-loop counts); docs/worklog/2026-12-13-loose-ends.md",
     "iorom": "pascal/src/floppyctl.pas LoadIoRom (size, reset vector, shared-RAM table, Twiggy/Sony id), cpu6504.pas RomImage, machine.pas LoadRomPair size checks and BootRomSum, pascal/tests/fdctest.pas IoRomTests",
@@ -1222,30 +1222,8 @@ DONE = {
                      "Differential: Twiggy traces vs LisaEm, pass 2"],
     "xenixserial": ["Xenix: second login on serial port B through a host pty",
                     "Xenix: printing to the ImageWriter"],
-    "carthage": [
-        "Carthage: design note docs/carthage.md (all-Pascal layout, swapping not paging, one MMU context per process, sources and their licences)",
-        "Carthage: Free Pascal cross toolchain for the 68000 (m68k-embedded, -Cp68000) set up by make carthage-tools",
-        "Carthage: boot block on the ProFile that the boot ROM loads, which loads the kernel",
-        "Carthage: kernel sets up the MMU (SORG/SLIM for the kernel and a user context)",
-        "Carthage: console driver prints text on the Lisa screen, with scrolling",
-        "Carthage: keyboard driver through the COPS feeds a tty with line editing",
-        "Carthage: clock interrupt drives a process table and scheduler",
-        "Carthage: fork, exec, exit and wait, each process in its own MMU context",
-        "Carthage: swapping whole processes to the hard disk when memory is full",
-        "Carthage: ProFile and Widget block driver with a buffer cache",
-        "Carthage: Berkeley fast file system on the hard disk; host tool builds the root disk image",
-        "Carthage: Pascal runtime library (system and unix units over the system calls); init and the Pascal shell reach single-user",
-        "Carthage: go multi-user and log in (getty, login, /etc/passwd)",
-        "Carthage: ls, cat, cp, mv, rm, ed and vi written in Pascal",
-        "Carthage: pipes, signals and job control in the Pascal shell",
-        "Carthage: a Pascal hello world cross-compiled on the host runs on the Lisa",
-        "Carthage: fsck is clean after shutdown and reboot",
-        "Carthage: second login on serial port B through a host pty",
-        "Carthage: runs on the Lisa 2/5, the Lisa 2/10 Widget and the Macintosh XL; lpr prints to the ImageWriter",
-        "Carthage: lisarun --install carthage builds a bootable disk unattended; machine preset; regression boot-to-login script",
-        "Checkpoint: commit+push+byte-verify after the first Carthage login, with a worklog and screenshots",
-    ],
-    "unixreadme": ["Unix: README section on running Xenix and Carthage"],
+    "m68ktools": ["Free Pascal cross toolchain for the 68000 (m68k-embedded, -Cp68000) set up by make m68k-tools; ROM S is built with it"],
+    "unixreadme": ["Unix: README section on running Xenix"],
 }
 # Turn the table around: text to key. A wrong key or a text that is there
 # twice stops the script.
@@ -1265,6 +1243,9 @@ for idx, (_, t) in enumerate(STEPS, 1):
     if t in DONE_BY_TEXT and t not in DONE_STEPS.values():
         DONE_STEPS[idx] = t
 done_count = len(DONE_STEPS)
+# Steps of work that was taken out again: neither done nor to do.
+WITHDRAWN = {idx for idx, (m, t) in enumerate(STEPS, 1)
+             if m == "M9-Carthage" and idx not in DONE_STEPS}
 
 # ---------------------------------------------------------------
 # Render
@@ -1275,8 +1256,8 @@ out.append("# Lisa Emulator - 1024-Step Roadmap")
 out.append("")
 out.append("The design-spec milestones (M0-M6), then the Lisa 2 family")
 out.append("models (M7), polish for everyday use (M8: settings, disk swapping")
-out.append("and real-world testing in lisarun's own window), Unix (M9: Xenix")
-out.append("and Carthage, our own Pascal Unix) and releases (M10: the Mac app, then Linux, Windows")
+out.append("and real-world testing in lisarun's own window), Unix (M9: Xenix)")
+out.append("and releases (M10: the Mac app, then Linux, Windows")
 out.append("and BSD), divided into exactly 1024 bite-sized, checkable steps,")
 out.append("per the house doctrine of one meaningful bite per commit:")
 out.append("**commit and push to GitHub early and often; never let a")
@@ -1289,10 +1270,12 @@ out.append("- Milestone acceptance steps are the gates from design-spec.md.")
 out.append("- Generated by `scripts/make_roadmap_1024.py`; edit there, not here.")
 out.append("- A step is ticked `[x]` only when the code, tests or worklogs on")
 out.append("  main show it done; the evidence for each is listed at the end.")
+out.append("- A step marked `[-]` is withdrawn: the work was taken out again.")
+out.append("  Carthage, a Pascal Unix of our own, was removed on 2026-12-28.")
 out.append("- Theorised expansion cards (an accelerator and a colour graphics")
 out.append("  card) are planned after the 1024, in docs/roadmap-cards.md (M11).")
 out.append("")
-out.append("**Progress: %d of %d steps done.**" % (done_count, TARGET))
+out.append("**Progress: %d of %d steps done, %d withdrawn.**" % (done_count, TARGET, len(WITHDRAWN)))
 out.append("")
 # A heading whenever the area changes, and a line with a check box for every
 # step.
@@ -1306,7 +1289,7 @@ for m, text in STEPS:
         out.append("## %s (steps %d-...)" % (m, i))
         # fix header range later
         out.append("")
-    out.append("%d. [%s] %s" % (i, "x" if i in DONE_STEPS else " ", text))
+    out.append("%d. [%s] %s" % (i, "x" if i in DONE_STEPS else "-" if i in WITHDRAWN else " ", text))
 
 # fix the section header ranges
 import re

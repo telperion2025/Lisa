@@ -44,8 +44,8 @@ Mac that built it.
 The app runs on **ROM S**, the project's own boot ROM
 ([docs/synthetic-roms.md](synthetic-roms.md)), which is built into it
 (`Contents/Resources/roms-synth`): it opens and starts a Lisa with nothing
-else to find. ROM S starts the Office System, the Workshop, Xenix, MacWorks
-and Carthage on every model; its start-up screen and Startup From menu are
+else to find. ROM S starts the Office System, the Workshop, Xenix
+and MacWorks on every model; its start-up screen and Startup From menu are
 its own, not Apple's. The floppy controller runs on lisarun's built-in
 tables, so no I/O ROM file is needed either.
 
@@ -160,7 +160,7 @@ The Office System predates the Macintosh, and works a little differently:
 |---|---|
 | Command (or Control) | Apple |
 | Option | Option |
-| Escape, Clear, or Num Lock | Clear (Escape in Xenix and Carthage) |
+| Escape, Clear, or Num Lock | Clear (Escape in Xenix) |
 | Fn-Return or the keypad's Enter | Enter |
 | the arrow keys | the keypad's arrows |
 | F12 | the power button |
@@ -175,8 +175,8 @@ On a Mac with Xcode's command line tools (`xcode-select --install`):
 1. Free Pascal 3.2.4 (or 3.2.2): the installer `fpc-3.2.4.intelarm64-macosx.dmg` from
    freepascal.org has the Apple silicon and Intel compilers, for a
    universal app. Homebrew's `brew install fpc` builds for this Mac only.
-2. ROM S: `make carthage-tools synth-rom` (the m68k cross tools, once;
-   they need GNU binutils for m68k, as `scripts/carthage-tools.sh` says), or copy the `synth_*.bin` files of a Linux build into
+2. ROM S: `make m68k-tools synth-rom` (the m68k cross tools, once;
+   they need GNU binutils for m68k, as `scripts/m68k-tools.sh` says), or copy the `synth_*.bin` files of a Linux build into
    `build/synth` (CI's `synth-rom` artifact has them), or point `SYNTH_DIR`
    at them.
 3. `make app`. It fetches SDL2's universal framework (2.32.10) from

@@ -4,7 +4,7 @@ name: CI
 # disk images (make check). The disk tests (gcrtest, disktest, swapcheck)
 # need the TOSEC zip from scripts/fetch-resources.sh and stay local.
 # The Linux job also builds ROM S, the project's own boot ROM (make
-# synth-rom, with the m68k tools of make carthage-tools, kept in a cache),
+# synth-rom, with the m68k tools of make m68k-tools, kept in a cache),
 # and hands it to the macOS job, which builds the Mac app (Lisa.app and its
 # DMG, make app) as a universal binary with ROM S inside and keeps the DMG
 # as the run's artifact.
@@ -38,10 +38,10 @@ jobs:
       # runs until the script that builds it changes.
       - uses: actions/cache@v4
         with:
-          path: build/carthage-tools
-          key: carthage-tools-${{ runner.os }}-${{ hashFiles('scripts/carthage-tools.sh') }}
+          path: build/m68k-tools
+          key: m68k-tools-${{ runner.os }}-${{ hashFiles('scripts/m68k-tools.sh') }}
       - name: ROM S
-        run: make carthage-tools synth-rom
+        run: make m68k-tools synth-rom
       - name: App start-up
         run: make appcheck
       # Hand the finished ROM to the job on the Mac.

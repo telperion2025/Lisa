@@ -6,14 +6,14 @@ replacement for the ID ROM of Apple's Dual Parallel Port card. The design
 is [docs/synthetic-roms.md](../../docs/synthetic-roms.md); the interface it
 implements is [docs/synthetic-roms-spec.md](../../docs/synthetic-roms-spec.md).
 
-    make carthage-tools      # once: the m68k cross assembler and Free Pascal
+    make m68k-tools          # once: the m68k cross assembler and Free Pascal
     make synth-rom           # build/synth/synth_boot_{hi,lo}.bin and the rest
     build/lisarun --boot-rom S ...
     build/lisarun --rom-set synthetic ...   # S, its card ROM, no Apple ROM file at all
     make synth-rom-check     # its own checks (scripts/synth-rom-check.sh)
 
 `scripts/with-boot-rom.sh S CMD...` runs any other script (check-models,
-Carthage, Xenix, MacWorks) with `--boot-rom S` added to each lisarun run
+Xenix, MacWorks) with `--boot-rom S` added to each lisarun run
 (`--macxl` becomes `--model macxl`); `scripts/with-boot-rom.sh synthetic
 CMD...` adds `--rom-set synthetic` instead.
 
@@ -84,7 +84,6 @@ All with `--boot-rom S` (2026-12-16; again 2026-12-20 as the worklog
 - `scripts/synth-rom-check.sh`: device choice for every model and device
   set, start-up keys, parameter memory, memory sizes 512K-2M, menus,
   exception screen and beep, the card in each slot, similarity.
-- `make carthage-check` (Lisa 2/5, 2/10, Macintosh XL).
 - `scripts/check-models.sh`: Office System 3.0 on the 2/5 and 2/10, no
   hard disk, 512K and 1M, the card, MacWorks XL on the Mac XL Widget,
   Office 1.0 on the Lisa 1, the Lisa 1 to Lisa 2 upgrade.
