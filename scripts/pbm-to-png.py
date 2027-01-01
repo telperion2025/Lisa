@@ -8,7 +8,7 @@ Lisa screen is written 720x546 (each line 1.5 times, as the window shows
 it: the Lisa's dots are taller than wide); any other size (the Mac XL
 Screen Kit's 608x431, square dots) as it is.
 
-Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 """
 import struct
 import sys

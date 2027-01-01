@@ -7,7 +7,7 @@
 | d0; d0-d1/a0-a1 may be changed. For a division d0 is the divisor and
 | d1 the dividend. Dividing by zero takes the 68000's zero divide trap.
 |
-| Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+| Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 
         .text
         | The product's low 32 bits are the same for signed and unsigned

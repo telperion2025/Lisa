@@ -12,7 +12,7 @@ tools. `lisa-emu run` finds lisarun in $LISARUN, then build/lisarun in
 the current folder or the source tree this package came from, then on
 the PATH.
 
-Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 """
 from __future__ import annotations
 

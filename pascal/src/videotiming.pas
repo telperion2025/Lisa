@@ -25,7 +25,7 @@
   BuildPlain makes a table of the old fixed 60 Hz frame (8490 E clocks)
   with the interrupt at the end of the frame, as before [TBD].
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 unit videotiming;
 
 {$mode objfpc}{$H+}

@@ -8,7 +8,7 @@ Runs in the pseudo-terminal lisarun gives it: waits for the login
 prompt, logs in as lisa, runs echo and ps, logs out and waits for the
 next login prompt. Everything the Lisa sends goes to LOG.
 
-Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 """
 import os
 import select

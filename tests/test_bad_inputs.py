@@ -5,7 +5,7 @@ and a non-zero exit, never a Free Pascal exception dump; and an output
 that cannot be written no longer stops the run before the hard disk is
 saved; and a --clock day the month does not have is refused. The ROM is the stand-in from test_synth_rom_option.
 
-Copyright (c) 2026 telperion2025. MIT licence (see LICENSE)."""
+Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE)."""
 import os
 import struct
 import subprocess

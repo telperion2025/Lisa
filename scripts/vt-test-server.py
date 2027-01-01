@@ -22,7 +22,7 @@ line per event, so a script can check the terminal's telnet:
     CPR 12;34                 the cursor position report
     LINE text                 each line typed
 
-Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 """
 import socket, sys, threading
 

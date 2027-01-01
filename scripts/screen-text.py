@@ -17,7 +17,7 @@ glyph table (scripts/workshop-font.txt, one "hex char" per line) learnt
 from screens whose text was typed in by hand. A cell that is not in the
 table reads as '?', a blank cell as ' '.
 
-Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 """
 import os
 import sys

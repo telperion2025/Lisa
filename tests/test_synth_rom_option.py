@@ -4,7 +4,7 @@ synth_xl_boot_hi/lo.bin with the Mac XL's screen on --model macxl; and
 --rom-set synthetic, which needs no Apple ROM file. The ROM
 here is a stand-in made by the test: its reset vector points at a loop.
 
-Copyright (c) 2026 telperion2025. MIT licence (see LICENSE)."""
+Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE)."""
 import os
 import re
 import subprocess

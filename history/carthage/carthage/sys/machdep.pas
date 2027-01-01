@@ -2,7 +2,7 @@
   trap frame and switch context that locore.s builds, the assembly
   routines it exports, and the Lisa's fixed addresses.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 unit machdep;
 
 {$mode objfpc}{$H-}{$R-}{$Q-}

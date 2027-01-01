@@ -3,7 +3,7 @@
     kernel's system calls. Reads and writes that a signal interrupts
     (EINTR: a job control stop, a handler that returned) are tried again.
 
-    Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+    Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 }
 
 { The RTL's Close, for text files and files of records alike. }

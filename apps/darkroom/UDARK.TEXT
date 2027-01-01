@@ -1,5 +1,5 @@
 { UDark: Darkroom, a bitmap paint and retouching tool built on the Lisa
-  ToolKit.  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  ToolKit.  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 
 UNIT UDark;
 

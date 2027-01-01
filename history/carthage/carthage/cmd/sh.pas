@@ -14,7 +14,7 @@
   sh file args  runs a script
   sh -c cmd     runs one command line
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 program sh;
 
 {$mode objfpc}{$H-}{$R-}{$Q-}

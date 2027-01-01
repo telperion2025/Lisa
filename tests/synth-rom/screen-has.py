@@ -8,7 +8,7 @@ draws it (8 dots a character, the leftmost in bit 7).
 
 Prints each text that is missing; exit 1 if any is.
 
-Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 """
 import json
 import sys

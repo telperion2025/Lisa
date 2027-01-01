@@ -15,7 +15,7 @@
 # with no disk and a disk inserted while it waits, an exception in a boot
 # block, a Widget, and the similarity check of both images.
 #
-# Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+# Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 set -uo pipefail
 cd "$(dirname "$0")/.."
 P=${M68K_PREFIX:-m68k-linux-gnu-}

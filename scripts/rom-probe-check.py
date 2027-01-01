@@ -9,7 +9,7 @@ D0 and so on) except its arguments. MUST lines are the calling convention
 software depends on; NOTE lines report values the spec leaves free (error
 codes nobody reads, the floppy routine after a hard-disk start-up).
 
-Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 """
 from __future__ import annotations
 

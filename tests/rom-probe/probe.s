@@ -8,7 +8,7 @@
 | (SENTINELS, then the call's arguments), and after it the probe stores all
 | 16 registers and SR: 68 bytes a call, from $1000, ended by 'PROB'.
 |
-| Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+| Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
         | Where the probe keeps its own variables, all below the results at
         | $1000.
         .equ    RESPTR, 0x0EF8          | where the next result goes

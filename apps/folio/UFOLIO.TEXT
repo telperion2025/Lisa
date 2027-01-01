@@ -1,7 +1,7 @@
 { UFolio: Folio, a page layout tool built on the Lisa ToolKit.  Pages
   hold text frames, picture frames, boxes and rules; a story flows from
   one text frame to the next frame linked to it, set in paragraph styles.
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 
 UNIT UFolio;
 

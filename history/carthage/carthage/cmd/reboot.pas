@@ -2,7 +2,7 @@
   (the name it is run by), or reboot -h / -p. Syncs first; the superuser.
   The tidy way is to signal init (kill -USR1 1 powers off after asking
   every process to stop).
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 program reboot_;
 {$mode objfpc}{$H-}
 uses cunix;

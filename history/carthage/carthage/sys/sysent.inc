@@ -11,7 +11,7 @@
   address, number, arguments). The result comes back in d0 with the carry
   clear, or the errno in d0 with the carry set.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 
 { The system calls' numbers. }
 const

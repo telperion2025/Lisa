@@ -58,7 +58,7 @@
   Timing [TBD]: response and disk delays in E clocks, far shorter than a
   real drive.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 unit profile;
 
 {$mode objfpc}{$H+}{$R-}{$Q-}

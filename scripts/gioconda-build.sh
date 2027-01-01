@@ -10,7 +10,7 @@
 #
 #   fpc -O3 -Fupascal/src -Futhird_party/python_to_pascal -olisarun pascal/lisarun.pas
 #
-# Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+# Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 set -eo pipefail
 cd "$(dirname "$0")/.."
 # Gioconda's source, the processor, and the program to compile.

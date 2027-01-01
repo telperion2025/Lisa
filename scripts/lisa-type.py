@@ -9,7 +9,7 @@ follow the previous event. A longer hold makes the OS repeat the key. Keycodes a
 Lisa's (drrr nnnn without the d bit), from the Final US layout in
 LISA_OS/LIBHW/LEGENDS.TEXT: the Primary table starts at keycode $40.
 
-Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 """
 import sys
 

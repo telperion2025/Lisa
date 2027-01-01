@@ -4,7 +4,7 @@
 | call stub, the exit Free Pascal's RTL calls, and the trampoline a
 | signal handler returns through.
 |
-| Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+| Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 
         .section .text.start,"ax"
         .globl  _start

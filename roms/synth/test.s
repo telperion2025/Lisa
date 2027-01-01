@@ -6,7 +6,7 @@
 | and puts back what it changed. The choice, order and screen are this
 | ROM's own. Nothing here comes from Apple's ROM.
 |
-| Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+| Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 
         .include "defs.inc"
         .text

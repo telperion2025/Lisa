@@ -9,7 +9,7 @@ SegmentReg objects), against the same lookup through a dict keyed by
 The Pascal core's lookup (an array, pascal/src/lisammu.pas) is timed by
 build/mmutest --bench.
 
-Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 """
 import sys
 import time

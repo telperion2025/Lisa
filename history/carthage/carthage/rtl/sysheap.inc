@@ -2,7 +2,7 @@
     Carthage's heap for the system unit: the data segment grows with the
     break system call, from the end of the program's bss (_end).
 
-    Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+    Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 }
 
 var

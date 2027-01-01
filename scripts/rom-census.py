@@ -6,7 +6,7 @@ read, and which low-memory bytes it read that only the ROM had written.
 
     python3 -I scripts/rom-census.py DIR    (DIR holds NNN-TAG.log and NNN-TAG.log.args)
 
-Copyright (c) 2026 telperion2025. MIT licence (see LICENSE)."""
+Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE)."""
 import sys, glob, os, collections
 
 NAMES = ['D%d' % i for i in range(8)] + ['A%d' % i for i in range(8)]

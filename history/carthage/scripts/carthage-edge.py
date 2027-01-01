@@ -9,7 +9,7 @@ Logs in as root and runs commands at the edges: a glob of 120 names, a
 a marker; everything the Lisa sends goes to LOG, which carthage.sh
 checks for the expected lines.
 
-Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 """
 import os
 import select

@@ -1,6 +1,6 @@
 { passwd.pas - change a password: passwd [user] (another user's only for
   the superuser). Installed set-user-id root, as it rewrites /etc/passwd.
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 program passwd;
 {$mode objfpc}{$H-}
 uses cunix, cpwd;

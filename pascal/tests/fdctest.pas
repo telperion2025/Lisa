@@ -8,7 +8,7 @@
   images: byte i of block b is (b + i + k) mod 256 (k = 0 for the upper
   drive's disk, 7 for the lower's), and the tag holds b (high, low).
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 program fdctest;
 
 {$mode objfpc}{$H+}

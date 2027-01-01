@@ -12,7 +12,7 @@
 # floppy image for the floppy calls (FLOPPY, default
 # build/disks/office-1.image, which scripts/install-office.sh unpacks).
 #
-# Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+# Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 P=${M68K_PREFIX:-m68k-linux-gnu-}

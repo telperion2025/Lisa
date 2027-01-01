@@ -53,7 +53,7 @@
 # ~/mirrors/bitsavers-lisa/bits/macworks_xl. They are copied to
 # build/macworks/ and the copies used.
 #
-# Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+# Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

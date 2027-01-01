@@ -41,7 +41,7 @@
 #   logs in as lisa there and runs echo and ps; the session goes to
 #   build/carthage-serial.log. Fails unless the shell answered.
 #
-# Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+# Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

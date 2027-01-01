@@ -15,7 +15,7 @@
   - Supervisor accesses use context 0; SEG1/SEG2 select the context for user
     accesses and register access [C, patent 4,926,316].
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 unit lisammu;
 
 {$mode objfpc}{$H+}{$R-}{$Q-}{$inline on}

@@ -3,7 +3,7 @@ PROGRAM MSwbd;
 { Switchboard: a VT100 terminal for the Lisa Office System, for logging in
   to other computers through a serial port: a modem that dials telnet and
   ssh hosts, or a cable.
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 
 USES
     {$U UObject     } UObject,

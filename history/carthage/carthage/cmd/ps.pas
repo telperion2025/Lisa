@@ -1,6 +1,6 @@
 { ps.pas - the processes: pid, terminal, state, time and command;
   -l adds the parent, user, size and what each is waiting on.
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 program ps;
 {$mode objfpc}{$H-}
 uses cunix, cpwd;

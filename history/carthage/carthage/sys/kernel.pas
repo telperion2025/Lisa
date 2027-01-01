@@ -6,7 +6,7 @@
   root file system; then process 0 (the kernel's own: it syncs the disks
   every 30 seconds) makes process 1, which runs /sbin/init.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 program kernel;
 
 {$mode objfpc}{$H-}{$R-}{$Q-}

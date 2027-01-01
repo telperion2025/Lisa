@@ -12,7 +12,7 @@
   CR, LF, BS, TAB, BEL, and ESC [ with A B C D H f J K m L M (reverse
   video for m 7). Output scrolls by moving the bitmap up a line.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 unit cons;
 
 {$mode objfpc}{$H-}{$R-}{$Q-}

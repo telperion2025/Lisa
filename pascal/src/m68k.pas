@@ -5,7 +5,7 @@
   pascal/tests/cpuvec.pas). Only the 68000 is modeled: 68010+ opcodes raise
   illegal-instruction exceptions as on a real 68000.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 unit m68k;
 
 {$mode objfpc}{$H+}{$R-}{$Q-}{$inline on}

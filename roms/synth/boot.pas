@@ -23,7 +23,7 @@
   hard disk. A device whose block 0 does not carry the boot id $AAAA in
   its header or tag is passed over.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 unit boot;
 
 {$mode objfpc}{$H-}{$R-}{$Q-}

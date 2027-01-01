@@ -37,7 +37,7 @@
   rest of the machine: Call stops with Running set and the controller calls
   StepOn from then on.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 unit cpu6504;
 
 {$mode objfpc}{$H+}{$R-}{$Q-}

@@ -19,7 +19,7 @@
   the disk: stopped ones first, then sleepers, then runnable ones. The
   scheduler brings a runnable process back in before it runs it.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 unit kern;
 
 {$mode objfpc}{$H-}{$R-}{$Q-}

@@ -6,7 +6,7 @@
 | are not needed. Then it stops in a loop. Black-box: it only reads
 | hardware registers, to learn what a replacement card ROM must leave.
 |
-| Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+| Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
         .text
 start:  movea.l #0xFC2001,%a0           | first VIA
         lea     0x1000.w,%a1            | results

@@ -3,7 +3,7 @@ section 9): it passes independent code and an independent font, and fails
 a routine copied from boot ROM H, the same routine re-addressed, a shared
 string and a font taken from Apple's.
 
-Copyright (c) 2026 telperion2025. MIT licence (see LICENSE)."""
+Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE)."""
 import importlib.util
 import io
 import re

@@ -6,7 +6,7 @@
   is port B bits 1-3 of the same VIA (0 soft to 7 loud) [C, LibHW]. The
   output is sampled on the E clock and written as 16-bit mono PCM.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 unit speaker;
 
 {$mode objfpc}{$H+}

@@ -6,7 +6,7 @@
   The disk driver polls and never sleeps, so a block is never half read
   when another process looks at it, and the cache needs no busy flag.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 unit bio;
 
 {$mode objfpc}{$H-}{$R-}{$Q-}

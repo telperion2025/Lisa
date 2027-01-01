@@ -19,7 +19,7 @@
   describes, the same structures the kernel's ffs.pas reads, written
   big-endian as the 68000 keeps them.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 program mkroot;
 
 {$mode objfpc}{$H+}{$R+}

@@ -2,7 +2,7 @@
 | $120000 (free RAM), puts a message there, sets segment 0 invalid and calls $FE0084
 | (monitor) with A3 the message; the ROM must show it and its menu.
 |
-| Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+| Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
         .text
 | Copy the second part to $24000. It turns on setup mode, in which this place
 | cannot be reached.

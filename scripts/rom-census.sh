@@ -14,7 +14,7 @@
 # for them (docs/running.md); scripts that install first are listed
 # before the ones that use the install.
 #
-# Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+# Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 set -uo pipefail
 cd "$(dirname "$0")/.."
 SCRIPTS=("$@")

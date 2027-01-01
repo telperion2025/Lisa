@@ -7,7 +7,7 @@
 | and leaves a word at $1000: $600D good, $BAD0 + the step that failed.
 | $1002 holds $1B3 (the device the ROM says it started from).
 |
-| Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+| Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
         .text
 start:
         | D7 always holds the code of the check that is running, so that fail

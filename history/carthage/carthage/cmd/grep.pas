@@ -1,7 +1,7 @@
 { grep.pas - print the lines that match a pattern (cregex: ed's).
     -i ignore case  -v the lines that do not match  -n line numbers
     -c only a count  -l only the names of files that match
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 program grep;
 {$mode objfpc}{$H-}
 uses cunix, cregex;

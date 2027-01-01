@@ -6,7 +6,7 @@
   nibbles 0-19 plus nibble 23, and make the number from nibbles 12-19
   (digits 1-3 * 65536 + digits 4-8).
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 program serialtest;
 
 {$mode objfpc}{$H+}

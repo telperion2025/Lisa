@@ -7,7 +7,7 @@
   does it) and, when present, the bitsavers MacWorks Plus 800K installer
   and Twiggy disks under $BITSAVERS (default ~/mirrors/bitsavers-lisa/bits).
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 program disktest;
 
 {$mode objfpc}{$H+}

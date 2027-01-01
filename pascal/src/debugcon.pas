@@ -21,7 +21,7 @@
   A blank line repeats the last s or r. ADDR and LEN are hex, with or
   without a $.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 unit debugcon;
 
 {$mode objfpc}{$H+}

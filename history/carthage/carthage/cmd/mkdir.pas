@@ -1,5 +1,5 @@
 { mkdir.pas - make directories; -p makes the parents too.
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 program mkdir_;
 {$mode objfpc}{$H-}
 uses cunix;

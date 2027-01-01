@@ -5,7 +5,7 @@
 # Needs the cross compiler scripts/carthage-tools.sh builds and a host
 # Free Pascal for the mkroot tool.
 #
-# Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+# Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 set -eo pipefail
 cd "$(dirname "$0")/.."
 # The cross compiler, its library source, and the prefix of the m68k binutils.

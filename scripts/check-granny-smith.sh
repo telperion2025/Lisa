@@ -17,7 +17,7 @@
 # which it checks by comparing the menu bar with lisarun's
 # (tests/golden data is not used: the two draw the same pixels).
 #
-# Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+# Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

@@ -3,7 +3,7 @@
   6.3.2), and PC-relative addressing and branches wrapping at 16 MB (the
   68000 drives 24 address lines). A plain 16 MB RAM bus, no MMU.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 program cpuexc;
 
 {$mode objfpc}{$H+}

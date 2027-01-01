@@ -42,7 +42,7 @@
   until a mouseto in progress has finished. Steps are counted as lisarun
   counts them (a step spent stopped after STOP counts too).
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 unit inputscript;
 
 {$mode objfpc}{$H+}

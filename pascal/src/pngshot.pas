@@ -2,7 +2,7 @@
   and Edit, Copy Screen in the Mac app (roadmap M10). Free Pascal's
   fcl-image writes the file.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 unit pngshot;
 
 {$mode objfpc}{$H+}

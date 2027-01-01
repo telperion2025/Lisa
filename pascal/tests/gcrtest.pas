@@ -9,7 +9,7 @@
      the test runner to build/disks) and of a made-up two-sided disk
      encoded to codes and decoded back, tags and all
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 program gcrtest;
 
 {$mode objfpc}{$H+}

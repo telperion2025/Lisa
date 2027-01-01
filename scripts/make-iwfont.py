@@ -21,7 +21,7 @@ are the console's letters with accents added (ACCENTED below), written
 into xenix-font.txt as Latin-1 characters so imagewriter-to-png.py reads
 them from there.
 
-Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 """
 import os
 

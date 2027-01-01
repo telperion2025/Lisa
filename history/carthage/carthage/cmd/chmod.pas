@@ -1,5 +1,5 @@
 { chmod.pas - change modes: chmod octal file ..., or chmod [ugoa][+-=][rwxst] file ...
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 program chmod_;                    { not "chmod", which is the call in cunix }
 {$mode objfpc}{$H-}
 uses cunix;

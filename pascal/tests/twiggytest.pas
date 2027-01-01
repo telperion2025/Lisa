@@ -16,7 +16,7 @@
   Every image byte i of block b is (b * 3 + i + K) mod 256, K = 0 for the
   upper disk and 101 for the lower; the tag holds K, then b (high, low).
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 program twiggytest;
 
 {$mode objfpc}{$H+}

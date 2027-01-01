@@ -14,7 +14,7 @@
   keyboard's queue, so none is lost, but no key can be held down, and Shift
   alone is never seen.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 
 uses cunix, gfx, appwin;
 

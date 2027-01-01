@@ -54,7 +54,7 @@ ASCII 32-126 only):
 Bytes go out at about --cps characters a second (9600 baud is 960), so that
 STOP takes effect at once rather than after a buffer's worth.
 
-Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 """
 import argparse
 import base64

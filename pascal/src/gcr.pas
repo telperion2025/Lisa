@@ -26,7 +26,7 @@
   coding itself, for tools and tests (pascal/tests/gcrtest.pas) and for a
   bit-level drive model later.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 unit gcr;
 
 {$mode objfpc}{$H+}{$R-}{$Q-}

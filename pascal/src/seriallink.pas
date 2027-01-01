@@ -37,7 +37,7 @@
   connect and the name lookup, which the modem does while the Lisa waits
   for its answer, as a real modem would make it wait.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 unit seriallink;
 
 {$mode objfpc}{$H+}

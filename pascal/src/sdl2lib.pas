@@ -15,7 +15,7 @@
   sdl2gioconda.inc has the same functions, made with Gioconda's own windows
   and sound.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 unit sdl2lib;
 
 {$mode objfpc}{$H+}{$packrecords c}

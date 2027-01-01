@@ -7,7 +7,7 @@
   Writes block 5 with a pattern, reads it back, reads the status block
   $FFFFFF, and checks the image file written by Save.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 program profiletest;
 
 {$mode objfpc}{$H+}

@@ -12,7 +12,7 @@ Spec lines (blank lines and # comments are skipped):
     raw LINE        an input-script line as is (+@ means "after the waits")
     ws              at the Environments window, pick the Workshop and Start
 
-Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 """
 import os, subprocess, sys
 # The finished lines, and the steps that "wait" has saved up for the next

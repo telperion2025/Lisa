@@ -19,7 +19,7 @@
   for the 68000 wait in a FIFO and are latched into port A, with CA1, one
   at a time once the previous one has been read, BYTE_GAP E clocks apart.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 unit cops;
 
 {$mode objfpc}{$H+}{$R-}{$Q-}

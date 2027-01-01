@@ -5,7 +5,7 @@
   Port B, set up as the driver leaves it (WR1 $17, WR3 receiver on, WR5
   DTR and transmitter on, WR9 MIE).
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 program scclinktest;
 
 {$mode objfpc}{$H+}

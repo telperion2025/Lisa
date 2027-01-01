@@ -22,7 +22,7 @@ inch apart in a cell eight dots wide at the pitch set, or 96 dots an inch
 (12 characters an inch) before any pitch code [TBD: the factory setting].
 The page is 8 x 11 inches at 160 x 144 dots an inch.
 
-Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 """
 import os
 import struct

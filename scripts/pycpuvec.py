@@ -16,7 +16,7 @@ exception (its PC is that vector's handler), by exception; the Python
 core does not model address errors or the 68000's illegal-instruction
 exception for 68020+ opcodes (docs/m1-cpu-coverage.md).
 
-Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 """
 import struct
 import sys

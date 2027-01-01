@@ -10,7 +10,7 @@
   keyboard VIA (the COPS); level 6 the Z8530; levels 3-5 the expansion
   slots; level 7 the NMI key and parity errors.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 unit traps;
 
 {$mode objfpc}{$H-}{$R-}{$Q-}

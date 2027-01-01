@@ -58,7 +58,7 @@
   as a PNG (pngshot.pas). Escape is the Lisa's Clear key, for keyboards
   with no Clear or Num Lock (a Mac laptop's).
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 unit display;
 
 {$mode objfpc}{$H+}{$R-}{$Q-}
