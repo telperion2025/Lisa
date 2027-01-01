@@ -20,7 +20,7 @@ replaced must first be made (for example copied in the Workshop's
 FILE-MGR) at least as large as the new contents. puttext pads with empty
 1024-byte text pages, which the Workshop's text readers skip.
 
-Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 """
 import struct
 import sys

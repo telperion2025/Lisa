@@ -7,7 +7,7 @@
   file's inode to its directory's group, and its blocks to the group its
   inode is in, starting where that group's last allocation left off.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 unit ffs;
 
 {$mode objfpc}{$H-}{$R-}{$Q-}

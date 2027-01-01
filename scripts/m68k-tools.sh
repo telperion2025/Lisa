@@ -14,7 +14,7 @@
 # already on disk can be given as M68K_FPC_SRC (the unpacked
 # fpc-3.2.2 directory). Everything it builds stays in build/m68k-tools/.
 #
-# Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+# Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 # Stop at the first error, also inside a pipe, and when a variable is not set.
 set -euo pipefail
 cd "$(dirname "$0")/.."

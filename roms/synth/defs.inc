@@ -4,7 +4,7 @@
 | hand-off) and docs/research/hardware-notes.md (the hardware); the ROM's
 | own variables are this ROM's choice, inside $180-$1FF and $240-$2FF.
 |
-| Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+| Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 
         .ifndef XL
         .equ    XL, 0

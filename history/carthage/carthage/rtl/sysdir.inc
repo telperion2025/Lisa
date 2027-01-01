@@ -3,7 +3,7 @@
     getcwd system call: GetDir walks up through ".." as the V7 and 4.3BSD
     libraries' getwd did, matching each directory's inode in its parent.
 
-    Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+    Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 }
 
 procedure do_mkdir(const s: rawbytestring);

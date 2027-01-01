@@ -7,7 +7,7 @@
     "M4 unit: Widget command 1-12"
     "M4 unit: harddisk image integrity 3-12"
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 program hdtest;
 
 {$mode objfpc}{$H+}

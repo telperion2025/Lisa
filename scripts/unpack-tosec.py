@@ -7,7 +7,7 @@ brackets taken out, for example
   "LisaOffice (1984)(Apple)(Disk 1 of 5)"     -> LisaOffice-Disk1of5.image
 Prints the names written. Run with python3 -I.
 
-Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 """
 import io
 import os

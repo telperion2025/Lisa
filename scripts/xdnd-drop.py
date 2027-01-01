@@ -16,7 +16,7 @@ XdndEnter (offering text/uri-list), XdndPosition, wait for XdndStatus,
 send XdndDrop, answer the target's request for the selection with the
 file's URI, and wait for XdndFinished.
 
-Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 """
 import os
 import sys

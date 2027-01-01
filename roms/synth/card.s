@@ -17,7 +17,7 @@
 | expects: no interrupts enabled or pending, both ports inputs, the
 | auxiliary and peripheral control registers clear.
 |
-| Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+| Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
         .text
         .byte   0xE0, 0x02
         .word   code_end - code

@@ -7,7 +7,7 @@
 #
 #   roms/synth/build.sh        (make synth-rom runs it)
 #
-# Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+# Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 set -eo pipefail
 cd "$(dirname "$0")/../.."
 TOOLS=build/m68k-tools

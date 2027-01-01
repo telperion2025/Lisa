@@ -30,7 +30,7 @@
   tag). Encoding: 0 for a 400K GCR disk, 1 for 800K, $54 a Twiggy (the
   bitsavers images); format: 2 one-sided, $22 two-sided.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 unit sonydisk;
 
 {$mode objfpc}{$H+}{$R-}{$Q-}

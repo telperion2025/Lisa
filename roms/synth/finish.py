@@ -12,7 +12,7 @@ BIN is `objcopy -O binary` of the link, NM `nm` of it (for the font's and
 the interface's addresses), VERSION the version word (0x0280 or 0x0380),
 PREFIX synth_boot or synth_xl_boot.
 
-Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 """
 import json
 import os

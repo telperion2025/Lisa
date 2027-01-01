@@ -15,7 +15,7 @@
 # 120000000); the hand-off comes long before. Needs the disk images
 # check-models.sh and check-lisa1-roms.sh make (docs/running.md).
 #
-# Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+# Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 set -uo pipefail
 cd "$(dirname "$0")/.."
 # The ROM to test, and the runs to do.

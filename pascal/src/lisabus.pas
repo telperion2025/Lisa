@@ -21,7 +21,7 @@
        until the byte has been written;
     7. RAM.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 unit lisabus;
 
 {$mode objfpc}{$H+}{$R-}{$Q-}{$inline on}

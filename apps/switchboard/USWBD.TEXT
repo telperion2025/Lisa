@@ -1,6 +1,6 @@
 { USwbd: Switchboard, a VT100 terminal on the Lisa ToolKit, for logging in
   to other computers through a serial port.  Copyright (c) 2026
-  telperion2025. MIT licence (see LICENSE). }
+  Andrew Christison. MIT licence (see LICENSE). }
 
 UNIT USwbd;
 

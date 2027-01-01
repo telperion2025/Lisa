@@ -24,7 +24,7 @@
 # looked for in $MACWORKS_DISKS, images/disks/macworks_plus and
 # ~/mirrors/bitsavers-lisa/bits/macworksPlus, and copied to build/macworks/.
 #
-# Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+# Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

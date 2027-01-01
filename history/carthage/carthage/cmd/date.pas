@@ -1,6 +1,6 @@
 { date.pas - print the date and time (UTC; the Lisa's clock has no time
   zone), or set it: date yyyymmddhhmm (the superuser).
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 program date;
 {$mode objfpc}{$H-}
 uses cunix;

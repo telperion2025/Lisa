@@ -2,7 +2,7 @@
 docs/synthetic-roms.md): a golden snapshot matches itself, and a change to
 any interface field is caught.
 
-Copyright (c) 2026 telperion2025. MIT licence (see LICENSE)."""
+Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE)."""
 import importlib.util
 import io
 import os

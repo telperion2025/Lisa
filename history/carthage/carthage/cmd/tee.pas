@@ -1,5 +1,5 @@
 { tee.pas - copy the standard input to the output and to files (-a appends).
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 program tee;
 {$mode objfpc}{$H-}
 uses cunix;

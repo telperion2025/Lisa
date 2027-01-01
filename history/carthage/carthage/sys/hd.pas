@@ -23,7 +23,7 @@
   in, and never sleeps. Sector numbers are the drive's 532-byte blocks;
   the header bytes are written as zeros and ignored when read.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 unit hd;
 
 {$mode objfpc}{$H-}{$R-}{$Q-}

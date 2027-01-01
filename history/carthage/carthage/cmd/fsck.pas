@@ -14,7 +14,7 @@
               system must reboot (without syncing) because the root was
               mended under the running kernel, 8 when it needs a person
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 program fsck;
 
 {$mode objfpc}{$H-}{$R-}{$pointermath on}

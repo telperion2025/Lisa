@@ -2,7 +2,7 @@
   fork, execve, exit, wait4, signals, process groups and sessions, the
   break, time, reboot and Carthage's kinfo.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 unit sysproc;
 
 {$mode objfpc}{$H-}{$R-}{$Q-}

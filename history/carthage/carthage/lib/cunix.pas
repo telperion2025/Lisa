@@ -6,7 +6,7 @@
 
   Every call returns -1 and sets errno when it fails, as in C.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 unit cunix;
 
 {$mode objfpc}{$H-}{$R-}{$Q-}

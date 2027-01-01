@@ -18,7 +18,7 @@
 #       UBOXER2:USTACKS2 UBOXER2:USTACKS URECIPES2:USTACKS3 URECIPES2:USTACKS4 \
 #       PBOXER:PSTACKS MBOXER:MSTACKS XBOXER:XSTACKS
 #
-# Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+# Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # The name of the application, the disks, and the pairs of files.

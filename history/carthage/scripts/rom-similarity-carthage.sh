@@ -8,7 +8,7 @@
 #
 #   scripts/rom-similarity-carthage.sh     (after make carthage)
 #
-# Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+# Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 set -e
 cd "$(dirname "$0")/.."
 K=build/carthage/sys/kernel.bin

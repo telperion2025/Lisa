@@ -25,7 +25,7 @@
   lisarun --printer FILE.png saves page N as FILE-N.png; --printer
   FILE.pdf saves every page in one PDF, each page 8 x 11 inches.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 unit imagewriter;
 
 {$mode objfpc}{$H+}

@@ -33,7 +33,7 @@ where they first reach a PC. Divergences that resynchronise within
 LisaEm is GPL v3: this reads its output, never its code (house rules,
 docs/handoff-opencode.md).
 
-Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 """
 import argparse
 import collections

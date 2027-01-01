@@ -5,7 +5,7 @@
   the model's timing is its own (one count per E clock, T1 reloading on
   the clock after it reaches 0) the check says so.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 program viatest;
 
 {$mode objfpc}{$H+}

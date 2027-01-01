@@ -5,7 +5,7 @@
   is written, as in the Python run loop. A hook returns True when it has set
   PC itself and the instruction must not run (it still counts as a step).
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 unit machine;
 
 {$mode objfpc}{$H+}{$R-}{$Q-}

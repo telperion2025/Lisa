@@ -2,7 +2,7 @@
   of up to six letter-size pages; every character carries its own font,
   size and face, and every paragraph its own alignment, spacing and
   indent.  Text wraps at word breaks and flows from page to page.
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 
 UNIT UQuill;
 

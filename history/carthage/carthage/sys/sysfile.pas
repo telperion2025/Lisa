@@ -3,7 +3,7 @@
   chmod, chown, access, chdir, chroot, umask, sync, dup, dup2, pipe,
   fcntl, ioctl and getdirentries, with 4.4BSD's arguments.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 unit sysfile;
 
 {$mode objfpc}{$H-}{$R-}{$Q-}

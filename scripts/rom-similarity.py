@@ -30,7 +30,7 @@ Usage:
 
 Exit status 0 when the candidate passes, 1 when it fails, 2 on bad use.
 
-Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 """
 from __future__ import annotations
 

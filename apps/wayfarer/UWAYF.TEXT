@@ -3,7 +3,7 @@
   on the host computer, scripts/wayfarer-helper.py, which fetches pages over
   HTTPS and boils them down to styled text, links and one-bit pictures,
   and plays videos (YouTube's too) as one-bit frames, sending only the
-  rows that change.  Wayfarer lays them out and draws them.  Copyright (c) 2026 telperion2025.
+  rows that change.  Wayfarer lays them out and draws them.  Copyright (c) 2026 Andrew Christison.
   MIT licence (see LICENSE). }
 
 UNIT UWayf;

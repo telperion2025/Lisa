@@ -14,7 +14,7 @@
 |   $1EC kernel load address   $1F0 file system start   $1F4 its blocks
 |   $1F8 swap start   $1FC swap blocks
 |
-| Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+| Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 
         .text
         .globl  _start

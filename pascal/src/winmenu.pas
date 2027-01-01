@@ -35,7 +35,7 @@
   letter or digit goes to the next item starting with it, Escape goes
   back or closes.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 unit winmenu;
 
 {$mode objfpc}{$H+}{$R-}{$Q-}

@@ -17,7 +17,7 @@
   overrides the file (lisarun.pas). The window saves the settings it is
   running with, flags included, back to the file.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 unit settings;
 
 {$mode objfpc}{$H+}

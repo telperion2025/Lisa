@@ -1,7 +1,7 @@
 { more.pas - show text a screenful at a time. Space for the next
   screen, return for the next line, q to stop. Keys come from /dev/tty,
   so it works at the end of a pipe.
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 program more;
 {$mode objfpc}{$H-}
 uses cunix;

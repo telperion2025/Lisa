@@ -6,7 +6,7 @@
   and \n for a newline is not supported. Errors print ? (h explains the
   last one, H keeps explaining). -s and -p prompt as in ed(1).
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 program ed;
 
 {$mode objfpc}{$H-}{$R-}

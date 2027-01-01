@@ -5,7 +5,7 @@
   with the MMU's setup mode off and segment 0 mapping RAM 1:1; segment
   $7E is the I/O space, so the programs reach $FCxxxx as the OS does.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 program schedtest;
 
 {$mode objfpc}{$H+}

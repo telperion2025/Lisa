@@ -1,7 +1,7 @@
 { login.pas - sign a user on: ask for the password (if the account has
   one), then become the user, go to the home directory, show
   /etc/motd and run the shell as a login shell (argv[0] "-sh").
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 program login;
 {$mode objfpc}{$H-}
 uses cunix, cpwd;

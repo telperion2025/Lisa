@@ -2,7 +2,7 @@
   system's file table, each process's descriptors, and pipes, which are
   a 1024-byte ring in the kernel with a reader and writer count.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 unit file_;
 
 {$mode objfpc}{$H-}{$R-}{$Q-}

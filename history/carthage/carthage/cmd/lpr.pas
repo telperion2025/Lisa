@@ -12,7 +12,7 @@
   the lines. A printer that stays busy (none, or off line) ends the job
   with an error rather than hanging.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 program lpr;
 {$mode objfpc}{$H-}
 uses cunix;

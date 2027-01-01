@@ -1,6 +1,6 @@
 { stty.pas - show or set terminal modes: stty [-a] [echo|-echo]
   [icanon|-icanon] [isig|-isig] [raw|cooked|sane] [intr c] [erase c] [kill c]
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 program stty;
 {$mode objfpc}{$H-}
 uses cunix;

@@ -33,7 +33,7 @@
   "Lisa Office System" is release 3.1. Their diskettes are never mixed: the
   3.1 is used only when the 3.0 is not all there and the 3.1 is.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 unit hdinstall;
 
 {$mode objfpc}{$H+}

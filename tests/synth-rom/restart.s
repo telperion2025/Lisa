@@ -2,7 +2,7 @@
 | context 0, as software would leave the map, and calls $FE0080
 | (restart); the ROM must start again and boot this block again.
 |
-| Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+| Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
         .text
         | (setup mode hides RAM where address bit 14 is clear, so the
         | part that runs in it is copied to $24000 first)

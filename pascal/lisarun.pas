@@ -197,7 +197,7 @@
   upgrade): the controller reports two heads, so side 1 can be read, and
   an 800K image (in the Mac's cylinder order) uses both sides.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 program lisarun;
 
 {$mode objfpc}{$H+}{$R-}{$Q-}

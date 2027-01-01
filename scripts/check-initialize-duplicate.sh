@@ -15,7 +15,7 @@
 # turned off, which saves the floppy. The check: the document's text is
 # in the floppy image, whose DC42 checksums are good.
 #
-# Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+# Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 SRC=${1:-build/daily-hd.img}

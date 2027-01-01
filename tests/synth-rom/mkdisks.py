@@ -6,7 +6,7 @@ id $AAAA in its tag) and block 1 the words 0..255; with --no-boot, block
 
     python3 -I tests/synth-rom/mkdisks.py BOOT.bin OUTDIR
 
-Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 """
 import os
 import struct

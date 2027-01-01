@@ -11,7 +11,7 @@
   and quits. Lines are kept whole (up to 255 characters); long lines
   are cut at the screen edge, not folded.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 program vi;
 
 {$mode objfpc}{$H-}{$R-}

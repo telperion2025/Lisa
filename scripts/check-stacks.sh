@@ -22,7 +22,7 @@
 # turning the power off, or if the button is not drawn at its moved and
 # resized place on card 1 after the restart. Screens: build/stacks-*.png.
 #
-# Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+# Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

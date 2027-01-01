@@ -4,7 +4,7 @@
   picture, buttons and fields.  Every object can carry a script in
   Patter, Stacks' own scripting language, whose handlers answer the
   messages that clicks, card changes and other scripts send.
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 
 UNIT UStacks;
 

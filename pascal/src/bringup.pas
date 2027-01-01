@@ -12,7 +12,7 @@
   read the disk through it. lisarun installs them only with --no-fdc, the
   mode that matches the Python reference for lockstep runs.
 
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 unit bringup;
 
 {$mode objfpc}{$H+}{$R-}{$Q-}

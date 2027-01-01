@@ -13,7 +13,7 @@
 | Calls into Pascal (boot.pas) use Free Pascal's m68k register convention:
 | integer arguments in d0, d1, pointers in a0, a1; d0-d1/a0-a1 scratch.
 |
-| Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+| Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 
         .include "defs.inc"
 

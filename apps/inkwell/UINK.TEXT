@@ -1,6 +1,6 @@
 { UInk: Inkwell, a drawing tool whose every shape is a path of Bezier
   curves, built on the Lisa ToolKit.
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 
 UNIT UInk;
 

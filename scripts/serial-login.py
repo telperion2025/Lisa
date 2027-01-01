@@ -10,7 +10,7 @@ shell's prompt, runs COMMAND, and prints everything the Lisa sent. Exits 0
 when the command's output came back and the shell prompted again, 1 if
 not by TIMEOUT seconds (default 300).
 
-Copyright (c) 2026 telperion2025. MIT licence (see LICENSE).
+Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE).
 """
 import os
 import select

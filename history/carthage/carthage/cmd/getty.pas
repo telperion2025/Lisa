@@ -1,7 +1,7 @@
 { getty.pas - the login prompt on a terminal: init runs it as
   "getty ttyname" with the terminal open as its standard input and
   output. It prints the banner, reads a name and runs login.
-  Copyright (c) 2026 telperion2025. MIT licence (see LICENSE). }
+  Copyright (c) 2026 Andrew Christison. MIT licence (see LICENSE). }
 program getty;
 {$mode objfpc}{$H-}
 uses cunix;
