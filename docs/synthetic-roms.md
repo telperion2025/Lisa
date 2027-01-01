@@ -12,8 +12,8 @@ primary source, [S] supported by observation or a secondary source, [TBD]
 to be found out.
 
 Carthage, named below, was this project's own Pascal Unix, and the first
-system that ROM S started. It was removed from the repository on 2026-12-28
-(it is in the history up to commit 1cd62e9); the results found with it stand,
+system that ROM S started. It was removed from the emulator on 2026-12-28
+and is kept in `history/carthage`; the results found with it stand,
 but are no longer rechecked.
 
 ## 1. Why "independently written", not "clean room"

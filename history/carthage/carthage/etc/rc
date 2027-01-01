@@ -1,0 +1,10 @@
+# /etc/rc - run by init at boot, before the logins start.
+PATH=/bin:/sbin
+export PATH
+if test -x /sbin/fsck; then
+	fsck -p || exit 1
+fi
+hostname lisa
+rm -rf /tmp/*
+echo "Carthage: multi-user"
+exit 0

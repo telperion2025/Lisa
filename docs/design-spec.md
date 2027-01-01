@@ -99,7 +99,7 @@ Design decisions:
 - **M6 — Polish.** Mac XL mode, headless/regression mode, packaging, README/NOTICE per house ROM policy.
 - **M7 — Lisa 2 family.** `--model lisa1|2/5|2/10|macxl`, memory sizes, the Widget and the parallel-port card.
 - **M8 — Everyday use.** Settings file, disk swapping in lisarun's window, real-world testing.
-- **M9 — Unix.** Microsoft Xenix. (Carthage, a Pascal Unix of our own, was built here too and removed on 2026-12-28.)
+- **M9 — Unix.** Microsoft Xenix.
 - **M10 — Releases.** The Mac app, then Linux, Windows and BSD builds and releases.
 
 ### Milestone checklist (2026-12-14)

@@ -22,8 +22,8 @@ saw called) and the hardware notes, which quote RM248. No ROM code is
 described or quoted.
 
 Carthage, named below, was this project's own Pascal Unix. It was removed
-from the repository on 2026-12-28 (it is in the history up to commit
-1cd62e9). What the census and the tests saw it do is kept here as evidence;
+from the emulator on 2026-12-28
+and is kept in `history/carthage`. What the census and the tests saw it do is kept here as evidence;
 its check can no longer be run.
 
 ## 1. The census

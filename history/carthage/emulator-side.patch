@@ -1,0 +1,202 @@
+diff --git a/pascal/lisarun.pas b/pascal/lisarun.pas
+index 7cec6e4..b48d0d9 100644
+--- a/pascal/lisarun.pas
++++ b/pascal/lisarun.pas
+@@ -105,6 +105,12 @@
+   --install-disks DIR (default the disk-folder setting, else build/disks).
+   Each install runs at turbo speed and ends with the Lisa turned off; with
+   --window the Lisa then starts up from the new hard disk.
++  --install carthage instead writes Carthage, the Pascal Unix
++  (docs/carthage.md), to the hard disk: the root image of its build
++  (make carthage), sized for a ProFile or, with --model 2/10 or macxl, a
++  Widget, and the machine preset HD.settings beside it. No floppies or
++  installer run, so it takes a second; with --window or --steps the Lisa
++  then starts up from it.
+ 
+   --macxl makes the machine a Macintosh XL with the 1985 Screen Kit: boot
+   ROM 3A (--boot-rom 3A says the same) and the kit's 608x431 screen with
+@@ -203,7 +209,7 @@ program lisarun;
+ {$mode objfpc}{$H+}{$R-}{$Q-}
+ 
+ uses SysUtils, Classes, DateUtils, Math, ArgParse, imagewriter, debugcon, m68k, lisammu, machine, bringup, floppyctl, inputscript, speaker,
+-  cops, settings, display, seriallink, hdinstall, profile, appdirs, sdl2lib{$ifdef unix}, BaseUnix, Unix{$endif};
++  cops, settings, display, seriallink, hdinstall, profile, appdirs, sdl2lib, Process{$ifdef unix}, BaseUnix, Unix{$endif};
+ 
+ var
+   { The machine, and how many steps to run and how many were run. }
+@@ -350,6 +356,72 @@ begin
+   Result := IncludeTrailingPathDelimiter(dir) + 'lisa.settings';
+ end;
+ 
++function InstallCarthage(const HdPath, Model: string; Widget: Boolean; out Err: string): Boolean;
++{ --install carthage: the root disk image Carthage's build made
++  (scripts/carthage-build.sh, make carthage) written to HdPath by mkroot,
++  sized for the drive: 9728 blocks on a ProFile, 19456 on a Widget (an
++  earlier Carthage disk is made afresh; any other system is refused). Then
++  the machine preset beside it, HdPath.settings, which the window and
++  --hd read: the model, this disk, and the clock from the host. }
++const
++  B = 'build/carthage/';
++var
++  outp, m, size, lab: string;
++  L: TStringList;
++begin
++  Result := False;
++  { The drive's size in blocks. }
++  if Widget then size := '19456' else size := '9728';
++  if not (FileExists(B + 'tools/mkroot') and FileExists(B + 'boot/boot.bin') and
++          FileExists(B + 'sys/kernel.bin') and FileExists(B + 'proto')) then
++  begin
++    Err := 'Carthage is not built: make carthage (needs make carthage-tools once)';
++    Exit;
++  end;
++  { a disk with another system on it is left alone }
++  if FileExists(HdPath) and not HardDiskBlank(HdPath) then
++  begin
++    lab := '';
++    with TFileStream.Create(HdPath, fmOpenRead) do
++    try
++      SetLength(lab, 4);
++      Position := 20 + $1E0;   { the block's tag, then the label (fs.inc) }
++      if Read(lab[1], 4) <> 4 then lab := '';
++    finally
++      Free;
++    end;
++    if lab <> 'CRTG' then
++    begin
++      Err := HdPath + ' holds another system: remove it first or name a new file';
++      Exit;
++    end;
++  end;
++  { mkroot puts the boot block, the kernel and the files of proto on the disk. }
++  if not RunCommand(B + 'tools/mkroot', ['-s', size,
++       B + 'boot/boot.bin', B + 'sys/kernel.bin', B + 'proto', HdPath], outp,
++       [poStderrToOutPut]) then
++  begin
++    Err := 'mkroot failed: ' + Trim(outp);
++    Exit;
++  end;
++  { Pass on what mkroot said. }
++  Write(outp);
++  m := Model;
++  if m = '' then m := '2/5';
++  L := TStringList.Create;
++  try
++    if m = 'macxl' then L.Add('# Carthage on a Macintosh XL (lisarun --install carthage)')
++    else L.Add('# Carthage on a Lisa ' + m + ' (lisarun --install carthage)');
++    L.Add('model = ' + m);
++    L.Add('hd = ' + ExpandFileName(HdPath));
++    L.Add('speed = lisa');
++    L.SaveToFile(HdPath + '.settings');
++  finally
++    L.Free;
++  end;
++  Result := True;
++end;
++
+ procedure InstallNext(const Rest: string);
+ { The next system of --install: lisarun again with the same arguments but
+   --install REST (each installer starts the Lisa afresh from its disk 1). }
+@@ -605,7 +677,7 @@ begin
+       Choices := Strings(['turbo', 'lisa', '2x', '4x', 'cycles']);
+       HelpText := 'timing: turbo (default), lisa (a real Lisa''s speed; the default with --window), 2x or 4x (twice or four times that) or cycles';
+     end;
+-    Opt('--install', 'SYSTEMS', 'build the hard disk (--hd) with Apple''s installers: office, workshop or office+workshop');
++    Opt('--install', 'SYSTEMS', 'build the hard disk (--hd) with Apple''s installers: office, workshop or office+workshop; or carthage');
+     Opt('--install-disks', 'DIR', 'where --install finds the diskettes (default the disk-folder setting, else build/disks)');
+     Flag('--fixed-clock', 'start the clock at 1984 day 1 00:00');
+     Opt('--clock', 'YYYY-MM-DD[THH:MM]', 'set the clock (1980-1995)');
+@@ -868,7 +940,17 @@ begin
+ 
+       { --install: the first system's installer, from its disk 1, driven by
+         a script made here (hdinstall.pas) }
+-      if Args.IsSet('install') then
++      if Args.IsSet('install') and (LowerCase(Trim(Args.GetString('install'))) = 'carthage') then
++      begin
++        if hdFile = '' then Fail('--install carthage needs a hard disk: --hd FILE (or hd in the settings)');
++        if lisa1 then Fail('--install carthage: Carthage is for the Lisa 2 and the Macintosh XL (--model 2/5, 2/10 or macxl)');
++        if not InstallCarthage(hdFile, model, widget, s) then Fail('--install carthage: ' + s);
++        WriteLn('Carthage installed on ', hdFile, '; machine preset ', hdFile, '.settings');
++        if not (useWindow or stepsGiven) then Halt(0);
++        disk := ''; diskGiven := True;
++        BootFromHardDisk := True;
++      end
++      else if Args.IsSet('install') then
+       begin
+         if not SplitInstall(Args.GetString('install'), installSys, installRest, s) then
+           Fail('argument --install: ' + s);
+diff --git a/pascal/src/hdinstall.pas b/pascal/src/hdinstall.pas
+index 5684f21..e16937b 100644
+--- a/pascal/src/hdinstall.pas
++++ b/pascal/src/hdinstall.pas
+@@ -108,7 +108,7 @@ begin
+       p := Trim(parts[i]);
+       if (p <> 'office') and (p <> 'workshop') then
+       begin
+-        Err := 'expected office, workshop or office+workshop, got ''' + S + '''';
++        Err := 'expected office, workshop or office+workshop (or carthage alone), got ''' + S + '''';
+         Exit;
+       end;
+       if parts.IndexOf(p) <> i then
+diff --git a/scripts/screen-text.py b/scripts/screen-text.py
+index 07a8619..02aa0ea 100644
+--- a/scripts/screen-text.py
++++ b/scripts/screen-text.py
+@@ -5,11 +5,18 @@
+     scripts/screen-text.py --learn FONT SCREEN.pbm TEXT.txt ...
+                                                  add glyphs to FONT
+     scripts/screen-text.py --xenix SCREEN.pbm    read a Xenix console screen
++    scripts/screen-text.py --carthage SCREEN.pbm read a Carthage console screen
+ 
+ --xenix (before the other arguments) reads Xenix 3.0's console: the
+ same 8 x 10 pixel cells, but the first line's cells start at y = 18, and
+ the glyphs are its own (scripts/xenix-font.txt).
+ 
++--carthage reads Carthage's console (carthage/sys/cons.pas): 8 x 9
++pixel cells from the top left corner, the glyphs those of
++pascal/src/font8x8.inc with a blank ninth row, in either video (the
++cursor and reverse video are inverted cells). It works on the Lisa's
++720 x 364 screen and the Macintosh XL's 608 x 431.
++
+ The Workshop console draws a fixed 8 x 10 pixel cell grid: column c
+ covers x = 8c .. 8c+7, text line k has its capitals' tops at y = 40 + 10k
+ (lisarun's 720 x 364 screen). Each cell's 80 pixels are looked up in a
+@@ -120,10 +127,38 @@ def learn(font_path, pairs):
+     return len(font)
+ 
+ 
++def carthage_font():
++    """The console's glyphs, keyed as cells() keys them."""
++    inc = os.path.join(os.path.dirname(os.path.abspath(__file__)),
++                       "..", "pascal", "src", "font8x8.inc")
++    font = {}
++    code = 32
++    for row in open(inc, encoding="utf-8"):
++        row = row.strip()
++        if not row.startswith("($"):
++            continue
++        vals = [int(v.strip(" $"), 16)
++                for v in row[1:row.index(")")].split(",")]
++        # bit 0 is the leftmost dot in the font, bit 7 in a PBM byte
++        rows = [int("{:08b}".format(v)[::-1], 2) for v in vals] + [0]
++        if code != 32:
++            font[bytes(rows).hex()] = chr(code)
++            font[bytes(r ^ 0xFF for r in rows).hex()] = chr(code)
++        code += 1
++    font["ff" * 9] = " "
++    return font
++
++
+ # The command line. The other consoles only change where the lines begin, how
+ # high they are, and which font is used.
+ if __name__ == "__main__":
+     args = sys.argv[1:]
++    if args and args[0] == "--carthage":
++        args = args[1:]
++        TOP, CELL_H = 0, 9
++        for p in args:
++            print("\n".join(text(p, carthage_font())))
++        sys.exit(0)
+     if args and args[0] == "--xenix":
+         args = args[1:]
+         TOP = 18

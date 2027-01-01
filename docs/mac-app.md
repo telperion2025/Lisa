@@ -1,11 +1,11 @@
 # The Mac app
 
-Roadmap M10-MacApp (steps 944-978). `make app` on a Mac builds
+Roadmap M10-MacApp (steps 923-957). `make app` on a Mac builds
 `build/Lisa.app` and `build/Lisa-VERSION.dmg`: lisarun's window in an
 ordinary Mac application, with its own menu bar, opened by a double-click
 with no Terminal and nothing else to install.
 
-## Why this wrapper (step 944)
+## Why this wrapper (step 923)
 
 The app is lisarun itself, the same Free Pascal program and the same SDL2
 window, put in an `.app` bundle with SDL2 inside it. The menu bar is added
@@ -30,7 +30,7 @@ Cocoa's already, through Objective-Pascal, so that price buys little.
 
 Open `Lisa-VERSION.dmg` and drag Lisa to Applications.
 
-Until the app is signed with a Developer ID and notarized (steps 969-970),
+Until the app is signed with a Developer ID and notarized (steps 948-949),
 macOS stops a downloaded copy the first time ("Apple could not verify
 Lisa"). On macOS 15 and later: click Done, then System Settings, Privacy &
 Security, scroll to Security and click Open Anyway beside Lisa, and confirm.
@@ -208,7 +208,7 @@ all did what they say. `scripts/check-app.sh` passed on the app's binary.
 (That was before ROM S became the default; the first start then asked for
 Apple's ROMs.)
 
-## Signing and notarizing (steps 969-970)
+## Signing and notarizing (steps 948-949)
 
 Without `SIGN_ID` the app is signed ad hoc. For a Developer ID:
 

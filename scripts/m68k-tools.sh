@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # m68k-tools.sh - build the Free Pascal cross compiler that ROM S (roms/synth)
 # is built with: ppcross68k for the m68k-embedded target, its 68000 RTL, and
-# check the m68k binutils it links with (roadmap step 922).
+# check the m68k binutils it links with.
 #
 #   scripts/m68k-tools.sh          (make m68k-tools runs it)
 #
