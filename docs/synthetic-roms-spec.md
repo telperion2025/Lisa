@@ -21,6 +21,11 @@ read RM248's jump-table comments (for the names of entries the census never
 saw called) and the hardware notes, which quote RM248. No ROM code is
 described or quoted.
 
+Carthage, named below, was this project's own Pascal Unix. It was removed
+from the emulator on 2026-12-28
+and is kept in `history/carthage`. What the census and the tests saw it do is kept here as evidence;
+its check can no longer be run.
+
 ## 1. The census
 
 `lisarun --rom-trace FILE` (pascal/src/machine.pas) records, while a run
@@ -46,7 +51,7 @@ on macxl, plus ROMs B and F in check-lisa1-roms):
 
 | Script | What it exercised |
 |---|---|
-| `make carthage-check` (twice) | Carthage on 2/5, 2/10, Mac XL: install, boot, logins, power off, fsck |
+| `make carthage-check` (twice; since removed) | Carthage on 2/5, 2/10, Mac XL: install, boot, logins, power off, fsck |
 | `scripts/check-models.sh` (twice) | memory sizing on every model and size; Office 3.0 on 2/5 and 2/10; MacWorks XL on the Mac XL Widget; the Dual Parallel Port card; no hard disk (Office installer, MacWorks from floppies); 512K; Office 1.0 on the Lisa 1; the Lisa 1 to Lisa 2 upgrade |
 | `scripts/install-workshop.sh` | Workshop 3.0 from 9 floppies to a ProFile and its start-up |
 | `scripts/check-environments.sh` (twice) | Office and Workshop on one disk, the Environments window |

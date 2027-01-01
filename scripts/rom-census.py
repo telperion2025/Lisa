@@ -16,7 +16,7 @@ def system(args):
     """The name of the system that a run started, from its command line. The
     first key that fits wins, so that the more special ones come first."""
     a = args.lower()
-    for key, name in (('carthage', 'Carthage'), ('models-upgrade', 'Office 1.0 on a Lisa 2 (upgrade check)'),
+    for key, name in (('models-upgrade', 'Office 1.0 on a Lisa 2 (upgrade check)'),
                       ('models-macxl', 'MacWorks XL'), ('xenix', 'Xenix'), ('macworksplus', 'MacWorks Plus'),
                       ('macworks', 'MacWorks XL'), ('workshop', 'Workshop'), ('lisa1', 'Lisa 1 (Office 1.0)'),
                       ('twiggy', 'Lisa 1 (Office 1.0)'), ('card', 'Office System, Dual Parallel card')):

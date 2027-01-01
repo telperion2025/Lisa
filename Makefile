@@ -15,7 +15,7 @@ P2P      := third_party/python_to_pascal
 PASCAL    = mkdir -p build/units/$(notdir $@) && $(FPC) $(FPCFLAGS) -FUbuild/units/$(notdir $@) -FEbuild/units/$(notdir $@) -Fu$(SRC) -Fu$(P2P)
 
 # These are names of tasks and not files, so that make runs them each time.
-.PHONY: app dmg appcheck all check test mmutest swaptest swapcheck envcheck carthage-tools carthage carthage-check synth-rom synth-rom-check cputest fdctest profiletest serialtest scclinktest viatest iotest schedtest videotest gcrtest disktest hdtest twiggytest cpuexc bench lockstep clean
+.PHONY: app dmg appcheck all check test mmutest swaptest swapcheck envcheck m68k-tools synth-rom synth-rom-check cputest fdctest profiletest serialtest scclinktest viatest iotest schedtest videotest gcrtest disktest hdtest twiggytest cpuexc bench lockstep clean
 
 # Everything that is compiled from Pascal and C: the emulator, the test
 # programs, and the programs that make test data from Musashi.
@@ -191,24 +191,13 @@ swapcheck: build/lisarun build/disks/tosec/LisaOffice-Disk1of5.image
 envcheck: build/lisarun
 	scripts/check-environments.sh
 
-# Carthage, the Pascal Unix (docs/carthage.md). carthage-tools builds the
-# Free Pascal cross compiler for the 68000 once (build/carthage-tools/);
-# carthage builds the boot block, kernel, runtime library, commands and
-# the root disk image (build/carthage/carthage.img); carthage-check boots
-# it on the Lisa 2/5, 2/10 and Macintosh XL and logs in (under a minute;
-# not in make test).
-carthage-tools:
-	scripts/carthage-tools.sh
-
-# Builds the whole Carthage system and its disk image.
-carthage:
-	scripts/carthage-build.sh
-
-carthage-check: build/lisarun
-	scripts/carthage.sh check
+# The 68000 cross tools that ROM S is built with: Free Pascal's compiler for
+# the 68000, built once into build/m68k-tools (a few minutes).
+m68k-tools:
+	scripts/m68k-tools.sh
 
 # The replacement boot ROM S and card ROM (roms/synth, docs/synthetic-roms.md)
-# into build/synth; needs make carthage-tools. synth-rom-check runs its own
+# into build/synth; needs make m68k-tools. synth-rom-check runs its own
 # checks (scripts/synth-rom-check.sh).
 # Builds the replacement ROMs from their sources.
 synth-rom:

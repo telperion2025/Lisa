@@ -3,7 +3,8 @@
 # trace (lisarun --rom-trace), then summarise them (stage 0 of
 # docs/synthetic-roms.md; the result is docs/synthetic-roms-census).
 #
-#   scripts/rom-census.sh [SCRIPT ...]     (default: the census of 2026-12-15)
+#   scripts/rom-census.sh [SCRIPT ...]     (default: the census of 2026-12-15,
+#                                          without Carthage, since removed)
 #
 # Each SCRIPT is a command line, quoted, such as 'scripts/xenix.sh check'.
 # The traces go to build/romtrace (NNN-TAG.log, .args, .snapN), each
@@ -18,7 +19,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 SCRIPTS=("$@")
 [ ${#SCRIPTS[@]} -eq 0 ] && SCRIPTS=(
-  'make carthage-check' 'scripts/check-models.sh' 'scripts/install-workshop.sh'
+  'scripts/check-models.sh' 'scripts/install-workshop.sh'
   'scripts/check-environments.sh' 'scripts/check-lisa1-roms.sh'
   'scripts/macworks.sh install' 'scripts/macworks.sh check' 'scripts/macworks-plus.sh install'
   'scripts/xenix.sh install' 'scripts/xenix.sh check'

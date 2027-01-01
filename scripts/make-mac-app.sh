@@ -49,10 +49,10 @@ fi
 # ROM S has to be there, or to be built.
 SYNTH_DIR=${SYNTH_DIR:-build/synth}
 if [ ! -f "$SYNTH_DIR/synth_boot_hi.bin" ]; then
-  if [ -x build/carthage-tools/fpc/lib/fpc/3.2.2/ppcross68k ]; then
+  if [ -x build/m68k-tools/fpc/lib/fpc/3.2.2/ppcross68k ]; then
     make synth-rom
   else
-    echo "make-mac-app.sh: no ROM S in $SYNTH_DIR: run make carthage-tools synth-rom first" >&2
+    echo "make-mac-app.sh: no ROM S in $SYNTH_DIR: run make m68k-tools synth-rom first" >&2
     echo "  (or set SYNTH_DIR to a folder with synth_boot_hi.bin and the rest)" >&2
     exit 1
   fi

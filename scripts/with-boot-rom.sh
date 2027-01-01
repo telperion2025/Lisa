@@ -7,7 +7,7 @@
 # --rom-set synthetic: no Apple ROM file at all.
 #
 #   scripts/with-boot-rom.sh [REV] COMMAND...
-#   e.g. scripts/with-boot-rom.sh S make carthage-check
+#   e.g. scripts/with-boot-rom.sh S scripts/xenix.sh check
 #        scripts/with-boot-rom.sh synthetic scripts/check-models.sh
 #
 # build/lisarun is the real lisarun again afterwards.
